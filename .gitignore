@@ -47,3 +47,6 @@ Thumbs.db
 
 # ログファイル
 *.log 
+
+# Pyxel Web の実行環境（tools/fetch_pyxel_web.sh で取得）
+sauna_inc/vendor/
