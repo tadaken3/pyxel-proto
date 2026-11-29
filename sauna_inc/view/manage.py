@@ -2,12 +2,14 @@
 
 import pyxel
 
+import audio
 import const as c
 import text_ja as t
 from sim import economy as eco
 from view.layout import hit
 
-TAB_W, CLOSE_W = 51, 46
+TAB_WIDTHS = (30, 30, 46, 30, 38)  # 設定 / 損益 / スタッフ / 銀行 / その他
+CLOSE_W = 44
 ROW_H = 16
 STAFF_ROW_H = 27
 TOP = c.HUD_H + 2
@@ -19,6 +21,8 @@ class Manage:
         self.is_open = False
         self.tab = 0
         self.armed = None  # 2 タップで確定するボタン（研修・解雇）のうち、1 回押されたもの
+        self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
+        self.sound_changed = False
 
     def open(self):
         self.is_open, self.armed = True, None
@@ -28,7 +32,13 @@ class Manage:
 
     # --- 位置 ---------------------------------------------------------
     def _tab_rect(self, i):
-        return self.lay.ox + 2 + i * (TAB_W + 1), c.BAR_Y, TAB_W, c.BAR_H
+        x = self.lay.ox + 2 + sum(TAB_WIDTHS[:i]) + i
+        return x, c.BAR_Y, TAB_WIDTHS[i], c.BAR_H
+
+    def _other_buttons(self):
+        x = self.lay.ox
+        return {"bgm": (x + 150, TOP + 2, 60, 18), "se": (x + 150, TOP + 24, 60, 18),
+                "title": (x + 58, TOP + 76, 140, 22)}
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
@@ -56,10 +66,21 @@ class Manage:
             if hit(self._tab_rect(i), px, py):
                 self.tab, self.armed = i, None
                 return
-        (self._tap_settings, self._tap_none, self._tap_staff, self._tap_bank)[self.tab](px, py)
+        (self._tap_settings, self._tap_none, self._tap_staff, self._tap_bank, self._tap_other)[self.tab](px, py)
 
     def _tap_none(self, px, py):
         pass
+
+    def _tap_other(self, px, py):
+        b = self._other_buttons()
+        if hit(b["bgm"], px, py):
+            audio.bgm_on = not audio.bgm_on
+            self.sound_changed = True
+        elif hit(b["se"], px, py):
+            audio.se_on = not audio.se_on
+            self.sound_changed = True
+        elif hit(b["title"], px, py):
+            self.to_title = True
 
     def _tap_settings(self, px, py):
         for row, (name, _) in enumerate(t.SETTINGS):
@@ -136,7 +157,7 @@ class Manage:
         self._text(ox + 3, 2, t.MENU_TITLE, c.WHITE)
         self._text(ox + 84, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
         self._right(ox + c.CORE_W - 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.LBLUE)
-        (self._draw_settings, self._draw_pl, self._draw_staff, self._draw_bank)[self.tab]()
+        (self._draw_settings, self._draw_pl, self._draw_staff, self._draw_bank, self._draw_other)[self.tab]()
         for i, name in enumerate(t.TABS):
             rect = self._tab_rect(i)
             x, y, w, h = rect
@@ -150,6 +171,15 @@ class Manage:
             mx, my = ox + (c.CORE_W - tw) // 2, c.BAR_Y - 14
             pyxel.rect(mx - 3, my - 1, tw + 6, 13, c.NAVY)
             self._text(mx, my, message, c.PINK)
+
+    def _draw_other(self):
+        ox = self.lay.ox
+        b = self._other_buttons()
+        for key, label, on in (("bgm", t.OTHER_BGM, audio.bgm_on), ("se", t.OTHER_SE, audio.se_on)):
+            self._text(ox + 46, b[key][1] + 4, label, c.WHITE)
+            self._button(b[key], t.ON if on else t.OFF, enabled=on)
+        self._text(ox + 6, TOP + 54, t.OTHER_NOTE, c.GRAY)
+        self._button(b["title"], t.BTN_TO_TITLE)
 
     def _value_text(self, name):
         g = self.game

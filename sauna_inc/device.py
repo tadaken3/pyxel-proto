@@ -47,13 +47,24 @@ def save(data, key=SAVE_KEY):
         pass
 
 
-def load_best_rank():
+def load_meta():
+    """やり直しても残るもの: 最高順位と音の設定。"""
     meta = load(META_KEY)
+    meta = meta if isinstance(meta, dict) else {}
     try:
-        return max(1, min(const.START_RANK, int(meta["best_rank"])))
-    except (TypeError, KeyError, ValueError):
-        return const.START_RANK
+        best = max(1, min(const.START_RANK, int(meta.get("best_rank", const.START_RANK))))
+    except (TypeError, ValueError):
+        best = const.START_RANK
+    return {"best_rank": best, "bgm": meta.get("bgm") is not False, "se": meta.get("se") is not False}
 
 
-def save_best_rank(rank):
-    save({"best_rank": rank}, META_KEY)
+def save_meta(meta):
+    save(meta, META_KEY)
+
+
+def clear_save():
+    if js is not None:
+        try:
+            js.localStorage.removeItem(SAVE_KEY)
+        except Exception:
+            pass

@@ -2,6 +2,7 @@
 
 import pyxel
 
+import audio
 import const as c
 import text_ja as t
 from sim import goals
@@ -12,6 +13,9 @@ from view.manage import Manage
 from view.panel import Panel
 
 
+_ERROR_MESSAGES = (t.MSG_NO_FUNDS, t.MSG_CANNOT_DEMOLISH, t.MSG_LOAN_LIMIT, t.MSG_NO_LOAN,
+                   t.MSG_EVENT_NO_STAFF, t.MSG_EVENT_BUSY)
+_GOOD_ENDINGS = ("完成！", "増設！", "できた！")
 CONFIRM_FRAMES = 90   # 「もう一度タップ」を待つ長さ
 TOAST_FRAMES = 75
 GOAL_SWITCH_FRAMES = 90  # 操作バーで「業態と順位」と「いまの目標」を切り替える間隔
@@ -116,6 +120,10 @@ class MainView:
         self.focus.close()
 
     def flash(self, text, frames=TOAST_FRAMES):
+        if text in _ERROR_MESSAGES:
+            audio.play("error")
+        elif text.endswith(_GOOD_ENDINGS):
+            audio.play("build")
         self.message = text
         self.message_until = pyxel.frame_count + frames
 

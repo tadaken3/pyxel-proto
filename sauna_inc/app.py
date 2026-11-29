@@ -1,13 +1,19 @@
-"""起動と毎フレームの進行。sim を進め、view に描かせる。"""
+"""起動と毎フレームの進行。画面（タイトル / 立地えらび / 店）を切り替え、sim を進める。"""
 
 import pyxel
 
+import audio
 import const
 import device as plat
 from sim.game import Game
 from view import sprites
 from view.main_view import MainView
 from view.select import Select
+from view.title import Title
+
+# sim のできごと → 効果音
+_EVENT_SOUNDS = {"pay": "pay", "totonou": "totonou", "goal": "goal", "win": "win",
+                 "business": "build", "quit": "error", "breakdown": "error"}
 
 
 class App:
@@ -16,47 +22,94 @@ class App:
         pyxel.init(self.w, h, title="SAUNA Inc.", fps=const.FPS)
         pyxel.mouse(not plat.is_touch())  # 指で触る端末ではカーソルを出さない
         sprites.load()
+        audio.setup()
         self.font = pyxel.Font("assets/umplus_j10r.bdf")
-        self.best_rank = plat.load_best_rank()
-        self.game = self.view = self.select = None
-        saved = Game.from_dict(plat.load())
-        if saved is not None and not saved.bankrupt:
-            self._play(saved)
-        else:
-            self._choose_location()
-        print(f"[sauna] start screen={self.w}x{h} best_rank={self.best_rank}")
+        self.meta = plat.load_meta()
+        audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
+        self.game = None
+        self.scene = None  # Title / Select / MainView のどれか
+        self._show_title()
+        print(f"[sauna] start screen={self.w}x{h} best_rank={self.meta['best_rank']}")
         pyxel.run(self.update, self.draw)
 
-    def _choose_location(self):
-        self.game = self.view = None
-        self.select = Select(self.w, self.font, self.best_rank)
+    # --- 画面の切り替え -----------------------------------------------
+    def _saved_game(self):
+        game = Game.from_dict(plat.load())
+        return game if game is not None and not game.bankrupt else None
+
+    def _show_title(self):
+        self.game = None
+        self.scene = Title(self.w, self.font, self._saved_game() is not None)
+
+    def _show_select(self):
+        self.game = None
+        self.scene = Select(self.w, self.font, self.meta["best_rank"])
 
     def _play(self, game):
-        self.select = None
         self.game = game
-        self.view = MainView(game, self.w, self.font)
+        self.scene = MainView(game, self.w, self.font)
 
+    # --- 毎フレーム ---------------------------------------------------
     def update(self):
+        audio.update_bgm()
         tapped = pyxel.btnp(pyxel.MOUSE_BUTTON_LEFT)
-        if self.select is not None:
-            location = self.select.tap(pyxel.mouse_x, pyxel.mouse_y) if tapped else None
+        if tapped:
+            audio.play("tap")
+        px, py = pyxel.mouse_x, pyxel.mouse_y
+        scene = self.scene
+
+        if isinstance(scene, Title):
+            choice = scene.tap(px, py) if tapped else None
+            if choice == "continue":
+                self._play(self._saved_game())
+            elif choice == "new":
+                plat.clear_save()
+                self._show_select()
+        elif isinstance(scene, Select):
+            location = scene.tap(px, py) if tapped else None
             if location:
+                audio.play("ok")
                 self._play(Game(location=location))
                 plat.save(self.game.to_dict())
-            return
-        if tapped and self.view.tap(pyxel.mouse_x, pyxel.mouse_y) == "restart":
-            return self._choose_location()
-        for _ in range(self.view.speed):
-            month_changed = self.game.step()
-            self.view.on_events(self.game.events)
-            if self.game.rank < self.best_rank:
-                self.best_rank = self.game.rank
-                plat.save_best_rank(self.best_rank)
+        else:
+            self._update_play(tapped, px, py)
+
+    def _update_play(self, tapped, px, py):
+        view, game = self.scene, self.game
+        if tapped and view.tap(px, py) == "restart":
+            plat.clear_save()
+            return self._show_select()
+        if view.manage.sound_changed:
+            view.manage.sound_changed = False
+            self.meta["bgm"], self.meta["se"] = audio.bgm_on, audio.se_on
+            plat.save_meta(self.meta)
+        if view.manage.to_title:
+            plat.save(game.to_dict())
+            return self._show_title()
+
+        for _ in range(view.speed):
+            month_changed = game.step()
+            view.on_events(game.events)
+            for event in game.events:
+                self._sound_for(event)
+            if game.rank < self.meta["best_rank"]:
+                self.meta["best_rank"] = game.rank
+                plat.save_meta(self.meta)
             if month_changed:
-                plat.save(self.game.to_dict())
-                if self.game.bankrupt:
-                    self.view.show_game_over()
+                plat.save(game.to_dict())
+                if game.bankrupt:
+                    view.show_game_over()
+                    audio.play("over")
                     break
 
+    def _sound_for(self, event):
+        kind = event[0]
+        if kind == "rank":
+            old, new = event[1], event[2]
+            if new != old:
+                audio.play("rank_up" if new < old else "rank_down")
+        elif kind in _EVENT_SOUNDS:
+            audio.play(_EVENT_SOUNDS[kind])
+
     def draw(self):
-        (self.select or self.view).draw()
+        self.scene.draw()

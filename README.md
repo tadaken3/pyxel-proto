@@ -24,3 +24,8 @@ python main.py
 ブラウザでは `index.html` を HTTP サーバー経由で開きます（例: `python -m http.server` して http://localhost:8000/ ）。
 
 企画の詳細は [docs/game_design.md](docs/game_design.md) を参照してください。
+
+## SAUNA Inc.（開発中）
+
+サウナ経営シミュレーション。`sauna_inc/` にある別のゲームで、最終的に iOS アプリにする予定。
+遊び方と動かし方は [sauna_inc/README.md](sauna_inc/README.md)、設計は [docs/sauna_inc_design.md](docs/sauna_inc_design.md)。
