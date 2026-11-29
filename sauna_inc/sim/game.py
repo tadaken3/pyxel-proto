@@ -59,7 +59,9 @@ class Game:
         """セーブしない部分（店内の客など）を作り直す。"""
         self.world = World(self.lots, self.levels)
         self.customers = []
-        self.events = []         # このティックに起きたこと。画面の演出用
+        self.events = []         # このティックに起きたこと。画面の演出用（step のたびに消える）
+        self.action_events = []  # 建設などの操作で起きたこと。画面側が読んで消す
+        self._in_step = False
         self.stats = dict.fromkeys(("arrived", "served", "totonou", "skips") + biz.TYPES, 0)
         self._business = self.business
 
@@ -302,9 +304,13 @@ class Game:
         self._start_boost("aufguss", ev["arrival"], ev["quality"])
         return True
 
+    def _emit(self, event):
+        """できごとを画面側に伝える。step の外（操作）で起きたものは、次の step で消えない側に入れる。"""
+        (self.events if self._in_step else self.action_events).append(event)
+
     def _start_boost(self, name, arrival, quality=0.0):
         self.boost = {"name": name, "ticks": const.EVENT_TICKS, "arrival": arrival, "quality": quality}
-        self.events.append(("event", 0, 0, name))
+        self._emit(("event", 0, 0, name))
 
     def _random_event(self):
         """月の初めに、たまに起きること。"""
@@ -344,7 +350,7 @@ class Game:
         if goal and goal[1](self):
             self.goal += 1
             self.funds += goal[2]
-            self.events.append(("goal", 0, 0, goal[0]))
+            self._emit(("goal", 0, 0, goal[0]))
 
     def _lots_changed(self):
         for fac in self.world.sync(self.lots, self.levels):
@@ -353,12 +359,19 @@ class Game:
                     cu.evict(self)
         if self.business != self._business:
             self._business = self.business
-            self.events.append(("business", 0, 0, self._business))
+            self._emit(("business", 0, 0, self._business))
 
     # --- 進行 ---------------------------------------------------------
     def step(self):
         """1 ティック進める。月が替わったら True を返す。"""
         self.events.clear()
+        self._in_step = True
+        try:
+            return self._step()
+        finally:
+            self._in_step = False
+
+    def _step(self):
         if len(self.customers) < const.MAX_GUESTS and self.rng.random() < self.arrival_rate():
             self._arrive()
         for customer in self.customers:
@@ -404,8 +417,9 @@ class Game:
         self.dirt = min(100.0, self.dirt + const.DIRT_PER_CUSTOMER)
         fair = self.fair_price(customer.ctype)
         stars = customer.stars(self.price, fair)
-        self.season_served += 1
-        self.season_happy += stars >= 4
+        if customer.paid:  # 受付に入れずに帰った客は、さばいた数に入れない（口コミは残る）
+            self.season_served += 1
+            self.season_happy += stars >= 4
         key = review.comment(customer, stars, self, fair)
         self.reviews = (self.reviews + [stars])[-const.REVIEW_WINDOW:]
         self.review_keys = (self.review_keys + [key])[-const.REVIEW_WINDOW:]
@@ -457,9 +471,23 @@ class Game:
               "bath_temp", "loyly", "reviews", "review_keys", "sales", "history", "staff",
               "candidates", "loan", "dirt", "debt_months", "location", "has_2f", "rank",
               "season_served", "season_happy", "goal", "won", "event_wait")
+    _BOOSTS = ("aufguss", "cold_wave", "tv")
+
+    @classmethod
+    def _valid_boost(cls, boost):
+        if boost is None:
+            return True
+        try:
+            return (boost["name"] in cls._BOOSTS and type(boost["ticks"]) is int
+                    and 0 < boost["ticks"] <= const.EVENT_TICKS
+                    and 0 < float(boost["arrival"]) <= 3 and 0 <= float(boost["quality"]) <= 1
+                    and set(boost) == {"name", "ticks", "arrival", "quality"})
+        except (TypeError, KeyError, ValueError):
+            return False
 
     def to_dict(self):
         data = {name: getattr(self, name) for name in self._SAVED}
+        data["boost"] = dict(self.boost) if self.boost else None  # 開催中のイベントと残り時間
         data["version"] = const.SAVE_VERSION
         return data
 
@@ -481,6 +509,10 @@ class Game:
             game.levels = [int(v) for v in game.levels]
         except (KeyError, TypeError, ValueError):
             return None
+        boost = data.get("boost")  # この項目がない古いセーブは「イベントなし」として読む
+        if not cls._valid_boost(boost):
+            return None
+        game.boost = dict(boost) if boost else None
         if game.location not in loc.LOCATIONS or not 0 <= game.goal <= len(goals.GOALS):
             return None
         n = len(const.START_LOTS)

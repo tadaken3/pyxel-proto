@@ -166,7 +166,7 @@ def test_business_type_follows_what_is_built():
     assert g.business == "sento"             # 2 階がないうちはスーパー銭湯にならない
     assert g.buy_second_floor()
     assert g.business == "super"
-    assert ("business", 0, 0, "super") in g.events
+    assert ("business", 0, 0, "super") in g.action_events
 
 
 def test_baths_bring_bathers_and_families():
@@ -469,7 +469,7 @@ def test_goals_complete_in_order_with_rewards():
     g.upgrade(3)
     run(g, const.GOAL_CHECK_TICKS + 1)
     assert goals.current(g)[0] == "cleaner"
-    assert ("goal", 0, 0, "chairs") in g.events or g.goal == 1
+    assert g.goal == 1
     g.hire("clean")
     before = g.funds
     run(g, const.GOAL_CHECK_TICKS + 1)
@@ -483,3 +483,88 @@ def test_every_event_and_location_has_text():
         assert key in text_ja.EVENTS
     for key in loc.LOCATIONS:
         assert key in text_ja.LOCATIONS
+
+
+# --- レビュー指摘への対応 ----------------------------------------------
+import json  # noqa: E402
+
+
+def test_action_events_survive_until_the_view_reads_them():
+    g = rich()
+    g.build(1, "loyly")                        # 操作（step の外）で業態が変わる
+    assert ("business", 0, 0, "sauna_spec") in g.action_events
+    g.step()
+    g.step()
+    assert ("business", 0, 0, "sauna_spec") in g.action_events  # step では消えない
+    g.action_events.clear()                    # 画面側が読んだら消す
+    g.hire("aufguss")
+    assert g.hold_event() and ("event", 0, 0, "aufguss") in g.action_events
+
+
+def test_running_event_is_saved_and_restored():
+    g = rich()
+    g.hire("aufguss")
+    assert g.hold_event()
+    run(g, 100)
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert g2.boost == g.boost and g2.boost["ticks"] == const.EVENT_TICKS - 100
+    assert g2.arrival_rate() == g.arrival_rate() and g2.event_wait == g.event_wait
+    run(g2, const.EVENT_TICKS)
+    assert g2.boost is None or g2.boost["name"] != "aufguss"
+
+
+def test_old_save_without_event_field_still_loads_and_bad_event_is_rejected():
+    g = Game(1)
+    data = g.to_dict()
+    del data["boost"]
+    assert Game.from_dict(data) is not None and Game.from_dict(data).boost is None
+    for bad in ({"name": "x", "ticks": 5, "arrival": 1.5, "quality": 0.0},
+                {"name": "tv", "ticks": -1, "arrival": 1.5, "quality": 0.0},
+                {"name": "tv", "ticks": 5, "arrival": 99, "quality": 0.0}, "tv", 3):
+        data["boost"] = bad
+        assert Game.from_dict(data) is None
+
+
+def test_customers_who_could_not_check_in_do_not_count_for_ranking():
+    g = Game(1)
+    g.fire("front")
+    g.world.by_lot[const.RECEPTION_LOT].occupants[0] = object()  # 受付がふさがったまま
+    run(g, MONTH * 2)
+    assert g.stats["served"] > 0 and len(g.reviews) == g.stats["served"]  # 口コミは残る
+    assert set(g.reviews) == {const.UNPAID_STARS}
+    assert g.season_served == 0 and g.season_happy == 0
+
+
+def test_chair_goal_needs_an_upgraded_rest_area_anywhere():
+    g = Game(1)
+    g.demolish(3)                              # こわしただけでは達成にならない
+    run(g, const.GOAL_CHECK_TICKS + 1)
+    assert g.goal == 0 and g.funds <= const.START_FUNDS
+    g.funds = 200_000
+    assert g.build(5, "rest") and g.upgrade(5)  # 別の区画に建て直して増設してもよい
+    run(g, const.GOAL_CHECK_TICKS + 1)
+    assert g.goal >= 1
+
+
+def test_demolish_is_free_even_in_debt():
+    g = Game(1)
+    g.funds = -1
+    assert g.demolish(3) and g.lots[3] is None and g.funds == -1
+
+
+def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
+    import device
+    monkeypatch.setattr(device, "js", None)
+    monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
+    assert device.load() is None
+    assert device.load_meta() == {"best_rank": const.START_RANK, "bgm": True, "se": True}
+    g = rich(2)
+    run(g, MONTH + 3)
+    device.save(g.to_dict())
+    device.save_meta({"best_rank": 12, "bgm": False, "se": True})
+    assert Game.from_dict(device.load()).to_dict() == g.to_dict()
+    assert device.load_meta() == {"best_rank": 12, "bgm": False, "se": True}
+    device.clear_save()
+    assert device.load() is None and device.load_meta()["best_rank"] == 12
+    (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
+    assert device.load() is None

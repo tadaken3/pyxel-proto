@@ -105,7 +105,7 @@ class Panel:
             return
         if action == "demolish" and self.lot == c.RECEPTION_LOT:
             return self.flash(t.MSG_CANNOT_DEMOLISH)
-        if cost > game.funds:
+        if action != "demolish" and cost > game.funds:  # とりこわしは無料。赤字でもできる
             self.armed = None
             return self.flash(t.MSG_NO_FUNDS)
         if self.armed != card:  # 1 回目: えらぶだけ
@@ -165,8 +165,8 @@ class Panel:
             lines = [t.CARD_DEMOLISH, t.CARD_NO_REFUND, ""]
 
         enabled = action == "info" or (cost is not None and cost <= game.funds)
-        if action == "demolish" and self.lot == c.RECEPTION_LOT:
-            enabled = False
+        if action == "demolish":
+            enabled = self.lot != c.RECEPTION_LOT
         if armed and action != "info":
             lines[2] = t.CARD_CONFIRM
         bg = c.PURPLE if armed and action != "info" else (c.DBLUE if enabled else c.NAVY)

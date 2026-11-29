@@ -28,21 +28,39 @@ def is_touch():
     return js is not None and bool(js.window.matchMedia("(pointer: coarse)").matches)
 
 
+def _data_dir():
+    """PC でセーブを置くフォルダ（Pyxel が OS ごとの場所を返す）。"""
+    import pyxel
+    return pyxel.user_data_dir("SaunaInc", "SaunaInc")
+
+
+def _file(key):
+    import os
+    return os.path.join(_data_dir(), key + ".json")
+
+
 def load(key=SAVE_KEY):
-    if js is None:
-        return None
+    """保存したものを読む。なければ、または壊れていれば None。"""
     try:
-        raw = js.localStorage.getItem(key)
+        if js is not None:
+            raw = js.localStorage.getItem(key)
+        else:
+            with open(_file(key), encoding="utf-8") as f:
+                raw = f.read()
         return json.loads(raw) if raw else None
-    except Exception:  # 保存領域が使えない・中身が壊れている
+    except Exception:  # まだ保存がない・保存領域が使えない・中身が壊れている
         return None
 
 
 def save(data, key=SAVE_KEY):
-    if js is None:
-        return
+    """ブラウザでは localStorage、PC ではファイルに保存する。"""
     try:
-        js.localStorage.setItem(key, json.dumps(data))
+        raw = json.dumps(data)
+        if js is not None:
+            js.localStorage.setItem(key, raw)
+        else:
+            with open(_file(key), "w", encoding="utf-8") as f:
+                f.write(raw)
     except Exception:
         pass
 
@@ -63,8 +81,11 @@ def save_meta(meta):
 
 
 def clear_save():
-    if js is not None:
-        try:
+    try:
+        if js is not None:
             js.localStorage.removeItem(SAVE_KEY)
-        except Exception:
-            pass
+        else:
+            import os
+            os.remove(_file(SAVE_KEY))
+    except Exception:
+        pass

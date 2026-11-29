@@ -79,6 +79,11 @@ class App:
         if tapped and view.tap(px, py) == "restart":
             plat.clear_save()
             return self._show_select()
+        if game.action_events:  # 建設などの操作で起きたこと。時間が止まっていても、その場で知らせる
+            view.on_events(game.action_events)
+            for event in game.action_events:
+                self._sound_for(event)
+            game.action_events.clear()
         if view.manage.sound_changed:
             view.manage.sound_changed = False
             self.meta["bgm"], self.meta["se"] = audio.bgm_on, audio.se_on
