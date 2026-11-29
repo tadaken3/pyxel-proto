@@ -54,3 +54,10 @@ sauna_inc/vendor/
 # iOS アプリ化（Capacitor）で作られるもの
 node_modules/
 /dist/
+
+# iOS の署名に使う秘密のファイル（リポジトリに入れない）
+/signing/
+*.p12
+*.cer
+*.mobileprovision
+*.p8

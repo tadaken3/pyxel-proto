@@ -6,7 +6,10 @@
 #   - （main に入ったあと）Actions タブの「Run workflow」
 #
 # 先に登録が必要なもの（手順は docs/ios_testflight.md）:
-#   Secrets:   ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 / APPLE_TEAM_ID
+#   Secrets（App Store Connect に送るための API キー）:
+#     ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 / APPLE_TEAM_ID
+#   Secrets（自分で持つ配布用の証明書。tools/ios_signing.sh で作る）:
+#     IOS_DIST_P12_BASE64 / IOS_DIST_P12_PASSWORD / IOS_PROFILE_BASE64
 # アプリの識別子は、プロジェクトに書いてある tadaken3.saunainc を使う。
 name: iOS TestFlight
 
@@ -39,12 +42,15 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+      P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+      PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - name: 登録もれの確認
         run: |
           missing=""
-          for name in TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+          for name in TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 P12_BASE64 P12_PASSWORD PROFILE_BASE64; do
             eval "value=\${$name}"
             [ -n "$value" ] || missing="$missing $name"
           done
@@ -84,6 +90,46 @@ jobs:
           grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
             || { echo "::error::ASC_KEY_P8 は .p8 ファイルの中身（BEGIN PRIVATE KEY の行から END の行まで）を入れてください"; exit 1; }
 
+      - name: 配布用の証明書とプロファイルを置く
+        run: |
+          work="$RUNNER_TEMP/signing"
+          mkdir -p "$work"
+          printf '%s' "$P12_BASE64" | base64 -D > "$work/dist.p12"
+          printf '%s' "$PROFILE_BASE64" | base64 -D > "$work/app.mobileprovision"
+
+          # このビルドだけで使う一時的なキーチェーンに証明書を入れる
+          keychain="$work/build.keychain-db"
+          keychain_password=$(uuidgen)
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$work/dist.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security \
+            || { echo "::error::証明書を読めません。IOS_DIST_P12_BASE64 と IOS_DIST_P12_PASSWORD を確認（tools/ios_signing.sh pack の出力）"; exit 1; }
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$keychain" | sed -E 's/[0-9A-F]{40}/<hash>/'
+
+          # プロファイルの中身を読んで、Xcode が探す場所に置く
+          security cms -D -i "$work/app.mobileprovision" > "$work/profile.plist" \
+            || { echo "::error::プロファイルを読めません。IOS_PROFILE_BASE64 を確認"; exit 1; }
+          uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$work/profile.plist")
+          name=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$work/profile.plist")
+          app_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$work/profile.plist")
+          expires=$(/usr/libexec/PlistBuddy -c 'Print :ExpirationDate' "$work/profile.plist")
+          for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp "$work/app.mobileprovision" "$dir/$uuid.mobileprovision"
+          done
+          echo "プロファイル: $name（期限 $expires）"
+          case "$app_id" in
+            *.tadaken3.saunainc) ;;
+            *) echo "::error::このプロファイルは tadaken3.saunainc 用ではありません（${app_id#*.}）"; exit 1 ;;
+          esac
+          if /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' "$work/profile.plist" > /dev/null 2>&1; then
+            echo "::error::これは端末を指定する種類のプロファイルです。App Store Connect（配布）用で作り直してください"; exit 1
+          fi
+          echo "PROFILE_NAME=$name" >> "$GITHUB_ENV"
+
       - name: アーカイブを作る（ここでは署名しない）
         run: |
           set -o pipefail
@@ -94,9 +140,9 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGNING_ALLOWED=NO | tail -n 40
+            CODE_SIGNING_ALLOWED=NO | tail -n 5
 
-      - name: 配布用に署名して App Store Connect に送る
+      - name: 自分の証明書で署名して App Store Connect に送る
         run: |
           set -o pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
@@ -106,8 +152,13 @@ jobs:
           <dict>
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
-            <key>signingStyle</key><string>automatic</string>
+            <key>signingStyle</key><string>manual</string>
             <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>tadaken3.saunainc</key><string>${PROFILE_NAME}</string>
+            </dict>
             <key>manageAppVersionAndBuildNumber</key><false/>
             <key>uploadSymbols</key><true/>
           </dict>
@@ -117,7 +168,6 @@ jobs:
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 60
@@ -131,6 +181,10 @@ jobs:
             grep -iE 'error|fail|denied|forbidden|unauthor|not found|status code|agreement' "$f" | cut -c1-400 | tail -n 60 || true
           done
 
-      - name: API キーを消す
+      - name: 鍵と証明書を消す
         if: always()
-        run: rm -rf "$RUNNER_TEMP/keys"
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing/build.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/signing"
+          rm -f "$HOME/Library/MobileDevice/Provisioning Profiles"/*.mobileprovision \
+                "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mobileprovision
