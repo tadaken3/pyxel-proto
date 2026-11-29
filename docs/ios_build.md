@@ -2,7 +2,9 @@
 
 Mac にクローンしてから、Xcode でビルドし、App Store Connect につなぎ、Xcode Cloud でビルドできる状態にするまでの手順。
 
-**この手順は、まだ実際の Mac では試していない。** プロジェクトは Linux 上で Capacitor に生成させ、設定ファイルを手で整えたもの。つまずいた箇所があれば、エラーの文面を教えてほしい。
+**Mac を使わずに TestFlight へ配信する手順は [ios_testflight.md](ios_testflight.md)。** こちらは、手元に Mac があって Xcode で動かしたい場合と、Xcode Cloud を使いたい場合の手順。
+
+Xcode でのビルドは、GitHub Actions の macOS ビルド機（ワークフロー iOS build check）で通ることを確認している。手元の Mac での操作と Xcode Cloud の設定は、まだ試していない。
 
 ## 仕組み
 

@@ -1,0 +1,123 @@
+# iOS アプリをビルドして TestFlight に送る。Mac は使わない。
+#
+# 動かし方（どれか）:
+#   - プルリクエストに「testflight」ラベルを付ける
+#   - testflight- で始まるタグをプッシュする
+#   - （main に入ったあと）Actions タブの「Run workflow」
+#
+# 先に登録が必要なもの（手順は docs/ios_testflight.md）:
+#   Secrets:   ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 / APPLE_TEAM_ID
+#   Variables: IOS_BUNDLE_ID
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "testflight-*"
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  testflight:
+    # プルリクエストでは、このリポジトリ自身のブランチに「testflight」ラベルが付いたときだけ動く
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.label.name == 'testflight' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - name: 登録もれの確認
+        run: |
+          missing=""
+          for name in BUNDLE_ID TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            eval "value=\${$name}"
+            [ -n "$value" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::登録されていません:$missing（docs/ios_testflight.md を参照）"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: アプリの中身を用意する
+        run: |
+          npm ci
+          npm run ios:prepare
+
+      - name: 識別子とビルド番号を入れる
+        run: |
+          proj=ios/App/App.xcodeproj/project.pbxproj
+          sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER = com.example.saunainc;/PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID};/" "$proj"
+          sed -i '' "s/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};/" "$proj"
+          grep -c "PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID};" "$proj"
+          echo "build number: ${BUILD_NUMBER}"
+
+      - name: App Store Connect の API キーを置く
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
+            || { echo "::error::ASC_KEY_P8 は .p8 ファイルの中身（BEGIN PRIVATE KEY の行から END の行まで）を入れてください"; exit 1; }
+
+      - name: アーカイブを作る（ここでは署名しない）
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGNING_ALLOWED=NO | tail -n 40
+
+      - name: 配布用に署名して App Store Connect に送る
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 60
+
+      - name: API キーを消す
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

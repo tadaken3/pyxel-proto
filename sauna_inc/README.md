@@ -67,4 +67,5 @@ python3 tools/balance.py 5 1 play
 
 ## iOS アプリにする
 
-手順は [docs/ios_build.md](../docs/ios_build.md)。Mac にクローンして Xcode でビルドし、Xcode Cloud を設定するまでを書いている。
+- Mac なしで TestFlight に配信する: [docs/ios_testflight.md](../docs/ios_testflight.md)（GitHub Actions を使う）
+- 手元の Mac でビルドする / Xcode Cloud を使う: [docs/ios_build.md](../docs/ios_build.md)
