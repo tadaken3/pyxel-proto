@@ -33,7 +33,7 @@ START_RATING = 2.5
 START_LOTS = ("sauna", None, "water", "rest", "reception", None, None, None)
 RECEPTION_LOT = 4           # 受付はとりこわせない
 
-SAVE_VERSION = 3
+SAVE_VERSION = 4
 
 # --- 客の動き（座標は基準 256 幅、客スプライト 8×8 の左上）---------------
 SPRITE = 8
@@ -45,7 +45,7 @@ MAX_GUESTS = 80
 PATIENCE_TICKS = 300        # 満員のとき廊下で待てる長さ
 
 # --- 来店 -------------------------------------------------------------
-ARRIVAL_PER_TICK = 0.0096   # 来店の強さ 1.0・★2.5・春 のときの来店確率
+ARRIVAL_PER_TICK = 0.012    # 来店の強さ 1.0・★2.5・春 のときの来店確率
 SEASON_FACTOR = (1.0, 0.85, 1.0, 1.2)
 SETS_WEIGHTS = (30, 50, 20)   # 希望セット数 1 / 2 / 3 の割合
 SKILL_WEIGHTS = (30, 50, 20)  # ビギナー / ふつう / ガチ勢 の割合
@@ -57,8 +57,8 @@ START_WATER_TEMP = 16
 BASE_FAIR_PRICE = 400       # 何もない店でも払える額。施設がこれを押し上げる（sim/business.py）
 PREF_SAUNA = (84, 90, 96)   # 慣れごとの好みの温度
 PREF_WATER = (19, 16, 13)
-TEMP_SPAN_SAUNA = 15        # 好みからこれだけ外れると質が 0 になる幅
-TEMP_SPAN_WATER = 8
+TEMP_SPAN_SAUNA = 25        # 好みからこれだけ外れると質が 0 になる幅
+TEMP_SPAN_WATER = 12
 MIN_QUALITY = 0.3
 
 # --- ととのい度と口コミ ------------------------------------------------
@@ -95,3 +95,51 @@ BUSINESS_BONUS = {           # 業態が客層の来店を押し上げる倍率
     "sento": {"bather": 1.2, "worker": 1.2},
     "super": {"family": 1.5},
 }
+
+# --- 経営メニューで変えられる設定: (最小, 最大, きざみ) -------------------
+PRICE_RANGE = (500, 2500, 100)
+SAUNA_RANGE = (80, 100, 2)
+WATER_RANGE = (12, 20, 1)
+BATH_RANGE = (38, 44, 1)
+START_BATH_TEMP = 41
+PREF_BATH = (40, 41, 43)    # 慣れごとの好みの湯温
+TEMP_SPAN_BATH = 6
+LOYLY_MINUTES = (0, 60, 30, 15)       # ロウリュの間隔（0 = なし）
+START_LOYLY = 2                       # 30 分ごと
+LOYLY_BONUS = (0.0, 0.10, 0.20, 0.30)  # 熱波師 Lv3 以上のときのサウナの質の上乗せ
+LOYLY_COST = (0, 500, 1_000, 2_000)    # 月あたりのアロマ水・タオル代
+LOYLY_NO_STAFF = 0.9        # 熱波師がいないロウリュサウナの質の倍率
+
+# --- 毎月の支出 --------------------------------------------------------
+RENT = 800
+MAINTENANCE_PER_LEVEL = 100
+UTILITY_OTHER = 100         # 温度に関係しない施設 1 つあたり
+UTILITY_WARM = (300, 30, 80)   # (基本, 1℃ あたり, 基準の温度): サウナは熱いほど高い
+UTILITY_WATER = (200, 40, 20)  # 水風呂は冷たいほど高い
+UTILITY_BATH = (500, 80, 38)   # お風呂は熱いほど高い
+DEBT_MONTHS_LIMIT = 3       # 資金マイナスがこの月数つづくと倒産
+
+# --- スタッフ ----------------------------------------------------------
+STAFF_ROLES = ("aufguss", "front", "clean", "cook")  # 熱波師 / 受付 / 清掃 / 調理
+STAFF_MAX_LEVEL = 5
+WAGE_PER_LEVEL = 800        # 希望給料の目安（月）
+WAGE_STEP = 100
+TRAIN_COST_PER_LEVEL = 5_000
+START_MORALE = 70
+MORALE_CHANGE = (-10, 10)   # 1 か月でやる気が動く幅
+MORALE_PERFORMANCE = (0.8, 0.4)  # 働き = a + b × やる気/100
+RECEPTION_NO_STAFF = 1.5    # 受付スタッフがいないときの処理時間の倍率
+RECEPTION_STAFF = (1.15, 0.1, 0.6)  # 倍率 = a − b × 実力（下限 c）
+DIRT_PER_CUSTOMER = 0.5
+DIRT_DECAY = (0.002, 0.012)  # 1 ティックに減る汚れ = a + b × 清掃の実力
+DIRT_UNHAPPY = 0.25          # 汚れ 1 あたり、帰る客の不満に足す量
+COOK_GAIN = (0.6, 0.7, 0.15, 1.5)  # 食事の満足の倍率: なし / a + b × 実力（上限）
+
+# --- 銀行 -------------------------------------------------------------
+LOAN_UNIT = 50_000
+LOAN_LIMIT = (100_000, 2_000_000)  # 借りられる上限の幅
+LOAN_SALES_MONTHS = 6       # 上限 = 直近の月平均売上 × これ × ★評価/3
+LOAN_INTEREST = 0.01        # 月利
+LOAN_REPAY = (0.05, 5_000)  # 毎月の返済 = 残高 × a（最低 b）
+
+COMMENTS_KEPT = 6

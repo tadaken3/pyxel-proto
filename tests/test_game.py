@@ -29,9 +29,11 @@ def test_month_and_season_advance():
 def test_customers_pay_and_funds_grow():
     g = Game(1)
     run(g, MONTH * 3)
-    paid = g.funds - const.START_FUNDS
-    assert paid > 0 and paid % const.START_PRICE == 0  # 開業時の収入は入浴料だけ
-    assert sum(g.sales_history) + g.month_sales == paid
+    sales = sum(m["sales_total"] for m in g.history) + sum(g.sales.values())
+    costs = sum(sum(m["costs"].values()) for m in g.history)
+    assert sales > 0 and sales % const.START_PRICE == 0  # 開業時の収入は入浴料だけ
+    assert g.funds == const.START_FUNDS + sales - costs
+    assert g.funds > const.START_FUNDS                    # 何もしなくても最初は黒字
     assert g.stats["served"] > 0 and len(g.reviews) > 0
     assert 1 <= g.rating <= 5
 
@@ -107,20 +109,20 @@ def rich(seed=1):
 def test_build_costs_money_and_needs_funds_and_empty_lot():
     g = Game(1)
     assert not g.build(1, "loyly")            # 資金不足
-    g.funds = 200_000
+    g.funds = 100_000
     assert not g.build(0, "loyly")            # 空きではない
     assert not g.build(1, "reception")        # 建設メニューにないもの
     assert g.build(1, "loyly")
-    assert (g.funds, g.lots[1], g.levels[1]) == (50_000, "loyly", 1)
+    assert (g.funds, g.lots[1], g.levels[1]) == (10_000, "loyly", 1)
     assert g.world.by_lot[1].kind == "loyly"
 
 
 def test_upgrade_adds_capacity_up_to_max_level():
     g = rich()
     assert g.world.by_lot[3].capacity == 3
-    assert g.upgrade_cost(3) == 30_000
+    assert g.upgrade_cost(3) == 20_000
     assert g.upgrade(3) and g.world.by_lot[3].capacity == 6
-    assert g.upgrade_cost(3) == 60_000
+    assert g.upgrade_cost(3) == 40_000
     assert g.upgrade(3) and g.world.by_lot[3].capacity == 9
     assert g.upgrade_cost(3) is None and not g.upgrade(3)
     assert not g.upgrade(1)                   # 空き区画
@@ -205,3 +207,148 @@ def test_fair_price_rises_with_facilities():
     assert biz.fair_price(g.lots, g.levels, "sauner") == 800
     g.build(1, "loyly")
     assert biz.fair_price(g.lots, g.levels, "sauner") > 1100
+
+
+# --- M4: 設定・支出・スタッフ・借入・口コミ ----------------------------
+from sim import economy as eco  # noqa: E402
+from sim import review  # noqa: E402
+import text_ja  # noqa: E402
+
+
+def test_settings_stay_in_range():
+    g = Game(1)
+    for name, rng in (("price", const.PRICE_RANGE), ("sauna_temp", const.SAUNA_RANGE),
+                      ("water_temp", const.WATER_RANGE), ("bath_temp", const.BATH_RANGE)):
+        for _ in range(100):
+            g.change(name, 1)
+        assert getattr(g, name) == rng[1]
+        for _ in range(100):
+            g.change(name, -1)
+        assert getattr(g, name) == rng[0]
+    for _ in range(10):
+        g.change("loyly", 1)
+    assert const.LOYLY_MINUTES[g.loyly] == 15
+
+
+def test_hotter_sauna_and_colder_water_cost_more():
+    g = Game(1)
+    base = eco.monthly_costs(g)["utility"]
+    g.sauna_temp = 100
+    hot = eco.monthly_costs(g)["utility"]
+    g.water_temp = 12
+    assert base < hot < eco.monthly_costs(g)["utility"]
+
+
+def test_month_end_charges_costs_and_records_history():
+    g = Game(1)
+    expected = eco.monthly_costs(g)
+    run(g, MONTH)
+    last = g.history[-1]
+    assert {k: last["costs"][k] for k in expected} == expected
+    assert last["profit"] == last["sales_total"] - sum(last["costs"].values())
+    assert sum(g.sales.values()) == 0
+
+
+def test_temperature_changes_reviews():
+    good, bad = Game(11), Game(11)
+    bad.sauna_temp, bad.water_temp = 80, 20   # ぬるいサウナとぬるい水風呂
+    run(good, MONTH * 6), run(bad, MONTH * 6)
+    assert good.rating > bad.rating
+    assert bad.top_complaint() in ("sauna_cool", "water_warm")
+
+
+def test_underpaid_staff_lose_morale_and_quit():
+    g = Game(1)
+    assert g.staff["front"]["morale"] == const.START_MORALE
+    g.staff["front"]["wage"] = 100
+    quit_seen = False
+    for _ in range(12):
+        run(g, MONTH - 1)
+        g.step()
+        quit_seen |= ("quit", 0, 0, "front") in g.events
+    assert quit_seen and g.staff["front"] is None
+
+
+def test_well_paid_staff_gain_morale():
+    g = Game(1)
+    g.staff["front"]["wage"] = g.staff["front"]["ask"] * 2
+    run(g, MONTH * 2)
+    assert g.staff["front"]["morale"] > const.START_MORALE
+
+
+def test_hire_train_fire():
+    g = rich()
+    assert g.staff["clean"] is None and g.hire("clean") and not g.hire("clean")
+    level, ask = g.staff["clean"]["level"], g.staff["clean"]["ask"]
+    assert g.train_cost("clean") == const.TRAIN_COST_PER_LEVEL * level
+    assert g.train("clean")
+    assert g.staff["clean"]["level"] == level + 1 and g.staff["clean"]["ask"] > ask
+    assert g.fire("clean") and g.staff["clean"] is None and g.train_cost("clean") is None
+
+
+def test_reception_is_slower_without_staff():
+    g = Game(1)
+    fac = g.world.by_lot[const.RECEPTION_LOT]
+    with_staff = g.use_ticks(fac)
+    g.fire("front")
+    assert g.use_ticks(fac) > with_staff
+
+
+def test_cleaner_keeps_the_shop_clean():
+    dirty, clean = Game(3), Game(3)
+    clean.hire("clean")
+    run(dirty, MONTH * 9), run(clean, MONTH * 9)
+    assert clean.dirt < dirty.dirt
+
+
+def test_loyly_needs_aufguss_master():
+    g = rich()
+    g.build(1, "loyly")
+    fac = g.world.by_lot[1]
+    without = g.warm_quality(fac)
+    g.hire("aufguss")
+    assert g.warm_quality(fac) > fac.quality > without
+    g.loyly = 0                                # ロウリュなし
+    assert g.warm_quality(fac) == fac.quality
+
+
+def test_loan_borrow_repay_and_monthly_payment():
+    g = Game(1)
+    limit = g.loan_limit()
+    assert limit == const.LOAN_LIMIT[0]
+    assert g.borrow() and g.borrow() and not g.borrow()
+    assert (g.loan, g.funds) == (100_000, 150_000)
+    assert g.repay() and g.loan == 50_000
+    run(g, MONTH)
+    assert g.history[-1]["costs"]["repay"] == 5_000 + 500
+    assert g.loan == 45_000
+
+
+def test_debt_for_three_months_means_bankruptcy():
+    g = Game(1)
+    g.funds = -1_000_000
+    run(g, MONTH * 2)
+    assert not g.bankrupt
+    run(g, MONTH)
+    assert g.bankrupt
+
+
+def test_every_comment_and_name_has_text():
+    for key in review.POSITIVE + review.NEGATIVE + ("good", "so_so"):
+        assert key in text_ja.COMMENTS
+    for kind in fa.FACILITIES:
+        assert len(text_ja.FACILITIES[kind]) == 3
+    assert set(text_ja.ROLES) == set(const.STAFF_ROLES)
+    assert set(text_ja.CUSTOMER_TYPES) == set(biz.TYPES)
+    g = Game(2)
+    run(g, MONTH * 4)
+    assert all(k in text_ja.COMMENTS for k in g.review_keys)
+
+
+def test_save_keeps_management_state():
+    g = rich(5)
+    g.hire("clean"), g.borrow(), g.change("price", 1), g.change("loyly", -1)
+    run(g, MONTH * 2 + 5)
+    g2 = Game.from_dict(__import__("json").loads(__import__("json").dumps(g.to_dict())))
+    assert g2 is not None and g2.to_dict() == g.to_dict()
+    assert g2.staff["clean"] and g2.loan == g.loan and g2.history == g.history

@@ -6,6 +6,8 @@ import const as c
 import text_ja as t
 from view import rooms, sprites
 from view.layout import Layout, hit
+from view.focus import Focus
+from view.manage import Manage
 from view.panel import Panel
 
 
@@ -20,27 +22,42 @@ class MainView:
         self.message_until = 0
         self.popups = []          # [x, y, 文, 色, 残りフレーム]
         self.panel = Panel(game, self.lay, font, self.flash)
+        self.manage = Manage(game, self.lay, font, self.flash)
+        self.focus = Focus(game, self.lay, font)
 
     @property
     def speed(self):
         """1 フレームに進めるティック数。パネルを開いている間は止まる。"""
-        return 0 if self.panel.is_open else c.SPEEDS[self.speed_index]
+        return 0 if self.panel.is_open or self.manage.is_open else c.SPEEDS[self.speed_index]
 
     # --- 入力 ---------------------------------------------------------
     def tap(self, px, py):
         lay = self.lay
+        if self.manage.is_open:
+            return self.manage.tap(px, py)
         if self.panel.tap(px, py):
             return
         if hit(lay.btn_speed, px, py):
             self.speed_index = (self.speed_index + 1) % len(c.SPEEDS)
-        elif hit(lay.btn_manage, px, py) or hit(lay.btn_event, px, py):
+        elif hit(lay.btn_manage, px, py):
+            self._close_panels()
+            self.manage.open()
+        elif hit(lay.btn_event, px, py):
             self.flash(t.MSG_NOT_YET)
+        elif not self.panel.is_open and self.focus.pick(px, py):
+            self.selected = None
         else:
+            self.focus.close()
             self.selected = lay.lot_at(px, py)  # 区画の外なら選択解除
             if self.selected is None:
                 self.panel.close()
             else:
                 self.panel.open(self.selected)
+
+    def _close_panels(self):
+        self.selected = None
+        self.panel.close()
+        self.focus.close()
 
     def flash(self, text, frames=45):
         self.message = text
@@ -57,9 +74,16 @@ class MainView:
                 self.popups.append([x - 20, y - 12, t.POP_TOTONOU, c.WHITE, 60])
             elif kind == "business":
                 self.flash(t.MSG_BUSINESS.format(name=t.BUSINESS[amount]), 90)
+            elif kind == "quit":
+                self.flash(t.MSG_QUIT.format(role=t.ROLES[amount]), 120)
+            elif kind == "low_morale":
+                self.flash(t.MSG_LOW_MORALE.format(role=t.ROLES[amount]), 120)
 
     # --- 描画 ---------------------------------------------------------
     def draw(self):
+        if self.manage.is_open:
+            showing = self.message and pyxel.frame_count < self.message_until
+            return self.manage.draw(self.message if showing else None)
         pyxel.cls(c.TEAL)
         self._draw_ground()
         self._draw_corridor()
@@ -74,6 +98,7 @@ class MainView:
         if self.selected is not None:
             self._draw_selection(self.selected)
         self.panel.draw()
+        self.focus.draw()
         self._draw_hud()
         self._draw_bar()
 

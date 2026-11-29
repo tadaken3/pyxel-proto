@@ -4,9 +4,18 @@ import random
 
 import const
 from sim import business as biz
+from sim import economy as eco
 from sim import facilities as fa
+from sim import review
 from sim.customer import Customer
 from sim.world import World
+
+SALES_KEYS = ("bath", "meal", "shop")  # 入浴料 / 食事 / 売店
+
+
+def _step_value(value, rng, direction):
+    low, high, step = rng
+    return max(low, min(high, value + step * direction))
 
 
 class Game:
@@ -20,9 +29,19 @@ class Game:
         self.price = const.START_PRICE
         self.sauna_temp = const.START_SAUNA_TEMP
         self.water_temp = const.START_WATER_TEMP
+        self.bath_temp = const.START_BATH_TEMP
+        self.loyly = const.START_LOYLY        # const.LOYLY_MINUTES の何番目か
         self.reviews = []        # 直近の口コミ（★の数）
-        self.month_sales = 0
-        self.sales_history = []  # 過去の月の売上（新しいものが後ろ）
+        self.review_keys = []    # 上と同じ順の、一言のキー
+        self.sales = dict.fromkeys(SALES_KEYS, 0)  # 今月の売上
+        self.history = []        # 過去の月の損益（新しいものが後ろ）
+        self.staff = dict.fromkeys(const.STAFF_ROLES)
+        self.staff["front"] = self._new_staff(1, const.WAGE_PER_LEVEL)
+        self.candidates = {}
+        self.loan = 0
+        self.dirt = 0.0          # 汚れ 0〜100
+        self.debt_months = 0     # 資金マイナスがつづいている月数
+        self._refresh_candidates()
         self._reset_runtime()
 
     def _reset_runtime(self):
@@ -31,6 +50,7 @@ class Game:
         self.customers = []
         self.events = []         # このティックに起きたこと。画面の演出用
         self.stats = dict.fromkeys(("arrived", "served", "totonou", "skips") + biz.TYPES, 0)
+        self._business = self.business
 
     # --- 暦 -----------------------------------------------------------
     @property
@@ -48,15 +68,22 @@ class Game:
 
     @property
     def rating(self):
-        n = const.REVIEW_PRIOR
+        n = max(0, const.REVIEW_PRIOR - len(self.reviews))  # 開業時の仮の口コミは、実際の口コミで置きかわる
         return (const.START_RATING * n + sum(self.reviews)) / (n + len(self.reviews))
 
     @property
     def business(self):
         return biz.business(self.lots)
 
+    @property
+    def bankrupt(self):
+        return self.debt_months >= const.DEBT_MONTHS_LIMIT
+
     def demand(self):
         return biz.demand(self.lots, self.levels, self.price)
+
+    def fair_price(self, ctype):
+        return biz.fair_price(self.lots, self.levels, ctype)
 
     def arrival_rate(self):
         a, b = const.RATING_ARRIVAL
@@ -66,9 +93,9 @@ class Game:
     def extra_price(self, fac):
         return fa.FACILITIES[fac.kind]["price"]
 
-    def pay(self, amount, x, y):
+    def pay(self, amount, x, y, category):
         self.funds += amount
-        self.month_sales += amount
+        self.sales[category] += amount
         self.events.append(("pay", x, y, amount))
 
     def admit_next(self, fac):
@@ -80,6 +107,116 @@ class Game:
             fac.queue.pop(0).enter(fac, spot)
             for position, waiting in enumerate(fac.queue):  # 行列を前に詰める
                 waiting.move_in_queue(position)
+
+    # --- スタッフの働きが効くところ -----------------------------------
+    def skill(self, role):
+        """その役職の実力（レベル × やる気による働き）。いなければ 0。"""
+        s = self.staff[role]
+        if not s:
+            return 0.0
+        a, b = const.MORALE_PERFORMANCE
+        return s["level"] * (a + b * s["morale"] / 100)
+
+    def use_ticks(self, fac):
+        ticks = fac.use_ticks
+        if fac.group == "reception":
+            skill = self.skill("front")
+            a, b, low = const.RECEPTION_STAFF
+            ticks *= max(low, a - b * skill) if skill else const.RECEPTION_NO_STAFF
+        return max(1, round(ticks))
+
+    def loyly_bonus(self):
+        """ロウリュによるサウナの質の上乗せ（熱波師がいて、間隔が「なし」でないとき）。"""
+        return const.LOYLY_BONUS[self.loyly] * min(1.0, self.skill("aufguss") / 3)
+
+    def warm_quality(self, fac):
+        if fac.kind != "loyly":
+            return fac.quality
+        if not self.staff["aufguss"]:
+            return fac.quality * const.LOYLY_NO_STAFF
+        return fac.quality * (1 + self.loyly_bonus())
+
+    def meal_factor(self):
+        none, a, b, top = const.COOK_GAIN
+        skill = self.skill("cook")
+        return min(top, a + b * skill) if skill else none
+
+    # --- 設定 ---------------------------------------------------------
+    def change(self, name, direction):
+        """設定を 1 段階うごかす。name: price / sauna_temp / water_temp / bath_temp / loyly"""
+        if name == "loyly":
+            self.loyly = max(0, min(len(const.LOYLY_MINUTES) - 1, self.loyly + direction))
+        else:
+            rng = {"price": const.PRICE_RANGE, "sauna_temp": const.SAUNA_RANGE,
+                   "water_temp": const.WATER_RANGE, "bath_temp": const.BATH_RANGE}[name]
+            setattr(self, name, _step_value(getattr(self, name), rng, direction))
+
+    # --- スタッフ -----------------------------------------------------
+    def _new_staff(self, level, ask):
+        return {"level": level, "wage": ask, "ask": ask, "morale": const.START_MORALE}
+
+    def _ask(self, level):
+        ask = const.WAGE_PER_LEVEL * level * self.rng.uniform(0.9, 1.1)
+        return round(ask / const.WAGE_STEP) * const.WAGE_STEP
+
+    def _refresh_candidates(self):
+        """各役職の応募者を入れ替える（毎月）。"""
+        for role in const.STAFF_ROLES:
+            level = self.rng.choices((1, 2, 3), (5, 3, 1))[0]
+            self.candidates[role] = {"level": level, "ask": self._ask(level)}
+
+    def hire(self, role):
+        if self.staff[role]:
+            return False
+        cand = self.candidates[role]
+        self.staff[role] = self._new_staff(cand["level"], cand["ask"])
+        return True
+
+    def fire(self, role):
+        if not self.staff[role]:
+            return False
+        self.staff[role] = None
+        return True
+
+    def train_cost(self, role):
+        s = self.staff[role]
+        if not s or s["level"] >= const.STAFF_MAX_LEVEL:
+            return None
+        return const.TRAIN_COST_PER_LEVEL * s["level"]
+
+    def train(self, role):
+        cost = self.train_cost(role)
+        if cost is None or cost > self.funds:
+            return False
+        s = self.staff[role]
+        self.funds -= cost
+        s["level"] += 1
+        s["ask"] += const.WAGE_PER_LEVEL  # 腕が上がると希望も上がる
+        return True
+
+    def change_wage(self, role, direction):
+        s = self.staff[role]
+        if s:
+            s["wage"] = max(const.WAGE_STEP, s["wage"] + const.WAGE_STEP * direction)
+
+    # --- 銀行 ---------------------------------------------------------
+    def loan_limit(self):
+        return eco.loan_limit(self)
+
+    def borrow(self):
+        if self.loan + const.LOAN_UNIT > self.loan_limit():
+            return False
+        self.loan += const.LOAN_UNIT
+        self.funds += const.LOAN_UNIT
+        return True
+
+    def repay(self):
+        amount = min(const.LOAN_UNIT, self.loan)
+        if amount <= 0 or amount > self.funds:
+            return False
+        self.loan -= amount
+        self.funds -= amount
+        return True
 
     # --- 建設・増設・とりこわし ---------------------------------------
     def build_cost(self, kind):
@@ -116,13 +253,12 @@ class Game:
         return True
 
     def _lots_changed(self):
-        before = getattr(self, "_business", None) or self.business
         for fac in self.world.sync(self.lots, self.levels):
             for cu in self.customers:
                 if cu.facility is fac:
                     cu.evict(self)
-        self._business = self.business
-        if self._business != before:
+        if self.business != self._business:
+            self._business = self.business
             self.events.append(("business", 0, 0, self._business))
 
     # --- 進行 ---------------------------------------------------------
@@ -138,14 +274,15 @@ class Game:
                 if cu.done:
                     self._review(cu)
             self.customers = [cu for cu in self.customers if not cu.done]
+        a, b = const.DIRT_DECAY
+        self.dirt = max(0.0, self.dirt - (a + b * self.skill("clean")))
 
         self.tick += 1
         if self.tick < const.TICKS_PER_MONTH:
             return False
         self.tick = 0
         self.month += 1
-        self.sales_history = (self.sales_history + [self.month_sales])[-const.SALES_HISTORY:]
-        self.month_sales = 0
+        self._close_month()
         return True
 
     def _arrive(self):
@@ -159,26 +296,65 @@ class Game:
 
     def _review(self, customer):
         self.stats["served"] += 1
-        fair = biz.fair_price(self.lots, self.levels, customer.ctype)
-        self.reviews = (self.reviews + [customer.stars(self.price, fair)])[-const.REVIEW_WINDOW:]
+        customer.unhappy += self.dirt * const.DIRT_UNHAPPY
+        self.dirt = min(100.0, self.dirt + const.DIRT_PER_CUSTOMER)
+        fair = self.fair_price(customer.ctype)
+        stars = customer.stars(self.price, fair)
+        key = review.comment(customer, stars, self, fair)
+        self.reviews = (self.reviews + [stars])[-const.REVIEW_WINDOW:]
+        self.review_keys = (self.review_keys + [key])[-const.REVIEW_WINDOW:]
+
+    def _close_month(self):
+        """月末の決算: 支出、返済、スタッフのやる気、応募者の入れ替え。"""
+        costs = eco.monthly_costs(self)
+        principal, interest = eco.loan_payment(self.loan)
+        self.loan -= principal
+        costs["repay"] = principal + interest
+        sales_total = sum(self.sales.values())
+        self.funds -= sum(costs.values())
+        self.history = (self.history + [{
+            "sales": dict(self.sales), "costs": costs, "sales_total": sales_total,
+            "profit": sales_total - sum(costs.values()),
+        }])[-const.SALES_HISTORY:]
+        self.sales = dict.fromkeys(SALES_KEYS, 0)
+        self.debt_months = self.debt_months + 1 if self.funds < 0 else 0
+
+        low, high = const.MORALE_CHANGE
+        for role, s in self.staff.items():
+            if not s:
+                continue
+            delta = (s["wage"] / s["ask"] - 1) * 100
+            s["morale"] = max(0, min(100, s["morale"] + max(low, min(high, delta))))
+            if s["morale"] <= 0:
+                self.staff[role] = None
+                self.events.append(("quit", 0, 0, role))
+            elif s["morale"] < 30:
+                self.events.append(("low_morale", 0, 0, role))
+        self._refresh_candidates()
+
+    # --- 口コミのまとめ（経営メニュー用）------------------------------
+    def latest_comment(self):
+        """(★, 一言のキー)。まだなければ None。"""
+        return (self.reviews[-1], self.review_keys[-1]) if self.reviews else None
+
+    def top_complaint(self):
+        """直近の口コミでいちばん多い不満のキー。なければ None。"""
+        counts = {}
+        for key in self.review_keys:
+            if key in review.NEGATIVE:
+                counts[key] = counts.get(key, 0) + 1
+        return max(counts, key=counts.get) if counts else None
 
     # --- セーブ -------------------------------------------------------
     # 店内の客は保存しない。再開すると店は空で、客はまた入ってくる。
+    _SAVED = ("tick", "month", "funds", "lots", "levels", "price", "sauna_temp", "water_temp",
+              "bath_temp", "loyly", "reviews", "review_keys", "sales", "history", "staff",
+              "candidates", "loan", "dirt", "debt_months")
+
     def to_dict(self):
-        return {
-            "version": const.SAVE_VERSION,
-            "tick": self.tick,
-            "month": self.month,
-            "funds": self.funds,
-            "lots": self.lots,
-            "levels": self.levels,
-            "price": self.price,
-            "sauna_temp": self.sauna_temp,
-            "water_temp": self.water_temp,
-            "reviews": self.reviews,
-            "month_sales": self.month_sales,
-            "sales_history": self.sales_history,
-        }
+        data = {name: getattr(self, name) for name in self._SAVED}
+        data["version"] = const.SAVE_VERSION
+        return data
 
     @classmethod
     def from_dict(cls, data, seed=None):
@@ -187,27 +363,28 @@ class Game:
             return None
         game = cls(seed)
         try:
-            game.tick = int(data["tick"])
-            game.month = int(data["month"])
-            game.funds = int(data["funds"])
-            game.price = int(data["price"])
-            game.sauna_temp = int(data["sauna_temp"])
-            game.water_temp = int(data["water_temp"])
-            game.month_sales = int(data["month_sales"])
-            game.reviews = [int(s) for s in data["reviews"]]
-            game.sales_history = [int(s) for s in data["sales_history"]]
-            lots = list(data["lots"])
-            levels = [int(v) for v in data["levels"]]
+            for name in cls._SAVED:
+                default = getattr(game, name)
+                value = data[name]
+                if isinstance(default, bool) or type(value) is not type(default):
+                    if not (isinstance(default, float) and isinstance(value, int)):
+                        return None
+                setattr(game, name, value)
+            game.reviews = [int(s) for s in game.reviews]
+            game.levels = [int(v) for v in game.levels]
         except (KeyError, TypeError, ValueError):
             return None
         n = len(const.START_LOTS)
-        if len(lots) != n or len(levels) != n or lots[const.RECEPTION_LOT] != "reception":
+        if len(game.lots) != n or len(game.levels) != n or game.lots[const.RECEPTION_LOT] != "reception":
             return None
-        for kind, level in zip(lots, levels):
+        for kind, level in zip(game.lots, game.levels):
             if kind is None and level != 0:
                 return None
             if kind is not None and (kind not in fa.FACILITIES or not 1 <= level <= fa.MAX_LEVEL):
                 return None
-        game.lots, game.levels = lots, levels
+        if set(game.staff) != set(const.STAFF_ROLES) or set(game.sales) != set(SALES_KEYS):
+            return None
+        if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):
+            return None
         game._reset_runtime()
         return game

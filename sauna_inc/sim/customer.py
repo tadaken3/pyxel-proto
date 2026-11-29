@@ -62,6 +62,10 @@ class Customer:
         self.unhappy = 0.0
         self.q_warm = self.q_water = 0.0
         self.bathed = set()    # 入ったお風呂の種類
+        self.liked = set()     # 口コミでほめる候補（sim/review.py）
+        self.wait_ticks = 0
+        self.gave_up = False
+        self.used_warm = self.used_water = False
         self.done = False      # 店を出た
 
     @property
@@ -73,16 +77,18 @@ class Customer:
         self._move()
         if self.state == WAIT:
             self.unhappy += c.UNHAPPY_PER_WAIT_TICK
+            self.wait_ticks += 1
             self.patience -= 1
             if self.patience <= 0:
                 self.facility.queue.remove(self)
+                self.gave_up = True
                 self._skip(game)
         elif self.path:
             return
         elif self.state == APPROACH:
             self._request()
         elif self.state == WALK:
-            self.state, self.timer = USE, self.facility.use_ticks
+            self.state, self.timer = USE, game.use_ticks(self.facility)
         elif self.state == USE:
             self.timer -= 1
             if self.timer <= 0:
@@ -154,28 +160,39 @@ class Customer:
         game.admit_next(fac)
         if fac.group == "reception":
             self.paid = True
-            game.pay(game.price, self.x, self.y)
+            game.pay(game.price, self.x, self.y, "bath")
         elif fac.group == "warm":
-            self.q_warm = fac.quality * _quality(
-                game.sauna_temp, c.PREF_SAUNA[self.skill], c.TEMP_SPAN_SAUNA)
+            match = _quality(game.sauna_temp, c.PREF_SAUNA[self.skill], c.TEMP_SPAN_SAUNA)
+            self.q_warm = game.warm_quality(fac) * match
+            self.used_warm = True
+            if fac.kind == "loyly" and game.loyly_bonus() > 0:
+                self.liked.add("loyly")
+            elif match >= 0.9:
+                self.liked.add("sauna_hot")
         elif fac.group == "bath":
             repeat = c.BATH_REPEAT if fac.kind in self.bathed else 1
-            self.satisfaction += prof["bath"] * fac.quality * repeat
+            q = fac.quality * _quality(game.bath_temp, c.PREF_BATH[self.skill], c.TEMP_SPAN_BATH)
+            self.satisfaction += prof["bath"] * q * repeat
             self.bathed.add(fac.kind)
-            self.q_warm = c.BATH_WARM_QUALITY * fac.quality
+            self.q_warm = c.BATH_WARM_QUALITY * q
         elif fac.group == "water":
             self.q_water = _quality(game.water_temp, c.PREF_WATER[self.skill], c.TEMP_SPAN_WATER)
+            self.used_water = True
+            if self.q_water >= 0.9:
+                self.liked.add("water_cold")
         elif fac.group == "rest":
             self._end_set(game, fac.quality)
         elif fac.group == "lounge":
             self.satisfaction += prof["lounge"]
+            self.liked.add("lounge")
             self.unhappy = max(0.0, self.unhappy - c.LOUNGE_RELIEF)
         elif fac.group == "restaurant":
-            self.satisfaction += prof["meal"]
-            game.pay(game.extra_price(fac), self.x, self.y)
+            self.satisfaction += prof["meal"] * game.meal_factor()
+            self.liked.add("meal")
+            game.pay(game.extra_price(fac), self.x, self.y, "meal")
         elif fac.group == "shop":
             self.satisfaction += c.SHOP_GAIN
-            game.pay(game.extra_price(fac), self.x, self.y)
+            game.pay(game.extra_price(fac), self.x, self.y, "shop")
         self.step += 1
         self.next_step(game)
 
