@@ -1,6 +1,8 @@
 # SAUNA Inc.
 
-設計は [docs/sauna_inc_design.md](../docs/sauna_inc_design.md)。現在は M0（技術検証）の段階で、動くのは検証用アプリ `probe.py` だけ。
+設計は [docs/sauna_inc_design.md](../docs/sauna_inc_design.md)。
+
+現在は M1（土台）まで。施設の画面・HUD・操作バーが出て、区画のタップ、時間の速さの切り替え、季節の進行、月末の自動セーブが動く。客はまだ来ない（M2）。
 
 ## 準備（最初に 1 回）
 
@@ -16,12 +18,20 @@ Pyxel Web の実行環境を `vendor/` に取得する。通信なしで起動�
 cd sauna_inc && python3 -m http.server 8000
 ```
 
-PC では http://localhost:8000/ を開く。
+PC では http://localhost:8000/ を開く。M0 の検証用アプリは http://localhost:8000/probe.html 。
+
+## テスト
+
+ゲームのルール部分（`sim/`）は Pyxel なしでテストできる。
+
+```bash
+python3 -m pytest tests
+```
 
 ## iPhone の Safari で確かめる
 
 1. 上のサーバーを動かした PC と iPhone を同じ Wi-Fi につなぐ。
-2. iPhone の Safari で `http://<PC の IP アドレス>:8000/` を開き、横持ちにする。
+2. iPhone の Safari で `http://<PC の IP アドレス>:8000/probe.html` を開き、横持ちにする。
 3. 次を見る。
    - 「TOUCH TO START」が出るまでの秒数
    - 画面上部の fps（30 前後なら合格）
