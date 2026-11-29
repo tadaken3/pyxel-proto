@@ -55,6 +55,7 @@ class Customer:
         self.facility = None   # いま使っている、または向かっている施設
         self.spot = None
         self.lot = None        # いま中にいる区画（廊下なら None）
+        self.floor = 0
         self.timer = 0
         self.patience = 0
         self.paid = False
@@ -99,6 +100,9 @@ class Customer:
     def _move(self):
         if not self.path:
             return
+        if self.path[0][0] == "floor":  # 階段で階を移る
+            self.floor = self.path.pop(0)[1]
+            return
         tx, ty = self.path[0]
         dx, dy = tx - self.x, ty - self.y
         dist = (dx * dx + dy * dy) ** 0.5
@@ -109,8 +113,10 @@ class Customer:
             self.x += dx / dist * c.WALK_SPEED
             self.y += dy / dist * c.WALK_SPEED
 
-    def _go(self, to_lot, dest):
-        self.path = w.path(self.lot, self.lane_y, to_lot, dest)
+    def _go(self, to_lot, dest, floor):
+        """dest へ向かう。floor は目的地の階。"""
+        from_floor = self.floor if self.lot is None else w.floor_of(self.lot)
+        self.path = w.path(self.lot, self.lane_y, to_lot, dest, from_floor, floor)
         self.lot = to_lot
 
     # --- 次の行き先を決める -------------------------------------------
@@ -122,7 +128,7 @@ class Customer:
             return self._skip(game)
         # まず出入口の前まで歩く。席を取るのは着いてから（歩いている間に席をふさがない）
         self.facility, self.state = fac, APPROACH
-        self._go(None, (w.door_x(fac.lot), self.lane_y))
+        self._go(None, (w.door_x(fac.lot), self.lane_y), fac.floor)
 
     def _request(self):
         fac = self.facility
@@ -134,16 +140,16 @@ class Customer:
         self.move_in_queue(len(fac.queue) - 1)
 
     def move_in_queue(self, position):
-        self._go(None, self.facility.wait_point(position, self.lane_y))
+        self._go(None, self.facility.wait_point(position, self.lane_y), self.facility.floor)
 
     def enter(self, fac, spot):
         fac.occupants[spot] = self
         self.facility, self.spot, self.state = fac, spot, WALK
-        self._go(fac.lot, fac.spots[spot])
+        self._go(fac.lot, fac.spots[spot], fac.floor)
 
     def _leave(self):
         self.state, self.facility = LEAVE, None
-        self._go(None, (c.ENTRANCE_X, self.lane_y))
+        self._go(None, (c.ENTRANCE_X, self.lane_y), 0)
 
     def evict(self, game):
         """向かっていた・使っていた施設がとりこわされた。不満なしで次へ進む。"""
@@ -163,7 +169,7 @@ class Customer:
             game.pay(game.price, self.x, self.y, "bath")
         elif fac.group == "warm":
             match = _quality(game.sauna_temp, c.PREF_SAUNA[self.skill], c.TEMP_SPAN_SAUNA)
-            self.q_warm = game.warm_quality(fac) * match
+            self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
             self.used_warm = True
             if fac.kind == "loyly" and game.loyly_bonus() > 0:
                 self.liked.add("loyly")
@@ -231,7 +237,7 @@ class Customer:
     # --- 口コミ -------------------------------------------------------
     def stars(self, price, fair_price):
         if not self.paid:
-            return 1
+            return c.UNPAID_STARS  # 受付に入れずに帰った
         tw = c.REVIEW_TOTONOI_WEIGHT
         score = tw * min(self.satisfaction, 100) / 100
         score += (1 - tw) * max(0.0, 1 - self.unhappy / c.UNHAPPY_LIMIT)

@@ -25,11 +25,19 @@ PLANS = {
     "play": [("up", 3), ("hire", "clean"), ("up", 4), ("build", 1, "loyly"), ("hire", "aufguss"),
              ("up", 2), ("build", 5, "restaurant"), ("hire", "cook"), ("up", 3), ("build", 6, "lounge"),
              ("up", 0), ("build", 7, "shop"), ("up", 1), ("up", 4), ("train", "aufguss"), ("train", "clean"),
-             ("up", 2), ("up", 0), ("up", 1), ("train", "aufguss"), ("up", 5), ("up", 6)],
+             ("up", 2), ("up", 0), ("up", 1), ("train", "aufguss"), ("up", 5), ("up", 6),
+             ("floor",), ("build", 11, "rest"), ("build", 10, "water"), ("build", 8, "loyly"), ("up", 11),
+             ("build", 9, "sauna"), ("up", 10), ("up", 8), ("up", 11), ("train", "front"), ("train", "cook"),
+             ("build", 12, "lounge"), ("build", 13, "restaurant"), ("up", 9), ("up", 8), ("up", 10),
+             ("train", "clean"), ("train", "aufguss"), ("train", "front"), ("train", "clean")],
     "sento": [("up", 3), ("hire", "clean"), ("build", 1, "bath"), ("up", 4), ("build", 5, "open_bath"),
               ("build", 6, "restaurant"), ("hire", "cook"), ("up", 4), ("build", 7, "lounge"),
               ("up", 1), ("up", 5), ("train", "clean"), ("demolish", 0), ("build", 0, "soda"),
-              ("up", 0), ("up", 6), ("up", 7), ("up", 1), ("up", 5)],
+              ("up", 0), ("up", 6), ("up", 7), ("up", 1), ("up", 5),
+              ("floor",), ("build", 8, "jet"), ("build", 11, "rest"), ("build", 10, "water"), ("up", 8),
+              ("build", 9, "bath"), ("build", 12, "lounge"), ("build", 13, "restaurant"), ("up", 11),
+              ("train", "front"), ("train", "cook"), ("train", "clean"), ("up", 9), ("up", 10), ("up", 12),
+              ("build", 14, "shop"), ("train", "clean"), ("train", "front")],
 }
 
 
@@ -41,6 +49,8 @@ def cost_of(game, action):
         return game.build_cost(action[2])
     if kind == "train":
         return game.train_cost(action[1])
+    if kind == "floor":
+        return const.SECOND_FLOOR_COST
     return 0
 
 
@@ -54,7 +64,7 @@ def do(game, action):
         return ok
 
     return {"up": lambda: game.upgrade(action[1]), "hire": lambda: game.hire(action[1]),
-            "train": train, "demolish": lambda: game.demolish(action[1]),
+            "train": train, "floor": game.buy_second_floor, "demolish": lambda: game.demolish(action[1]),
             "build": lambda: game.build(action[1], action[2])}[kind]()
 
 
@@ -64,7 +74,7 @@ plan = list(PLANS[sys.argv[3] if len(sys.argv) > 3 else "idle"])
 game = Game(seed)
 season_ticks = const.TICKS_PER_MONTH * const.MONTHS_PER_SEASON
 
-print("年 季節      資金  利益/季  来店(サウナー/風呂好き/家族/仕事帰り)  ★評価 平均客数 あきらめ/人  この季節にしたこと")
+print("年 季節      資金  利益/季  来店(サウナー/風呂好き/家族/仕事帰り)  ★評価 順位 平均客数 あきらめ/人  この季節にしたこと")
 for _ in range(years * 4):
     label = f"{game.year} {text_ja.SEASONS[game.season]}"
     funds0, guests_sum, done = game.funds, 0, []
@@ -91,6 +101,6 @@ for _ in range(years * 4):
     served = max(1, s["served"])
     mix = "/".join(f"{s[t]:>2}" for t in ("sauner", "bather", "family", "worker"))
     print(f"{label:>4} {game.funds:>10,} {game.funds - funds0 + spent:>8,} {s['arrived']:>5} ({mix})"
-          f"{game.rating:>12.2f} {guests_sum / season_ticks:>8.1f} {s['skips'] / served:>10.2f}  {', '.join(done)}")
+          f"{game.rating:>12.2f} {game.rank:>4} {guests_sum / season_ticks:>8.1f} {s['skips'] / served:>10.2f}  {', '.join(done)}")
 print("業態:", text_ja.BUSINESS[game.business], "/ 残りの予定:", len(plan), "/ 借入:", game.loan,
       "/ 入浴料:", game.price, "/ 多い不満:", game.top_complaint())

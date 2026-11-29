@@ -23,11 +23,11 @@ class Focus:
     def close(self):
         self.customer = None
 
-    def pick(self, px, py):
+    def pick(self, px, py, floor):
         """廊下にいる客のうち、タップに近い人をえらぶ。えらべたら True。"""
         ox, best, best_d = self.lay.ox, None, TAP_RADIUS ** 2 + 1
         for cu in self.game.customers:
-            if cu.lot is not None and not cu.path:
+            if cu.floor != floor or (cu.lot is not None and not cu.path):
                 continue  # 施設の中の客はえらばない（区画のタップを優先）
             d = (ox + cu.x + 4 - px) ** 2 + (cu.y + 4 - py) ** 2
             if d < best_d:
@@ -52,13 +52,14 @@ class Focus:
         pyxel.rect(x, y, 100, 7, c.NAVY)
         pyxel.rect(x, y, round(max(0, min(100, value))), 7, col)
 
-    def draw(self):
+    def draw(self, floor):
         if not self.is_open:
             return
         cu, ox = self.customer, self.lay.ox
-        mx, my = ox + round(cu.x), round(cu.y)  # えらんだ客に目印
-        col = c.WHITE if (pyxel.frame_count // 8) % 2 else c.YELLOW
-        pyxel.tri(mx + 1, my - 7, mx + 6, my - 7, mx + 3, my - 3, col)
+        if cu.floor == floor:  # えらんだ客に目印（別の階にいるときは出さない）
+            mx, my = ox + round(cu.x), round(cu.y)
+            col = c.WHITE if (pyxel.frame_count // 8) % 2 else c.YELLOW
+            pyxel.tri(mx + 1, my - 7, mx + 6, my - 7, mx + 3, my - 3, col)
 
         x, y, w, h = self.rect()
         pyxel.rect(x, y, w, h, c.BLACK)

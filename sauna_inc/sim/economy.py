@@ -29,7 +29,7 @@ def monthly_costs(game):
     if "loyly" in game.lots and game.staff["aufguss"]:
         utility += c.LOYLY_COST[game.loyly]
     wages = sum(s["wage"] for s in game.staff.values() if s)
-    return {"wages": wages, "utility": utility, "rent": c.RENT + maintenance}
+    return {"wages": wages, "utility": utility, "rent": game.rent + maintenance}
 
 
 def loan_limit(game):

@@ -59,7 +59,7 @@ class Panel:
 
     # --- 位置 ---------------------------------------------------------
     def rect(self):
-        top_row = self.lot < c.LOT_COLS  # えらんだ区画が隠れない側に出す
+        top_row = self.lot % c.LOTS_PER_FLOOR < c.LOT_COLS  # えらんだ区画が隠れない側に出す
         y = c.BAR_Y - PANEL_H if top_row else c.HUD_H
         return self.lay.ox, y, c.CORE_W, PANEL_H
 

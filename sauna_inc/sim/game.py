@@ -6,6 +6,8 @@ import const
 from sim import business as biz
 from sim import economy as eco
 from sim import facilities as fa
+from sim import goals
+from sim import location as loc
 from sim import review
 from sim.customer import Customer
 from sim.world import World
@@ -19,8 +21,17 @@ def _step_value(value, rng, direction):
 
 
 class Game:
-    def __init__(self, seed=None):
+    def __init__(self, seed=None, location="lake"):
         self.rng = random.Random(seed)
+        self.location = location
+        self.has_2f = loc.LOCATIONS[location]["second_floor"]
+        self.rank = const.START_RANK
+        self.season_served = 0   # この季節に帰った客（ランキング用）
+        self.season_happy = 0    # そのうち ★4 以上
+        self.goal = 0            # sim/goals.GOALS の何番目に取り組んでいるか
+        self.won = False         # 1 位になったことがある
+        self.boost = None        # 開催中のイベント {"name", "ticks", "arrival", "quality"}
+        self.event_wait = 0      # 熱波師イベントをつぎに開けるまでの月数
         self.tick = 0            # 今月に入ってからのティック数
         self.month = 0           # 開業からの通算月（0 = 1 年目 春の 1 か月目）
         self.funds = const.START_FUNDS
@@ -73,14 +84,27 @@ class Game:
 
     @property
     def business(self):
-        return biz.business(self.lots)
+        return biz.business(self.lots, self.has_2f)
+
+    @property
+    def rent(self):
+        return loc.LOCATIONS[self.location]["rent"]
+
+    def boost_value(self, key):
+        """開催中のイベントの効果。arrival は倍率、quality は上乗せ。"""
+        if self.boost is None:
+            return 1.0 if key == "arrival" else 0.0
+        return self.boost[key]
 
     @property
     def bankrupt(self):
         return self.debt_months >= const.DEBT_MONTHS_LIMIT
 
     def demand(self):
-        return biz.demand(self.lots, self.levels, self.price)
+        d = biz.demand(self.lots, self.levels, self.price, self.has_2f)
+        for ctype, factor in loc.mix(self.location).items():
+            d[ctype] *= factor
+        return d
 
     def fair_price(self, ctype):
         return biz.fair_price(self.lots, self.levels, ctype)
@@ -88,7 +112,8 @@ class Game:
     def arrival_rate(self):
         a, b = const.RATING_ARRIVAL
         rate = const.ARRIVAL_PER_TICK * (a + b * self.rating) * sum(self.demand().values())
-        return rate * const.SEASON_FACTOR[self.season]
+        rate *= loc.LOCATIONS[self.location]["season"][self.season]
+        return rate * self.boost_value("arrival")
 
     def extra_price(self, fac):
         return fa.FACILITIES[fac.kind]["price"]
@@ -230,6 +255,8 @@ class Game:
         cost = self.build_cost(kind)
         if self.lots[lot] is not None or kind not in fa.BUILDABLE or self.funds < cost:
             return False
+        if lot >= const.LOTS_PER_FLOOR and not self.has_2f:
+            return False
         self.funds -= cost
         self.lots[lot], self.levels[lot] = kind, 1
         self._lots_changed()
@@ -251,6 +278,73 @@ class Game:
         self.lots[lot], self.levels[lot] = None, 0
         self._lots_changed()
         return True
+
+    def buy_second_floor(self):
+        if self.has_2f or self.funds < const.SECOND_FLOOR_COST:
+            return False
+        self.funds -= const.SECOND_FLOOR_COST
+        self.has_2f = True
+        self._lots_changed()  # 2 階ができると業態が変わることがある
+        return True
+
+    # --- イベント -----------------------------------------------------
+    def can_hold_event(self):
+        return (self.boost is None and self.event_wait == 0 and self.staff["aufguss"] is not None
+                and self.funds >= const.AUFGUSS_EVENT["cost"])
+
+    def hold_event(self):
+        """熱波師イベントを開く（1 か月、来店とサウナの質が上がる）。"""
+        if not self.can_hold_event():
+            return False
+        ev = const.AUFGUSS_EVENT
+        self.funds -= ev["cost"]
+        self.event_wait = ev["cooldown"]
+        self._start_boost("aufguss", ev["arrival"], ev["quality"])
+        return True
+
+    def _start_boost(self, name, arrival, quality=0.0):
+        self.boost = {"name": name, "ticks": const.EVENT_TICKS, "arrival": arrival, "quality": quality}
+        self.events.append(("event", 0, 0, name))
+
+    def _random_event(self):
+        """月の初めに、たまに起きること。"""
+        r = self.rng.random()
+        if self.boost is None and self.season == 3 and r < const.COLD_WAVE["chance"]:
+            self._start_boost("cold_wave", const.COLD_WAVE["arrival"])
+        elif self.boost is None and self.rating >= const.TV_SHOW["rating"] and r < const.TV_SHOW["chance"]:
+            self._start_boost("tv", const.TV_SHOW["arrival"])
+        elif self.rng.random() < const.BREAKDOWN["chance"]:
+            b = const.BREAKDOWN
+            cost = int(max(b["low"], min(b["high"], self.funds * b["share"])))
+            self.funds -= cost
+            self.events.append(("breakdown", 0, 0, cost))
+
+    # --- ランキングと目標 ---------------------------------------------
+    def score(self):
+        """ランキングの点（0〜100）。★評価・さばいた客の数・満足した客の割合から出す。"""
+        w_rating, w_volume, w_happy = const.RANK_WEIGHTS
+        happy = self.season_happy / self.season_served if self.season_served else 0
+        return (w_rating * (self.rating - 1) / 4
+                + w_volume * min(1.0, self.season_served / const.RANK_VOLUME)
+                + w_happy * happy)
+
+    def _close_season(self):
+        score = self.score()
+        step = (const.RIVAL_TOP - const.RIVAL_BOTTOM) / (const.START_RANK - 2)
+        ahead = sum(const.RIVAL_TOP - i * step > score for i in range(const.START_RANK - 1))
+        old, self.rank = self.rank, 1 + ahead
+        self.season_served = self.season_happy = 0
+        self.events.append(("rank", old, self.rank, self.business))
+        if self.rank == 1 and not self.won:
+            self.won = True
+            self.events.append(("win", 0, 0, self.business))
+
+    def _check_goal(self):
+        goal = goals.current(self)
+        if goal and goal[1](self):
+            self.goal += 1
+            self.funds += goal[2]
+            self.events.append(("goal", 0, 0, goal[0]))
 
     def _lots_changed(self):
         for fac in self.world.sync(self.lots, self.levels):
@@ -276,6 +370,12 @@ class Game:
             self.customers = [cu for cu in self.customers if not cu.done]
         a, b = const.DIRT_DECAY
         self.dirt = max(0.0, self.dirt - (a + b * self.skill("clean")))
+        if self.boost is not None:
+            self.boost["ticks"] -= 1
+            if self.boost["ticks"] <= 0:
+                self.boost = None
+        if self.tick % const.GOAL_CHECK_TICKS == 0:
+            self._check_goal()
 
         self.tick += 1
         if self.tick < const.TICKS_PER_MONTH:
@@ -283,6 +383,10 @@ class Game:
         self.tick = 0
         self.month += 1
         self._close_month()
+        if self.month % const.MONTHS_PER_SEASON == 0:
+            self._close_season()
+        self.event_wait = max(0, self.event_wait - 1)
+        self._random_event()
         return True
 
     def _arrive(self):
@@ -300,6 +404,8 @@ class Game:
         self.dirt = min(100.0, self.dirt + const.DIRT_PER_CUSTOMER)
         fair = self.fair_price(customer.ctype)
         stars = customer.stars(self.price, fair)
+        self.season_served += 1
+        self.season_happy += stars >= 4
         key = review.comment(customer, stars, self, fair)
         self.reviews = (self.reviews + [stars])[-const.REVIEW_WINDOW:]
         self.review_keys = (self.review_keys + [key])[-const.REVIEW_WINDOW:]
@@ -349,7 +455,8 @@ class Game:
     # 店内の客は保存しない。再開すると店は空で、客はまた入ってくる。
     _SAVED = ("tick", "month", "funds", "lots", "levels", "price", "sauna_temp", "water_temp",
               "bath_temp", "loyly", "reviews", "review_keys", "sales", "history", "staff",
-              "candidates", "loan", "dirt", "debt_months")
+              "candidates", "loan", "dirt", "debt_months", "location", "has_2f", "rank",
+              "season_served", "season_happy", "goal", "won", "event_wait")
 
     def to_dict(self):
         data = {name: getattr(self, name) for name in self._SAVED}
@@ -366,13 +473,15 @@ class Game:
             for name in cls._SAVED:
                 default = getattr(game, name)
                 value = data[name]
-                if isinstance(default, bool) or type(value) is not type(default):
-                    if not (isinstance(default, float) and isinstance(value, int)):
+                if type(value) is not type(default):
+                    if not (isinstance(default, float) and type(value) is int):
                         return None
                 setattr(game, name, value)
             game.reviews = [int(s) for s in game.reviews]
             game.levels = [int(v) for v in game.levels]
         except (KeyError, TypeError, ValueError):
+            return None
+        if game.location not in loc.LOCATIONS or not 0 <= game.goal <= len(goals.GOALS):
             return None
         n = len(const.START_LOTS)
         if len(game.lots) != n or len(game.levels) != n or game.lots[const.RECEPTION_LOT] != "reception":

@@ -10,6 +10,7 @@ except ImportError:
     js = None
 
 SAVE_KEY = "sauna_inc_save"
+META_KEY = "sauna_inc_meta"  # 何度遊んでも残るもの（最高順位）
 
 
 def screen_size():
@@ -27,20 +28,32 @@ def is_touch():
     return js is not None and bool(js.window.matchMedia("(pointer: coarse)").matches)
 
 
-def load():
+def load(key=SAVE_KEY):
     if js is None:
         return None
     try:
-        raw = js.localStorage.getItem(SAVE_KEY)
+        raw = js.localStorage.getItem(key)
         return json.loads(raw) if raw else None
     except Exception:  # 保存領域が使えない・中身が壊れている
         return None
 
 
-def save(data):
+def save(data, key=SAVE_KEY):
     if js is None:
         return
     try:
-        js.localStorage.setItem(SAVE_KEY, json.dumps(data))
+        js.localStorage.setItem(key, json.dumps(data))
     except Exception:
         pass
+
+
+def load_best_rank():
+    meta = load(META_KEY)
+    try:
+        return max(1, min(const.START_RANK, int(meta["best_rank"])))
+    except (TypeError, KeyError, ValueError):
+        return const.START_RANK
+
+
+def save_best_rank(rank):
+    save({"best_rank": rank}, META_KEY)

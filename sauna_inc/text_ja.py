@@ -41,8 +41,8 @@ POP_TOTONOU = "ととのった！"
 
 MSG_NOT_YET = "まだ使えません"
 MSG_NO_FUNDS = "資金がたりません"
-MSG_BUILT = "{name}を建てた！"
-MSG_UPGRADED = "{name}を増設した！"
+MSG_BUILT = "{name}が完成！"
+MSG_UPGRADED = "{name}を増設！"
 MSG_DEMOLISHED = "とりこわした"
 MSG_BUSINESS = "業態が{name}に！"
 MSG_CANNOT_DEMOLISH = "受付はこわせません"
@@ -130,3 +130,55 @@ FOCUS_END = "帰る"
 FOCUS_TOTONOI = "ととのい度"
 FOCUS_SATISFACTION = "満足度"
 FOCUS_UNHAPPY = "不満"
+
+# --- M5: 2 階・立地・ランキング・イベント・目標 -------------------------
+BAR_RANK = "{business} {rank}位"
+BTN_FLOOR = ("1F", "2F")
+BTN_ADD_FLOOR = "+2F"
+MSG_FLOOR_CONFIRM = "2階 ¥200,000 もう一度"
+MSG_FLOOR_BUILT = "2階ができた！"
+
+EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！"}
+MSG_EVENT_CONFIRM = "イベント ¥20,000 もう一度"
+MSG_EVENT_NO_STAFF = "熱波師がいません"
+MSG_EVENT_WAIT = "あと{n}か月は開けません"
+MSG_EVENT_BUSY = "いまはイベント中です"
+MSG_BREAKDOWN = "設備故障 -¥{cost:,}"
+MSG_RANK_UP = "{old}位 → {new}位！"
+MSG_RANK_DOWN = "{old}位 → {new}位…"
+MSG_RANK_SAME = "ランキング {new}位"
+
+GOALS = {  # 操作バーに出す。全角 10 字まで
+    "chairs": "外気浴のイスをふやす",
+    "cleaner": "清掃スタッフをやとう",
+    "rating35": "★3.5をめざそう",
+    "build5": "施設を5つにしよう",
+    "rank50": "50位以内をめざそう",
+    "build7": "施設を7つにしよう",
+    "rating40": "★4.0をめざそう",
+    "rank20": "20位以内をめざそう",
+    "floor2": "2階を増築しよう",
+    "rank10": "10位以内をめざそう",
+    "rank1": "めざせ日本一！",
+}
+MSG_GOAL = "目標達成！"
+MSG_GOAL_REWARD = "目標達成！+¥{reward:,}"
+
+LOCATIONS = {  # (名前, 特徴 1, 特徴 2)
+    "lake": ("湖畔", "サウナーが多い", "冬に強く夏に弱い"),
+    "station": ("駅前", "仕事帰りが多い", "家賃が高い"),
+    "town": ("住宅街", "風呂好きと家族", "安定している"),
+    "roadside": ("郊外", "家族連れが多い", "はじめから2階建て"),
+}
+SELECT_TITLE = "どこに店をひらく？"
+SELECT_RENT = "家賃 ¥{rent:,}"
+SELECT_LOCKED = "{rank}位以内で解放"
+SELECT_BEST = "最高順位 {rank}位"
+SELECT_START = "ここではじめる"
+
+WIN_TITLE = "全国ランキング 1位！"
+WIN_SUB = "{business}部門"
+WIN_CONTINUE = "つづける"
+OVER_TITLE = "倒産してしまった…"
+OVER_SUB = "{year}年目 {season} / 最高 {rank}位"
+OVER_RETRY = "さいしょから"

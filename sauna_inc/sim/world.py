@@ -4,7 +4,13 @@ import const as c
 from sim import facilities as fa
 
 
+def floor_of(index):
+    return index // c.LOTS_PER_FLOOR
+
+
 def lot_origin(index):
+    """区画の左上（どの階でも同じ並び）。"""
+    index %= c.LOTS_PER_FLOOR
     col, row = index % c.LOT_COLS, index // c.LOT_COLS
     return c.LOT_X0 + col * (c.LOT_W + c.LOT_GAP), c.LOT_Y[row]
 
@@ -16,15 +22,20 @@ def door_x(index):
 def inside_door(index):
     """出入口を入ってすぐの位置。"""
     x, y = lot_origin(index)
-    top_row = index < c.LOT_COLS
+    top_row = index % c.LOTS_PER_FLOOR < c.LOT_COLS
     return door_x(index), (y + c.LOT_H - c.SPRITE - 2 if top_row else y + 2)
 
 
-def path(from_lot, lane_y, to_lot, dest):
-    """いまの場所から目的地までの経由点。廊下では lane_y の高さを歩く。"""
+def path(from_lot, lane_y, to_lot, dest, floor, to_floor):
+    """いまの場所から目的地までの経由点。廊下では lane_y の高さを歩く。
+
+    階がちがうときは廊下の右端の階段を通る。("floor", 階) は「ここで階を移る」の印。
+    """
     pts = []
     if from_lot is not None:
         pts += [inside_door(from_lot), (door_x(from_lot), lane_y)]
+    if floor != to_floor:
+        pts += [(c.STAIRS_X, lane_y), ("floor", to_floor)]
     if to_lot is not None:
         pts += [(door_x(to_lot), lane_y), inside_door(to_lot)]
     pts.append(dest)
@@ -36,6 +47,7 @@ class Facility:
         self.kind = kind
         self.group = fa.FACILITIES[kind]["group"]
         self.lot = lot
+        self.floor = floor_of(lot)
         self.occupants = []
         self.queue = []  # 廊下で空きを待っている客（先着順）
         self.set_level(level)

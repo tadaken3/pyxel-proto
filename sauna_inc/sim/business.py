@@ -16,13 +16,13 @@ _VALUE = {
 _VALUE_PER_LEVEL = 0.15  # 増設 1 段ごとに、その施設の押し上げが増える割合
 
 
-def business(lots):
+def business(lots, has_2f=True):
     """業態の名前（text_ja.BUSINESS のキー）。"""
     kinds = [k for k in lots if k]
     saunas = sum(k in WARM_KINDS for k in kinds)
     baths = sum(k in BATH_KINDS for k in kinds)
     bath_kinds = len({k for k in kinds if k in BATH_KINDS})
-    if bath_kinds >= 3 and "restaurant" in kinds and "lounge" in kinds:
+    if has_2f and bath_kinds >= 3 and "restaurant" in kinds and "lounge" in kinds:
         return "super"
     if saunas >= 2 and baths == 0:
         return "sauna_spec"
@@ -45,12 +45,12 @@ def fair_price(lots, levels, ctype):
     return total
 
 
-def demand(lots, levels, price):
+def demand(lots, levels, price, has_2f=True):
     """客層ごとの来店の強さ。開業時のサウナーが 1.0。"""
     kinds = set(k for k in lots if k)
     bath_kinds = len(kinds & set(BATH_KINDS))
     has_warm = bool(kinds & set(WARM_KINDS))
-    kind = business(lots)
+    kind = business(lots, has_2f)
     d = dict.fromkeys(TYPES, 0.0)
     if has_warm:
         d["sauner"] = 1.0 + 0.3 * ("loyly" in kinds)

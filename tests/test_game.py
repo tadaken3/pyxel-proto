@@ -12,7 +12,8 @@ def run(game, ticks):
 def test_starts_in_year1_spring_with_movie_values():
     g = Game(1)
     assert (g.year, g.season, g.funds, g.rating) == (1, 0, 50_000, 2.5)
-    assert g.lots == ["sauna", None, "water", "rest", "reception", None, None, None]
+    assert g.lots[:8] == ["sauna", None, "water", "rest", "reception", None, None, None]
+    assert g.lots[8:] == [None] * 8 and not g.has_2f and g.rank == 100
 
 
 def test_month_and_season_advance():
@@ -162,6 +163,8 @@ def test_business_type_follows_what_is_built():
     assert g.business == "sento"
     for lot, kind in ((0, "open_bath"), (1, "soda"), (6, "restaurant"), (7, "lounge")):
         assert g.build(lot, kind)
+    assert g.business == "sento"             # 2 階がないうちはスーパー銭湯にならない
+    assert g.buy_second_floor()
     assert g.business == "super"
     assert ("business", 0, 0, "super") in g.events
 
@@ -352,3 +355,131 @@ def test_save_keeps_management_state():
     g2 = Game.from_dict(__import__("json").loads(__import__("json").dumps(g.to_dict())))
     assert g2 is not None and g2.to_dict() == g.to_dict()
     assert g2.staff["clean"] and g2.loan == g.loan and g2.history == g.history
+
+
+# --- M5: 2 階・立地・ランキング・イベント・小目標 ----------------------
+from sim import goals  # noqa: E402
+from sim import location as loc  # noqa: E402
+
+
+def test_second_floor_must_be_bought_before_building_upstairs():
+    g = rich()
+    assert not g.build(8, "bath")
+    assert g.buy_second_floor() and not g.buy_second_floor()
+    assert g.funds == 10_000_000 - const.SECOND_FLOOR_COST
+    assert g.build(8, "bath") and g.build(13, "lounge")
+    assert g.world.by_lot[8].floor == 1
+
+
+def test_customers_use_the_stairs_and_come_back_down():
+    g = rich(3)
+    g.buy_second_floor()
+    g.demolish(3)                 # 外気浴を 2 階だけにする
+    g.build(11, "rest")
+    seen_upstairs = False
+    for _ in range(MONTH * 3):
+        g.step()
+        for cu in g.customers:
+            seen_upstairs |= cu.floor == 1
+            if cu.state == "use":
+                assert cu.floor == cu.facility.floor
+            if cu.x < 0:          # 入口の外にいるのは 1 階だけ
+                assert cu.floor == 0
+    assert seen_upstairs
+    saved, const.ARRIVAL_PER_TICK = const.ARRIVAL_PER_TICK, 0
+    try:
+        run(g, MONTH * 4)
+    finally:
+        const.ARRIVAL_PER_TICK = saved
+    assert g.guests == 0
+
+
+def test_roadside_starts_with_two_floors_and_higher_rent():
+    lake, road = Game(1), Game(1, "roadside")
+    assert road.has_2f and not lake.has_2f
+    assert road.rent > lake.rent
+    assert eco.monthly_costs(road)["rent"] > eco.monthly_costs(lake)["rent"]
+
+
+def test_locations_change_customer_mix_and_unlock_by_rank():
+    lake, station = Game(1), Game(1, "station")
+    assert station.demand()["worker"] > lake.demand()["worker"]
+    assert loc.unlocked("lake", 100) and not loc.unlocked("station", 100)
+    assert loc.unlocked("station", 50) and not loc.unlocked("roadside", 11)
+    assert loc.unlocked("roadside", 10)
+
+
+def test_rank_updates_each_season_and_better_shops_rank_higher():
+    idle, good = Game(7), rich(7)
+    for lot, kind in ((1, "loyly"), (5, "restaurant"), (6, "lounge")):
+        good.build(lot, kind)
+    for lot in (0, 1, 2, 3, 4):
+        good.upgrade(lot), good.upgrade(lot)
+    for role in const.STAFF_ROLES:
+        good.hire(role)
+    run(idle, MONTH * 3 - 1), run(good, MONTH * 3 - 1)
+    assert idle.rank == good.rank == 100       # 季節末までは変わらない
+    idle.step(), good.step()
+    assert any(e[0] == "rank" for e in good.events)
+    run(idle, MONTH * 9), run(good, MONTH * 9)
+    assert good.rank < idle.rank < 100
+    assert good.season_served < 60             # 季節ごとに数え直している
+
+
+def test_first_place_wins_once():
+    g = Game(1)
+    g.reviews, g.review_keys = [5] * 50, ["good"] * 50
+    g.season_served, g.season_happy = 300, 300
+    g._close_season()
+    assert g.rank == 1 and g.won and ("win", 0, 0, g.business) in g.events
+    g.events.clear()
+    g.season_served, g.season_happy = 300, 300
+    g._close_season()
+    assert not any(e[0] == "win" for e in g.events)
+
+
+def test_aufguss_event_needs_staff_money_and_cooldown():
+    g = rich()
+    assert not g.hold_event()                  # 熱波師がいない
+    g.hire("aufguss")
+    base = g.arrival_rate()
+    assert g.hold_event()
+    assert g.funds == 10_000_000 - const.AUFGUSS_EVENT["cost"]
+    assert g.arrival_rate() > base and g.boost_value("quality") > 0
+    assert not g.hold_event()                  # 開催中
+    run(g, MONTH + 1)
+    assert g.boost is None or g.boost["name"] != "aufguss"
+    assert not g.can_hold_event()              # しばらく開けない
+    run(g, MONTH * 3)
+    assert g.can_hold_event() or g.boost is not None
+
+
+def test_breakdown_costs_money(monkeypatch):
+    monkeypatch.setitem(const.BREAKDOWN, "chance", 1.0)
+    g = Game(1)
+    run(g, MONTH)
+    costs = [e[3] for e in g.events if e[0] == "breakdown"]
+    assert costs and const.BREAKDOWN["low"] <= costs[0] <= const.BREAKDOWN["high"]
+
+
+def test_goals_complete_in_order_with_rewards():
+    g = Game(1)
+    assert goals.current(g)[0] == "chairs"
+    g.funds = 100_000
+    g.upgrade(3)
+    run(g, const.GOAL_CHECK_TICKS + 1)
+    assert goals.current(g)[0] == "cleaner"
+    assert ("goal", 0, 0, "chairs") in g.events or g.goal == 1
+    g.hire("clean")
+    before = g.funds
+    run(g, const.GOAL_CHECK_TICKS + 1)
+    assert g.goal >= 2 and g.funds >= before + 5_000 - 2_000
+    for key, _, _ in goals.GOALS:
+        assert key in text_ja.GOALS
+
+
+def test_every_event_and_location_has_text():
+    for key in ("aufguss", "cold_wave", "tv"):
+        assert key in text_ja.EVENTS
+    for key in loc.LOCATIONS:
+        assert key in text_ja.LOCATIONS

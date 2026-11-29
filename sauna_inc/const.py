@@ -30,10 +30,12 @@ SPEEDS = (1, 2, 4, 0)       # 操作バーのボタンで順に切り替え。0 
 # --- 開業時 -----------------------------------------------------------
 START_FUNDS = 50_000
 START_RATING = 2.5
-START_LOTS = ("sauna", None, "water", "rest", "reception", None, None, None)
+LOTS_PER_FLOOR = LOT_COLS * LOT_ROWS
+FLOORS = 2
+START_LOTS = ("sauna", None, "water", "rest", "reception", None, None, None) + (None,) * LOTS_PER_FLOOR
 RECEPTION_LOT = 4           # 受付はとりこわせない
 
-SAVE_VERSION = 4
+SAVE_VERSION = 5
 
 # --- 客の動き（座標は基準 256 幅、客スプライト 8×8 の左上）---------------
 SPRITE = 8
@@ -46,7 +48,6 @@ PATIENCE_TICKS = 300        # 満員のとき廊下で待てる長さ
 
 # --- 来店 -------------------------------------------------------------
 ARRIVAL_PER_TICK = 0.012    # 来店の強さ 1.0・★2.5・春 のときの来店確率
-SEASON_FACTOR = (1.0, 0.85, 1.0, 1.2)
 SETS_WEIGHTS = (30, 50, 20)   # 希望セット数 1 / 2 / 3 の割合
 SKILL_WEIGHTS = (30, 50, 20)  # ビギナー / ふつう / ガチ勢 の割合
 
@@ -72,6 +73,7 @@ UNHAPPY_LIMIT = 60          # 不満がここまで溜まると満足度の不�
 REVIEW_TOTONOI_WEIGHT = 0.75
 REVIEW_PRICE_PENALTY = 0.4
 REVIEW_WINDOW = 50
+UNPAID_STARS = 2
 REVIEW_PRIOR = 10           # 開業時に ★2.5 の口コミがこの件数あるものとして扱う
 RATING_ARRIVAL = (0.4, 0.24)  # 来店係数 = a + b × ★評価
 PRICE_ELASTICITY = 1.5
@@ -111,7 +113,6 @@ LOYLY_COST = (0, 500, 1_000, 2_000)    # 月あたりのアロマ水・タオル
 LOYLY_NO_STAFF = 0.9        # 熱波師がいないロウリュサウナの質の倍率
 
 # --- 毎月の支出 --------------------------------------------------------
-RENT = 800
 MAINTENANCE_PER_LEVEL = 100
 UTILITY_OTHER = 100         # 温度に関係しない施設 1 つあたり
 UTILITY_WARM = (300, 30, 80)   # (基本, 1℃ あたり, 基準の温度): サウナは熱いほど高い
@@ -143,3 +144,22 @@ LOAN_INTEREST = 0.01        # 月利
 LOAN_REPAY = (0.05, 5_000)  # 毎月の返済 = 残高 × a（最低 b）
 
 COMMENTS_KEPT = 6
+
+# --- 2 階 -------------------------------------------------------------
+STAIRS_X = LOT_X0 + LOT_COLS * (LOT_W + LOT_GAP) - LOT_GAP - SPRITE - 4  # 廊下の右端の階段
+SECOND_FLOOR_COST = 200_000
+
+# --- ランキング（季節末に更新）------------------------------------------
+START_RANK = 100
+RIVAL_TOP, RIVAL_BOTTOM = 87.0, 20.0  # 1 位と 99 位のライバルの点
+RANK_WEIGHTS = (50, 30, 20)   # ★評価 / 来店数 / ★4 以上の割合
+RANK_VOLUME = 130             # 1 季節にこれだけ客をさばくと来店数が満点
+
+# --- イベント ----------------------------------------------------------
+EVENT_TICKS = TICKS_PER_MONTH
+AUFGUSS_EVENT = dict(cost=20_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
+COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
+TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以上）
+BREAKDOWN = dict(chance=0.06, share=0.05, low=3_000, high=30_000)  # 設備故障の修理費
+
+GOAL_CHECK_TICKS = 30
