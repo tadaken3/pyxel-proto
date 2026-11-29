@@ -61,10 +61,8 @@ npm run ios:open
 Xcode が開いたら:
 
 1. 左の一覧でいちばん上の **App** をえらび、**TARGETS > App > Signing & Capabilities** を開く。
-2. **Team** に自分の Apple ID（開発者チーム）をえらぶ。
-3. **Bundle Identifier** を、仮の `com.example.saunainc` から自分のものに変える（例: `com.自分のドメイン.saunainc`）。あとから変えられないので、公開に使う値にする。
-4. 同じ値を、リポジトリ直下の `capacitor.config.json` の `appId` にも書く。
-5. 上のバーで実行先（シミュレータか、つないだ iPhone）をえらび、▶ を押す。
+2. **Team** に自分の Apple ID（開発者チーム）をえらぶ。Bundle Identifier は `tadaken3.saunainc` が入っている。
+3. 上のバーで実行先（シミュレータか、つないだ iPhone）をえらび、▶ を押す。
 
 起動すると Pyxel のロゴと「TOUCH TO START」が出て、タップするとタイトル画面になる。
 
@@ -76,7 +74,7 @@ Xcode が依存パッケージを解決すると、次のファイルができ�
 git add ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 ```
 
-Bundle Identifier を変えた差分（`ios/App/App.xcodeproj/project.pbxproj` と `capacitor.config.json`）も一緒にコミットしてプッシュする。
+Team をえらぶと `ios/App/App.xcodeproj/project.pbxproj` も変わるので、一緒にコミットしてプッシュする。
 
 ## 3. 実機で見てほしいこと
 

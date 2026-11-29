@@ -18,17 +18,19 @@ GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送�
 
 Apple Developer Program（年額 US$99）への登録が済んでいること。
 
-### 1. アプリの識別子を決めて登録する
+### 1. アプリの識別子を登録する
+
+識別子は `tadaken3.saunainc`（プロジェクトに設定済み）。
 
 1. https://developer.apple.com/account/resources/identifiers/list を開く。
 2. ＋ を押し、**App IDs** → **App** をえらぶ。
-3. **Description** に `SAUNA Inc`、**Bundle ID** は **Explicit** にして、自分の識別子を入れる（例: `com.自分のドメイン.saunainc`）。公開後は変えられない。
+3. **Description** に `SAUNA Inc`、**Bundle ID** は **Explicit** にして `tadaken3.saunainc` を入れる。大文字小文字もこのとおりに。
 4. 機能のチェックは何も付けずに登録する。
 
 ### 2. App Store Connect にアプリを作る
 
 1. https://appstoreconnect.apple.com/apps を開く。
-2. ＋ → **新規 App**。プラットフォームは **iOS**、名前は `SAUNA Inc.`（ほかの人が使っていたら別の名前に）、言語は日本語、バンドル ID は上で登録したもの、SKU は `saunainc` など好きな文字列。
+2. ＋ → **新規 App**。プラットフォームは **iOS**、名前は `SAUNA Inc.`（ほかの人が使っていたら別の名前に）、言語は日本語、バンドル ID は上で登録した `tadaken3.saunainc`、SKU は `saunainc` など好きな文字列。
 
 ### 3. API キーを作る
 
@@ -47,7 +49,7 @@ https://developer.apple.com/account の「メンバーシップの詳細」に�
 
 リポジトリの **Settings → Secrets and variables → Actions** を開く。
 
-**Secrets タブ**（New repository secret）に 4 つ:
+**Secrets タブ**（New repository secret）に 4 つ入れる。Variables は使わない。
 
 | 名前 | 入れるもの |
 |---|---|
@@ -55,12 +57,6 @@ https://developer.apple.com/account の「メンバーシップの詳細」に�
 | `ASC_ISSUER_ID` | Issuer ID |
 | `ASC_KEY_P8` | `.p8` ファイルの中身ぜんぶ（`-----BEGIN PRIVATE KEY-----` の行から `-----END PRIVATE KEY-----` の行まで）。テキストエディタで開いてコピーする |
 | `APPLE_TEAM_ID` | チーム ID |
-
-**Variables タブ**（New repository variable）に 1 つ:
-
-| 名前 | 入れるもの |
-|---|---|
-| `IOS_BUNDLE_ID` | ①-1 で登録した識別子 |
 
 Secrets は登録後に中身を見られない（ログにも `***` と出る）。`.p8` ファイルは、登録したら安全な場所に保管するか消す。**チャットやリポジトリには貼らない。**
 
@@ -88,10 +84,10 @@ Actions のログの赤い行を教えてもらえれば、こちらで原因を
 
 | ログに出る内容 | 原因と対処 |
 |---|---|
-| `登録されていません: ...` | ② の Secrets / Variables に入れもれがある |
+| `登録されていません: ...` | ② の Secrets に入れもれがある |
 | `ASC_KEY_P8 は .p8 ファイルの中身…` | `.p8` の中身ではなくファイル名などを入れている |
 | `No profiles for '…' were found` / `Cloud signing permission error` | API キーのアクセスが Admin になっていない |
-| `No suitable application records were found` / `bundle identifier … not found` | ①-2 のアプリが未作成、または `IOS_BUNDLE_ID` が登録した識別子と違う |
+| `No suitable application records were found` / `bundle identifier … not found` | ①-1 の識別子の登録か ①-2 のアプリが未作成、または登録した識別子が `tadaken3.saunainc` と違う |
 | 署名なしのアーカイブを配布用に署名できない、という趣旨のエラー | アーカイブの段階でも署名する方式に切り替える（こちらでワークフローを直す） |
 | `Invalid Pre-Release Train` / `bundle version must be higher` | 同じ版の番号がすでに使われている。もう一度実行すれば番号が進む |
 

@@ -522,7 +522,7 @@ M2 で決めたこと:
 
 ### 7-13. M7 で用意したもの（Mac でのビルドは未実施）
 
-- **iOS プロジェクト**: `ios/`。Capacitor 8 に生成させたもの（依存の解決は Swift Package Manager）。アプリの識別子は仮の `com.example.saunainc`。
+- **iOS プロジェクト**: `ios/`。Capacitor 8 に生成させたもの（依存の解決は Swift Package Manager）。アプリの識別子は `tadaken3.saunainc`。
 - **同梱物の組み立て**: `tools/build_web.sh` がゲーム本体と Pyxel Web の実行環境を `dist/` にまとめ、`npm run ios:prepare` で iOS プロジェクトに取り込む。
 - **Xcode Cloud**: 共有スキーム `App` と、ビルド前に走る `ios/App/ci_scripts/ci_post_clone.sh`（Node の導入 → `npm ci` → `npm run ios:prepare`）。
 - **アプリの設定**: 横持ち固定、ステータスバーなし、全画面、暗号化の申告なし、アイコンと起動画面（`tools/make_ios_art.py` で生成）。

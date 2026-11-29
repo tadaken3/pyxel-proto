@@ -7,7 +7,7 @@
 #
 # 先に登録が必要なもの（手順は docs/ios_testflight.md）:
 #   Secrets:   ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 / APPLE_TEAM_ID
-#   Variables: IOS_BUNDLE_ID
+# アプリの識別子は、プロジェクトに書いてある tadaken3.saunainc を使う。
 name: iOS TestFlight
 
 on:
@@ -35,7 +35,6 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     env:
-      BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -45,7 +44,7 @@ jobs:
       - name: 登録もれの確認
         run: |
           missing=""
-          for name in BUNDLE_ID TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+          for name in TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
             eval "value=\${$name}"
             [ -n "$value" ] || missing="$missing $name"
           done
@@ -65,12 +64,11 @@ jobs:
           npm ci
           npm run ios:prepare
 
-      - name: 識別子とビルド番号を入れる
+      - name: ビルド番号を入れる
         run: |
           proj=ios/App/App.xcodeproj/project.pbxproj
-          sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER = com.example.saunainc;/PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID};/" "$proj"
           sed -i '' "s/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};/" "$proj"
-          grep -c "PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID};" "$proj"
+          grep "PRODUCT_BUNDLE_IDENTIFIER" "$proj" | sort -u
           echo "build number: ${BUILD_NUMBER}"
 
       - name: App Store Connect の API キーを置く
