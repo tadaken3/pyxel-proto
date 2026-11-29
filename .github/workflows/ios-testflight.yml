@@ -55,6 +55,12 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: Apple 側の登録の確認（鍵が通るか、識別子とアプリがあるか）
+        run: |
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography \
+            || python3 -m pip install --quiet pyjwt cryptography
+          python3 tools/check_app_store_connect.py
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -115,6 +121,15 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 60
+
+      - name: 失敗したときの詳しいログ
+        if: failure()
+        run: |
+          for f in "$TMPDIR"/*.xcdistributionlogs/IDEDistribution.standard.log; do
+            [ -f "$f" ] || continue
+            echo "----- $f -----"
+            grep -iE 'error|fail|denied|forbidden|unauthor|not found|status code|agreement' "$f" | cut -c1-400 | tail -n 60 || true
+          done
 
       - name: API キーを消す
         if: always()
