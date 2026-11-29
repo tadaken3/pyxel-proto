@@ -43,7 +43,7 @@ bash と openssl が動くパソコンで行う（Mac / Linux のターミナル
 ### 2. 証明書を発行してもらう
 
 1. https://developer.apple.com/account/resources/certificates/add を開く。
-2. **Apple Distribution** をえらんで Continue。
+2. **Apple Distribution** をえらんで Continue（**iOS Distribution** でもよい）。
 3. **Choose File** で `signing/dist.csr` をえらんで Continue。
 4. **Download** で `distribution.cer` を保存する。
 
@@ -52,7 +52,7 @@ bash と openssl が動くパソコンで行う（Mac / Linux のターミナル
 1. https://developer.apple.com/account/resources/profiles/add を開く。
 2. Distribution の **App Store Connect** をえらんで Continue。
 3. App ID に `tadaken3.saunainc` をえらんで Continue。
-4. いま作った証明書（Apple Distribution、今日の日付）にチェックして Continue。
+4. いま作った証明書（今日作ったもの）にチェックして Continue。
 5. Provisioning Profile Name に `SAUNA Inc App Store` と入れて Generate。
 6. **Download** で `.mobileprovision` ファイルを保存する。
 
@@ -108,7 +108,7 @@ Actions のログの赤い行を教えてもらえれば、こちらで原因を
 | `証明書を読めません` | `IOS_DIST_P12_BASE64` か `IOS_DIST_P12_PASSWORD` の貼り間違い。`tools/ios_signing.sh pack` をやり直して入れ替える |
 | `このプロファイルは tadaken3.saunainc 用ではありません` | ②-3 で別の App ID をえらんでいる |
 | `端末を指定する種類のプロファイルです` | ②-3 で Ad Hoc や Development をえらんでいる。App Store Connect で作り直す |
-| `No signing certificate "Apple Distribution" found` / `doesn't include signing certificate` | プロファイルを作るときにえらんだ証明書と、Secrets に入れた証明書が違う。②-3 からやり直す |
+| `No signing certificate ... found` / `doesn't include signing certificate` | プロファイルを作るときにえらんだ証明書と、Secrets に入れた証明書が違う。②-3 からやり直す |
 | `Invalid Pre-Release Train` / `bundle version must be higher` | 同じ番号がすでに使われている。もう一度実行すれば番号が進む |
 
 ## 参考: ほかのやり方

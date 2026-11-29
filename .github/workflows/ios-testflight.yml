@@ -107,7 +107,11 @@ jobs:
             || { echo "::error::証明書を読めません。IOS_DIST_P12_BASE64 と IOS_DIST_P12_PASSWORD を確認（tools/ios_signing.sh pack の出力）"; exit 1; }
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          # 証明書の種類（Apple Distribution / iOS Distribution）によらず使えるよう、指紋で指定する
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/^ *1\)/ {print $2}')
+          [ -n "$identity" ] || { echo "::error::キーチェーンに署名用の証明書が見つかりません"; exit 1; }
           security find-identity -v -p codesigning "$keychain" | sed -E 's/[0-9A-F]{40}/<hash>/'
+          echo "SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
 
           # プロファイルの中身を読んで、Xcode が探す場所に置く
           security cms -D -i "$work/app.mobileprovision" > "$work/profile.plist" \
@@ -154,7 +158,7 @@ jobs:
             <key>destination</key><string>upload</string>
             <key>signingStyle</key><string>manual</string>
             <key>teamID</key><string>${TEAM_ID}</string>
-            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>signingCertificate</key><string>${SIGNING_IDENTITY}</string>
             <key>provisioningProfiles</key>
             <dict>
               <key>tadaken3.saunainc</key><string>${PROFILE_NAME}</string>
