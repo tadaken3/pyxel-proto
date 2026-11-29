@@ -4,7 +4,7 @@ import pyxel
 
 import const as c
 import text_ja as t
-from view import rooms
+from view import rooms, sprites
 from view.layout import Layout, hit
 
 
@@ -17,6 +17,7 @@ class MainView:
         self.speed_index = 0
         self.message = None       # 操作バーに一時的に出す文
         self.message_until = 0
+        self.popups = []          # [x, y, 文, 色, 残りフレーム]
 
     @property
     def speed(self):
@@ -36,6 +37,16 @@ class MainView:
         self.message = text
         self.message_until = pyxel.frame_count + frames
 
+    def on_events(self, events):
+        """sim で起きたこと（支払い・ととのった）を画面の演出にする。"""
+        for kind, x, y, amount in events:
+            if kind == "pay":
+                # 受付の金額表示は 1 つだけ。速度を上げても重なって読めなくならないように
+                self.popups = [p for p in self.popups if p[3] != c.YELLOW]
+                self.popups.append([x - 8, y - 8, t.POP_PAY.format(amount=amount), c.YELLOW, 30])
+            elif kind == "totonou":
+                self.popups.append([x - 20, y - 12, t.POP_TOTONOU, c.WHITE, 60])
+
     # --- 描画 ---------------------------------------------------------
     def draw(self):
         pyxel.cls(c.TEAL)
@@ -47,6 +58,8 @@ class MainView:
                 rooms.empty(x, y, w, h, i)
             else:
                 rooms.DRAWERS[kind](x, y, w, h, pyxel.frame_count)
+        self._draw_guests()
+        self._draw_popups()
         if self.selected is not None:
             self._draw_selection(self.selected)
         self._draw_hud()
@@ -76,6 +89,23 @@ class MainView:
                 pyxel.rect(dx, ly + lh - 1, c.DOOR_W, y - (ly + lh) + 1, c.PEACH)
             else:
                 pyxel.rect(dx, y + h, c.DOOR_W, ly - (y + h) + 1, c.PEACH)
+
+    def _draw_guests(self):
+        ox = self.lay.ox
+        for cu in sorted(self.game.customers, key=lambda cu: cu.y):
+            in_water = cu.state == "use" and cu.kind == "water"
+            sprites.draw_guest(ox + round(cu.x), round(cu.y), cu.look, in_water)
+
+    def _draw_popups(self):
+        ox = self.lay.ox
+        for p in self.popups:
+            x, y, text, col, left = p
+            x, y = ox + round(x), round(y)
+            pyxel.rect(x - 2, y, self.font.text_width(text) + 3, 12, c.NAVY)  # 読みやすいよう下地を敷く
+            self._text(x, y + 1, text, col)
+            p[1] -= 0.3
+            p[4] = left - 1
+        self.popups = [p for p in self.popups if p[4] > 0]
 
     def _draw_selection(self, index):
         x, y, w, h = self.lay.lot(index)

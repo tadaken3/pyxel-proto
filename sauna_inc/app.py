@@ -25,7 +25,9 @@ class App:
         if pyxel.btnp(pyxel.MOUSE_BUTTON_LEFT):
             self.view.tap(pyxel.mouse_x, pyxel.mouse_y)
         for _ in range(self.view.speed):
-            if self.game.step():  # 月が替わった
+            month_changed = self.game.step()
+            self.view.on_events(self.game.events)
+            if month_changed:
                 plat.save(self.game.to_dict())
 
     def draw(self):

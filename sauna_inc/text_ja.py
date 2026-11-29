@@ -20,5 +20,8 @@ BTN_MANAGE = "経営"
 BTN_EVENT = "イベント"
 BTN_PAUSED = "停止"
 
+POP_PAY = "+¥{amount:,}"
+POP_TOTONOU = "ととのった！"
+
 MSG_HINT = "区画をタップ"
 MSG_NOT_YET = "まだ使えません"
