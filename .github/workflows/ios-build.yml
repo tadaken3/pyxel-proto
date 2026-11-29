@@ -71,16 +71,35 @@ jobs:
           APP=$(find build/Build/Products -name 'App.app' -maxdepth 3 | head -1)
           xcrun simctl install "$UDID" "$APP"
           BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
-          xcrun simctl launch "$UDID" "$BUNDLE"
           mkdir -p shots
-          for t in 5 20 45; do
-            sleep $(( t == 5 ? 5 : (t == 20 ? 15 : 25) ))
+          # アプリ内ブラウザの console 出力（Capacitor が標準出力に流す）を記録する
+          xcrun simctl launch --console-pty "$UDID" "$BUNDLE" > shots/console.txt 2>&1 &
+          for t in 10 30 60; do
+            sleep $(( t == 10 ? 10 : (t == 30 ? 20 : 30) ))
             xcrun simctl io "$UDID" screenshot "shots/launch_${t}s.png"
           done
-          # アプリ内ブラウザのエラーが出ていないか（出ていても失敗にはしない。成果物で見る）
-          xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "App"' --style compact \
-            | grep -iE 'error|exception|failed|pyodide|pyxel|⚡️' | tail -n 80 > shots/app_log.txt || true
-          cat shots/app_log.txt
+          echo "----- console -----"
+          grep -vE '^\s*$' shots/console.txt | cut -c1-300 | tail -n 80 || true
+
+      - name: スクリーンショットの中身をログに出す（画像を開かずに確認できるように）
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          RAMP = " .:-=+*#%@"
+          for path in sorted(Path("shots").glob("*.png")):
+              im = Image.open(path).convert("RGB")
+              if im.height > im.width:  # 横持ちのアプリ。縦で撮れていたら回す
+                  im = im.rotate(90, expand=True)
+              colors = im.resize((200, 92)).getcolors(200 * 92) or []
+              top = sorted(colors, reverse=True)[:6]
+              print(f"== {path.name} size={im.size} colors={len(colors)}")
+              print("   top colors:", ", ".join(f"#{r:02x}{g:02x}{b:02x} {n * 100 // (200 * 92)}%" for n, (r, g, b) in top))
+              small = im.convert("L").resize((110, 25))
+              for y in range(small.height):
+                  print("   " + "".join(RAMP[small.getpixel((x, y)) * (len(RAMP) - 1) // 255] for x in range(small.width)))
+          PY
 
       - uses: actions/upload-artifact@v4
         if: always()
