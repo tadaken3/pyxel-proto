@@ -1,6 +1,7 @@
 """施設の位置・定員・行列と、客が歩く経路。Pyxel には依存しない。"""
 
 import const as c
+from sim import facilities as fa
 
 
 def lot_origin(index):
@@ -31,13 +32,22 @@ def path(from_lot, lane_y, to_lot, dest):
 
 
 class Facility:
-    def __init__(self, kind, lot):
+    def __init__(self, kind, lot, level):
         self.kind = kind
+        self.group = fa.FACILITIES[kind]["group"]
         self.lot = lot
-        ox, oy = lot_origin(lot)
-        self.spots = [(ox + dx, oy + dy) for dx, dy in c.SPOTS[kind]]
-        self.occupants = [None] * len(self.spots)
+        self.occupants = []
         self.queue = []  # 廊下で空きを待っている客（先着順）
+        self.set_level(level)
+
+    def set_level(self, level):
+        self.level = level
+        ox, oy = lot_origin(self.lot)
+        self.spots = [(ox + dx, oy + dy) for dx, dy in fa.spots(self.kind, level)]
+        self.occupants += [None] * (len(self.spots) - len(self.occupants))
+        for i, cu in enumerate(self.occupants):  # 増設で席の位置が変わったら座り直す
+            if cu is not None and cu.state == "use":
+                cu.x, cu.y = map(float, self.spots[i])
 
     @property
     def capacity(self):
@@ -46,6 +56,14 @@ class Facility:
     @property
     def used(self):
         return sum(o is not None for o in self.occupants)
+
+    @property
+    def quality(self):
+        return fa.quality(self.kind, self.level)
+
+    @property
+    def use_ticks(self):
+        return fa.use_ticks(self.kind, self.level)
 
     def free_spot(self):
         for i, o in enumerate(self.occupants):
@@ -59,12 +77,37 @@ class Facility:
 
 
 class World:
-    def __init__(self, lots):
-        self.facilities = [Facility(kind, i) for i, kind in enumerate(lots) if kind]
+    def __init__(self, lots, levels):
+        self.by_lot = {}
+        self.sync(lots, levels)
 
-    def pick(self, kind):
-        """その種類の施設のうち、いちばん空いているもの。なければ None。"""
-        found = [f for f in self.facilities if f.kind == kind]
+    @property
+    def facilities(self):
+        return list(self.by_lot.values())
+
+    def sync(self, lots, levels):
+        """区画の内容に合わせて施設を作り直す。なくなった施設を返す。"""
+        removed = []
+        for i, kind in enumerate(lots):
+            fac = self.by_lot.get(i)
+            if fac is not None and fac.kind != kind:
+                removed.append(self.by_lot.pop(i))
+                fac = None
+            if kind and fac is None:
+                self.by_lot[i] = Facility(kind, i, levels[i])
+            elif kind and fac.level != levels[i]:
+                fac.set_level(levels[i])
+        return removed
+
+    def kinds(self):
+        return {f.kind for f in self.by_lot.values()}
+
+    def pick(self, kinds):
+        """kinds のどれかの施設を 1 つ選ぶ。空きがあれば質の高いもの、なければ行列の短いもの。"""
+        found = [f for f in self.by_lot.values() if f.kind in kinds]
         if not found:
             return None
-        return min(found, key=lambda f: (f.used + len(f.queue)) / f.capacity)
+        free = [f for f in found if f.free_spot() is not None and not f.queue]
+        if free:
+            return max(free, key=lambda f: (f.quality, -f.used / f.capacity))
+        return min(found, key=lambda f: len(f.queue) / f.capacity)

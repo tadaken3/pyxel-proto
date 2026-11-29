@@ -6,6 +6,7 @@ import const as c
 import text_ja as t
 from view import rooms, sprites
 from view.layout import Layout, hit
+from view.panel import Panel
 
 
 class MainView:
@@ -18,20 +19,28 @@ class MainView:
         self.message = None       # 操作バーに一時的に出す文
         self.message_until = 0
         self.popups = []          # [x, y, 文, 色, 残りフレーム]
+        self.panel = Panel(game, self.lay, font, self.flash)
 
     @property
     def speed(self):
-        return c.SPEEDS[self.speed_index]
+        """1 フレームに進めるティック数。パネルを開いている間は止まる。"""
+        return 0 if self.panel.is_open else c.SPEEDS[self.speed_index]
 
     # --- 入力 ---------------------------------------------------------
     def tap(self, px, py):
         lay = self.lay
+        if self.panel.tap(px, py):
+            return
         if hit(lay.btn_speed, px, py):
             self.speed_index = (self.speed_index + 1) % len(c.SPEEDS)
         elif hit(lay.btn_manage, px, py) or hit(lay.btn_event, px, py):
             self.flash(t.MSG_NOT_YET)
         else:
             self.selected = lay.lot_at(px, py)  # 区画の外なら選択解除
+            if self.selected is None:
+                self.panel.close()
+            else:
+                self.panel.open(self.selected)
 
     def flash(self, text, frames=45):
         self.message = text
@@ -46,6 +55,8 @@ class MainView:
                 self.popups.append([x - 8, y - 8, t.POP_PAY.format(amount=amount), c.YELLOW, 30])
             elif kind == "totonou":
                 self.popups.append([x - 20, y - 12, t.POP_TOTONOU, c.WHITE, 60])
+            elif kind == "business":
+                self.flash(t.MSG_BUSINESS.format(name=t.BUSINESS[amount]), 90)
 
     # --- 描画 ---------------------------------------------------------
     def draw(self):
@@ -57,11 +68,12 @@ class MainView:
             if kind is None:
                 rooms.empty(x, y, w, h, i)
             else:
-                rooms.DRAWERS[kind](x, y, w, h, pyxel.frame_count)
+                rooms.DRAWERS[kind](x, y, w, h, pyxel.frame_count, self.game.levels[i])
         self._draw_guests()
         self._draw_popups()
         if self.selected is not None:
             self._draw_selection(self.selected)
+        self.panel.draw()
         self._draw_hud()
         self._draw_bar()
 
@@ -93,7 +105,7 @@ class MainView:
     def _draw_guests(self):
         ox = self.lay.ox
         for cu in sorted(self.game.customers, key=lambda cu: cu.y):
-            in_water = cu.state == "use" and cu.kind == "water"
+            in_water = cu.state == "use" and cu.facility.group in ("water", "bath")
             sprites.draw_guest(ox + round(cu.x), round(cu.y), cu.look, in_water)
 
     def _draw_popups(self):
@@ -148,7 +160,7 @@ class MainView:
         self._button(lay.btn_event, t.BTN_EVENT)
 
         x, y, w, h = lay.btn_speed
-        if self.speed == 0:
+        if c.SPEEDS[self.speed_index] == 0:
             self._button(lay.btn_speed, None, c.PURPLE)
             pyxel.rect(x + 5, y + 5, 2, 7, c.WHITE)
             pyxel.rect(x + 9, y + 5, 2, 7, c.WHITE)
@@ -156,13 +168,13 @@ class MainView:
         else:
             self._button(lay.btn_speed, None)
             pyxel.tri(x + 7, y + 4, x + 7, y + 12, x + 13, y + 8, c.WHITE)
-            self._text(x + 19, y + 3, f"×{self.speed}", c.WHITE)
+            self._text(x + 19, y + 3, f"×{c.SPEEDS[self.speed_index]}", c.WHITE)
 
         mx, my, mw, _ = lay.msg_area
         if self.message and pyxel.frame_count < self.message_until:
             text, col = self.message, c.PINK
-        elif self.selected is not None:
-            text, col = self._lot_text(self.selected)[1], c.WHITE
+        elif self.panel.is_open:
+            text, col = self.panel.description(), c.WHITE
         else:
-            text, col = t.MSG_HINT, c.GRAY
+            text, col = t.BUSINESS[self.game.business], c.LIME
         self._text(mx + (mw - self.font.text_width(text)) // 2, my + 3, text, col)
