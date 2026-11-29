@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Pyxel Web の実行環境一式を sauna_inc/vendor/ に取得し、通信なしで起動できるように書き換える。
 # 取得物は git に入れない（.gitignore 済み）。iOS アプリにはこの vendor/ ごと同梱する。
+# 必要なもの: curl、Node.js（npm）。
 set -euo pipefail
 
 PYXEL_VERSION=3.0.5
@@ -33,16 +34,19 @@ done
 rm -rf "$TMP"
 
 # 外部サーバーの読み込み先を、同梱したファイルに向け直す。
-python3 - <<'PY'
-import re
-s = open("pyxel.js", encoding="utf-8").read()
-s, a = re.subn(r'const PYODIDE_URL = `[^`]*`;',
-    'const PYODIDE_URL = new URL(`pyodide/v${PYODIDE_VERSION}/pyodide.js`, document.currentScript.src).href;', s)
-s, b = re.subn(r'const PYODIDE_PACKAGE_URL = `[^`]*`;',
-    'const PYODIDE_PACKAGE_URL = new URL(`pyodide/v${PYODIDE_VERSION}/`, document.currentScript.src).href;', s)
-assert a == 1 and b == 1, "pyxel.js の書き換え箇所が見つかりません"
-open("pyxel.js", "w", encoding="utf-8").write(s)
-PY
+node - <<'JS'
+const fs = require("fs");
+let s = fs.readFileSync("pyxel.js", "utf8");
+const swap = (pattern, replacement) => {
+  if (!pattern.test(s)) { console.error("pyxel.js の書き換え箇所が見つかりません: " + pattern); process.exit(1); }
+  s = s.replace(pattern, replacement);
+};
+swap(/const PYODIDE_URL = `[^`]*`;/,
+  "const PYODIDE_URL = new URL(`pyodide/v${PYODIDE_VERSION}/pyodide.js`, document.currentScript.src).href;");
+swap(/const PYODIDE_PACKAGE_URL = `[^`]*`;/,
+  "const PYODIDE_PACKAGE_URL = new URL(`pyodide/v${PYODIDE_VERSION}/`, document.currentScript.src).href;");
+fs.writeFileSync("pyxel.js", s);
+JS
 
 echo "OK: $DEST"
 du -sh "$DEST"

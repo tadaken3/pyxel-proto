@@ -163,3 +163,4 @@ TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以�
 BREAKDOWN = dict(chance=0.06, share=0.05, low=3_000, high=30_000)  # 設備故障の修理費
 
 GOAL_CHECK_TICKS = 30
+AUTOSAVE_FRAMES = 10 * FPS  # 月末のほかに、この間隔でもセーブする（アプリが急に閉じられても失うのは数秒）

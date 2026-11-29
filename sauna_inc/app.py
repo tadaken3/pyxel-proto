@@ -5,6 +5,7 @@ import pyxel
 import audio
 import const
 import device as plat
+import text_ja as t
 from sim.game import Game
 from view import sprites
 from view.main_view import MainView
@@ -28,6 +29,7 @@ class App:
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
         self.game = None
         self.scene = None  # Title / Select / MainView のどれか
+        self.waiting = False  # アプリが裏から戻った。タップされるまで止めておく
         self._show_title()
         print(f"[sauna] start screen={self.w}x{h} best_rank={self.meta['best_rank']}")
         pyxel.run(self.update, self.draw)
@@ -51,8 +53,18 @@ class App:
 
     # --- 毎フレーム ---------------------------------------------------
     def update(self):
-        audio.update_bgm()
         tapped = pyxel.btnp(pyxel.MOUSE_BUTTON_LEFT)
+        if plat.took_hidden():  # アプリが裏に回っていた
+            if self.game is not None:
+                plat.save(self.game.to_dict())
+            self.waiting = True
+            return
+        if self.waiting:  # このタップで音も鳴らし直される（index.html）
+            self.waiting = not tapped
+            return
+        audio.update_bgm()
+        if self.game is not None and pyxel.frame_count % const.AUTOSAVE_FRAMES == 0:
+            plat.save(self.game.to_dict())
         if tapped:
             audio.play("tap")
         px, py = pyxel.mouse_x, pyxel.mouse_y
@@ -118,3 +130,9 @@ class App:
 
     def draw(self):
         self.scene.draw()
+        if self.waiting:
+            tw = self.font.text_width(t.RESUME)
+            x, y = (self.w - tw) // 2, const.CORE_H // 2 - 6
+            pyxel.rect(x - 10, y - 8, tw + 20, 27, const.BLACK)
+            pyxel.rectb(x - 10, y - 8, tw + 20, 27, const.YELLOW)
+            pyxel.text(x, y, t.RESUME, const.WHITE, self.font)

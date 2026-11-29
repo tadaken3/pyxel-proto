@@ -2,7 +2,7 @@
 
 設計は [docs/sauna_inc_design.md](../docs/sauna_inc_design.md)。
 
-現在は M6（仕上げ）まで。タイトル画面から始まり、立地をえらんで店をひらき、季節ごとの全国ランキングで 1 位をめざす。PC とブラウザで最初から最後まで遊べる。iOS アプリ化（M7）はこれから。
+現在は M6（仕上げ）まで。タイトル画面から始まり、立地をえらんで店をひらき、季節ごとの全国ランキングで 1 位をめざす。PC とブラウザで最初から最後まで遊べる。iOS アプリ用のプロジェクト（`ios/`）も入っているが、Mac でのビルドはまだ試していない。
 
 ## 遊び方
 
@@ -16,11 +16,11 @@
 | 時間の速さ | 右下のボタン（×1 → ×2 → ×4 → 停止） |
 | 音のオンオフ・タイトルにもどる | ［経営］→［その他］ |
 
-月末と、タイトルにもどるときに自動でセーブされる。
+遊んでいる間は 10 秒ごとと月末に、自動でセーブされる。
 
 ## 準備（最初に 1 回）
 
-Pyxel Web の実行環境を `vendor/` に取得する。通信なしで起動できるように読み込み先も書き換える。Node.js（npm）と Python 3 が必要。
+Pyxel Web の実行環境を `vendor/` に取得する。通信なしで起動できるように読み込み先も書き換える。Node.js（npm）と curl が必要。
 
 ```bash
 ./tools/fetch_pyxel_web.sh
@@ -65,29 +65,6 @@ python3 tools/balance.py 5 1 play
    - タップ後にページを再読み込みして「前回の保存」の回数が残っているか
    - 赤い枠が画面の四辺すべてに見えているか
 
-## iOS アプリに包む（Mac と Xcode が必要・未検証）
+## iOS アプリにする
 
-この手順はまだ実際に試していない。Capacitor の標準的な手順をそのまま書いたもの。
-
-```bash
-npm init -y
-```
-
-```bash
-npm install @capacitor/core @capacitor/cli @capacitor/ios
-```
-
-```bash
-npx cap init "SAUNA Inc." com.example.saunainc --web-dir sauna_inc
-```
-
-```bash
-npx cap add ios
-```
-
-```bash
-npx cap open ios
-```
-
-Xcode が開いたら、署名（Signing & Capabilities）に自分の Apple ID を設定し、iPhone をつないで実行する。
-`com.example.saunainc` は仮の ID なので、公開前に自分のものに変える。
+手順は [docs/ios_build.md](../docs/ios_build.md)。Mac にクローンして Xcode でビルドし、Xcode Cloud を設定するまでを書いている。

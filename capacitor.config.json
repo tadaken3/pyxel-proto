@@ -1,0 +1,11 @@
+{
+  "appId": "com.example.saunainc",
+  "appName": "SAUNA Inc.",
+  "webDir": "dist",
+  "backgroundColor": "#202224",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#202224"
+  }
+}

@@ -24,6 +24,19 @@ def screen_size():
     return max(const.CORE_W, min(const.MAX_W, width)), const.CORE_H
 
 
+def took_hidden():
+    """アプリが裏に回っていたら True（1 度だけ）。index.html が立てた印を読む。"""
+    if js is None:
+        return False
+    try:
+        if js.window.saunaHidden:
+            js.window.saunaHidden = False
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def is_touch():
     return js is not None and bool(js.window.matchMedia("(pointer: coarse)").matches)
 
