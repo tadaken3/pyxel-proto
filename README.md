@@ -15,5 +15,6 @@ python3 -m http.server 8000 --directory sauna_inc
 
 - [遊び方・開発手順](sauna_inc/README.md)
 - [ゲーム設計](docs/sauna_inc_design.md)
+- [コンセプト改訂（版 4 案）](docs/sauna_inc_concept.md)
 - [iOSビルド](docs/ios_build.md)
 - [TestFlight配信](docs/ios_testflight.md)
