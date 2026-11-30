@@ -80,6 +80,22 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: いちばん新しい正式版の Xcode を使う（App Store の SDK の決まり ITMS-90725 に合わせる）
+        run: |
+          latest=$(python3 - <<'PY'
+          import glob, re
+          apps = [a for a in glob.glob("/Applications/Xcode_*.app") if re.fullmatch(r".*/Xcode_[0-9.]+\.app", a)]
+          key = lambda a: [int(n) for n in re.findall(r"[0-9]+", a.rsplit("/", 1)[1])]
+          print(max(apps, key=key) if apps else "")
+          PY
+          )
+          if [ -n "$latest" ]; then sudo xcode-select -s "$latest/Contents/Developer"; fi
+          xcodebuild -version
+          major=$(xcodebuild -version | awk 'NR==1 {split($2, v, "."); print v[1]}')
+          if [ "$major" -lt 27 ]; then
+            echo "::warning::Xcode ${major} でビルドしています。2027 年 4 月からは Xcode 27（iOS 27 SDK）以降でないと App Store Connect に送れません"
+          fi
+
       - name: Apple 側の登録の確認（鍵が通るか、識別子とアプリがあるか）
         run: |
           python3 -m pip install --quiet --break-system-packages pyjwt cryptography \
