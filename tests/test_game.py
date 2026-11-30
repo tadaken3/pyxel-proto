@@ -998,3 +998,18 @@ def test_money_stays_whole_yen():
     g.set_stove(SAUNA, "gas"), g.expand(SAUNA, "w"), g.set_stove(SAUNA, "stone")
     run(g, MONTH)
     assert type(g.funds) is int and type(g.stove_cost(SAUNA, "wood")) is int
+
+
+def test_no_argument_hides_the_pyxel_module():
+    """pyxel を px と呼ぶファイルで、引数にも px を使うと、pyxel のつもりで数字を見てしまう（はじめからで落ちた）。"""
+    import ast
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "sauna_inc"
+    for path in root.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        aliases = {a.asname for node in ast.walk(tree) if isinstance(node, ast.Import)
+                   for a in node.names if a.name == "pyxel" and a.asname}
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.Lambda)):
+                names = {arg.arg for arg in node.args.args}
+                assert not names & aliases, (path.name, getattr(node, "name", "lambda"), names & aliases)
