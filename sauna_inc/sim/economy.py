@@ -30,7 +30,8 @@ def monthly_costs(game):
     if "loyly" in game.kinds and game.staff["aufguss"]:
         utility += c.LOYLY_COST[game.loyly]
     wages = round(sum(s["wage"] for s in game.staff.values() if s) * c.HOURS_WAGE[game.hours])  # 深夜の割増
-    return {"wages": wages, "utility": utility, "rent": game.rent + maintenance}
+    storage = c.STORAGE_PER_ITEM * sum(game.stock.values())  # グッズの保管代
+    return {"wages": wages, "utility": utility, "rent": game.rent + maintenance + storage}
 
 
 def loan_limit(game):

@@ -32,12 +32,12 @@ class Select:
     def _start(self):
         return self.ox + 68, 106, 120, 20
 
-    def tap(self, px, py):
-        """「ここではじめる」が押されたら、えらんだ立地を返す。"""
+    def tap(self, tx, ty):
+        """「ここではじめる」が押されたら、えらんだステージを返す。（px はこのファイルでは pyxel のこと）"""
         for i, key in enumerate(loc.ORDER):
-            if hit(self._card(i), px, py) and loc.unlocked(key, self.cleared):
+            if hit(self._card(i), tx, ty) and loc.unlocked(key, self.cleared):
                 self.chosen = key
-        return self.chosen if hit(self._start(), px, py) else None
+        return self.chosen if hit(self._start(), tx, ty) else None
 
     def _center(self, rect, y, s, col):
         x, _, w, _ = rect

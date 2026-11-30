@@ -27,3 +27,10 @@ def no_random_stove_breakdowns(monkeypatch):
     """マナーによるストーブの故障（ランダムな出費）は、専用のテスト以外では起こさない。"""
     import const
     monkeypatch.setattr(const, "STOVE_BREAK", (0.0, 0.0, 80))
+
+
+@pytest.fixture(autouse=True)
+def rivals_stay_still(monkeypatch):
+    """ライバルの動き（ランダム）は、専用のテスト以外では起こさない。"""
+    from sim import rivals
+    monkeypatch.setattr(rivals, "ACTION_CHANCE", 0.0)

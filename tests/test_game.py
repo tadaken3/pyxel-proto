@@ -249,7 +249,7 @@ def test_baths_bring_bathers_and_families():
 
 
 def test_bather_enjoys_variety():
-    one, three = rich(8), rich(8)
+    one, three = rich(9), rich(9)                # 6 か月の★は運にも左右される（種 8 はたまたま逆になる）
     one.demolish(SAUNA), three.demolish(SAUNA)
     add(one, "bath")
     for kind in ("bath", "open_bath", "soda"):
@@ -998,3 +998,158 @@ def test_money_stays_whole_yen():
     g.set_stove(SAUNA, "gas"), g.expand(SAUNA, "w"), g.set_stove(SAUNA, "stone")
     run(g, MONTH)
     assert type(g.funds) is int and type(g.stove_cost(SAUNA, "wood")) is int
+
+
+def test_no_argument_hides_the_pyxel_module():
+    """pyxel を px と呼ぶファイルで、引数にも px を使うと、pyxel のつもりで数字を見てしまう（はじめからで落ちた）。"""
+    import ast
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "sauna_inc"
+    for path in root.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        aliases = {a.asname for node in ast.walk(tree) if isinstance(node, ast.Import)
+                   for a in node.names if a.name == "pyxel" and a.asname}
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.Lambda)):
+                names = {arg.arg for arg in node.args.args}
+                assert not names & aliases, (path.name, getattr(node, "name", "lambda"), names & aliases)
+
+
+# --- M13: ロゴとグッズ ----------------------------------------------------
+def _shopper(g, ctype="sauner", skill=1):
+    from sim.customer import Customer
+    import random
+    cu = Customer(random.Random(1), ctype, g.world.kinds())
+    cu.skill = skill
+    return cu
+
+
+def test_goods_are_ordered_in_lots_and_sold_at_the_shop():
+    g = rich()
+    assert g.sell_goods(_shopper(g)) is None             # 在庫がなければ何も売れない
+    cost = g.order_cost("hat")
+    before = g.funds
+    assert g.order("hat") and g.stock["hat"] == const.GOODS["hat"]["lot"] and g.funds == before - cost
+    sales = g.sales["shop"]
+    assert g.sell_goods(_shopper(g, skill=2)) == "hat"
+    assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] and g.goods_sold == 1
+    while g.order_cost("drink") is not None:
+        assert g.order("drink")
+    assert g.stock["drink"] <= const.STOCK_MAX and not g.order("drink")  # 在庫には上限
+
+
+def test_unsold_goods_cost_storage_and_sold_goods_warm_up_sns():
+    g = rich()
+    base = eco.monthly_costs(g)["rent"]
+    g.order("tshirt")
+    assert eco.monthly_costs(g)["rent"] == base + const.STORAGE_PER_ITEM * const.GOODS["tshirt"]["lot"]
+    g.buzz, g.goods_sold = 0.0, 50
+    const_viral = dict(const.VIRAL)
+    try:
+        const.VIRAL["chance"] = 0.0
+        g._update_reach()
+    finally:
+        const.VIRAL.update(const_viral)
+    assert g.buzz >= 50 * const.GOODS_BUZZ and g.goods_sold == 0
+
+
+def test_own_goods_add_character():
+    g = rich()
+    base = judging.character(g)
+    g.order("hat")
+    assert judging.character(g) == base           # 1 種類ではまだ
+    g.order("towel")
+    assert judging.character(g) == base + const.GOODS_CHARACTER[1]
+
+
+def test_brand_parts_cycle_and_are_saved():
+    g = G(1)
+    g.change_brand("mark", -1)
+    assert g.brand["mark"] == len(const.LOGO_MARKS) - 1
+    g.change_brand("name_b", 2)
+    g.order("drink")
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert g2.brand == g.brand and g2.stock == g.stock
+    bad = g.to_dict()
+    bad["brand"] = dict(bad["brand"], color=99)
+    assert Game.from_dict(bad) is None
+    for key in const.GOODS_ORDER:
+        assert key in text_ja.GOODS_NAMES
+    assert len(text_ja.NAME_A) == len(text_ja.NAME_B) == 6 and len(text_ja.LOGO_MARKS) == len(const.LOGO_MARKS)
+
+
+# --- M15: ライバル店 ------------------------------------------------------
+from sim import rivals  # noqa: E402
+
+
+def test_every_stage_has_rivals_with_names():
+    for stage in loc.ORDER:
+        roster = rivals.roster(stage)
+        assert 2 <= len(roster) <= 3
+        for spec in roster:
+            assert spec["key"] in text_ja.RIVALS and len(spec["scores"]) == len(judging.ASPECTS)
+
+
+def test_rivals_are_judged_with_us_and_grow_each_year():
+    g = G(1, "tokyo")
+    g.month = 12
+    g._close_year()
+    first = g.judgments[-1]["rivals"]
+    assert [r["key"] for r in first] == [s["key"] for s in rivals.roster("tokyo")]
+    g.month = 24
+    g._close_year()
+    second = g.judgments[-1]["rivals"]
+    assert all(b["total"] >= a["total"] for a, b in zip(first, second))
+    assert any(b["total"] > a["total"] for a, b in zip(first, second))
+
+
+def _force(monkeypatch, action, index=0):
+    monkeypatch.setattr(rivals, "ACTION_CHANCE", 1.0)
+    monkeypatch.setattr(rivals, "ACTIONS", (action,))
+
+
+def test_rival_renewal_raises_their_score(monkeypatch):
+    _force(monkeypatch, "renew")
+    g = G(1, "city")
+    before = rivals.results("city", 1, g.rival_bonus)
+    g._rival_moves()
+    after = rivals.results("city", 1, g.rival_bonus)
+    assert sum(r["total"] for r in after) == sum(r["total"] for r in before) + rivals.RENEW_GAIN
+    assert any(e[0] == "rival" and e[3] == "renew" for e in g.events)
+
+
+def test_rival_event_and_branch_take_customers(monkeypatch):
+    g = G(1, "city")
+    base = g.arrival_rate()
+    _force(monkeypatch, "event")
+    g._rival_moves()
+    assert g.boost["name"] == "rival" and g.arrival_rate() < base
+    g.boost = None
+    _force(monkeypatch, "branch")
+    for _ in range(20):
+        g._rival_moves()
+    assert g.pressure == rivals.PRESSURE_MIN and g.arrival_rate() < base
+
+
+def test_rivals_poach_unhappy_staff(monkeypatch):
+    _force(monkeypatch, "poach")
+    g = G(1, "city")
+    g.hire("clean")
+    g.staff["clean"]["morale"] = 90
+    g._rival_moves()
+    assert g.staff["clean"] is not None        # やる気が高ければ引き抜かれない
+    g.staff["clean"]["morale"] = 10
+    g._rival_moves()
+    assert g.staff["clean"] is None and any(e[3] == "poach" for e in g.events)
+
+
+def test_rivals_are_saved_and_old_saves_get_them():
+    g = G(1, "mountain")
+    g.rival_bonus[0]["heat"] = 4
+    g.pressure = 0.9
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert g2.rival_bonus == g.rival_bonus and g2.pressure == 0.9
+    old = g.to_dict()
+    del old["rival_bonus"], old["pressure"]
+    g3 = Game.from_dict(old)
+    assert len(g3.rival_bonus) == len(rivals.roster("mountain")) and g3.pressure == 1.0

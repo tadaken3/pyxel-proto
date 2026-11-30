@@ -46,10 +46,13 @@ class Title:
             return {"continue": (self.ox + 46, 118, 78, 20), "new": (self.ox + 132, 118, 78, 20)}
         return {"new": (self.ox + 89, 118, 78, 20)}
 
-    def tap(self, px, py):
-        """"continue" / "new" を返す。セーブがあるときの「はじめから」は 2 タップで確定。"""
+    def tap(self, tx, ty):
+        """"continue" / "new" を返す。セーブがあるときの「はじめから」は 2 タップで確定。
+
+        px はこのファイルでは pyxel のことなので、タップの位置は tx, ty で受け取る。
+        """
         for name, rect in self._buttons().items():
-            if not hit(rect, px, py):
+            if not hit(rect, tx, ty):
                 continue
             if name == "new" and self.has_save and px.frame_count >= self.confirm_until:
                 self.confirm_until = px.frame_count + CONFIRM_FRAMES

@@ -177,7 +177,16 @@ class MainView:
             elif kind == "win":
                 self._show_overlay("win")
             elif kind == "judging":
-                self._show_overlay("ceremony", self.game.judgments[amount])
+                result = self.game.judgments[amount]
+                self._show_overlay("ceremony", result)
+                if result.get("rivals"):  # 発表のあとに、ライバルとの比べ合い
+                    self._show_overlay("rivals", result)
+            elif kind == "rival":
+                from sim import rivals
+                spec = rivals.roster(self.game.location)[x]
+                name = t.RIVALS[spec["key"]]
+                role = t.ROLES.get(y, "") if amount == "poach" else ""
+                self.flash(t.RIVAL_NEWS[amount].format(name=name, role=role), 150)
             elif kind == "ending":
                 self._show_overlay("ending", amount)
 
@@ -227,7 +236,8 @@ class MainView:
         g = self.game
         staff = g.staff["front"] is not None
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
-        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff)
+        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff,
+               tuple(sorted(g.brand.items())))
         if key != self.scene_key or self.scene is None:
             isov.draw_building(self.iso, g, self.floor, self.small)
             self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)
@@ -366,9 +376,10 @@ class MainView:
         g, ox, S = self.game, self.lay.ox, c.UI_SCALE
         ui.rect(0, 0, self.lay.w, c.HUD_H, c.BLACK)
         ui.line(0, c.HUD_H, self.lay.w, c.HUD_H, c.DBLUE)
-        self._text(ox + 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.WHITE)
-        uikit.icon("coin", (ox + 60) * S, 7)
-        self._text(ox + 68, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
+        uikit.logo((ox + 2) * S, 3, 22, g.brand)  # 自分の店のロゴ
+        self._text(ox + 16, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.WHITE)
+        uikit.icon("coin", (ox + 66) * S, 7)
+        self._text(ox + 74, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
         uikit.icon("guest", (ox + 160) * S, 7)
         self._text(ox + 168, 2, t.HUD_GUESTS.format(guests=g.guests), c.WHITE)
         rating = f"{g.rating:.1f}"
@@ -446,7 +457,7 @@ class MainView:
 
     # --- 画面全体に重ねる知らせ（1 位 / 倒産 / ムシュランの発表 / エンディング）------
     def _overlay_rect(self):
-        if self.overlay == "ceremony":
+        if self.overlay in ("ceremony", "rivals"):
             return self.lay.ox + 8, 12, 240, 120
         if self.overlay == "ending":
             return self.lay.ox + 12, 30, 232, 84
@@ -456,16 +467,20 @@ class MainView:
         x, y, w, h = self._overlay_rect()
         if self.overlay == "ceremony":
             return x + 10, y + h - 22, 96, 18
+        if self.overlay == "rivals":
+            return x + w - 106, y + h - 22, 96, 18
         return x + (w - 100) // 2, y + h - 24, 100, 18
 
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals")
         uikit.panel((x, y, w, h), border="gold" if good else "red")
         label = t.WIN_CONTINUE
         if self.overlay == "ceremony":
             self._draw_ceremony(x, y, w, h, self.overlay_data)
+        elif self.overlay == "rivals":
+            self._draw_rivals(x, y, w, h, self.overlay_data)
         else:
             if self.overlay == "win":
                 tx, ty = x + 14, y + 12  # トロフィー
@@ -494,9 +509,40 @@ class MainView:
         """サウナハット（部品の座標で 16×13 の場所に、実際の画面の解像度で描く）。"""
         uikit.big_hat(x * c.UI_SCALE, y * c.UI_SCALE, col == c.YELLOW)
 
+    def _draw_rivals(self, x, y, w, h, result):
+        """ライバルとの比べ合い: 観点ごとの点。ライバルの点は、こちらが勝っていれば緑、負けていれば桃色。"""
+        title = t.RIVALS_TITLE
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
+        cols = list(judging.ASPECTS) + ["total"]
+        cx0, cw = x + 82, 22
+        for i, key in enumerate(cols):
+            label = t.ASPECTS.get(key, "計")
+            self._text(cx0 + i * cw + (cw - self.font.text_width(label)) // 2, y + 20, label, c.GRAY)
+        mine = dict(result["scores"], total=result["total"])
+        rows = [(t.RIVALS_YOU, mine, None)] + [(t.RIVALS[r["key"]], dict(r["scores"], total=r["total"]), r)
+                                                for r in result["rivals"]]
+        for row, (name, scores, rival) in enumerate(rows):
+            ry = y + 33 + row * 14
+            if rival is None:
+                ui.rect(x + 6, ry - 1, w - 12, 13, c.NAVY)
+            self._text(x + 10, ry, name, c.YELLOW if rival is None else c.WHITE)
+            for i, key in enumerate(cols):
+                v = scores[key]
+                if rival is None:
+                    col = c.WHITE
+                else:
+                    col = c.LIME if mine[key] >= v else c.PINK
+                s = str(v)
+                self._text(cx0 + i * cw + (cw - self.font.text_width(s)) // 2, ry, s, col)
+            hats = result["hats"] if rival is None else rival["hats"]
+            for k in range(hats):
+                uikit._hat((cx0 + len(cols) * cw + 2 + k * 7) * c.UI_SCALE, ry * c.UI_SCALE + 2, "gold")
+        self._text(x + 10, y + h - 18, t.RIVALS_NOTE, c.GRAY)
+
     def _draw_ceremony(self, x, y, w, h, result):
         title = t.CEREMONY_TITLE.format(n=result["year"])
         self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
+        uikit.logo((x + 8) * c.UI_SCALE, (y + 4) * c.UI_SCALE, 24, self.game.brand)  # 自分の店
         bar_w = 60
         for i, key in enumerate(judging.ASPECTS):  # 観点ごとの点（各 20 点満点）
             ry = y + 22 + i * 12
