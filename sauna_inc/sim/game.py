@@ -10,6 +10,7 @@ from sim import goals
 from sim import judging
 from sim import location as loc
 from sim import review
+from sim import rivals
 from sim.customer import Customer
 from sim.world import World
 
@@ -67,6 +68,8 @@ class Game:
         self.brand = dict(const.START_BRAND)  # 店名とロゴ（const.LOGO_* の何番目か）
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
         self.goods_sold = 0      # 今月売れたグッズ（ドリンクを除く。SNS の話題用）
+        self.rival_bonus = rivals.start_state(location)  # ライバルが設備を新しくして上がった点
+        self.pressure = 1.0      # ライバルの 2 号店に取られて減った来店の倍率
         self.judgments = []      # ムシュランの発表の結果（年ごと。sim/judging.judge）
         self.visits = []         # 今年の覆面調査員の点
         self.fame = 1.0          # 受賞による来店の倍率（次の発表まで）
@@ -163,7 +166,7 @@ class Game:
         reach = sum(weights[k] * power[k] for k in weights)  # 店を知って来たくなる人の多さ
         rate = const.ARRIVAL_PER_TICK * reach * sum(self.demand().values())
         rate *= self.stage["season"][self.season]
-        return rate * self.boost_value("arrival") * self.fame
+        return rate * self.boost_value("arrival") * self.fame * self.pressure
 
     def extra_price(self, fac):
         return fa.FACILITIES[fac.kind]["price"]
@@ -545,6 +548,7 @@ class Game:
     def _random_event(self):
         """月の初めに、たまに起きること。"""
         self._stove_breakdowns()
+        self._rival_moves()
         nc = const.NOISE_COMPLAINT
         if self.hours == 2 and self.location in nc["stages"] and self.rng.random() < nc["chance"]:
             self.funds -= nc["cost"]  # 24 時間営業の音で、近所から苦情
@@ -620,6 +624,7 @@ class Game:
     def _close_year(self):
         """冬の終わり: ムシュランの発表。5 回目のあとにエンディング。"""
         result = judging.judge(self, self.visits)
+        result["rivals"] = rivals.results(self.location, result["year"], self.rival_bonus)
         self.judgments.append(result)
         self.fame = judging.fame(result)
         self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_PER_HAT * result["hats"]
@@ -745,6 +750,36 @@ class Game:
                 self.events.append(("low_morale", 0, 0, role))
         self._refresh_candidates()
 
+    # --- ライバル ------------------------------------------------------
+    def _rival_moves(self):
+        """ときどき、ライバルのどこかが動く。"""
+        if self.rng.random() >= rivals.ACTION_CHANCE:
+            return
+        roster = rivals.roster(self.location)
+        index = self.rng.randrange(len(roster))
+        action = self.rng.choice(rivals.ACTIONS)
+        spec = roster[index]
+        if action == "renew":  # 設備を新しくする: 得意な観点が上がる
+            self.rival_bonus[index][spec["grow"]] += rivals.RENEW_GAIN
+        elif action == "event":  # イベントを開く: この月はこちらの客足が減る
+            if self.boost is not None:
+                return
+            self.boost = {"name": "rival", "ticks": const.EVENT_TICKS,
+                          "arrival": rivals.RIVAL_EVENT["arrival"], "quality": 0.0}
+        elif action == "branch":  # 近くに 2 号店: ずっと少し客を取られる
+            if self.pressure <= rivals.PRESSURE_MIN:
+                return
+            self.pressure = max(rivals.PRESSURE_MIN, self.pressure * rivals.BRANCH_PRESSURE)
+        else:  # やる気の低いスタッフを引き抜く
+            low = [r for r, s in self.staff.items() if s and s["morale"] < rivals.POACH_MORALE]
+            if not low:
+                return
+            role = self.rng.choice(low)
+            self.staff[role] = None
+            self.events.append(("rival", index, role, "poach"))
+            return
+        self.events.append(("rival", index, 0, action))
+
     # --- マナー --------------------------------------------------------
     def rule_manners(self):
         return sum(v for k, v in const.RULE_MANNERS.items() if self.rules[k])
@@ -821,8 +856,8 @@ class Game:
     _SAVED_V6 = ("judgments", "visits", "fame", "ending", "inspections", "inspector_tick")
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
-                 "brand", "stock", "goods_sold")
-    _BOOSTS = ("aufguss", "cold_wave", "tv", "snow")
+                 "brand", "stock", "goods_sold", "rival_bonus", "pressure")
+    _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
     def _valid_boost(cls, boost):
@@ -840,7 +875,7 @@ class Game:
     def _valid_judging(game):
         try:
             for r in game.judgments:
-                if set(r) != {"year", "scores", "total", "hats", "awards", "visits"}:
+                if set(r) - {"rivals"} != {"year", "scores", "total", "hats", "awards", "visits"}:
                     return False
                 if set(r["scores"]) != set(judging.ASPECTS) or not 0 <= r["hats"] <= 3:
                     return False
@@ -1000,6 +1035,16 @@ class Game:
         except (TypeError, AttributeError):
             brand_ok = False
         if not brand_ok:
+            return None
+        if "rival_bonus" not in data or len(game.rival_bonus) != len(rivals.roster(game.location)):
+            game.rival_bonus = rivals.start_state(game.location)  # 古いセーブ・ステージの置きかえ
+        try:
+            rivals_ok = (all(set(b) == set(judging.ASPECTS[:4]) and all(type(v) is int for v in b.values())
+                             for b in game.rival_bonus)
+                         and rivals.PRESSURE_MIN <= game.pressure <= 1.0)
+        except (TypeError, AttributeError):
+            rivals_ok = False
+        if not rivals_ok:
             return None
         if not (0 <= game.policy < len(const.POLICIES) and 0 <= game.hours < len(const.HOURS)
                 and set(game.rules) == set(const.RULES) and all(type(v) is bool for v in game.rules.values())

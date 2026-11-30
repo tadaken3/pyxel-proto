@@ -149,7 +149,7 @@ MSG_FLOOR_CONFIRM = "2階 ¥200,000 もう一度"
 MSG_FLOOR_BUILT = "2階ができた！"
 
 EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！",
-          "snow": "大雪で客足が止まった…"}
+          "snow": "大雪で客足が止まった…", "rival": "ライバルのイベントに客足をとられ中"}
 MSG_EVENT_CONFIRM = "イベント ¥20,000 もう一度"
 MSG_EVENT_NO_STAFF = "熱波師がいません"
 MSG_EVENT_WAIT = "あと{n}か月は開けません"
@@ -250,6 +250,22 @@ BTN_ORDER = "{n}個 ¥{cost:,}"
 GOODS_FULL = "在庫いっぱい"
 GOODS_NOTE = "売店で売れる。在庫には保管代"
 MSG_ORDERED = "{name}を発注した！"
+
+# --- M15: ライバル店（名前は架空）-----------------------------------------------
+RIVALS = {
+    "teito": "サウナ帝都", "yorozu": "蒸し処 よろず", "kinsei": "金星湯",
+    "yuttari": "湯ったりの郷", "meisui": "名水湯",
+    "tent": "森のテントサウナ", "akamatsu": "薪小屋 あかまつ",
+}
+RIVAL_NEWS = {
+    "renew": "{name}が設備を新しくした",
+    "event": "{name}がイベント開催中…",
+    "branch": "近くに{name}の2号店…",
+    "poach": "{role}が{name}に引き抜かれた…",
+}
+RIVALS_TITLE = "ライバルとの比べ合い"
+RIVALS_YOU = "あなた"
+RIVALS_NOTE = "緑=勝ち　桃=負け"
 OTHER_BGM = "音楽"
 OTHER_SE = "効果音"
 ON, OFF = "オン", "オフ"

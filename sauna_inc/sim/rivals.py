@@ -1,0 +1,61 @@
+"""ライバル店（ステージごとに 2〜3 店。名前は架空、特徴はサウナー なら分かるオマージュ）。Pyxel には依存しない。
+
+ライバルは毎年ムシュランで採点され、発表のあとに観点ごとの勝ち負けを見せる。
+年に 1〜2 回ほど動く: 設備を新しくする / イベントを開く / 近くに 2 号店を出す / スタッフを引き抜く。
+"""
+
+import const as c
+from sim import judging
+
+# scores: 1 年目の点（熱 / 冷 / 休 / 場 / 個性）。grow: 毎年いちばん伸びる観点（＋1）
+RIVALS = {
+    "tokyo": (
+        dict(key="teito", scores=(17, 12, 13, 15, 12), grow="heat"),      # 都心の大型店、アウフグース専用室
+        dict(key="yorozu", scores=(15, 16, 12, 14, 11), grow="cold"),     # 種類の多いサウナ室、深い水風呂
+        dict(key="kinsei", scores=(11, 12, 12, 18, 8), grow="place"),     # 下町の銭湯サウナ、安くて常連
+    ),
+    "city": (
+        dict(key="yuttari", scores=(10, 11, 16, 16, 9), grow="rest"),     # 駐車場の広いスーパー銭湯
+        dict(key="meisui", scores=(12, 18, 13, 14, 10), grow="cold"),     # 天然の地下水の水風呂
+    ),
+    "mountain": (
+        dict(key="tent", scores=(13, 15, 18, 14, 14), grow="rest"),       # 湖畔・森の外気浴、予約制
+        dict(key="akamatsu", scores=(18, 13, 13, 15, 16), grow="heat"),   # 薪ストーブ 1 台の小さな小屋
+    ),
+}
+ACTIONS = ("renew", "event", "branch", "poach")
+ACTION_CHANCE = 0.12        # 毎月、どれかのライバルが動く確率
+RENEW_GAIN = 2              # 設備を新しくすると、その観点が上がる
+RIVAL_EVENT = dict(arrival=0.85)   # ライバルのイベントの月、こちらの来店の倍率
+BRANCH_PRESSURE = 0.95      # 近くに 2 号店ができると、こちらの来店がずっとこの倍率に（重なる）
+PRESSURE_MIN = 0.8
+POACH_MORALE = 50           # やる気がこれ未満のスタッフは引き抜かれる
+
+
+def roster(stage):
+    return RIVALS[stage]
+
+
+def start_state(stage):
+    """ライバルごとの、設備の更新で上がった点（観点ごと）。"""
+    return [dict.fromkeys(judging.ASPECTS[:4], 0) for _ in RIVALS[stage]]
+
+
+def scores(stage, index, year, bonus):
+    """year 年目のライバルの点（各観点 0〜ASPECT_MAX）。"""
+    spec = RIVALS[stage][index]
+    out = {}
+    for aspect, base in zip(judging.ASPECTS, spec["scores"]):
+        value = base + bonus.get(aspect, 0) + (year - 1 if aspect == spec["grow"] else 0)
+        out[aspect] = max(0, min(c.ASPECT_MAX, value))
+    return out
+
+
+def results(stage, year, state):
+    """発表の年のライバルの結果: [{"key", "scores", "total", "hats"}]。"""
+    out = []
+    for i, spec in enumerate(RIVALS[stage]):
+        s = scores(stage, i, year, state[i])
+        total = sum(s.values())
+        out.append({"key": spec["key"], "scores": s, "total": total, "hats": judging.hats(total)})
+    return out

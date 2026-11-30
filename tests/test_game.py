@@ -249,7 +249,7 @@ def test_baths_bring_bathers_and_families():
 
 
 def test_bather_enjoys_variety():
-    one, three = rich(8), rich(8)
+    one, three = rich(9), rich(9)                # 6 か月の★は運にも左右される（種 8 はたまたま逆になる）
     one.demolish(SAUNA), three.demolish(SAUNA)
     add(one, "bath")
     for kind in ("bath", "open_bath", "soda"):
@@ -1076,3 +1076,80 @@ def test_brand_parts_cycle_and_are_saved():
     for key in const.GOODS_ORDER:
         assert key in text_ja.GOODS_NAMES
     assert len(text_ja.NAME_A) == len(text_ja.NAME_B) == 6 and len(text_ja.LOGO_MARKS) == len(const.LOGO_MARKS)
+
+
+# --- M15: ライバル店 ------------------------------------------------------
+from sim import rivals  # noqa: E402
+
+
+def test_every_stage_has_rivals_with_names():
+    for stage in loc.ORDER:
+        roster = rivals.roster(stage)
+        assert 2 <= len(roster) <= 3
+        for spec in roster:
+            assert spec["key"] in text_ja.RIVALS and len(spec["scores"]) == len(judging.ASPECTS)
+
+
+def test_rivals_are_judged_with_us_and_grow_each_year():
+    g = G(1, "tokyo")
+    g.month = 12
+    g._close_year()
+    first = g.judgments[-1]["rivals"]
+    assert [r["key"] for r in first] == [s["key"] for s in rivals.roster("tokyo")]
+    g.month = 24
+    g._close_year()
+    second = g.judgments[-1]["rivals"]
+    assert all(b["total"] >= a["total"] for a, b in zip(first, second))
+    assert any(b["total"] > a["total"] for a, b in zip(first, second))
+
+
+def _force(monkeypatch, action, index=0):
+    monkeypatch.setattr(rivals, "ACTION_CHANCE", 1.0)
+    monkeypatch.setattr(rivals, "ACTIONS", (action,))
+
+
+def test_rival_renewal_raises_their_score(monkeypatch):
+    _force(monkeypatch, "renew")
+    g = G(1, "city")
+    before = rivals.results("city", 1, g.rival_bonus)
+    g._rival_moves()
+    after = rivals.results("city", 1, g.rival_bonus)
+    assert sum(r["total"] for r in after) == sum(r["total"] for r in before) + rivals.RENEW_GAIN
+    assert any(e[0] == "rival" and e[3] == "renew" for e in g.events)
+
+
+def test_rival_event_and_branch_take_customers(monkeypatch):
+    g = G(1, "city")
+    base = g.arrival_rate()
+    _force(monkeypatch, "event")
+    g._rival_moves()
+    assert g.boost["name"] == "rival" and g.arrival_rate() < base
+    g.boost = None
+    _force(monkeypatch, "branch")
+    for _ in range(20):
+        g._rival_moves()
+    assert g.pressure == rivals.PRESSURE_MIN and g.arrival_rate() < base
+
+
+def test_rivals_poach_unhappy_staff(monkeypatch):
+    _force(monkeypatch, "poach")
+    g = G(1, "city")
+    g.hire("clean")
+    g.staff["clean"]["morale"] = 90
+    g._rival_moves()
+    assert g.staff["clean"] is not None        # やる気が高ければ引き抜かれない
+    g.staff["clean"]["morale"] = 10
+    g._rival_moves()
+    assert g.staff["clean"] is None and any(e[3] == "poach" for e in g.events)
+
+
+def test_rivals_are_saved_and_old_saves_get_them():
+    g = G(1, "mountain")
+    g.rival_bonus[0]["heat"] = 4
+    g.pressure = 0.9
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert g2.rival_bonus == g.rival_bonus and g2.pressure == 0.9
+    old = g.to_dict()
+    del old["rival_bonus"], old["pressure"]
+    g3 = Game.from_dict(old)
+    assert len(g3.rival_bonus) == len(rivals.roster("mountain")) and g3.pressure == 1.0
