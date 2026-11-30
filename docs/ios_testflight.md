@@ -13,10 +13,24 @@ GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送�
 ① Apple 側の登録（済み）
 ② 配布用の証明書とプロファイルを作る（1 年に 1 回）
 ③ GitHub の Secrets に登録する
-④ main に変更が入る（プルリクエストのマージ）→ 自動でビルドして TestFlight に届く
+④ develop に変更が入る → 自動でビルドして TestFlight に届く
+   main に変更が入る    → 自動でビルドして、App Store のバージョンに紐付ける（審査への提出は手で）
    マージ前に試したいときは、プルリクエストに「testflight」ラベルを付ける
 ⑤ iPhone の TestFlight アプリで入れて遊ぶ
 ```
+
+## ブランチの運用
+
+| ブランチ | 役割 | 変更が入ると |
+|---|---|---|
+| 作業ブランチ | 1 つの作業ごとに切る | プルリクエストで iOS のビルド確認（`ios-build.yml`） |
+| `develop` | 開発版。作業ブランチのプルリクエストはここに入れる | ビルドを送り、**TestFlight** に届く |
+| `main` | 出す版。`develop` から、出すと決めたときにプルリクエストで入れる | ビルドを送り、**App Store のバージョンに紐付ける**（`tools/asc_prepare_release.py`） |
+
+- どちらも同じワークフロー（`ios-testflight.yml`）で動く。ビルド番号はワークフローの通し番号なので、develop と main で重ならない。**ファイル名を変えると番号が 1 に戻るので変えない。**
+- App Store に出す版の番号（1.0 など）は `ios/App/App.xcodeproj` の `MARKETING_VERSION`。審査を通った版と同じ番号のまま main に入れると、紐付けで止まる。**次の版を出す前に番号を上げる。**
+- main での紐付けは、ビルドの処理（10〜30 分）が終わるのを最大 40 分待つ。審査への提出（スクリーンショット・説明文・「審査へ提出」）は App Store Connect で手で行う。
+- ゲームやアプリに関わるファイル（`sauna_inc/`・`ios/` など）が変わらないマージでは動かない。
 
 ## ① Apple 側の登録（済み）
 

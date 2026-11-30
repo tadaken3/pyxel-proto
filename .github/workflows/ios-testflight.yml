@@ -1,7 +1,13 @@
-# iOS アプリをビルドして TestFlight に送る。Mac は使わない。
+# iOS アプリをビルドして App Store Connect に送る。Mac は使わない。
 #
-# 動かし方（どれか）:
-#   - main に変更が入る（プルリクエストのマージなど）→ 自動で配信。ゲームやアプリに関わるファイルが変わったときだけ
+# ブランチの運用（docs/ios_testflight.md）:
+#   - develop に変更が入る → ビルドを送る → TestFlight に届く
+#   - main に変更が入る   → ビルドを送ったあと、App Store のバージョンに紐付ける（審査への提出は人が行う）
+#   どちらも、ゲームやアプリに関わるファイルが変わったときだけ動く。
+#   ビルド番号はこのワークフローの通し番号。develop と main で同じワークフローを使うので重ならない
+#   （このファイルの名前を変えると番号が 1 に戻り、送ったことのある番号とぶつかるので変えない）。
+#
+# ほかの動かし方:
 #   - プルリクエストに「testflight」ラベルを付ける
 #   - testflight- で始まるタグをプッシュする
 #   - （main に入ったあと）Actions タブの「Run workflow」
@@ -12,12 +18,13 @@
 #   Secrets（自分で持つ配布用の証明書。tools/ios_signing.sh で作る）:
 #     IOS_DIST_P12_BASE64 / IOS_DIST_P12_PASSWORD / IOS_PROFILE_BASE64
 # アプリの識別子は、プロジェクトに書いてある tadaken3.saunainc を使う。
-name: iOS TestFlight
+name: iOS 配信（TestFlight / App Store）
 
 on:
   workflow_dispatch:
   push:
     branches:
+      - develop
       - main
     tags:
       - "testflight-*"
@@ -48,7 +55,7 @@ jobs:
       (github.event.label.name == 'testflight' &&
        github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 90  # main では、ビルドの処理を最大 40 分待つ
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -93,7 +100,9 @@ jobs:
           proj=ios/App/App.xcodeproj/project.pbxproj
           sed -i '' "s/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};/" "$proj"
           grep "PRODUCT_BUNDLE_IDENTIFIER" "$proj" | sort -u
-          echo "build number: ${BUILD_NUMBER}"
+          version=$(grep -m1 "MARKETING_VERSION" "$proj" | sed -E 's/.*= ([^;]+);/\1/')
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version: ${version} / build number: ${BUILD_NUMBER}"
 
       - name: App Store Connect の API キーを置く
         run: |
@@ -187,6 +196,10 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -n 60
+
+      - name: App Store のバージョンに紐付ける（main のときだけ）
+        if: github.ref == 'refs/heads/main'
+        run: python3 tools/asc_prepare_release.py
 
       - name: 失敗したときの詳しいログ
         if: failure()
