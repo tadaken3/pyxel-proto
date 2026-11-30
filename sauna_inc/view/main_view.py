@@ -21,7 +21,7 @@ from view.panel import Panel
 
 _ERROR_MESSAGES = (t.MSG_NO_FUNDS, t.MSG_CANNOT_DEMOLISH, t.MSG_LOAN_LIMIT, t.MSG_NO_LOAN,
                    t.MSG_EVENT_NO_STAFF, t.MSG_EVENT_BUSY)
-_GOOD_ENDINGS = ("完成！", "増設！", "できた！")
+_GOOD_ENDINGS = ("完成！", "完了！", "広げた！", "できた！")
 CONFIRM_FRAMES = 90   # 「もう一度タップ」を待つ長さ
 TOAST_FRAMES = 75
 GOAL_SWITCH_FRAMES = 90  # 操作バーで「業態と順位」と「いまの目標」を切り替える間隔
@@ -33,11 +33,11 @@ class MainView:
         self.font = font              # 部品用（gfx.UIFont）
         self.small = small_font       # 店の中の札（10px）
         self.lay = Layout(screen_w // c.UI_SCALE)
-        self.iso = isov.Iso(screen_w)
+        self.iso = isov.Iso(screen_w, gw=game.width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
         self.floor = 0            # 表示している階
-        self.selected = None      # 選択中の区画（階をまたいだ通し番号）
+        self.selected = None      # えらんだ部屋の id
         self.speed_index = 0
         self.message = None       # 画面に一時的に出す知らせ
         self.message_until = 0
@@ -82,17 +82,11 @@ class MainView:
             self._tap_event()
         elif hit(lay.btn_floor, px, py):
             self._tap_floor()
-        elif not self.panel.is_open and self._pick_customer(hx, hy):
-            self.selected = None
+        elif not self.panel.is_open and not self._room_under(hx, hy) and self._pick_customer(hx, hy):
+            self.selected = None  # 部屋の中をタップしたときは部屋を優先し、廊下の客だけえらぶ
         else:
             self.focus.close()
-            local = self._lot_at(hx, hy)  # 区画の外なら選択解除
-            if local is None:
-                self.selected = None
-                self.panel.close()
-            else:
-                self.selected = self.floor * c.LOTS_PER_FLOOR + local
-                self.panel.open(self.selected)
+            self._tap_floor_cell(hx, hy)
         return None
 
     def _confirmed(self, name, prompt):
@@ -170,6 +164,14 @@ class MainView:
                 old, new = x, y
                 fmt = t.MSG_RANK_UP if new < old else (t.MSG_RANK_DOWN if new > old else t.MSG_RANK_SAME)
                 self.flash(fmt.format(old=old, new=new), 120)
+            elif kind == "stove":
+                fac = self.game.world.by_id.get(x)
+                name = t.FACILITIES[fac.kind][0] if fac else ""
+                self.flash(t.MSG_STOVE.format(name=name, cost=amount), 150)
+            elif kind == "noise":
+                self.flash(t.MSG_NOISE.format(cost=amount), 150)
+            elif kind == "viral":
+                self.flash(t.MSG_VIRAL, 120)
             elif kind == "inspector":
                 self.flash(t.MSG_INSPECTOR, 150)
             elif kind == "win":
@@ -200,9 +202,13 @@ class MainView:
         self._draw_scene()
         isov.steam(self.iso, self.game, self.floor)
         self._draw_guests()
+        self._draw_broken()
         self._draw_popups()
-        if self.selected is not None:
+        if self.selected is not None and self.panel.room_id == self.selected:
             self._draw_selection(self.selected)
+        ghost = self.panel.ghost()
+        if ghost is not None:
+            isov.draw_ghost(self.iso, *ghost)
         self._draw_banner()
         self.panel.draw()
         self.focus.draw()
@@ -213,10 +219,6 @@ class MainView:
         if self.overlay:
             self._draw_overlay()
 
-    def _floor_lots(self):
-        first = self.floor * c.LOTS_PER_FLOOR
-        return range(first, first + c.LOTS_PER_FLOOR)
-
     def _text(self, x, y, s, col):
         ui.text(x, y, s, col, self.font)
 
@@ -224,7 +226,8 @@ class MainView:
     def _draw_scene(self):
         g = self.game
         staff = g.staff["front"] is not None
-        key = (tuple(g.lots), tuple(g.levels), g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff)
+        rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
+        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff)
         if key != self.scene_key or self.scene is None:
             isov.draw_building(self.iso, g, self.floor, self.small)
             self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)
@@ -232,6 +235,18 @@ class MainView:
             self.scene_key = key
         else:
             pyxel.blt(0, 0, self.scene, 0, 0, self.iso.w, c.SCREEN_H)
+
+    def _draw_broken(self):
+        """ストーブが故障して使えない部屋に札を出す。"""
+        for fac in self.game.world.facilities:
+            if not fac.broken or fac.floor != self.floor:
+                continue
+            x0, y0, x1, y1 = isov.room_rect(fac)
+            sx, sy = self.iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 30)
+            tw = self.small.text_width(t.BROKEN)
+            if (pyxel.frame_count // 20) % 2:
+                pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["red"])
+                pyxel.text(sx - tw // 2, sy + 1, t.BROKEN, c.WHITE, self.small)
 
     def _guests_here(self):
         return [cu for cu in self.game.customers if cu.floor == self.floor and cu.x > 0]
@@ -261,15 +276,49 @@ class MainView:
         self.focus.select(best)
         return True
 
-    def _lot_at(self, hx, hy):
-        """画面の点の下にある区画（階の中での番号）。床の高さで判定する。"""
+    def _cell_at(self, hx, hy):
+        """画面の点の下の床のマス (列, 行)。建物の外なら None。床の高さで判定する。"""
         if not c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:
             return None
         px, py = self.iso.unplan(hx, hy)
-        for i in range(c.LOTS_PER_FLOOR):
-            x0, y0, x1, y1 = isov._lot_rect(i)
-            if x0 <= px < x1 and y0 <= py < y1:
-                return i
+        cx, cy = int(px // c.CELL), int(py // c.CELL)
+        if 0 <= cx < self.game.width and 0 <= cy < c.GRID_H:
+            return cx, cy
+        return None
+
+    def _tap_floor_cell(self, hx, hy):
+        """部屋をタップ → その部屋のパネル。空いているマス → 建てるもののパネル。廊下や外 → 閉じる。"""
+        g = self.game
+        if self.panel.place:  # 建てる枠を出している間は、床のタップで枠を動かす
+            cell = self._cell_at(hx, hy)
+            if cell and self.panel.empty and self._zone_of(cell[1]) == self.panel.empty[2]:
+                p = self.panel.place
+                p["x"] = max(0, min(g.width - p["w"], cell[0] - p["w"] // 2))
+                self.panel.empty = (self.panel.empty[0], cell[0], self.panel.empty[2])
+                self.panel.armed = None
+                return
+        cell = self._cell_at(hx, hy)
+        room = g.room_at(self.floor, *cell) if cell else None
+        side = self._zone_of(cell[1]) if cell else None
+        if room is not None:
+            self.selected = room["id"]
+            self.panel.open_room(room["id"])
+        elif side is not None:
+            self.selected = None
+            self.panel.open_empty(self.floor, cell[0], side)
+        else:
+            self.selected = None
+            self.panel.close()
+
+    def _room_under(self, hx, hy):
+        cell = self._cell_at(hx, hy)
+        return cell is not None and self.game.room_at(self.floor, *cell) is not None
+
+    @staticmethod
+    def _zone_of(cy):
+        for side, (top, bottom) in c.ZONES.items():
+            if top <= cy < bottom:
+                return side
         return None
 
     def _draw_focus_mark(self):
@@ -294,8 +343,11 @@ class MainView:
             p[4] = left - 1
         self.popups = [p for p in self.popups if p[4] > 0]
 
-    def _draw_selection(self, index):
-        x0, y0, x1, y1 = isov._lot_rect(index)
+    def _draw_selection(self, room_id):
+        room = self.game.room(room_id)
+        if room is None or room["floor"] != self.floor:
+            return
+        x0, y0, x1, y1 = isov.room_rect(room)
         col = c.WHITE if (pyxel.frame_count // 15) % 2 else c.YELLOW
         iso = self.iso
         corners = [iso.plan(x0, y0), iso.plan(x1, y0), iso.plan(x1, y1), iso.plan(x0, y1)]
@@ -303,16 +355,12 @@ class MainView:
             a, b = corners[k], corners[(k + 1) % 4]
             pyxel.line(*a, *b, col)
             pyxel.line(a[0], a[1] + 1, b[0], b[1] + 1, col)
-        name = self._lot_text(index)[0]
+        name = t.FACILITIES[room["kind"]][0]
         tw = self.font.font.text_width(name)
         cx, cy = iso.plan((x0 + x1) / 2, y0, 40)
         pyxel.rect(cx - tw // 2 - 4, cy, tw + 8, 16, isov.C["ui0"])
         pyxel.rectb(cx - tw // 2 - 4, cy, tw + 8, 16, c.WHITE)
         pyxel.text(cx - tw // 2, cy + 2, name, c.WHITE, self.font.font)
-
-    def _lot_text(self, index):
-        kind = self.game.lots[index]
-        return t.EMPTY_LOT if kind is None else t.FACILITIES[kind]
 
     def _draw_hud(self):
         g, ox, S = self.game, self.lay.ox, c.UI_SCALE

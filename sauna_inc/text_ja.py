@@ -3,21 +3,32 @@
 SEASONS = ("春", "夏", "秋", "冬")
 
 # 施設: (名前, 操作バーに出す一言, 増設の名前)
-FACILITIES = {
+FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げるときの名前)
     "reception": ("受付", "入浴料をうけとる", "券売機"),
-    "sauna": ("サウナ室", "あたためる", "ベンチ追加"),
-    "loyly": ("ロウリュサウナ", "熱波でととのう", "ベンチ追加"),
-    "water": ("水風呂", "ひやす", "水風呂拡張"),
-    "rest": ("外気浴", "やすませる", "イス ×3"),
-    "bath": ("内湯", "お風呂の基本", "湯船拡張"),
-    "open_bath": ("露天風呂", "風呂好きに人気", "湯船拡張"),
-    "soda": ("炭酸泉", "ぬるめで長湯", "湯船拡張"),
-    "jet": ("ジェットバス", "家族に人気", "湯船拡張"),
-    "lounge": ("休憩ラウンジ", "不満をいやす", "ソファ追加"),
-    "restaurant": ("サ飯レストラン", "食事でかせぐ", "席を追加"),
+    "sauna": ("サウナ室", "奥行き＝ひな壇の段数", "ストーブ強化"),
+    "loyly": ("ロウリュサウナ", "熱波でととのう", "ストーブ強化"),
+    "water": ("水風呂", "ひやす", "チラー強化"),
+    "rest": ("外気浴", "やすませる", "イス新調"),
+    "bath": ("内湯", "お風呂の基本", "湯質改善"),
+    "open_bath": ("露天風呂", "風呂好きに人気", "湯質改善"),
+    "soda": ("炭酸泉", "ぬるめで長湯", "湯質改善"),
+    "jet": ("ジェットバス", "家族に人気", "湯質改善"),
+    "lounge": ("休憩ラウンジ", "不満をいやす", "ソファ新調"),
+    "restaurant": ("サ飯レストラン", "食事でかせぐ", "メニュー拡充"),
     "shop": ("売店", "おみやげでかせぐ", "品ぞろえ"),
 }
-EMPTY_LOT = ("空き区画", "建てるものをえらぶ")
+EMPTY_LOT = ("空きスペース", "建てるものをえらぶ")
+CARD_EXPAND_W = "横に広げる"
+CARD_EXPAND_D = "奥へ広げる"
+CARD_NO_ROOM = "広げられない"
+PLACE_W = "幅"
+PLACE_D = "奥行き"
+PLACE_SIZE = "{w}×{d}マス 定員{n}"
+BTN_BUILD = "たてる"
+BTN_BACK = "もどる"
+MSG_CANT_PLACE = "ここには置けません"
+MSG_EXPANDED = "{name}を広げた！"
+MSG_PLACE_HINT = "幅と奥行きをえらんで「たてる」"
 
 BUSINESS = {
     "hut": "サウナ小屋",
@@ -42,7 +53,7 @@ POP_TOTONOU = "ととのった！"
 MSG_NOT_YET = "まだ使えません"
 MSG_NO_FUNDS = "資金がたりません"
 MSG_BUILT = "{name}が完成！"
-MSG_UPGRADED = "{name}を増設！"
+MSG_UPGRADED = "{name}が完了！"
 MSG_DEMOLISHED = "とりこわした"
 MSG_BUSINESS = "業態が{name}に！"
 MSG_CANNOT_DEMOLISH = "受付はこわせません"
@@ -61,7 +72,7 @@ TAB_CLOSE = "とじる"
 
 SETTINGS = (  # (設定の名前, 表示名)
     ("price", "入浴料"),
-    ("sauna_temp", "サウナ"),
+    ("sauna_temp", "サウナ全室"),
     ("water_temp", "水風呂"),
     ("bath_temp", "お風呂"),
     ("loyly", "ロウリュ"),
@@ -137,7 +148,8 @@ BTN_ADD_FLOOR = "+2F"
 MSG_FLOOR_CONFIRM = "2階 ¥200,000 もう一度"
 MSG_FLOOR_BUILT = "2階ができた！"
 
-EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！"}
+EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！",
+          "snow": "大雪で客足が止まった…"}
 MSG_EVENT_CONFIRM = "イベント ¥20,000 もう一度"
 MSG_EVENT_NO_STAFF = "熱波師がいません"
 MSG_EVENT_WAIT = "あと{n}か月は開けません"
@@ -164,16 +176,17 @@ GOALS = {  # 操作バーに出す。全角 10 字まで
 MSG_GOAL = "目標達成！"
 MSG_GOAL_REWARD = "目標達成！+¥{reward:,}"
 
-LOCATIONS = {  # (名前, 特徴 1, 特徴 2)
-    "lake": ("湖畔", "サウナーが多い", "冬に強く夏に弱い"),
-    "station": ("駅前", "仕事帰りが多い", "家賃が高い"),
-    "town": ("住宅街", "風呂好きと家族", "安定している"),
-    "roadside": ("郊外", "家族連れが多い", "はじめから2階建て"),
+LOCATIONS = {  # ステージ: (名前, 特徴 1, 特徴 2)
+    "tokyo": ("東京", "通りすがりが多い", "狭くて家賃が高い"),
+    "city": ("地方都市", "家族と常連の店", "広くて家賃は中くらい"),
+    "mountain": ("山あい", "SNSが頼り", "天然水・人手不足"),
 }
 SELECT_TITLE = "どこに店をひらく？"
 SELECT_RENT = "家賃 ¥{rent:,}"
-SELECT_LOCKED = "{rank}位以内で解放"
+SELECT_LOCKED = ("前のステージで", "受賞すると解放")
 SELECT_BEST = "最高順位 {rank}位"
+MSG_VIRAL = "SNSでバズった！"
+STAFF_NO_APPLICANT = "今月は応募なし"
 SELECT_START = "ここではじめる"
 
 WIN_TITLE = "人気ランキング 1位！"
@@ -190,7 +203,39 @@ TITLE_NEW = "はじめから"
 TITLE_START = "はじめる"
 TITLE_ERASE = "いまの店は消えます"
 
-TABS = ("設定", "損益", "スタッフ", "銀行", "その他")
+TABS = ("設定", "方針", "損益", "スタッフ", "銀行", "その他")
+
+# --- M10・M11: 方針タブ ------------------------------------------------------
+POLICY_LABEL = "客層の方針"
+POLICY_NAMES = ("ビギナー歓迎", "ふつう", "ガチ勢向け")
+HOURS_LABEL = "営業時間"
+HOURS_NAMES = ("〜22時", "〜深夜2時", "24時間")
+RULE_NAMES = {"sign": "マナー掲示", "patrol": "巡回", "silent": "黙浴ルール", "self_loyly": "セルフロウリュ"}
+RULE_STATES = {"self_loyly": ("禁止", "できる")}  # ほかは (オフ, オン)
+RULE_HINTS = {  # 右に出す、代わりに失うもの
+    "sign": "デメリットなし",
+    "patrol": "掃除が遅くなる",
+    "silent": "ビギナー・家族が窮屈",
+    "self_loyly": "マナーが悪いと故障",
+}
+POLICY_HINTS = ("客は多い・マナーは悪い", "", "客は少ない・高くても納得")
+HOURS_HINTS = ("", "仕事帰り増・給料割増", "仮眠代・掃除できない")
+MANNERS_LABEL = "マナー {v}"
+MSG_STOVE = "{name}のストーブが故障 -¥{cost:,}"
+MSG_NOISE = "近所から苦情 -¥{cost:,}"
+BROKEN = "故障中"
+
+# --- M12: サウナ室のつくり込み ---------------------------------------------
+STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン"}
+STOVE_HINTS = {"electric": "安い・壊れにくい", "gas": "光熱費安・ロウリュ不可", "wood": "質が高い・薪代",
+               "stone": "ロウリュ最強・高い"}
+CARD_TEMP_DOWN = "温度を下げる"
+CARD_TEMP_UP = "温度を上げる"
+CARD_TEMP = "{v}℃ → {n}℃"
+CARD_STOVE = "ストーブ交換"
+CARD_STOVE_NOW = "いま {name}"
+CARD_STOVE_NEXT = "→{name}"
+MSG_STOVE_SET = "{name}ストーブにした！"
 OTHER_BGM = "音楽"
 OTHER_SE = "効果音"
 ON, OFF = "オン", "オフ"
@@ -217,7 +262,7 @@ CEREMONY_HATS = "ハット {n}個！"
 CEREMONY_NO_HAT = "今年は選ばれず…"
 CEREMONY_NO_AWARD = "部門賞なし"
 ENDINGS = {  # (見出し, 一言)
-    "legend": ("ハット3個 達成！", "湖畔の小屋は、サウナの聖地になった"),
+    "legend": ("ハット3個 達成！", "あなたのサウナは、聖地になった"),
     "listed": ("ムシュラン掲載店", "名店として、地図にのった"),
     "local": ("みんなの町のサウナ", "賞はなくても、今日も客が来る"),
     "struggle": ("まだ道なかば", "ここから、もう一度"),

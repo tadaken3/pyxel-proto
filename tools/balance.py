@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """店を自動で回し、季節ごとの数字を出す（バランス確認用）。
 
-使い方: python3 tools/balance.py [年数] [乱数の種] [遊び方]
+使い方: [STAGE=ステージ] python3 tools/balance.py [年数] [乱数の種] [遊び方]
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
   sento お風呂中心の店を同じように育てる
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -19,59 +20,86 @@ import text_ja  # noqa: E402
 
 RESERVE = 15_000  # これだけは手元に残して買う
 
-# (種類, 引数...) を上から順に、資金が足りたら実行する
+# (操作, 引数...) を上から順に、資金が足りたら実行する。部屋は種類で指す（同じ種類が複数あれば最初のもの）
+#   build 種類 [幅 奥行き [階]] / wide 種類（横に広げる）/ deep 種類（奥へ広げる）/ up 種類（グレード）
+#   hire 役職 / train 役職 / floor（2 階）/ demolish 種類
 PLANS = {
     "idle": [],
-    "play": [("up", 3), ("hire", "clean"), ("up", 4), ("build", 1, "loyly"), ("hire", "aufguss"),
-             ("up", 2), ("build", 5, "restaurant"), ("hire", "cook"), ("up", 3), ("build", 6, "lounge"),
-             ("up", 0), ("build", 7, "shop"), ("up", 1), ("up", 4), ("train", "aufguss"), ("train", "clean"),
-             ("up", 2), ("up", 0), ("up", 1), ("train", "aufguss"), ("up", 5), ("up", 6),
-             ("floor",), ("build", 11, "rest"), ("build", 10, "water"), ("build", 8, "loyly"), ("up", 11),
-             ("build", 9, "sauna"), ("up", 10), ("up", 8), ("up", 11), ("train", "front"), ("train", "cook"),
-             ("build", 12, "lounge"), ("build", 13, "restaurant"), ("up", 9), ("up", 8), ("up", 10),
-             ("train", "clean"), ("train", "aufguss"), ("train", "front"), ("train", "clean")],
-    "sento": [("up", 3), ("hire", "clean"), ("build", 1, "bath"), ("up", 4), ("build", 5, "open_bath"),
-              ("build", 6, "restaurant"), ("hire", "cook"), ("up", 4), ("build", 7, "lounge"),
-              ("up", 1), ("up", 5), ("train", "clean"), ("demolish", 0), ("build", 0, "soda"),
-              ("up", 0), ("up", 6), ("up", 7), ("up", 1), ("up", 5),
-              ("floor",), ("build", 8, "jet"), ("build", 11, "rest"), ("build", 10, "water"), ("up", 8),
-              ("build", 9, "bath"), ("build", 12, "lounge"), ("build", 13, "restaurant"), ("up", 11),
-              ("train", "front"), ("train", "cook"), ("train", "clean"), ("up", 9), ("up", 10), ("up", 12),
-              ("build", 14, "shop"), ("train", "clean"), ("train", "front")],
+    "play": [("wide", "rest"), ("hire", "clean"), ("deep", "rest"), ("build", "loyly"), ("hire", "aufguss"),
+             ("wide", "water"), ("build", "restaurant"), ("hire", "cook"), ("wide", "sauna"), ("build", "lounge"),
+             ("deep", "sauna"), ("build", "shop"), ("up", "reception"), ("wide", "loyly"), ("train", "aufguss"),
+             ("train", "clean"), ("up", "sauna"), ("deep", "loyly"), ("up", "loyly"), ("train", "aufguss"),
+             ("wide", "rest"), ("up", "rest"), ("deep", "water"), ("up", "water"),
+             ("floor",), ("build", "rest", 5, 3, 1), ("build", "water", 4, 3, 1), ("build", "loyly", 6, 3, 1),
+             ("train", "front"), ("train", "cook"), ("up", "reception"), ("wide", "lounge"), ("up", "loyly"),
+             ("up", "sauna"), ("train", "clean"), ("train", "aufguss"), ("train", "front"), ("train", "clean")],
+    "sento": [("wide", "rest"), ("hire", "clean"), ("build", "bath"), ("up", "reception"), ("build", "open_bath"),
+              ("build", "restaurant"), ("hire", "cook"), ("build", "lounge"), ("wide", "bath"), ("deep", "bath"),
+              ("train", "clean"), ("demolish", "sauna"), ("build", "soda"), ("wide", "open_bath"),
+              ("wide", "restaurant"), ("up", "bath"), ("up", "open_bath"),
+              ("floor",), ("build", "jet", 4, 3, 1), ("build", "rest", 5, 3, 1), ("build", "water", 4, 3, 1),
+              ("build", "bath", 6, 4, 1), ("build", "lounge", 5, 4, 1), ("build", "restaurant", 5, 4, 1),
+              ("train", "front"), ("train", "cook"), ("train", "clean"), ("up", "reception"), ("up", "soda"),
+              ("build", "shop"), ("train", "clean"), ("train", "front")],
 }
 
 
+def first_room(game, kind):
+    return next((r for r in game.rooms if r["kind"] == kind), None)
+
+
 def cost_of(game, action):
+    """必要な資金。もうできない操作なら None。"""
     kind = action[0]
-    if kind == "up":
-        return game.upgrade_cost(action[1])
     if kind == "build":
-        return game.build_cost(action[2])
+        w, d = (action[2], action[3]) if len(action) > 2 else (None, None)
+        floor = action[4] if len(action) > 4 else 0
+        if floor and not game.has_2f or game.find_space(action[1], floor, w, d) is None:
+            return None
+        return game.build_cost(action[1], w, d)
+    if kind in ("wide", "deep", "up", "demolish"):
+        room = first_room(game, action[1])
+        if room is None:
+            return None
+        if kind == "demolish":
+            return 0
+        if kind == "up":
+            return game.upgrade_cost(room["id"])
+        return game.expand_cost(room["id"], "w" if kind == "wide" else "d")
     if kind == "train":
         return game.train_cost(action[1])
     if kind == "floor":
-        return const.SECOND_FLOOR_COST
+        return None if game.has_2f else const.SECOND_FLOOR_COST
     return 0
 
 
 def do(game, action):
     kind = action[0]
-    def train():
+    if kind == "build":
+        w, d = (action[2], action[3]) if len(action) > 2 else (None, None)
+        floor = action[4] if len(action) > 4 else 0
+        spot = game.find_space(action[1], floor, w, d)
+        return spot is not None and game.build(action[1], floor, spot[0], spot[1], w, d) is not None
+    if kind in ("wide", "deep", "up", "demolish"):
+        room_id = first_room(game, action[1])["id"]
+        if kind == "up":
+            return game.upgrade(room_id)
+        if kind == "demolish":
+            return game.demolish(room_id)
+        return game.expand(room_id, "w" if kind == "wide" else "d")
+    if kind == "train":
         ok = game.train(action[1])
         staff = game.staff[action[1]]
         while ok and staff["wage"] < staff["ask"]:  # 研修で上がった希望に給料を合わせる
             game.change_wage(action[1], 1)
         return ok
-
-    return {"up": lambda: game.upgrade(action[1]), "hire": lambda: game.hire(action[1]),
-            "train": train, "floor": game.buy_second_floor, "demolish": lambda: game.demolish(action[1]),
-            "build": lambda: game.build(action[1], action[2])}[kind]()
+    return {"hire": lambda: game.hire(action[1]), "floor": game.buy_second_floor}[kind]()
 
 
 years = int(sys.argv[1]) if len(sys.argv) > 1 else 2
 seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 plan = list(PLANS[sys.argv[3] if len(sys.argv) > 3 else "idle"])
-game = Game(seed)
+game = Game(seed, os.environ.get("STAGE", "tokyo"))  # ステージは環境変数 STAGE（tokyo / city / mountain）
 if len(sys.argv) > 4:  # 温度を「ガチ勢向け」に寄せる
     game.sauna_temp, game.water_temp = 96, 13
 season_ticks = const.TICKS_PER_MONTH * const.MONTHS_PER_SEASON

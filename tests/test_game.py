@@ -1,5 +1,14 @@
+import json
+
 import const
 from sim.game import Game
+from sim import location as loc
+
+
+def G(seed=None, stage="city"):
+    """テストでは、建物の広い地方都市で動かす（東京は幅が狭い）。"""
+    return Game(seed, stage)
+from sim import economy as eco
 
 MONTH = const.TICKS_PER_MONTH
 
@@ -10,14 +19,14 @@ def run(game, ticks):
 
 
 def test_starts_in_year1_spring_with_movie_values():
-    g = Game(1)
+    g = G(1)
     assert (g.year, g.season, g.funds, g.rating) == (1, 0, 50_000, 2.5)
-    assert g.lots[:8] == ["sauna", None, "water", "rest", "reception", None, None, None]
-    assert g.lots[8:] == [None] * 8 and not g.has_2f and g.rank == 100
+    assert g.kinds == ["sauna", "water", "rest", "reception"]
+    assert all(r["floor"] == 0 for r in g.rooms) and not g.has_2f and g.rank == 100
 
 
 def test_month_and_season_advance():
-    g = Game(1)
+    g = G(1)
     changed = [g.step() for _ in range(MONTH)]
     assert changed.count(True) == 1 and changed[-1]
     assert (g.month, g.season) == (1, 0)
@@ -28,7 +37,7 @@ def test_month_and_season_advance():
 
 
 def test_customers_pay_and_funds_grow():
-    g = Game(1)
+    g = G(1, "tokyo")                          # 最初のステージは通りすがりが多く、すぐ黒字になる
     run(g, MONTH * 3)
     sales = sum(m["sales_total"] for m in g.history) + sum(g.sales.values())
     costs = sum(sum(m["costs"].values()) for m in g.history)
@@ -40,7 +49,7 @@ def test_customers_pay_and_funds_grow():
 
 
 def test_capacity_is_never_exceeded_and_spots_match_customers():
-    g = Game(2)
+    g = G(2)
     for _ in range(MONTH * 6):
         g.step()
         for fac in g.world.facilities:
@@ -54,7 +63,7 @@ def test_capacity_is_never_exceeded_and_spots_match_customers():
 
 
 def test_everyone_eventually_leaves():
-    g = Game(3)
+    g = G(3)
     run(g, MONTH * 3)
     assert g.guests > 0
     g.inspections, g.inspector_tick = [], -1
@@ -69,32 +78,31 @@ def test_everyone_eventually_leaves():
 
 
 def test_same_seed_gives_same_result():
-    a, b = Game(42), Game(42)
+    a, b = G(42), G(42)
     run(a, MONTH * 2)
     run(b, MONTH * 2)
     assert a.to_dict() == b.to_dict() and a.stats == b.stats
 
 
 def test_higher_price_brings_fewer_customers():
-    cheap, dear = Game(5), Game(5)
+    cheap, dear = G(5), G(5)
     dear.price = 1600
     assert dear.arrival_rate() < cheap.arrival_rate()
 
 
 def test_save_roundtrip_and_rejects_bad_data():
-    g = Game(1)
+    g = G(1)
     run(g, MONTH + 7)
     g2 = Game.from_dict(g.to_dict())
     assert g2.to_dict() == g.to_dict()
     assert g2.guests == 0  # 店内の客は保存しない
     assert Game.from_dict(None) is None
     assert Game.from_dict({"version": 999}) is None
-    for lot, kind, level in ((1, "no_such_facility", 1), (1, "bath", 9), (4, "sauna", 1)):
-        bad = g.to_dict()
-        bad["lots"] = list(bad["lots"])
-        bad["levels"] = list(bad["levels"])
-        bad["lots"][lot], bad["levels"][lot] = kind, level
-        assert Game.from_dict(bad) is None
+    for i, key, value in ((0, "kind", "no_such_facility"), (1, "level", 9), (3, "kind", "sauna"),
+                          (1, "x", 2), (0, "w", 99), (0, "y", 0), (2, "floor", 1)):
+        bad = json.loads(json.dumps(g.to_dict()))
+        bad["rooms"][i][key] = value         # 知らない施設・グレード超え・受付なし・重なり・はみ出し・宙に浮く・ない階
+        assert Game.from_dict(bad) is None, (key, value)
 
 
 # --- M3: 建設・増設・とりこわし・客層・業態 ----------------------------
@@ -102,51 +110,108 @@ from sim import business as biz  # noqa: E402
 from sim import facilities as fa  # noqa: E402
 
 
+SAUNA, WATER, REST, RECEPTION = 1, 2, 3, 4  # 開業時の部屋の id
+
+
 def rich(seed=1):
-    g = Game(seed)
+    g = G(seed)
     g.funds = 10_000_000
     return g
 
 
-def test_build_costs_money_and_needs_funds_and_empty_lot():
-    g = Game(1)
-    assert not g.build(1, "loyly")            # 資金不足
+def add(g, kind, floor=0, side=None, w=None, d=None):
+    """空いている場所に建てて、部屋の id を返す。"""
+    spot = g.find_space(kind, floor, w, d, side)
+    assert spot is not None, kind
+    room_id = g.build(kind, floor, spot[0], spot[1], w, d)
+    assert room_id is not None, kind
+    return room_id
+
+
+def test_build_costs_money_and_needs_funds_and_empty_space():
+    g = G(1)
+    assert g.build("loyly", 0, 15, "up") is None   # 資金不足
     g.funds = 100_000
-    assert not g.build(0, "loyly")            # 空きではない
-    assert not g.build(1, "reception")        # 建設メニューにないもの
-    assert g.build(1, "loyly")
-    assert (g.funds, g.lots[1], g.levels[1]) == (10_000, "loyly", 1)
-    assert g.world.by_lot[1].kind == "loyly"
+    assert g.build("loyly", 0, 3, "up") is None    # サウナ室と重なる
+    assert g.build("reception", 0, 15, "up") is None  # 建設メニューにないもの
+    assert g.build("loyly", 0, 22, "up") is None   # はみ出す
+    assert g.build("loyly", 0, 15, "up", 4, 6) is None  # 奥行きが廊下までに収まらない
+    room_id = g.build("loyly", 0, 15, "up")
+    assert room_id and g.funds == 10_000
+    room = g.room(room_id)
+    assert (room["kind"], room["level"], room["w"], room["d"]) == ("loyly", 1, 4, 2)
+    assert room["y"] + room["d"] == const.ZONES["up"][1]  # 廊下に面している
+    assert g.world.by_id[room_id].kind == "loyly"
 
 
-def test_upgrade_adds_capacity_up_to_max_level():
+def test_bigger_rooms_hold_more_and_cost_more():
     g = rich()
-    assert g.world.by_lot[3].capacity == 3
-    assert g.upgrade_cost(3) == 20_000
-    assert g.upgrade(3) and g.world.by_lot[3].capacity == 6
-    assert g.upgrade_cost(3) == 40_000
-    assert g.upgrade(3) and g.world.by_lot[3].capacity == 9
-    assert g.upgrade_cost(3) is None and not g.upgrade(3)
-    assert not g.upgrade(1)                   # 空き区画
+    small = g.build_cost("bath", 3, 2)
+    big = g.build_cost("bath", 6, 4)
+    assert big > small
+    a = add(g, "bath", w=3, d=2)
+    b = add(g, "bath", w=6, d=4)
+    assert g.world.by_id[b].capacity > g.world.by_id[a].capacity
+    before = eco.monthly_costs(g)["utility"]
+    add(g, "bath", w=8, d=5)
+    assert eco.monthly_costs(g)["utility"] > before  # 広い部屋ほど光熱費がかかる
 
 
-def test_every_facility_fits_in_its_lot_at_every_level():
+def test_sauna_depth_is_the_number_of_tiers():
+    g = rich()
+    for d, side in ((1, "down"), (2, "down"), (3, "up"), (4, "down")):
+        f = g.world.by_id[add(g, "sauna", w=4, d=d, side=side)]
+        assert len(set(f.heights)) == d          # 奥行き = ひな壇の段数
+        ys = [y for _, y in f.spots]
+        far_y = min(ys) if side == "up" else max(ys)  # 出入口（廊下）から一番遠い段がいちばん高い
+        assert all(h == max(f.heights) for y, h in zip(ys, f.heights) if y == far_y)
+
+
+def test_expand_and_upgrade():
+    g = rich()
+    rest = g.world.by_id[REST]
+    cap = rest.capacity
+    assert g.expand_cost(REST, "w") > 0 and g.expand(REST, "w")
+    assert rest.capacity > cap and g.room(REST)["w"] == 4
+    assert g.expand(REST, "d") and g.room(REST)["d"] == 3
+    assert g.room(REST)["y"] + g.room(REST)["d"] == const.ZONES["up"][1]  # 奥へ広げても廊下に面したまま
+    assert g.expand_cost(RECEPTION, "w") is None   # 受付は広げられない
+    assert g.upgrade_cost(REST) == 20_000
+    quality = rest.quality
+    assert g.upgrade(REST) and rest.quality > quality
+    assert g.upgrade(REST) and g.upgrade_cost(REST) is None and not g.upgrade(REST)
+    assert not g.upgrade(999)
+
+
+def test_expand_goes_left_when_the_right_is_taken():
+    g = rich()
+    # 水風呂（7〜9 列）の右には 1 列空けて外気浴（11〜）がある。右に 1 マスは広げられる
+    assert g.expand(WATER, "w") and g.room(WATER)["x"] == 7
+    assert g.expand(WATER, "w") and g.room(WATER)["x"] == 6  # 右がふさがったので左へ
+
+
+def test_every_room_seats_inside_its_walls():
     for kind in fa.FACILITIES:
-        for level in range(1, fa.MAX_LEVEL + 1):
-            spots = fa.spots(kind, level)
-            assert len(spots) == len(set(spots)) >= len(fa.spots(kind, max(1, level - 1)))
-            for x, y in spots:
-                assert 1 <= x <= const.LOT_W - const.SPRITE - 1, (kind, level, x)
-                assert 1 <= y <= const.LOT_H - const.SPRITE - 1, (kind, level, y)
+        (min_w, min_d), (max_w, max_d), _ = fa.size_limits(kind)
+        for w in range(min_w, max_w + 1):
+            for d in range(min_d, max_d + 1):
+                for side in ("up", "down"):
+                    y = Game.place_y(side, d)
+                    for level in range(1, fa.MAX_LEVEL + 1):
+                        spots, heights = fa.layout(kind, level, 0, y, w, d, side)
+                        assert spots and len(spots) == len(set(spots)) == len(heights), (kind, w, d)
+                        for x, sy in spots:
+                            assert 0 <= x <= w * const.CELL - const.SPRITE, (kind, w, d, x)
+                            assert y * const.CELL <= sy <= (y + d) * const.CELL - const.SPRITE, (kind, w, d, sy)
 
 
 def test_demolish_moves_customers_on_and_reception_stays():
     g = rich(4)
     run(g, MONTH * 2)
-    sauna = g.world.by_lot[0]
+    sauna = g.world.by_id[SAUNA]
     assert sauna.used > 0
-    assert not g.demolish(const.RECEPTION_LOT)
-    assert g.demolish(0) and g.lots[0] is None
+    assert not g.demolish(RECEPTION)
+    assert g.demolish(SAUNA) and g.room(SAUNA) is None
     assert all(cu.facility is not sauna for cu in g.customers)
     run(g, MONTH * 2)                         # 行き先を失っても止まらずに回る
     for fac in g.world.facilities:
@@ -156,14 +221,14 @@ def test_demolish_moves_customers_on_and_reception_stays():
 def test_business_type_follows_what_is_built():
     g = rich()
     assert g.business == "hut"
-    g.build(1, "loyly")
+    loyly = add(g, "loyly")
     assert g.business == "sauna_spec"
-    g.build(5, "bath")
+    add(g, "bath")
     assert g.business == "onyoku"
-    g.demolish(0), g.demolish(1)
+    g.demolish(SAUNA), g.demolish(loyly)
     assert g.business == "sento"
-    for lot, kind in ((0, "open_bath"), (1, "soda"), (6, "restaurant"), (7, "lounge")):
-        assert g.build(lot, kind)
+    for kind in ("open_bath", "soda", "restaurant", "lounge"):
+        add(g, kind)
     assert g.business == "sento"             # 2 階がないうちはスーパー銭湯にならない
     assert g.buy_second_floor()
     assert g.business == "super"
@@ -175,28 +240,28 @@ def test_baths_bring_bathers_and_families():
     run(g, MONTH * 3)
     assert g.stats["bather"] == g.stats["family"] == 0
     assert g.stats["sauner"] > 0
-    for lot, kind in ((1, "bath"), (5, "open_bath"), (6, "restaurant"), (7, "lounge")):
-        g.build(lot, kind)
+    for kind in ("bath", "open_bath", "restaurant", "lounge"):
+        add(g, kind)
     before = g.arrival_rate()
     run(g, MONTH * 3)
     assert g.stats["bather"] > 0 and g.stats["family"] > 0
-    assert before > Game(6).arrival_rate()    # お風呂のある店のほうが客が来る
+    assert before > G(6).arrival_rate()    # お風呂のある店のほうが客が来る
 
 
 def test_bather_enjoys_variety():
     one, three = rich(8), rich(8)
-    one.demolish(0), three.demolish(0)
-    one.build(0, "bath")
-    for lot, kind in ((0, "bath"), (1, "open_bath"), (5, "soda")):
-        three.build(lot, kind)
+    one.demolish(SAUNA), three.demolish(SAUNA)
+    add(one, "bath")
+    for kind in ("bath", "open_bath", "soda"):
+        add(three, kind)
     run(one, MONTH * 6), run(three, MONTH * 6)
     assert three.rating > one.rating
 
 
 def test_full_shop_still_empties_out():
     g = rich(9)
-    for lot, kind in ((1, "loyly"), (5, "restaurant"), (6, "lounge"), (7, "shop")):
-        g.build(lot, kind)
+    for kind in ("loyly", "restaurant", "lounge", "shop"):
+        add(g, kind)
     run(g, MONTH * 4)
     g.inspections, g.inspector_tick = [], -1  # 覆面調査員も止める
     saved, const.ARRIVAL_PER_TICK = const.ARRIVAL_PER_TICK, 0
@@ -209,9 +274,9 @@ def test_full_shop_still_empties_out():
 
 def test_fair_price_rises_with_facilities():
     g = rich()
-    assert biz.fair_price(g.lots, g.levels, "sauner") == 800
-    g.build(1, "loyly")
-    assert biz.fair_price(g.lots, g.levels, "sauner") > 1100
+    assert biz.fair_price(g.kinds, g.levels, "sauner") == 800
+    add(g, "loyly")
+    assert biz.fair_price(g.kinds, g.levels, "sauner") > 1100
 
 
 # --- M4: 設定・支出・スタッフ・借入・口コミ ----------------------------
@@ -221,7 +286,7 @@ import text_ja  # noqa: E402
 
 
 def test_settings_stay_in_range():
-    g = Game(1)
+    g = G(1)
     for name, rng in (("price", const.PRICE_RANGE), ("sauna_temp", const.SAUNA_RANGE),
                       ("water_temp", const.WATER_RANGE), ("bath_temp", const.BATH_RANGE)):
         for _ in range(100):
@@ -236,16 +301,17 @@ def test_settings_stay_in_range():
 
 
 def test_hotter_sauna_and_colder_water_cost_more():
-    g = Game(1)
+    g = G(1)
     base = eco.monthly_costs(g)["utility"]
-    g.sauna_temp = 100
+    for _ in range(5):
+        g.change("sauna_temp", 1)              # 全室まとめて 100℃
     hot = eco.monthly_costs(g)["utility"]
     g.water_temp = 12
     assert base < hot < eco.monthly_costs(g)["utility"]
 
 
 def test_month_end_charges_costs_and_records_history():
-    g = Game(1)
+    g = G(1)
     expected = eco.monthly_costs(g)
     run(g, MONTH)
     last = g.history[-1]
@@ -255,7 +321,7 @@ def test_month_end_charges_costs_and_records_history():
 
 
 def test_temperature_changes_reviews():
-    good, bad = Game(11), Game(11)
+    good, bad = G(11), G(11)
     bad.sauna_temp, bad.water_temp = 80, 20   # ぬるいサウナとぬるい水風呂
     run(good, MONTH * 6), run(bad, MONTH * 6)
     assert good.rating > bad.rating
@@ -263,7 +329,7 @@ def test_temperature_changes_reviews():
 
 
 def test_underpaid_staff_lose_morale_and_quit():
-    g = Game(1)
+    g = G(1)
     assert g.staff["front"]["morale"] == const.START_MORALE
     g.staff["front"]["wage"] = 100
     quit_seen = False
@@ -275,7 +341,7 @@ def test_underpaid_staff_lose_morale_and_quit():
 
 
 def test_well_paid_staff_gain_morale():
-    g = Game(1)
+    g = G(1)
     g.staff["front"]["wage"] = g.staff["front"]["ask"] * 2
     run(g, MONTH * 2)
     assert g.staff["front"]["morale"] > const.START_MORALE
@@ -292,33 +358,35 @@ def test_hire_train_fire():
 
 
 def test_reception_is_slower_without_staff():
-    g = Game(1)
-    fac = g.world.by_lot[const.RECEPTION_LOT]
+    g = G(1)
+    fac = g.world.by_id[RECEPTION]
     with_staff = g.use_ticks(fac)
     g.fire("front")
     assert g.use_ticks(fac) > with_staff
 
 
 def test_cleaner_keeps_the_shop_clean():
-    dirty, clean = Game(3), Game(3)
+    dirty, clean = G(3), G(3)
     clean.hire("clean")
     run(dirty, MONTH * 9), run(clean, MONTH * 9)
     assert clean.dirt < dirty.dirt
 
 
-def test_loyly_needs_aufguss_master():
+def test_loyly_needs_aufguss_master_or_self_loyly():
     g = rich()
-    g.build(1, "loyly")
-    fac = g.world.by_lot[1]
+    fac = g.world.by_id[add(g, "loyly")]
+    g.rules["self_loyly"] = False
     without = g.warm_quality(fac)
+    g.rules["self_loyly"] = True               # セルフロウリュができれば、熱波師がいなくても質は落ちない
+    assert g.warm_quality(fac) == fac.quality > without
     g.hire("aufguss")
-    assert g.warm_quality(fac) > fac.quality > without
+    assert g.warm_quality(fac) > fac.quality
     g.loyly = 0                                # ロウリュなし
     assert g.warm_quality(fac) == fac.quality
 
 
 def test_loan_borrow_repay_and_monthly_payment():
-    g = Game(1)
+    g = G(1)
     limit = g.loan_limit()
     assert limit == const.LOAN_LIMIT[0]
     assert g.borrow() and g.borrow() and not g.borrow()
@@ -330,7 +398,7 @@ def test_loan_borrow_repay_and_monthly_payment():
 
 
 def test_debt_for_three_months_means_bankruptcy():
-    g = Game(1)
+    g = G(1)
     g.funds = -1_000_000
     run(g, MONTH * 2)
     assert not g.bankrupt
@@ -345,7 +413,7 @@ def test_every_comment_and_name_has_text():
         assert len(text_ja.FACILITIES[kind]) == 3
     assert set(text_ja.ROLES) == set(const.STAFF_ROLES)
     assert set(text_ja.CUSTOMER_TYPES) == set(biz.TYPES)
-    g = Game(2)
+    g = G(2)
     run(g, MONTH * 4)
     assert all(k in text_ja.COMMENTS for k in g.review_keys)
 
@@ -366,18 +434,19 @@ from sim import location as loc  # noqa: E402
 
 def test_second_floor_must_be_bought_before_building_upstairs():
     g = rich()
-    assert not g.build(8, "bath")
+    assert g.build("bath", 1, 0, "up") is None
     assert g.buy_second_floor() and not g.buy_second_floor()
     assert g.funds == 10_000_000 - const.SECOND_FLOOR_COST
-    assert g.build(8, "bath") and g.build(13, "lounge")
-    assert g.world.by_lot[8].floor == 1
+    bath = g.build("bath", 1, 0, "up")
+    assert bath and g.build("lounge", 1, 0, "down")
+    assert g.world.by_id[bath].floor == 1
 
 
 def test_customers_use_the_stairs_and_come_back_down():
     g = rich(3)
     g.buy_second_floor()
-    g.demolish(3)                 # 外気浴を 2 階だけにする
-    g.build(11, "rest")
+    g.demolish(REST)              # 外気浴を 2 階だけにする
+    add(g, "rest", floor=1)
     seen_upstairs = False
     for _ in range(MONTH * 3):
         g.step()
@@ -396,27 +465,100 @@ def test_customers_use_the_stairs_and_come_back_down():
     assert g.guests == 0
 
 
-def test_roadside_starts_with_two_floors_and_higher_rent():
-    lake, road = Game(1), Game(1, "roadside")
-    assert road.has_2f and not lake.has_2f
-    assert road.rent > lake.rent
-    assert eco.monthly_costs(road)["rent"] > eco.monthly_costs(lake)["rent"]
+def test_stages_differ_in_width_rent_and_customers():
+    tokyo, city, mountain = G(1, "tokyo"), G(1, "city"), G(1, "mountain")
+    assert tokyo.width < mountain.width < city.width
+    assert tokyo.rent > city.rent > mountain.rent
+    assert eco.monthly_costs(tokyo)["rent"] > eco.monthly_costs(mountain)["rent"]
+    assert tokyo.demand()["worker"] > city.demand()["worker"] > mountain.demand()["worker"]
+    assert tokyo.build("loyly", 0, 14, "up") is None   # 東京は狭いので、はみ出す
+    tokyo.funds = 10_000_000
+    assert tokyo.find_space("loyly") is not None and tokyo.find_space("loyly", w=5)[0] + 5 <= tokyo.width
 
 
-def test_locations_change_customer_mix_and_unlock_by_rank():
-    lake, station = Game(1), Game(1, "station")
-    assert station.demand()["worker"] > lake.demand()["worker"]
-    assert loc.unlocked("lake", 100) and not loc.unlocked("station", 100)
-    assert loc.unlocked("station", 50) and not loc.unlocked("roadside", 11)
-    assert loc.unlocked("roadside", 10)
+def test_stages_unlock_in_order_after_an_award():
+    assert loc.ORDER == ("tokyo", "city", "mountain")
+    assert loc.unlocked("tokyo", []) and not loc.unlocked("city", []) and not loc.unlocked("mountain", ["tokyo"])
+    assert loc.unlocked("city", ["tokyo"]) and loc.unlocked("mountain", ["tokyo", "city"])
+
+
+def test_reach_depends_on_the_stage():
+    tokyo, mountain = G(1, "tokyo"), G(1, "mountain")
+    # 山あいは SNS 頼み: 話題が冷めると客足が大きく落ちる。東京は通りすがりが多くあまり変わらない
+    drop = {}
+    for g in (tokyo, mountain):
+        before = g.arrival_rate()
+        g.buzz = 0.0
+        drop[g.location] = g.arrival_rate() / before
+    assert drop["mountain"] < drop["tokyo"] < 1.0
+
+
+def test_buzz_cools_down_and_photo_rooms_keep_it_warm():
+    plain, photo = G(1, "mountain"), G(1, "mountain")
+    photo.funds = 10_000_000
+    for kind in ("open_bath", "soda"):
+        spot = photo.find_space(kind)
+        photo.build(kind, 0, spot[0], spot[1])
+    const_viral = dict(const.VIRAL)
+    try:
+        const.VIRAL["chance"] = 0.0
+        for g in (plain, photo):
+            g.buzz = 1.0
+            for _ in range(6):
+                g._update_reach()
+    finally:
+        const.VIRAL.update(const_viral)
+    assert plain.buzz < 0.5 and photo.buzz > plain.buzz
+
+
+def test_regulars_follow_how_happy_customers_are():
+    g = G(1)
+    g.month_served, g.month_happy = 100, 100
+    before = g.regulars
+    g._update_reach()
+    assert g.regulars > before
+    g.month_served, g.month_happy = 100, 0
+    high = g.regulars
+    g._update_reach()
+    assert g.regulars < high
+
+
+def test_mountain_has_natural_water_and_fewer_applicants(monkeypatch):
+    monkeypatch.setitem(loc.STAGES["mountain"], "applicant", 0.0)
+    g = G(1, "mountain")
+    g._refresh_candidates()
+    assert all(v is None for v in g.candidates.values()) and not g.hire("clean")
+    assert loc.STAGES["mountain"]["water"] > loc.STAGES["tokyo"]["water"]
+
+
+def test_snow_stops_customers_in_winter(monkeypatch):
+    monkeypatch.setitem(loc.STAGES["mountain"], "snow", 1.0)
+    g = G(1, "mountain")
+    g.month = 9                                # 冬
+    base = g.arrival_rate()
+    g._random_event()
+    assert g.boost and g.boost["name"] == "snow" and g.arrival_rate() < base * 0.3
+
+
+def test_old_location_saves_become_stages():
+    g = G(1)
+    data = json.loads(json.dumps(g.to_dict()))
+    for old, new in (("lake", "mountain"), ("town", "city"), ("roadside", "city")):
+        data["location"] = old
+        assert Game.from_dict(data).location == new
+    data["location"] = "station"                # 東京に収まらない広さなら地方都市
+    data["rooms"].append({"id": 99, "kind": "bath", "floor": 0, "x": 18, "y": 7, "w": 4, "d": 3, "level": 1})
+    data["next_id"] = 100
+    assert Game.from_dict(data).location == "city"
 
 
 def test_rank_updates_each_season_and_better_shops_rank_higher():
-    idle, good = Game(7), rich(7)
-    for lot, kind in ((1, "loyly"), (5, "restaurant"), (6, "lounge")):
-        good.build(lot, kind)
-    for lot in (0, 1, 2, 3, 4):
-        good.upgrade(lot), good.upgrade(lot)
+    idle, good = G(7), rich(7)
+    for kind in ("loyly", "restaurant", "lounge"):
+        add(good, kind)
+    for room in list(good.rooms):
+        good.upgrade(room["id"]), good.upgrade(room["id"])
+        good.expand(room["id"], "w")
     for role in const.STAFF_ROLES:
         good.hire(role)
     run(idle, MONTH * 3 - 1), run(good, MONTH * 3 - 1)
@@ -429,7 +571,7 @@ def test_rank_updates_each_season_and_better_shops_rank_higher():
 
 
 def test_first_place_wins_once():
-    g = Game(1)
+    g = G(1)
     g.reviews, g.review_keys = [5] * 50, ["good"] * 50
     g.season_served, g.season_happy = 300, 300
     g._close_season()
@@ -458,17 +600,17 @@ def test_aufguss_event_needs_staff_money_and_cooldown():
 
 def test_breakdown_costs_money(monkeypatch):
     monkeypatch.setitem(const.BREAKDOWN, "chance", 1.0)
-    g = Game(1)
+    g = G(1)
     run(g, MONTH)
     costs = [e[3] for e in g.events if e[0] == "breakdown"]
     assert costs and const.BREAKDOWN["low"] <= costs[0] <= const.BREAKDOWN["high"]
 
 
 def test_goals_complete_in_order_with_rewards():
-    g = Game(1)
+    g = G(1)
     assert goals.current(g)[0] == "chairs"
     g.funds = 100_000
-    g.upgrade(3)
+    assert g.expand(REST, "w") and g.expand(REST, "d")  # 外気浴を広げてイスをふやす
     run(g, const.GOAL_CHECK_TICKS + 1)
     assert goals.current(g)[0] == "cleaner"
     assert g.goal == 1
@@ -481,9 +623,9 @@ def test_goals_complete_in_order_with_rewards():
 
 
 def test_every_event_and_location_has_text():
-    for key in ("aufguss", "cold_wave", "tv"):
+    for key in ("aufguss", "cold_wave", "tv", "snow"):
         assert key in text_ja.EVENTS
-    for key in loc.LOCATIONS:
+    for key in loc.STAGES:
         assert key in text_ja.LOCATIONS
 
 
@@ -493,7 +635,7 @@ import json  # noqa: E402
 
 def test_action_events_survive_until_the_view_reads_them():
     g = rich()
-    g.build(1, "loyly")                        # 操作（step の外）で業態が変わる
+    add(g, "loyly")                            # 操作（step の外）で業態が変わる
     assert ("business", 0, 0, "sauna_spec") in g.action_events
     g.step()
     g.step()
@@ -516,7 +658,7 @@ def test_running_event_is_saved_and_restored():
 
 
 def test_old_save_without_event_field_still_loads_and_bad_event_is_rejected():
-    g = Game(1)
+    g = G(1)
     data = g.to_dict()
     del data["boost"]
     assert Game.from_dict(data) is not None and Game.from_dict(data).boost is None
@@ -528,30 +670,30 @@ def test_old_save_without_event_field_still_loads_and_bad_event_is_rejected():
 
 
 def test_customers_who_could_not_check_in_do_not_count_for_ranking():
-    g = Game(1)
+    g = G(1)
     g.fire("front")
-    g.world.by_lot[const.RECEPTION_LOT].occupants[0] = object()  # 受付がふさがったまま
+    g.world.by_id[RECEPTION].occupants[0] = object()  # 受付がふさがったまま
     run(g, MONTH * 2)
     assert g.stats["served"] > 0 and len(g.reviews) == g.stats["served"]  # 口コミは残る
     assert set(g.reviews) == {const.UNPAID_STARS}
     assert g.season_served == 0 and g.season_happy == 0
 
 
-def test_chair_goal_needs_an_upgraded_rest_area_anywhere():
-    g = Game(1)
-    g.demolish(3)                              # こわしただけでは達成にならない
+def test_chair_goal_needs_a_bigger_rest_area_anywhere():
+    g = G(1)
+    g.demolish(REST)                           # こわしただけでは達成にならない
     run(g, const.GOAL_CHECK_TICKS + 1)
     assert g.goal == 0 and g.funds <= const.START_FUNDS
     g.funds = 200_000
-    assert g.build(5, "rest") and g.upgrade(5)  # 別の区画に建て直して増設してもよい
+    add(g, "rest", w=4, d=3, side="down")      # 別の場所に広く建て直してもよい
     run(g, const.GOAL_CHECK_TICKS + 1)
     assert g.goal >= 1
 
 
 def test_demolish_is_free_even_in_debt():
-    g = Game(1)
+    g = G(1)
     g.funds = -1
-    assert g.demolish(3) and g.lots[3] is None and g.funds == -1
+    assert g.demolish(REST) and g.room(REST) is None and g.funds == -1
 
 
 def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
@@ -559,13 +701,13 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "js", None)
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
-    assert device.load_meta() == {"best_rank": const.START_RANK, "bgm": True, "se": True}
+    assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
-    device.save_meta({"best_rank": 12, "bgm": False, "se": True})
+    device.save_meta({"best_rank": 12, "cleared": ["tokyo", "nowhere"], "bgm": False, "se": True})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
-    assert device.load_meta() == {"best_rank": 12, "bgm": False, "se": True}
+    assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True}
     device.clear_save()
     assert device.load() is None and device.load_meta()["best_rank"] == 12
     (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
@@ -577,7 +719,7 @@ from sim import judging  # noqa: E402
 
 
 def test_inspector_visits_three_times_and_judging_comes_at_year_end():
-    g = Game(11)
+    g = G(11)
     seen = []
     for _ in range(MONTH * 12):
         g.step()
@@ -602,7 +744,7 @@ def test_inspector_is_a_hardcore_sauner_doing_fixed_sets():
 
 def test_hats_and_awards_follow_scores():
     assert [judging.hats(s) for s in (0, 69, 70, 82, 92, 100)] == [0, 0, 1, 2, 3, 3]
-    g = Game(1)
+    g = G(1)
     g.month = 12  # 1 年目の発表
     top = {"heat": 20, "cold": 20, "rest": 20, "place": 20}
     r = judging.judge(g, [top, top])
@@ -614,13 +756,14 @@ def test_hats_and_awards_follow_scores():
 def test_character_rewards_signature_facilities_and_bold_settings():
     g = rich()
     base = judging.character(g)
-    g.build(1, "loyly")
-    g.sauna_temp, g.water_temp = 96, 14
+    add(g, "loyly")
+    g.change("sauna_temp", 3)                  # 全室 96℃
+    g.water_temp = 14
     assert judging.character(g) == base + 5 + 2 + 2 + 1  # 施設の種類が 5 つになった 1 点も
 
 
 def test_ending_after_five_judgments_and_play_continues():
-    g = Game(3)
+    g = G(3)
     events = []
     for year in range(const.DEADLINE_YEARS + 1):
         g.month = 12 * (year + 1)
@@ -643,7 +786,7 @@ def test_ending_branches():
 
 
 def test_awards_bring_more_customers_next_year():
-    g = Game(1)
+    g = G(1)
     plain = g.arrival_rate()
     g.fame = judging.fame({"hats": 2, "awards": ["stove"]})
     assert g.arrival_rate() > plain
@@ -651,7 +794,7 @@ def test_awards_bring_more_customers_next_year():
 
 def test_judging_survives_save_and_old_saves_still_load():
     import json
-    g = Game(4)
+    g = G(4)
     run(g, MONTH * 12 + 10)
     assert g.judgments
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
@@ -659,12 +802,199 @@ def test_judging_survives_save_and_old_saves_still_load():
 
     old = g.to_dict()
     old["version"] = 5
-    for name in Game._SAVED_V6:
+    for name in Game._SAVED_V6 + ("rooms", "next_id"):
         del old[name]
+    old["lots"] = ["sauna", "loyly", "water", "rest", "reception", None, "bath", None] + [None] * 8
+    old["levels"] = [1, 2, 1, 3, 1, 0, 1, 0] + [0] * 8
     g3 = Game.from_dict(old)
     assert g3 is not None and g3.judgments == [] and g3.month == g.month
     assert len(g3.inspections) == const.INSPECTOR_VISITS
+    assert sorted(g3.kinds) == sorted(["sauna", "loyly", "water", "rest", "reception", "bath"])
+    assert {r["kind"]: r["level"] for r in g3.rooms}["rest"] == 3  # 区画の増設はグレードとして残る
 
     bad = g.to_dict()
     bad["judgments"][0]["hats"] = 9
     assert Game.from_dict(bad) is None
+
+
+def test_queues_stay_inside_the_building():
+    g = G(3, "tokyo")
+    for _ in range(MONTH * 6):
+        g.step()
+        right = loc.stairs_x(g.location)
+        for fac in g.world.facilities:
+            for i, _ in enumerate(fac.queue):
+                x, _ = fac.wait_point(i, 60, right)
+                assert 0 <= x <= right
+        for cu in g.customers:
+            if cu.state == "wait":
+                assert cu.x <= right + 1
+
+
+# --- M10・M11: 客層の方針・マナー・営業時間 ----------------------------
+def test_policy_changes_who_comes_and_what_they_pay():
+    begin, hard = G(1), G(1)
+    begin.change_policy(-1), hard.change_policy(1)
+    assert begin.arrival_rate() > hard.arrival_rate()
+    assert hard.fair_price("sauner") > begin.fair_price("sauner")
+    for g in (begin, hard):
+        run(g, MONTH * 3)
+    skill = {g.policy: sum(cu.skill for cu in g.customers) / max(1, len(g.customers)) for g in (begin, hard)}
+    assert skill[2] > skill[0]                 # ガチ勢向けの店にはガチ勢が多い
+    assert hard.manners > begin.manners        # マナーも良い
+
+
+def test_rules_raise_manners_but_have_a_price():
+    plain, strict = G(2), G(2)
+    plain.change_policy(-1), strict.change_policy(-1)
+    for rule in ("sign", "patrol", "silent"):
+        strict.toggle_rule(rule)
+    run(plain, MONTH * 2), run(strict, MONTH * 2)
+    assert strict.manners > plain.manners + 20
+    dirty = G(3)
+    clean = G(3)
+    clean.toggle_rule("patrol")                # 巡回にまわると掃除が遅くなる
+    dirty.dirt = clean.dirt = 50.0
+    dirty.customers = clean.customers = []
+    dirty.hire("clean"), clean.hire("clean")
+    dirty._step(), clean._step()
+    assert clean.dirt > dirty.dirt
+
+
+def test_bad_manners_make_the_shop_dirtier():
+    good, bad = G(4), G(4)
+    good.manners, bad.manners = 90.0, 20.0
+    good.customers = bad.customers = []        # マナーを固定する
+    from sim.customer import Customer
+    import random
+    for g in (good, bad):
+        g.dirt = 0.0
+        cu = Customer(random.Random(1), "sauner", g.world.kinds())
+        cu.paid = True
+        g._review(cu)
+    assert bad.dirt > good.dirt
+
+
+def test_self_loyly_with_bad_manners_breaks_stoves(monkeypatch):
+    monkeypatch.setattr(const, "STOVE_BREAK", (0.0, 1.0, 80))
+    g = rich()
+    g.manners = 0.0
+    fac = g.world.by_id[SAUNA]
+    before = g.funds
+    g._stove_breakdowns()
+    assert fac.broken and g.funds < before and ("stove", SAUNA, 0, before - g.funds) in g.events
+    assert g.world.pick(("sauna",)) is None    # 修理中は使えない
+    g.rules["self_loyly"] = False
+    g.world.by_id[SAUNA].broken = 0
+    g._stove_breakdowns()
+    assert not fac.broken                      # セルフロウリュ禁止なら壊れない
+
+
+def test_late_hours_bring_workers_but_cost_more():
+    day, night = G(5, "tokyo"), G(5, "tokyo")
+    night.change_hours(2)
+    assert night.demand()["worker"] > day.demand()["worker"] * 1.5
+    day.hire("clean"), night.hire("clean")
+    assert eco.monthly_costs(night)["wages"] > eco.monthly_costs(day)["wages"]
+    for g in (day, night):
+        g.staff["clean"]["morale"] = 70
+        g._close_month()
+    assert night.staff["clean"]["morale"] < day.staff["clean"]["morale"]
+
+
+def test_noise_complaints_only_for_24h_in_the_city(monkeypatch):
+    monkeypatch.setitem(const.NOISE_COMPLAINT, "chance", 1.0)
+    city, tokyo = G(1, "city"), G(1, "tokyo")
+    for g in (city, tokyo):
+        g.change_hours(2)
+        g._random_event()
+    assert any(e[0] == "noise" for e in city.events) and not any(e[0] == "noise" for e in tokyo.events)
+
+
+def test_policy_hours_and_rules_are_saved():
+    g = G(1)
+    g.change_policy(1), g.change_hours(1), g.toggle_rule("silent")
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert (g2.policy, g2.hours, g2.rules["silent"]) == (2, 1, True)
+    bad = g.to_dict()
+    bad["rules"] = {"sign": True}
+    assert Game.from_dict(bad) is None
+
+
+# --- M12: サウナ室のつくり込み（ストーブ・部屋ごとの温度）----------------
+def test_each_sauna_room_has_its_own_temperature():
+    g = rich()
+    cool = add(g, "sauna", side="down")
+    for _ in range(5):
+        g.change_room_temp(SAUNA, 1)           # 100℃
+        g.change_room_temp(cool, -1)           # 80℃
+    assert (g.room(SAUNA)["temp"], g.room(cool)["temp"]) == (100, 80)
+    hot_fac, cool_fac = g.world.by_id[SAUNA], g.world.by_id[cool]
+    assert g.warm_match(hot_fac, 2) > g.warm_match(cool_fac, 2)   # ガチ勢は熱い部屋が合う
+    assert g.warm_match(cool_fac, 0) > g.warm_match(hot_fac, 0)   # ビギナーはぬるい部屋
+    assert g.room(WATER)["temp"] is None and not g.change_room_temp(WATER, 1)
+    g.change("sauna_temp", 1)                  # 経営メニューの「サウナ」は全室をそろえる
+    assert g.room(SAUNA)["temp"] == g.room(cool)["temp"] == 92
+
+
+def test_customers_pick_the_room_that_suits_them():
+    g = rich(2)
+    cool = add(g, "sauna", side="down")
+    for _ in range(5):
+        g.change_room_temp(SAUNA, 1), g.change_room_temp(cool, -1)
+    from sim.customer import Customer
+    import random
+    picks = {}
+    for skill in (0, 2):
+        cu = Customer(random.Random(1), "sauner", g.world.kinds())
+        cu.skill, cu.step = skill, 1           # 受付のつぎ = サウナ
+        cu.next_step(g)
+        picks[skill] = cu.facility.id
+    assert picks == {0: cool, 2: SAUNA}
+
+
+def test_stoves_trade_quality_for_cost():
+    g = rich()
+    fac = g.world.by_id[SAUNA]
+    electric = g.warm_quality(fac)
+    cost0 = eco.monthly_costs(g)["utility"]
+    assert g.next_stove(SAUNA) == "gas" and g.set_stove(SAUNA, "gas")
+    assert eco.monthly_costs(g)["utility"] < cost0         # ガスは光熱費が安い
+    assert g.set_stove(SAUNA, "wood") and g.warm_quality(fac) < electric  # 世話をする人がいないと薪は質が落ちる
+    g.hire("clean")
+    assert g.warm_quality(fac) > electric
+    assert eco.monthly_costs(g)["utility"] >= const.STOVE["wood"]["fuel"]  # 薪代
+    before = g.funds
+    assert g.set_stove(SAUNA, "stone") and g.funds == before - g.stove_cost(SAUNA, "stone")
+    assert not g.set_stove(SAUNA, "stone") and not g.set_stove(WATER, "gas")
+
+
+def test_gas_stove_means_no_loyly_and_stone_loyly_is_strongest():
+    g = rich()
+    g.hire("aufguss")
+    fac = g.world.by_id[add(g, "loyly")]
+    q = {}
+    for stove in const.STOVES:
+        g.set_stove(fac.id, stove)
+        q[stove] = g.warm_quality(fac) - const.STOVE[stove]["quality"]
+    assert q["stone"] > q["electric"] and q["gas"] < fac.quality  # ガスではロウリュできない
+
+
+def test_old_rooms_without_stove_get_one():
+    g = G(1)
+    data = json.loads(json.dumps(g.to_dict()))
+    for r in data["rooms"]:
+        del r["stove"], r["temp"]
+    g2 = Game.from_dict(data)
+    assert g2 is not None and g2.room(SAUNA)["stove"] == "electric" and g2.room(SAUNA)["temp"] == g.sauna_temp
+    assert g2.room(WATER)["stove"] is None
+    bad = g.to_dict()
+    bad["rooms"][0]["stove"] = "nuclear"
+    assert Game.from_dict(bad) is None
+
+
+def test_money_stays_whole_yen():
+    g = rich()
+    g.set_stove(SAUNA, "gas"), g.expand(SAUNA, "w"), g.set_stove(SAUNA, "stone")
+    run(g, MONTH)
+    assert type(g.funds) is int and type(g.stove_cost(SAUNA, "wood")) is int

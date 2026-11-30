@@ -15,8 +15,8 @@ def _avg(values):
     return sum(values) / len(values) if values else 0.0
 
 
-def visit(customer, dirt):
-    """調査員 1 回ぶんの点（熱・冷・休・場、各 0〜ASPECT_MAX）。"""
+def visit(customer, dirt, manners=100.0):
+    """調査員 1 回ぶんの点（熱・冷・休・場、各 0〜ASPECT_MAX）。場は清潔さ・待たされなさ・客のマナー。"""
     log, top = customer.sets_log, c.ASPECT_MAX
     def part(i, key):
         if not log:  # 1 セットも回れなかった
@@ -25,19 +25,21 @@ def visit(customer, dirt):
         return top * max(0.0, min(1.0, (_avg([s[i] for s in log]) - low) / (full - low)))
     clean = max(0.0, 1 - dirt / 100)
     calm = max(0.0, 1 - customer.unhappy / c.UNHAPPY_LIMIT)
-    place = top * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm)
+    place = top * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm + c.PLACE_MANNERS * manners / 100)
     return {"heat": part(0, "heat"), "cold": part(1, "cold"), "rest": part(2, "rest"), "place": place}
 
 
 def character(game):
     """個性（0〜ASPECT_MAX）: 看板になる設備と、攻めた設定。発表のときの店の姿で決める。"""
-    kinds = {k for k in game.lots if k}
+    kinds = set(game.kinds)
     points = 0
     if "loyly" in kinds:
         points += 5
         aufguss = game.staff["aufguss"]
         points += 4 if aufguss and aufguss["level"] >= 3 else 0
-    points += 2 if game.sauna_temp >= 96 else 0
+    warm = [r for r in game.rooms if r["temp"] is not None]
+    points += 2 if any(r["temp"] >= 96 for r in warm) else 0
+    points += max((c.STOVE[r["stove"]]["character"] for r in warm), default=0)  # 薪・大型ストーン
     points += 2 if game.water_temp <= 14 else 0
     points += min(5, max(0, len(kinds) - 4))  # 受付を含めた種類が 5 つ以上で 1 点ずつ
     return min(c.ASPECT_MAX, points)

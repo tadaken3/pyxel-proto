@@ -14,19 +14,20 @@ from view import uikit
 from view.layout import hit
 from view.palette import C
 
-CARD_W, CARD_H, CARD_GAP = 60, 78, 3
+CARD_W, CARD_H, CARD_GAP = 80, 78, 4
 
 
 class Select:
-    def __init__(self, screen_w, font, best_rank):
+    def __init__(self, screen_w, font, best_rank, cleared=()):
         self.w = screen_w
         self.ox = (screen_w - c.CORE_W) // 2
         self.font = font
         self.best_rank = best_rank
-        self.chosen = "lake"
+        self.cleared = list(cleared)  # 受賞したことのあるステージ
+        self.chosen = loc.ORDER[0]
 
     def _card(self, i):
-        return self.ox + 4 + i * (CARD_W + CARD_GAP), 20, CARD_W, CARD_H
+        return self.ox + 6 + i * (CARD_W + CARD_GAP), 20, CARD_W, CARD_H
 
     def _start(self):
         return self.ox + 68, 106, 120, 20
@@ -34,7 +35,7 @@ class Select:
     def tap(self, px, py):
         """「ここではじめる」が押されたら、えらんだ立地を返す。"""
         for i, key in enumerate(loc.ORDER):
-            if hit(self._card(i), px, py) and loc.unlocked(key, self.best_rank):
+            if hit(self._card(i), px, py) and loc.unlocked(key, self.cleared):
                 self.chosen = key
         return self.chosen if hit(self._start(), px, py) else None
 
@@ -50,27 +51,27 @@ class Select:
         for i, key in enumerate(loc.ORDER):
             rect = self._card(i)
             x, y, w, h = rect
-            info = loc.LOCATIONS[key]
+            info = loc.STAGES[key]
             name, line1, line2 = t.LOCATIONS[key]
-            open_ = loc.unlocked(key, self.best_rank)
+            open_ = loc.unlocked(key, self.cleared)
             chosen = key == self.chosen
             uikit.panel(rect, border="gold" if chosen else ("ui3" if open_ else "ui1"),
                         bg="ui1" if chosen else "ui0")
-            thumb(isov.STAGE_BG.get(key, "mountain"), (x + 3) * S, (y + 3) * S, (w - 6) * S, 26 * S, open_)
+            thumb(key, (x + 3) * S, (y + 3) * S, (w - 6) * S, 26 * S, open_)
             self._center(rect, y + 31, name, c.WHITE if open_ else c.GRAY)
             self._center(rect, y + 42, f"¥{info['rent']:,}/月", c.YELLOW if open_ else c.GRAY)
             if open_:
                 for k, part in enumerate(self._wrap(line1) + self._wrap(line2)):
                     self._center(rect, y + 53 + k * 7, part, c.LBLUE)
             else:
-                self._center(rect, y + 55, f"{info['unlock']}位以内", c.PINK)
-                self._center(rect, y + 64, "で解放", c.PINK)
+                self._center(rect, y + 55, t.SELECT_LOCKED[0], c.PINK)
+                self._center(rect, y + 64, t.SELECT_LOCKED[1], c.PINK)
         self._center(full, 132, t.SELECT_BEST.format(rank=self.best_rank), c.GRAY)
         uikit.button(self._start(), t.SELECT_START, self.font.font, "primary")
 
     def _wrap(self, text):
-        """カードの幅（全角 5 字）で折り返す。"""
-        return [text[i:i + 8] for i in range(0, len(text), 8)]
+        """カードの幅（全角 12 字）で折り返す。"""
+        return [text[i:i + 12] for i in range(0, len(text), 12)]
 
 
 def thumb(stage, X, Y, W, H, open_):

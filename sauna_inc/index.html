@@ -27,6 +27,40 @@
     document.addEventListener("touchend", saunaResumeAudio, true);
     document.addEventListener("click", saunaResumeAudio, true);
   </script>
+  <script>
+    // 画面をくっきり出す。Pyxel は下書きを CSS の単位の大きさで作るので、iPhone（1 単位 = 3px）では
+    // 下書きが粗く、半端な倍率で拡大されてドットの太さがそろわない（文字がにじむ）。
+    // 1) ページの表示倍率を 1/端末の倍率 にして、CSS の 1 単位 = 画面の 1px にする
+    // 2) 下書き（canvas）を「ゲームの画面のちょうど整数倍」の大きさにして真ん中に置く
+    // ゲームの画面の大きさは device.py の screen_size と同じ式で出す（高さ 288、幅は縦横比で 512〜640）。
+    (function () {
+      var dpr = window.devicePixelRatio || 1;
+      var meta = document.querySelector('meta[name="viewport"]');
+      if (meta && dpr > 1) {
+        var s = 1 / dpr;
+        var width = Math.round(window.innerWidth * dpr);
+        meta.setAttribute("content", "width=" + width + ", initial-scale=" + s + ", minimum-scale=" + s +
+                          ", maximum-scale=" + s + ", user-scalable=no, viewport-fit=cover");
+      }
+    })();
+    function saunaFitCanvas() {
+      var canvas = document.querySelector("canvas#canvas");
+      if (!canvas) return;
+      var vw = window.innerWidth, vh = window.innerHeight;
+      var ui = (vh <= 0 || vw <= vh) ? 256 : Math.max(256, Math.min(320, Math.round(144 * vw / vh)));
+      var w = ui * 2, h = 288;
+      var k = Math.floor(Math.min(vw / w, vh / h));
+      // 2 倍以上の整数倍にできないとき（表示倍率の指定が効かなかった端末など）は、Pyxel のふつうの表示のままにする
+      if (k < 2) return;
+      var set = function (name, value) { canvas.style.setProperty(name, value, "important"); };
+      set("width", (w * k) + "px");
+      set("height", (h * k) + "px");
+      set("left", Math.floor((vw - w * k) / 2) + "px");
+      set("top", Math.floor((vh - h * k) / 2) + "px");
+    }
+    new MutationObserver(saunaFitCanvas).observe(document.documentElement, { childList: true, subtree: true });
+    window.addEventListener("resize", function () { setTimeout(saunaFitCanvas, 150); });
+  </script>
   <script src="vendor/pyxel.js"></script>
 </head>
 <body>

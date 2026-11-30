@@ -41,11 +41,12 @@ def _plan(rng, ctype, kinds):
 
 
 class Customer:
-    def __init__(self, rng, ctype, kinds, inspector=False):
+    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS):
         self.ctype = ctype
         self.profile = c.CUSTOMER[ctype]
-        self.skill = rng.choices((0, 1, 2), c.SKILL_WEIGHTS)[0]
+        self.skill = rng.choices((0, 1, 2), skill_weights)[0]
         self.inspector = inspector  # ムシュランの覆面調査員（見た目はふつうの客）
+        self.stairs_x = stairs_x    # 廊下の右端の階段（ステージの建物の幅で決まる）
         self.look = rng.randrange(1 << 16)  # 見た目（髪と服の色）の種
         self.lane_y = rng.uniform(*c.LANE_Y)
         self.x, self.y = float(c.ENTRANCE_X), self.lane_y
@@ -58,7 +59,7 @@ class Customer:
         self.path = []
         self.facility = None   # いま使っている、または向かっている施設
         self.spot = None
-        self.lot = None        # いま中にいる区画（廊下なら None）
+        self.lot = None        # いま中にいる部屋（Facility。廊下なら None）
         self.floor = 0
         self.timer = 0
         self.patience = 0
@@ -72,6 +73,7 @@ class Customer:
         self.wait_ticks = 0
         self.gave_up = False
         self.used_warm = self.used_water = False
+        self.warm_temp = c.START_SAUNA_TEMP
         self.done = False      # 店を出た
 
     @property
@@ -118,22 +120,25 @@ class Customer:
             self.x += dx / dist * c.WALK_SPEED
             self.y += dy / dist * c.WALK_SPEED
 
-    def _go(self, to_lot, dest, floor):
-        """dest へ向かう。floor は目的地の階。"""
-        from_floor = self.floor if self.lot is None else w.floor_of(self.lot)
-        self.path = w.path(self.lot, self.lane_y, to_lot, dest, from_floor, floor)
-        self.lot = to_lot
+    def _go(self, to_fac, dest, floor):
+        """dest へ向かう。to_fac は入る部屋（廊下なら None）、floor は目的地の階。"""
+        from_floor = self.floor if self.lot is None else self.lot.floor
+        self.path = w.path(self.lot, self.lane_y, to_fac, dest, from_floor, floor, self.stairs_x)
+        self.lot = to_fac
 
     # --- 次の行き先を決める -------------------------------------------
     def next_step(self, game):
         if self.step >= len(self.steps):
             return self._leave()
-        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)))
+        score = None
+        if self.kind == "warm":  # サウナは、好みの温度に近くて質の良い部屋をえらぶ
+            score = lambda f: game.warm_quality(f) * game.warm_match(f, self.skill)  # noqa: E731
+        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score)
         if fac is None:
             return self._skip(game)
         # まず出入口の前まで歩く。席を取るのは着いてから（歩いている間に席をふさがない）
         self.facility, self.state = fac, APPROACH
-        self._go(None, (w.door_x(fac.lot), self.lane_y), fac.floor)
+        self._go(None, (fac.door_x, self.lane_y), fac.floor)
 
     def _request(self):
         fac = self.facility
@@ -145,12 +150,12 @@ class Customer:
         self.move_in_queue(len(fac.queue) - 1)
 
     def move_in_queue(self, position):
-        self._go(None, self.facility.wait_point(position, self.lane_y), self.facility.floor)
+        self._go(None, self.facility.wait_point(position, self.lane_y, self.stairs_x), self.facility.floor)
 
     def enter(self, fac, spot):
         fac.occupants[spot] = self
         self.facility, self.spot, self.state = fac, spot, WALK
-        self._go(fac.lot, fac.spots[spot], fac.floor)
+        self._go(fac, fac.spots[spot], fac.floor)
 
     def _leave(self):
         self.state, self.facility = LEAVE, None
@@ -173,10 +178,18 @@ class Customer:
             self.paid = True
             game.pay(game.price, self.x, self.y, "bath")
         elif fac.group == "warm":
-            match = _quality(game.sauna_temp, c.PREF_SAUNA[self.skill], c.TEMP_SPAN_SAUNA)
+            match = game.warm_match(fac, self.skill)
             self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
             self.used_warm = True
-            if fac.kind == "loyly" and game.loyly_bonus() > 0:
+            self.warm_temp = fac.temp  # 口コミの一言用
+            if self.skill == 0:  # ガスストーブのカラカラの熱さは、ビギナーにはきつい
+                self.unhappy += c.STOVE[fac.stove]["beginner"]
+            if self.skill == 2:  # ガチ勢: おしゃべりが気になる。セルフロウリュができないと物足りない
+                limit, per = c.CHATTER_UNHAPPY
+                self.unhappy += max(0.0, limit - game.manners) / per
+                if fac.kind == "loyly" and not game.rules["self_loyly"]:
+                    self.unhappy += c.NO_SELF_LOYLY_UNHAPPY
+            if fac.kind == "loyly" and game.loyly_bonus() * c.STOVE[fac.stove]["loyly"] > 0:
                 self.liked.add("loyly")
             elif match >= 0.9:
                 self.liked.add("sauna_hot")
@@ -187,7 +200,8 @@ class Customer:
             self.bathed.add(fac.kind)
             self.q_warm = c.BATH_WARM_QUALITY * q
         elif fac.group == "water":
-            self.q_water = _quality(game.water_temp, c.PREF_WATER[self.skill], c.TEMP_SPAN_WATER)
+            self.q_water = min(1.0, _quality(game.water_temp, c.PREF_WATER[self.skill], c.TEMP_SPAN_WATER)
+                               + game.stage["water"])  # 山あいの天然水
             self.used_water = True
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")
@@ -195,6 +209,8 @@ class Customer:
             self._end_set(game, fac.quality)
         elif fac.group == "lounge":
             self.satisfaction += prof["lounge"]
+            if game.hours == 2:  # 24 時間営業: 仮眠していく
+                game.pay(c.NIGHT_STAY, self.x, self.y, "bath")
             self.liked.add("lounge")
             self.unhappy = max(0.0, self.unhappy - c.LOUNGE_RELIEF)
         elif fac.group == "restaurant":

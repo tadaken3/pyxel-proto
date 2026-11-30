@@ -1,25 +1,40 @@
-"""立地: 家賃・客層・季節の波・広さがちがう。新しく始めるときにえらぶ。"""
+"""ステージ（地域）: 建物の広さ・家賃・客層・季節の波・集客の経路・人の集まりやすさがちがう。
 
+東京 → 地方都市 → 山あい の順に解放する。前のステージでムシュランのハットか部門賞を 1 つ取ると次が開く。
+"""
+
+import const as c
 from sim.business import TYPES
 
-# mix: 客層ごとの来店の倍率（TYPES の順）。season: 春夏秋冬の来店の倍率
-# unlock: これまでの最高順位がこの順位以内なら、えらべる
-LOCATIONS = {
-    "lake": dict(rent=800, mix=(1.2, 1.0, 1.0, 1.0), season=(1.0, 0.8, 1.0, 1.3),
-                 second_floor=False, unlock=100),
-    "station": dict(rent=3_000, mix=(1.2, 1.0, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.1),
-                    second_floor=False, unlock=50),
-    "town": dict(rent=1_500, mix=(0.9, 1.4, 1.4, 1.0), season=(1.0, 0.9, 1.0, 1.1),
-                 second_floor=False, unlock=30),
-    "roadside": dict(rent=2_500, mix=(0.9, 1.3, 1.7, 0.8), season=(1.0, 1.0, 1.0, 1.1),
-                     second_floor=True, unlock=10),
+# width: 建物の幅（マス）。mix: 客層ごとの来店の倍率（TYPES の順）。season: 春夏秋冬の来店の倍率
+# channels: 集客の経路の重み（通りすがり / 口コミ / SNS / 常連）。合計 1
+# staff: 応募者のレベル 1 / 2 / 3 の出やすさ。applicant: 毎月、役職ごとに応募者が来る確率
+# water: 水風呂の質の上乗せ（天然水）。snow: 冬の各月に大雪で客足が止まる確率
+STAGES = {
+    "tokyo": dict(rent=3_000, width=16, mix=(1.2, 0.9, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.05),
+                  channels=dict(walk=0.5, word=0.35, sns=0.1, regular=0.05),
+                  staff=(3, 4, 2), applicant=1.0, water=0.0, snow=0.0),
+    "city": dict(rent=1_500, width=24, mix=(0.9, 1.4, 1.6, 0.9), season=(1.0, 0.9, 1.0, 1.2),
+                 channels=dict(walk=0.15, word=0.3, sns=0.1, regular=0.45),
+                 staff=(5, 3, 1), applicant=0.9, water=0.0, snow=0.0),
+    "mountain": dict(rent=800, width=22, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 1.15),
+                     channels=dict(walk=0.05, word=0.3, sns=0.55, regular=0.1),
+                     staff=(6, 2, 1), applicant=0.55, water=0.1, snow=0.25),
 }
-ORDER = tuple(LOCATIONS)
+ORDER = tuple(STAGES)
+OLD_NAMES = {"lake": "mountain", "station": "tokyo", "town": "city", "roadside": "city"}  # 版 7 より前の立地
 
 
-def mix(location):
-    return dict(zip(TYPES, LOCATIONS[location]["mix"]))
+def mix(stage):
+    return dict(zip(TYPES, STAGES[stage]["mix"]))
 
 
-def unlocked(location, best_rank):
-    return best_rank <= LOCATIONS[location]["unlock"]
+def unlocked(stage, cleared):
+    """cleared: 受賞したことのあるステージ。最初のステージはいつでもえらべる。"""
+    i = ORDER.index(stage)
+    return i == 0 or ORDER[i - 1] in cleared
+
+
+def stairs_x(stage):
+    """廊下の右端の階段の x（平面図。客の絵の左上）。"""
+    return (STAGES[stage]["width"] - 1) * c.CELL - c.SPRITE

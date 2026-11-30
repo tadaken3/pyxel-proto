@@ -1,66 +1,71 @@
-"""施設の位置・定員・行列と、客が歩く経路。Pyxel には依存しない。"""
+"""部屋（施設）の位置・定員・行列と、客が歩く経路。Pyxel には依存しない。
+
+部屋は床のマス目の上の長方形（x, y, 幅 w, 奥行き d マス）。上の部屋は廊下に面した下の辺に、
+下の部屋は上の辺に出入口がある。客は廊下を歩き、出入口から出入りする。
+"""
 
 import const as c
 from sim import facilities as fa
 
 
-def floor_of(index):
-    return index // c.LOTS_PER_FLOOR
-
-
-def lot_origin(index):
-    """区画の左上（どの階でも同じ並び）。"""
-    index %= c.LOTS_PER_FLOOR
-    col, row = index % c.LOT_COLS, index // c.LOT_COLS
-    return c.LOT_X0 + col * (c.LOT_W + c.LOT_GAP), c.LOT_Y[row]
-
-
-def door_x(index):
-    return lot_origin(index)[0] + (c.LOT_W - c.SPRITE) // 2
-
-
-def inside_door(index):
-    """出入口を入ってすぐの位置。"""
-    x, y = lot_origin(index)
-    top_row = index % c.LOTS_PER_FLOOR < c.LOT_COLS
-    return door_x(index), (y + c.LOT_H - c.SPRITE - 2 if top_row else y + 2)
-
-
-def path(from_lot, lane_y, to_lot, dest, floor, to_floor):
-    """いまの場所から目的地までの経由点。廊下では lane_y の高さを歩く。
-
-    階がちがうときは廊下の右端の階段を通る。("floor", 階) は「ここで階を移る」の印。
-    """
-    pts = []
-    if from_lot is not None:
-        pts += [inside_door(from_lot), (door_x(from_lot), lane_y)]
-    if floor != to_floor:
-        pts += [(c.STAIRS_X, lane_y), ("floor", to_floor)]
-    if to_lot is not None:
-        pts += [(door_x(to_lot), lane_y), inside_door(to_lot)]
-    pts.append(dest)
-    return pts
+def room_side(room):
+    return "up" if room["y"] < c.ZONES["down"][0] else "down"
 
 
 class Facility:
-    def __init__(self, kind, lot, level):
-        self.kind = kind
-        self.group = fa.FACILITIES[kind]["group"]
-        self.lot = lot
-        self.floor = floor_of(lot)
+    """1 つの部屋。room は game.rooms の 1 件（dict）。"""
+
+    def __init__(self, room):
+        self.id = room["id"]
+        self.kind = room["kind"]
+        self.group = fa.FACILITIES[self.kind]["group"]
+        self.floor = room["floor"]
         self.occupants = []
         self.queue = []  # 廊下で空きを待っている客（先着順）
-        self.set_level(level)
+        self.broken = 0  # 故障して使えない残りのティック数（サウナのストーブ）
+        self.geometry = None
+        self.update(room)
 
-    def set_level(self, level):
-        self.level = level
-        ox, oy = lot_origin(self.lot)
-        self.spots = [(ox + dx, oy + dy) for dx, dy in fa.spots(self.kind, level)]
+    def update(self, room):
+        """大きさやグレードが変わったら、席を作り直す。ストーブと温度はいつでも写す。"""
+        self.stove, self.temp = room["stove"], room["temp"]
+        geometry = (room["x"], room["y"], room["w"], room["d"], room["level"])
+        if geometry == self.geometry:
+            return
+        self.geometry = geometry
+        self.x, self.y, self.w, self.d, self.level = geometry
+        self.side = room_side(room)
+        self.spots, self.heights = fa.layout(self.kind, self.level, self.x, self.y, self.w, self.d, self.side)
         self.occupants += [None] * (len(self.spots) - len(self.occupants))
-        for i, cu in enumerate(self.occupants):  # 増設で席の位置が変わったら座り直す
+        for i, cu in enumerate(self.occupants):  # 広げて席の位置が変わったら座り直す
             if cu is not None and cu.state == "use":
                 cu.x, cu.y = map(float, self.spots[i])
 
+    # --- 位置（平面図の px）-------------------------------------------
+    @property
+    def rect(self):
+        return self.x * c.CELL, self.y * c.CELL, (self.x + self.w) * c.CELL, (self.y + self.d) * c.CELL
+
+    @property
+    def door_x(self):
+        """出入口の前に立つときの x（客の絵の左上）。"""
+        return round((self.x + self.w / 2) * c.CELL - c.SPRITE / 2)
+
+    @property
+    def inside_door(self):
+        """出入口を入ってすぐの位置。"""
+        x0, y0, x1, y1 = self.rect
+        return self.door_x, (y1 - c.SPRITE - 2 if self.side == "up" else y0 + 2)
+
+    def wait_point(self, position, lane_y, right_x):
+        """行列の position 番目が廊下で立つ位置。右へ並び、廊下の右はし（right_x）に着いたら左へ折り返す。"""
+        step = c.SPRITE + 1
+        room = max(0, (right_x - self.door_x) // step + 1)  # 右に並べる人数
+        if position < room:
+            return self.door_x + position * step, lane_y
+        return max(0, self.door_x - (position - room + 1) * step), lane_y
+
+    # --- 数字 ---------------------------------------------------------
     @property
     def capacity(self):
         return len(self.spots)
@@ -83,43 +88,53 @@ class Facility:
                 return i
         return None
 
-    def wait_point(self, position, lane_y):
-        """行列の position 番目が廊下で立つ位置。"""
-        return door_x(self.lot) + position * (c.SPRITE + 1), lane_y
+
+def path(from_fac, lane_y, to_fac, dest, floor, to_floor, stairs_x):
+    """いまの場所から目的地までの経由点。廊下では lane_y の高さを歩く。
+
+    階がちがうときは廊下の右端の階段を通る。("floor", 階) は「ここで階を移る」の印。
+    """
+    pts = []
+    if from_fac is not None:
+        pts += [from_fac.inside_door, (from_fac.door_x, lane_y)]
+    if floor != to_floor:
+        pts += [(stairs_x, lane_y), ("floor", to_floor)]
+    if to_fac is not None:
+        pts += [(to_fac.door_x, lane_y), to_fac.inside_door]
+    pts.append(dest)
+    return pts
 
 
 class World:
-    def __init__(self, lots, levels):
-        self.by_lot = {}
-        self.sync(lots, levels)
+    def __init__(self, rooms):
+        self.by_id = {}
+        self.sync(rooms)
 
     @property
     def facilities(self):
-        return list(self.by_lot.values())
+        return list(self.by_id.values())
 
-    def sync(self, lots, levels):
-        """区画の内容に合わせて施設を作り直す。なくなった施設を返す。"""
-        removed = []
-        for i, kind in enumerate(lots):
-            fac = self.by_lot.get(i)
-            if fac is not None and fac.kind != kind:
-                removed.append(self.by_lot.pop(i))
-                fac = None
-            if kind and fac is None:
-                self.by_lot[i] = Facility(kind, i, levels[i])
-            elif kind and fac.level != levels[i]:
-                fac.set_level(levels[i])
+    def sync(self, rooms):
+        """部屋の一覧に合わせて施設を作り直す。なくなった施設を返す。"""
+        alive = {r["id"] for r in rooms}
+        removed = [self.by_id.pop(i) for i in list(self.by_id) if i not in alive]
+        for room in rooms:
+            fac = self.by_id.get(room["id"])
+            if fac is None:
+                self.by_id[room["id"]] = Facility(room)
+            else:
+                fac.update(room)
         return removed
 
     def kinds(self):
-        return {f.kind for f in self.by_lot.values()}
+        return {f.kind for f in self.by_id.values()}
 
-    def pick(self, kinds):
-        """kinds のどれかの施設を 1 つ選ぶ。空きがあれば質の高いもの、なければ行列の短いもの。"""
-        found = [f for f in self.by_lot.values() if f.kind in kinds]
+    def pick(self, kinds, score=None):
+        """kinds のどれかの施設を 1 つ選ぶ。空きがあれば良いもの（score。なければ質）、なければ行列の短いもの。"""
+        found = [f for f in self.by_id.values() if f.kind in kinds and not f.broken]
         if not found:
             return None
         free = [f for f in found if f.free_spot() is not None and not f.queue]
         if free:
-            return max(free, key=lambda f: (f.quality, -f.used / f.capacity))
+            return max(free, key=lambda f: (score(f) if score else f.quality, -f.used / f.capacity))
         return min(found, key=lambda f: len(f.queue) / f.capacity)

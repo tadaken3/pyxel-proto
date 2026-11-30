@@ -21,7 +21,7 @@ def comment(customer, stars, game, fair_price):
     if game.dirt > 50:
         bad.add("dirty")
     if cu.used_warm:
-        diff = game.sauna_temp - c.PREF_SAUNA[cu.skill]
+        diff = cu.warm_temp - c.PREF_SAUNA[cu.skill]
         if diff <= -5:
             bad.add("sauna_cool")
         elif diff >= 5:
