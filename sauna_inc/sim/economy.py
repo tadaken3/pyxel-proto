@@ -28,7 +28,7 @@ def monthly_costs(game):
     utility = round(utility)
     if "loyly" in game.kinds and game.staff["aufguss"]:
         utility += c.LOYLY_COST[game.loyly]
-    wages = sum(s["wage"] for s in game.staff.values() if s)
+    wages = round(sum(s["wage"] for s in game.staff.values() if s) * c.HOURS_WAGE[game.hours])  # 深夜の割増
     return {"wages": wages, "utility": utility, "rent": game.rent + maintenance}
 
 

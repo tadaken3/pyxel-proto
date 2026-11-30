@@ -13,8 +13,8 @@ from view.palette import C
 SETTING_ICONS = {"price": "coin", "sauna_temp": "thermo", "water_temp": "water", "bath_temp": "bath",
                  "loyly": "ladle"}
 
-TAB_WIDTHS = (30, 30, 46, 30, 38)  # 設定 / 損益 / スタッフ / 銀行 / その他
-CLOSE_W = 44
+TAB_WIDTHS = (28, 28, 28, 40, 28, 32)  # 設定 / 方針 / 損益 / スタッフ / 銀行 / その他
+CLOSE_W = 36
 ROW_H = 16
 STAFF_ROW_H = 27
 TOP = c.HUD_H + 2
@@ -71,10 +71,57 @@ class Manage:
             if hit(self._tab_rect(i), px, py):
                 self.tab, self.armed = i, None
                 return
-        (self._tap_settings, self._tap_none, self._tap_staff, self._tap_bank, self._tap_other)[self.tab](px, py)
+        (self._tap_settings, self._tap_policy, self._tap_none, self._tap_staff, self._tap_bank,
+         self._tap_other)[self.tab](px, py)
 
     def _tap_none(self, px, py):
         pass
+
+    # --- 方針（客層・営業時間・マナーのルール）--------------------------
+    POLICY_ROWS = ("policy", "hours") + c.RULES
+
+    def _pstep(self, row):
+        """方針タブの 1 行の [−] と [＋]（右に一言を出すので、設定タブより左に置く）。"""
+        x, y = self.lay.ox, TOP + row * ROW_H
+        return (x + 80, y, 18, ROW_H), (x + 152, y, 18, ROW_H)
+
+    def _tap_policy(self, px, py):
+        g = self.game
+        for row, name in enumerate(self.POLICY_ROWS):
+            minus, plus = self._pstep(row)
+            if name in ("policy", "hours"):
+                step = -1 if hit(minus, px, py) else (1 if hit(plus, px, py) else 0)
+                if step:
+                    (g.change_policy if name == "policy" else g.change_hours)(step)
+            elif hit((minus[0], minus[1], plus[0] + plus[2] - minus[0], ROW_H), px, py):
+                g.toggle_rule(name)
+
+    def _draw_policy(self):
+        g, ox = self.game, self.lay.ox
+        for row, name in enumerate(self.POLICY_ROWS):
+            y = TOP + row * ROW_H
+            minus, plus = self._pstep(row)
+            if name in ("policy", "hours"):
+                label = t.POLICY_LABEL if name == "policy" else t.HOURS_LABEL
+                value = (t.POLICY_NAMES[g.policy] if name == "policy" else t.HOURS_NAMES[g.hours])
+                hint = (t.POLICY_HINTS[g.policy] if name == "policy" else t.HOURS_HINTS[g.hours])
+                self._text(ox + 6, y + 3, label, c.WHITE)
+                self._button(minus, "-")
+                self._button(plus, "+")
+                self._center((ox + 98, y, 54, ROW_H), value, c.YELLOW)
+            else:
+                on = g.rules[name]
+                off_on = t.RULE_STATES.get(name, (t.OFF, t.ON))
+                self._text(ox + 6, y + 3, t.RULE_NAMES[name], c.WHITE)
+                self._button((minus[0], minus[1] + 1, plus[0] + plus[2] - minus[0], ROW_H - 2), off_on[on],
+                             enabled=on)
+                hint = t.RULE_HINTS[name]
+            if hint:
+                self._text(ox + 176, y + 3, hint, c.GRAY)
+        y = TOP + len(self.POLICY_ROWS) * ROW_H + 2  # いまのマナー
+        self._text(ox + 6, y, t.MANNERS_LABEL.format(v=round(g.manners)), c.WHITE)
+        m = g.manners / 100
+        uikit.bar((ox + 60, y + 2, 140, 6), m, "lime" if m >= 0.6 else ("gold" if m >= 0.4 else "red"))
 
     def _tap_other(self, px, py):
         b = self._other_buttons()
@@ -156,7 +203,8 @@ class Manage:
         uikit.icon("coin", (ox + 76) * c.UI_SCALE, 6)
         self._text(ox + 84, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
         self._right(ox + c.CORE_W - 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.LBLUE)
-        (self._draw_settings, self._draw_pl, self._draw_staff, self._draw_bank, self._draw_other)[self.tab]()
+        (self._draw_settings, self._draw_policy, self._draw_pl, self._draw_staff, self._draw_bank,
+         self._draw_other)[self.tab]()
         pyxel.rect(0, c.BAR_Y, self.lay.w, c.BAR_H, c.BLACK)
         for i, name in enumerate(t.TABS):
             x, y, w, h = self._tab_rect(i)

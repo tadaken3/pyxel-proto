@@ -174,7 +174,7 @@ INSPECTOR_MONTHS = 9            # 調査員が来るのは各年の最初のこ�
 INSPECTOR_SETS = 2              # 調査員が回るセット数
 ASPECT_MAX = 20                 # 熱 / 冷 / 休 / 場 / 個性 それぞれの満点（合計 100）
 ASPECT_RANGE = dict(heat=(0.5, 1.25), cold=(0.4, 1.0), rest=(0.6, 0.9))  # (この質で 0 点, この質で満点)
-PLACE_DIRT, PLACE_UNHAPPY = 0.5, 0.5  # 「場」の配分: 清潔さ / 待たされなさ
+PLACE_DIRT, PLACE_UNHAPPY, PLACE_MANNERS = 0.35, 0.35, 0.3  # 「場」の配分: 清潔さ / 待たされなさ / マナー
 HAT_SCORES = (70, 82, 92)       # 合計がこれ以上でハット 1 / 2 / 3 個
 AWARD_ASPECT = 17               # 部門賞（熱・冷・場）に必要な観点の点
 BIB_PRICE, BIB_TOTAL = 900, 50  # ビブ・ロウリュ: 入浴料がこれ以下で、合計がこれ以上
@@ -193,3 +193,35 @@ START_REGULARS = 0.3        # 常連（0〜REGULARS_MAX）。満足した客の�
 REGULARS_MAX = 1.5
 REGULARS_RATE = 0.15        # 毎月、目標にこの割合だけ近づく
 SNOW = dict(arrival=0.15)   # 大雪の月の来店の倍率
+
+# --- 客層の方針とマナー（M10）---------------------------------------------
+POLICIES = ("beginner", "normal", "hardcore")   # ビギナー歓迎 / ふつう / ガチ勢向け
+START_POLICY = 1
+POLICY_SKILLS = ((55, 35, 10), (30, 50, 20), (10, 40, 50))  # 来る客の慣れ（ビギナー / ふつう / ガチ勢）の割合
+POLICY_ARRIVAL = (1.2, 1.0, 0.8)                 # 来店の倍率
+POLICY_FAIR = (0.95, 1.0, 1.15)                  # サウナーが納得する料金の倍率
+SKILL_MANNERS = (35, 70, 92)                     # 慣れごとのマナー（0〜100）
+RULES = ("sign", "patrol", "silent", "self_loyly")  # マナー掲示 / 巡回 / 黙浴ルール / セルフロウリュ（できる）
+START_RULES = {"sign": False, "patrol": False, "silent": False, "self_loyly": True}
+RULE_MANNERS = {"sign": 8, "patrol": 12, "silent": 20}  # ルールで上がるマナー
+START_MANNERS = 70.0
+MANNERS_FOLLOW = 0.01         # 1 ティックに、店内の客のマナーの平均へ近づく割合
+PATROL_CLEANING = 0.7         # 巡回すると、清掃の汚れ取りがこれだけになる
+SILENT_UNHAPPY = 10           # 黙浴ルールで、ビギナーと家族連れが帰るときに足す不満
+CHATTER_UNHAPPY = (60, 6)     # マナーが a 未満だと、ガチ勢がサウナを出るたびに (a − マナー) / b の不満
+NO_SELF_LOYLY_UNHAPPY = 5     # セルフロウリュ禁止で、ガチ勢がロウリュサウナを出るたびに足す不満
+DIRT_MANNERS = (60, 40)       # マナーが a 未満だと、汚れが (a − マナー) / b 倍ぶん多くたまる
+STOVE_BREAK = (0.02, 0.2, 80)  # セルフロウリュのサウナ室 1 つが月に壊れる確率 = a + b × (c − マナー) / c
+STOVE_REPAIR = dict(cost=8_000, ticks=300)  # 修理費（建てるときの大きさで）と、使えない長さ
+
+# --- 営業時間（M11）--------------------------------------------------------
+HOURS = ("22", "late", "24h")  # 〜22 時 / 〜深夜 2 時 / 24 時間
+START_HOURS = 0
+HOURS_WORKER = (1.0, 1.4, 1.7)      # 仕事帰りの来店の倍率
+HOURS_OTHERS = (1.0, 1.05, 1.1)     # ほかの客層の来店の倍率
+HOURS_WAGE = (1.0, 1.15, 1.3)       # 人件費の倍率（深夜の割増）
+HOURS_APPLICANT = (1.0, 0.8, 0.6)   # 応募者が来る確率の倍率
+HOURS_MORALE = (0, 3, 6)            # 毎月、やる気が下がる量
+HOURS_CLEANING = (1.0, 1.0, 0.6)    # 清掃の汚れ取りの倍率（24 時間は掃除の時間がない）
+NIGHT_STAY = 600                    # 24 時間営業で、休憩ラウンジを使った客が払う仮眠代
+NOISE_COMPLAINT = dict(chance=0.2, cost=10_000, stages=("city",))  # 24 時間営業で近所から苦情（毎月）

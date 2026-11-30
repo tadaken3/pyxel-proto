@@ -20,3 +20,10 @@ def applicants_always_come(monkeypatch):
     for stage in location.STAGES.values():
         monkeypatch.setitem(stage, "applicant", 1.0)
         monkeypatch.setitem(stage, "snow", 0.0)
+
+
+@pytest.fixture(autouse=True)
+def no_random_stove_breakdowns(monkeypatch):
+    """マナーによるストーブの故障（ランダムな出費）は、専用のテスト以外では起こさない。"""
+    import const
+    monkeypatch.setattr(const, "STOVE_BREAK", (0.0, 0.0, 80))

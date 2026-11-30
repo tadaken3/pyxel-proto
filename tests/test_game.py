@@ -371,12 +371,15 @@ def test_cleaner_keeps_the_shop_clean():
     assert clean.dirt < dirty.dirt
 
 
-def test_loyly_needs_aufguss_master():
+def test_loyly_needs_aufguss_master_or_self_loyly():
     g = rich()
     fac = g.world.by_id[add(g, "loyly")]
+    g.rules["self_loyly"] = False
     without = g.warm_quality(fac)
+    g.rules["self_loyly"] = True               # セルフロウリュができれば、熱波師がいなくても質は落ちない
+    assert g.warm_quality(fac) == fac.quality > without
     g.hire("aufguss")
-    assert g.warm_quality(fac) > fac.quality > without
+    assert g.warm_quality(fac) > fac.quality
     g.loyly = 0                                # ロウリュなし
     assert g.warm_quality(fac) == fac.quality
 
@@ -824,3 +827,93 @@ def test_queues_stay_inside_the_building():
         for cu in g.customers:
             if cu.state == "wait":
                 assert cu.x <= right + 1
+
+
+# --- M10・M11: 客層の方針・マナー・営業時間 ----------------------------
+def test_policy_changes_who_comes_and_what_they_pay():
+    begin, hard = G(1), G(1)
+    begin.change_policy(-1), hard.change_policy(1)
+    assert begin.arrival_rate() > hard.arrival_rate()
+    assert hard.fair_price("sauner") > begin.fair_price("sauner")
+    for g in (begin, hard):
+        run(g, MONTH * 3)
+    skill = {g.policy: sum(cu.skill for cu in g.customers) / max(1, len(g.customers)) for g in (begin, hard)}
+    assert skill[2] > skill[0]                 # ガチ勢向けの店にはガチ勢が多い
+    assert hard.manners > begin.manners        # マナーも良い
+
+
+def test_rules_raise_manners_but_have_a_price():
+    plain, strict = G(2), G(2)
+    plain.change_policy(-1), strict.change_policy(-1)
+    for rule in ("sign", "patrol", "silent"):
+        strict.toggle_rule(rule)
+    run(plain, MONTH * 2), run(strict, MONTH * 2)
+    assert strict.manners > plain.manners + 20
+    dirty = G(3)
+    clean = G(3)
+    clean.toggle_rule("patrol")                # 巡回にまわると掃除が遅くなる
+    dirty.dirt = clean.dirt = 50.0
+    dirty.customers = clean.customers = []
+    dirty.hire("clean"), clean.hire("clean")
+    dirty._step(), clean._step()
+    assert clean.dirt > dirty.dirt
+
+
+def test_bad_manners_make_the_shop_dirtier():
+    good, bad = G(4), G(4)
+    good.manners, bad.manners = 90.0, 20.0
+    good.customers = bad.customers = []        # マナーを固定する
+    from sim.customer import Customer
+    import random
+    for g in (good, bad):
+        g.dirt = 0.0
+        cu = Customer(random.Random(1), "sauner", g.world.kinds())
+        cu.paid = True
+        g._review(cu)
+    assert bad.dirt > good.dirt
+
+
+def test_self_loyly_with_bad_manners_breaks_stoves(monkeypatch):
+    monkeypatch.setattr(const, "STOVE_BREAK", (0.0, 1.0, 80))
+    g = rich()
+    g.manners = 0.0
+    fac = g.world.by_id[SAUNA]
+    before = g.funds
+    g._stove_breakdowns()
+    assert fac.broken and g.funds < before and ("stove", SAUNA, 0, before - g.funds) in g.events
+    assert g.world.pick(("sauna",)) is None    # 修理中は使えない
+    g.rules["self_loyly"] = False
+    g.world.by_id[SAUNA].broken = 0
+    g._stove_breakdowns()
+    assert not fac.broken                      # セルフロウリュ禁止なら壊れない
+
+
+def test_late_hours_bring_workers_but_cost_more():
+    day, night = G(5, "tokyo"), G(5, "tokyo")
+    night.change_hours(2)
+    assert night.demand()["worker"] > day.demand()["worker"] * 1.5
+    day.hire("clean"), night.hire("clean")
+    assert eco.monthly_costs(night)["wages"] > eco.monthly_costs(day)["wages"]
+    for g in (day, night):
+        g.staff["clean"]["morale"] = 70
+        g._close_month()
+    assert night.staff["clean"]["morale"] < day.staff["clean"]["morale"]
+
+
+def test_noise_complaints_only_for_24h_in_the_city(monkeypatch):
+    monkeypatch.setitem(const.NOISE_COMPLAINT, "chance", 1.0)
+    city, tokyo = G(1, "city"), G(1, "tokyo")
+    for g in (city, tokyo):
+        g.change_hours(2)
+        g._random_event()
+    assert any(e[0] == "noise" for e in city.events) and not any(e[0] == "noise" for e in tokyo.events)
+
+
+def test_policy_hours_and_rules_are_saved():
+    g = G(1)
+    g.change_policy(1), g.change_hours(1), g.toggle_rule("silent")
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert (g2.policy, g2.hours, g2.rules["silent"]) == (2, 1, True)
+    bad = g.to_dict()
+    bad["rules"] = {"sign": True}
+    assert Game.from_dict(bad) is None

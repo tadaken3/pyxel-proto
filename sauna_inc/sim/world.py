@@ -22,6 +22,7 @@ class Facility:
         self.floor = room["floor"]
         self.occupants = []
         self.queue = []  # 廊下で空きを待っている客（先着順）
+        self.broken = 0  # 故障して使えない残りのティック数（サウナのストーブ）
         self.geometry = None
         self.update(room)
 
@@ -129,7 +130,7 @@ class World:
 
     def pick(self, kinds):
         """kinds のどれかの施設を 1 つ選ぶ。空きがあれば質の高いもの、なければ行列の短いもの。"""
-        found = [f for f in self.by_id.values() if f.kind in kinds]
+        found = [f for f in self.by_id.values() if f.kind in kinds and not f.broken]
         if not found:
             return None
         free = [f for f in found if f.free_spot() is not None and not f.queue]

@@ -59,6 +59,10 @@ class Game:
         self.loan = 0
         self.dirt = 0.0          # 汚れ 0〜100
         self.debt_months = 0     # 資金マイナスがつづいている月数
+        self.policy = const.START_POLICY      # 客層の方針（const.POLICIES の何番目か）
+        self.hours = const.START_HOURS        # 営業時間（const.HOURS の何番目か）
+        self.rules = dict(const.START_RULES)  # マナーのためのルール
+        self.manners = const.START_MANNERS    # 店内の客のマナー（0〜100）
         self.judgments = []      # ムシュランの発表の結果（年ごと。sim/judging.judge）
         self.visits = []         # 今年の覆面調査員の点
         self.fame = 1.0          # 受賞による来店の倍率（次の発表まで）
@@ -140,11 +144,15 @@ class Game:
     def demand(self):
         d = biz.demand(self.kinds, self.levels, self.price, self.has_2f)
         for ctype, factor in loc.mix(self.location).items():
-            d[ctype] *= factor
+            d[ctype] *= factor * const.POLICY_ARRIVAL[self.policy]
+            d[ctype] *= (const.HOURS_WORKER if ctype == "worker" else const.HOURS_OTHERS)[self.hours]
+        # ガチ勢向けの店は、サウナーが高い料金でも納得する（そのぶん来店も落ちにくい）
+        d["sauner"] *= min(const.PRICE_FACTOR_MAX, const.POLICY_FAIR[self.policy] ** const.PRICE_ELASTICITY)
         return d
 
     def fair_price(self, ctype):
-        return biz.fair_price(self.kinds, self.levels, ctype)
+        fair = biz.fair_price(self.kinds, self.levels, ctype)
+        return fair * const.POLICY_FAIR[self.policy] if ctype == "sauner" else fair
 
     def arrival_rate(self):
         weights, power = self.stage["channels"], self.channels()
@@ -195,8 +203,8 @@ class Game:
     def warm_quality(self, fac):
         if fac.kind != "loyly":
             return fac.quality
-        if not self.staff["aufguss"]:
-            return fac.quality * const.LOYLY_NO_STAFF
+        if not self.staff["aufguss"]:  # 熱波師がいなくても、セルフロウリュができれば質は落ちない
+            return fac.quality * (1.0 if self.rules["self_loyly"] else const.LOYLY_NO_STAFF)
         return fac.quality * (1 + self.loyly_bonus())
 
     def meal_factor(self):
@@ -225,7 +233,7 @@ class Game:
     def _refresh_candidates(self):
         """各役職の応募者を入れ替える（毎月）。人の集まりにくいステージでは、来ない月もある。"""
         for role in const.STAFF_ROLES:
-            if self.rng.random() >= self.stage["applicant"]:
+            if self.rng.random() >= self.stage["applicant"] * const.HOURS_APPLICANT[self.hours]:
                 self.candidates[role] = None
                 continue
             level = self.rng.choices((1, 2, 3), self.stage["staff"])[0]
@@ -437,6 +445,11 @@ class Game:
 
     def _random_event(self):
         """月の初めに、たまに起きること。"""
+        self._stove_breakdowns()
+        nc = const.NOISE_COMPLAINT
+        if self.hours == 2 and self.location in nc["stages"] and self.rng.random() < nc["chance"]:
+            self.funds -= nc["cost"]  # 24 時間営業の音で、近所から苦情
+            self.events.append(("noise", 0, 0, nc["cost"]))
         r = self.rng.random()
         if self.boost is None and self.season == 3 and r < self.stage["snow"]:
             self._start_boost("snow", const.SNOW["arrival"])
@@ -542,7 +555,14 @@ class Game:
                     self._review(cu)
             self.customers = [cu for cu in self.customers if not cu.done]
         a, b = const.DIRT_DECAY
-        self.dirt = max(0.0, self.dirt - (a + b * self.skill("clean")))
+        cleaning = (a + b * self.skill("clean")) * const.HOURS_CLEANING[self.hours]
+        if self.rules["patrol"]:  # 巡回にまわるぶん、掃除が遅くなる
+            cleaning *= const.PATROL_CLEANING
+        self.dirt = max(0.0, self.dirt - cleaning)
+        self._update_manners()
+        for fac in self.world.facilities:
+            if fac.broken:
+                fac.broken -= 1
         if self.boost is not None:
             self.boost["ticks"] -= 1
             if self.boost["ticks"] <= 0:
@@ -569,7 +589,8 @@ class Game:
     def _arrive(self, inspector=False):
         demand = self.demand()
         ctype = "sauner" if inspector else self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
-        customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.location))
+        customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.location),
+                            const.POLICY_SKILLS[self.policy])
         self.customers.append(customer)
         self.stats["arrived"] += 1
         self.stats[ctype] += 1
@@ -577,11 +598,14 @@ class Game:
 
     def _review(self, customer):
         self.stats["served"] += 1
+        if self.rules["silent"] and (customer.skill == 0 or customer.ctype == "family"):
+            customer.unhappy += const.SILENT_UNHAPPY  # 黙浴ルールは、ビギナーと家族連れには窮屈
         if customer.inspector:
-            self.visits.append(judging.visit(customer, self.dirt))
+            self.visits.append(judging.visit(customer, self.dirt, self.manners))
             self.events.append(("inspector", customer.x, customer.y, 0))
         customer.unhappy += self.dirt * const.DIRT_UNHAPPY
-        self.dirt = min(100.0, self.dirt + const.DIRT_PER_CUSTOMER)
+        a, b = const.DIRT_MANNERS  # マナーの悪い店ほど汚れる
+        self.dirt = min(100.0, self.dirt + const.DIRT_PER_CUSTOMER * (1 + max(0.0, a - self.manners) / b))
         fair = self.fair_price(customer.ctype)
         stars = customer.stars(self.price, fair)
         if customer.paid:  # 受付に入れずに帰った客は、さばいた数に入れない（口コミは残る）
@@ -613,7 +637,7 @@ class Game:
         for role, s in self.staff.items():
             if not s:
                 continue
-            delta = (s["wage"] / s["ask"] - 1) * 100
+            delta = (s["wage"] / s["ask"] - 1) * 100 - const.HOURS_MORALE[self.hours]  # 深夜営業は疲れる
             s["morale"] = max(0, min(100, s["morale"] + max(low, min(high, delta))))
             if s["morale"] <= 0:
                 self.staff[role] = None
@@ -621,6 +645,41 @@ class Game:
             elif s["morale"] < 30:
                 self.events.append(("low_morale", 0, 0, role))
         self._refresh_candidates()
+
+    # --- マナー --------------------------------------------------------
+    def rule_manners(self):
+        return sum(v for k, v in const.RULE_MANNERS.items() if self.rules[k])
+
+    def _update_manners(self):
+        """店内の客のマナーの平均に、ゆっくり近づく。"""
+        if not self.customers:
+            return
+        avg = sum(const.SKILL_MANNERS[cu.skill] for cu in self.customers) / len(self.customers)
+        target = min(100.0, avg + self.rule_manners())
+        self.manners += (target - self.manners) * const.MANNERS_FOLLOW
+
+    def change_policy(self, direction):
+        self.policy = max(0, min(len(const.POLICIES) - 1, self.policy + direction))
+
+    def change_hours(self, direction):
+        self.hours = max(0, min(len(const.HOURS) - 1, self.hours + direction))
+
+    def toggle_rule(self, name):
+        self.rules[name] = not self.rules[name]
+
+    def _stove_breakdowns(self):
+        """セルフロウリュができる店では、マナーが悪いほどサウナのストーブが壊れる。"""
+        if not self.rules["self_loyly"]:
+            return
+        a, b, top = const.STOVE_BREAK
+        chance = a + b * max(0.0, top - self.manners) / top
+        for fac in self.world.facilities:
+            if fac.group != "warm" or fac.broken or self.rng.random() >= chance:
+                continue
+            cost = round(const.STOVE_REPAIR["cost"] * fa.area_ratio(fac.kind, fac.w, fac.d))
+            self.funds -= cost
+            fac.broken = const.STOVE_REPAIR["ticks"]
+            self.events.append(("stove", fac.id, 0, cost))
 
     def _update_reach(self):
         """月末: SNS の話題は冷め、映える部屋とたまのバズで温まる。常連は満足した客の割合に近づく。"""
@@ -658,7 +717,7 @@ class Game:
     # 版 6（M9）で足したもの。版 5 のセーブはこれらを初期値で読む
     _SAVED_V6 = ("judgments", "visits", "fame", "ending", "inspections", "inspector_tick")
     # 版 7（ステージ）で足したもの。なければ初期値
-    _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy")
+    _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow")
 
     @classmethod
@@ -807,6 +866,10 @@ class Game:
         if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):
             return None
         if not cls._valid_judging(game):
+            return None
+        if not (0 <= game.policy < len(const.POLICIES) and 0 <= game.hours < len(const.HOURS)
+                and set(game.rules) == set(const.RULES) and all(type(v) is bool for v in game.rules.values())
+                and 0 <= game.manners <= 100):
             return None
         game._reset_runtime()
         return game

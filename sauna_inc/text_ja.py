@@ -203,7 +203,27 @@ TITLE_NEW = "はじめから"
 TITLE_START = "はじめる"
 TITLE_ERASE = "いまの店は消えます"
 
-TABS = ("設定", "損益", "スタッフ", "銀行", "その他")
+TABS = ("設定", "方針", "損益", "スタッフ", "銀行", "その他")
+
+# --- M10・M11: 方針タブ ------------------------------------------------------
+POLICY_LABEL = "客層の方針"
+POLICY_NAMES = ("ビギナー歓迎", "ふつう", "ガチ勢向け")
+HOURS_LABEL = "営業時間"
+HOURS_NAMES = ("〜22時", "〜深夜2時", "24時間")
+RULE_NAMES = {"sign": "マナー掲示", "patrol": "巡回", "silent": "黙浴ルール", "self_loyly": "セルフロウリュ"}
+RULE_STATES = {"self_loyly": ("禁止", "できる")}  # ほかは (オフ, オン)
+RULE_HINTS = {  # 右に出す、代わりに失うもの
+    "sign": "デメリットなし",
+    "patrol": "掃除が遅くなる",
+    "silent": "ビギナー・家族が窮屈",
+    "self_loyly": "マナーが悪いと故障",
+}
+POLICY_HINTS = ("客は多い・マナーは悪い", "", "客は少ない・高くても納得")
+HOURS_HINTS = ("", "仕事帰り増・給料割増", "仮眠代・掃除できない")
+MANNERS_LABEL = "マナー {v}"
+MSG_STOVE = "{name}のストーブが故障 -¥{cost:,}"
+MSG_NOISE = "近所から苦情 -¥{cost:,}"
+BROKEN = "故障中"
 OTHER_BGM = "音楽"
 OTHER_SE = "効果音"
 ON, OFF = "オン", "オフ"

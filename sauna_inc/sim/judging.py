@@ -15,8 +15,8 @@ def _avg(values):
     return sum(values) / len(values) if values else 0.0
 
 
-def visit(customer, dirt):
-    """調査員 1 回ぶんの点（熱・冷・休・場、各 0〜ASPECT_MAX）。"""
+def visit(customer, dirt, manners=100.0):
+    """調査員 1 回ぶんの点（熱・冷・休・場、各 0〜ASPECT_MAX）。場は清潔さ・待たされなさ・客のマナー。"""
     log, top = customer.sets_log, c.ASPECT_MAX
     def part(i, key):
         if not log:  # 1 セットも回れなかった
@@ -25,7 +25,7 @@ def visit(customer, dirt):
         return top * max(0.0, min(1.0, (_avg([s[i] for s in log]) - low) / (full - low)))
     clean = max(0.0, 1 - dirt / 100)
     calm = max(0.0, 1 - customer.unhappy / c.UNHAPPY_LIMIT)
-    place = top * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm)
+    place = top * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm + c.PLACE_MANNERS * manners / 100)
     return {"heat": part(0, "heat"), "cold": part(1, "cold"), "rest": part(2, "rest"), "place": place}
 
 

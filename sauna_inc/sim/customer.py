@@ -41,10 +41,10 @@ def _plan(rng, ctype, kinds):
 
 
 class Customer:
-    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0):
+    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS):
         self.ctype = ctype
         self.profile = c.CUSTOMER[ctype]
-        self.skill = rng.choices((0, 1, 2), c.SKILL_WEIGHTS)[0]
+        self.skill = rng.choices((0, 1, 2), skill_weights)[0]
         self.inspector = inspector  # ムシュランの覆面調査員（見た目はふつうの客）
         self.stairs_x = stairs_x    # 廊下の右端の階段（ステージの建物の幅で決まる）
         self.look = rng.randrange(1 << 16)  # 見た目（髪と服の色）の種
@@ -177,6 +177,11 @@ class Customer:
             match = _quality(game.sauna_temp, c.PREF_SAUNA[self.skill], c.TEMP_SPAN_SAUNA)
             self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
             self.used_warm = True
+            if self.skill == 2:  # ガチ勢: おしゃべりが気になる。セルフロウリュができないと物足りない
+                limit, per = c.CHATTER_UNHAPPY
+                self.unhappy += max(0.0, limit - game.manners) / per
+                if fac.kind == "loyly" and not game.rules["self_loyly"]:
+                    self.unhappy += c.NO_SELF_LOYLY_UNHAPPY
             if fac.kind == "loyly" and game.loyly_bonus() > 0:
                 self.liked.add("loyly")
             elif match >= 0.9:
@@ -197,6 +202,8 @@ class Customer:
             self._end_set(game, fac.quality)
         elif fac.group == "lounge":
             self.satisfaction += prof["lounge"]
+            if game.hours == 2:  # 24 時間営業: 仮眠していく
+                game.pay(c.NIGHT_STAY, self.x, self.y, "bath")
             self.liked.add("lounge")
             self.unhappy = max(0.0, self.unhappy - c.LOUNGE_RELIEF)
         elif fac.group == "restaurant":
