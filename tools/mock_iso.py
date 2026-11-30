@@ -177,9 +177,14 @@ def bg_tokyo():
                 if (wx * 7 + wy * 13 + i) % 5 < 2:
                     pyxel.rect(wx, wy, 3, 4, C["win0" if (wx + wy) % 3 else "win1"])
     pyxel.rect(408, 22, 2, 8, C["red"])  # 屋上の赤いランプ
-    bands(("asph1", "asph0"), 186, H)
+    # ビルの足もとの歩道（車道は奥のビルの前を通る。店の下には通さない）
+    pyxel.rect(0, 186, W, 8, C["asph0"])
     for x in range(0, W, 24):
-        pyxel.line(x, 240, x + 10, 240, C["asph2"])
+        pyxel.line(x, 190, x + 10, 190, C["asph2"])
+    bands(("asph2", "asph1"), 194, H)  # 店の前は石畳の広場
+    for y in range(198, H, 8):
+        for x in range((y // 8 % 2) * 8, W, 16):
+            pyxel.line(x, y, x + 6, y, C["asph1"])
     ground_shadow("asph0")
 
 
@@ -194,13 +199,15 @@ def bg_city():
         pyxel.tri(x - 4, top, x + 42, top, x + 19, top - 16, C["roof0" if i % 3 else "roof1"])
         pyxel.rect(x + 8, top + 8, 7, 6, C["win1"])
         pyxel.rect(x + 22, top + 8, 7, 6, C["win1"])
-    for x in (100, 420):  # 電柱と電線
-        pyxel.rect(x, 110, 3, 80, C["stone0"])
-        pyxel.rect(x - 8, 116, 19, 2, C["stone0"])
-    pyxel.line(101, 117, 421, 117, C["line"])
-    pyxel.line(101, 121, 421, 123, C["line"])
-    bands(("field1", "field0"), 186, H)
-    pyxel.rect(0, 250, W, 10, C["road"])
+    # 電柱と電線: 店の右の家並みの前だけに立てる（電線が店の中を通らないように）
+    for x in (452, 508):
+        pyxel.rect(x, 120, 3, 70, C["stone0"])
+        pyxel.rect(x - 8, 126, 19, 2, C["stone0"])
+    pyxel.line(453, 127, 509, 127, C["line"])
+    pyxel.line(453, 131, 509, 132, C["line"])
+    pyxel.rect(0, 186, W, 8, C["road"])  # 家並みの前の道（店より奥）
+    bands(("field1", "field0"), 194, H)
+    ground_shadow("field0")
 
 
 def bg_mountain():
@@ -214,7 +221,8 @@ def bg_mountain():
             pyxel.line(x, 150 - h1, x, 150 - h1 + (h1 - 58) // 2, C["snow"])
         pyxel.line(x, 175 - h2, x, 190, C["haze1"])
     bands(("meadow1", "meadow0"), 186, H)
-    for x, y, s in ((36, 176, 1.0), (62, 184, 0.8), (462, 172, 1.1), (488, 186, 0.8)):
+    # 木は手前の草地に生やす（遠くの山には描かない）。手前ほど大きく
+    for x, y, s in ((60, 200, 0.8), (26, 222, 1.0), (448, 204, 0.8), (488, 230, 1.1)):
         tree(x, y, s)
     ground_shadow("meadow0")
 
@@ -489,7 +497,7 @@ def building(font):
 def hud(font):
     pyxel.rect(0, 0, W, 22, C["ui0"])
     pyxel.line(0, 22, W, 22, C["ui2"])
-    items = (("1年目 冬", "text"), ("資金 ¥146,080", "gold"), ("客 25", "text"), ("★4.2", "gold"),
+    items = (("1年目 秋", "text"), ("資金 ¥146,080", "gold"), ("客 25", "text"), ("★4.2", "gold"),
              ("ムシュラン あと4回", "pink"))
     x = 8
     for text, col in items:
