@@ -1,6 +1,6 @@
 """タイトル画面: 雪の湖畔のサウナ小屋（コンセプトムービーの最初の絵）。"""
 
-import pyxel
+from view import gfx as pyxel
 
 import const as c
 import text_ja as t

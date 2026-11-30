@@ -1,4 +1,8 @@
-"""メイン画面: 敷地・施設・HUD・操作バーの描画と、タップの処理。"""
+"""メイン画面: 店（奥行きのある断面図）・HUD・操作バーの描画と、タップの処理。
+
+店の絵は実際の画面の解像度（512×288）で pyxel に直接描く（view/iso.py）。
+HUD・操作バー・パネルなどの部品は 256×144 の座標で書き、gfx（ui）が 2 倍にして描く。
+"""
 
 import pyxel
 
@@ -6,7 +10,8 @@ import audio
 import const as c
 import text_ja as t
 from sim import goals, judging
-from view import rooms, sprites
+from view import gfx as ui
+from view import iso as isov
 from view.layout import Layout, hit
 from view.focus import Focus
 from view.manage import Manage
@@ -22,10 +27,14 @@ GOAL_SWITCH_FRAMES = 90  # 操作バーで「業態と順位」と「いまの�
 
 
 class MainView:
-    def __init__(self, game, screen_w, font):
+    def __init__(self, game, screen_w, font, small_font):
         self.game = game
-        self.font = font
-        self.lay = Layout(screen_w)
+        self.font = font              # 部品用（gfx.UIFont）
+        self.small = small_font       # 店の中の札（10px）
+        self.lay = Layout(screen_w // c.UI_SCALE)
+        self.iso = isov.Iso(screen_w)
+        self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
+        self.scene_key = None
         self.floor = 0            # 表示している階
         self.selected = None      # 選択中の区画（階をまたいだ通し番号）
         self.speed_index = 0
@@ -49,8 +58,10 @@ class MainView:
 
     # --- 入力 ---------------------------------------------------------
     def tap(self, px, py):
-        """タップを処理する。最初からやり直すときだけ "restart" を返す。"""
+        """タップを処理する（実際の画面の座標）。最初からやり直すときだけ "restart" を返す。"""
         lay = self.lay
+        hx, hy = px, py
+        px, py = px // c.UI_SCALE, py // c.UI_SCALE  # 部品の座標
         if self.overlay:
             if hit(self._overlay_button(), px, py):
                 kind = self.overlay
@@ -70,11 +81,11 @@ class MainView:
             self._tap_event()
         elif hit(lay.btn_floor, px, py):
             self._tap_floor()
-        elif not self.panel.is_open and self.focus.pick(px, py, self.floor):
+        elif not self.panel.is_open and self._pick_customer(hx, hy):
             self.selected = None
         else:
             self.focus.close()
-            local = lay.lot_at(px, py)  # 区画の外なら選択解除
+            local = self._lot_at(hx, hy)  # 区画の外なら選択解除
             if local is None:
                 self.selected = None
                 self.panel.close()
@@ -85,10 +96,10 @@ class MainView:
 
     def _confirmed(self, name, prompt):
         """2 タップで確定するボタン。1 回目は確認を出して False、期限内の 2 回目で True。"""
-        if self.confirm and self.confirm[0] == name and pyxel.frame_count < self.confirm[1]:
+        if self.confirm and self.confirm[0] == name and ui.frame_count < self.confirm[1]:
             self.confirm = None
             return True
-        self.confirm = (name, pyxel.frame_count + CONFIRM_FRAMES)
+        self.confirm = (name, ui.frame_count + CONFIRM_FRAMES)
         self.flash(prompt, CONFIRM_FRAMES)
         return False
 
@@ -128,7 +139,7 @@ class MainView:
         elif text.endswith(_GOOD_ENDINGS):
             audio.play("build")
         self.message = text
-        self.message_until = pyxel.frame_count + frames
+        self.message_until = ui.frame_count + frames
 
     def on_events(self, events):
         """sim で起きたことを画面の演出にする。"""
@@ -183,25 +194,18 @@ class MainView:
     # --- 描画 ---------------------------------------------------------
     def draw(self):
         if self.manage.is_open:
-            showing = self.message and pyxel.frame_count < self.message_until
+            showing = self.message and ui.frame_count < self.message_until
             return self.manage.draw(self.message if showing else None)
-        pyxel.cls(c.TEAL)
-        self._draw_ground()
-        self._draw_corridor()
-        for i in self._floor_lots():
-            kind = self.game.lots[i]
-            x, y, w, h = self.lay.lot(i)
-            if kind is None:
-                rooms.empty(x, y, w, h, i)
-            else:
-                rooms.DRAWERS[kind](x, y, w, h, pyxel.frame_count, self.game.levels[i])
+        self._draw_scene()
+        isov.steam(self.iso, self.game, self.floor)
         self._draw_guests()
         self._draw_popups()
         if self.selected is not None:
             self._draw_selection(self.selected)
         self._draw_banner()
         self.panel.draw()
-        self.focus.draw(self.floor)
+        self.focus.draw()
+        self._draw_focus_mark()
         self._draw_hud()
         self._draw_bar()
         self._draw_toast()
@@ -213,68 +217,97 @@ class MainView:
         return range(first, first + c.LOTS_PER_FLOOR)
 
     def _text(self, x, y, s, col):
-        pyxel.text(x, y, s, col, self.font)
+        ui.text(x, y, s, col, self.font)
 
-    def _draw_ground(self):
-        w = self.lay.w
-        for i in range(40):  # 芝のまだら
-            px, py = (i * 71) % w, c.HUD_H + (i * 43) % (c.BAR_Y - c.HUD_H)
-            pyxel.pset(px, py, c.LIME if i % 3 else c.NAVY)
+    # --- 店の絵（実際の画面の解像度）------------------------------------
+    def _draw_scene(self):
+        g = self.game
+        staff = g.staff["front"] is not None
+        key = (tuple(g.lots), tuple(g.levels), g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff)
+        if key != self.scene_key or self.scene is None:
+            isov.draw_building(self.iso, g, self.floor, self.small)
+            self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)
+            self.scene.blt(0, 0, pyxel.screen, 0, 0, self.iso.w, c.SCREEN_H)
+            self.scene_key = key
+        else:
+            pyxel.blt(0, 0, self.scene, 0, 0, self.iso.w, c.SCREEN_H)
 
-    def _draw_corridor(self):
-        right = self.lay.ox + c.CORE_W - c.LOT_X0  # 廊下は画面の左端（入口）から右端の区画まで
-        y, h = c.CORRIDOR_Y, c.CORRIDOR_H
-        pyxel.rect(0, y - 1, right, h + 2, c.NAVY)
-        pyxel.rect(0, y, right - 1, h, c.PEACH)
-        if self.floor == 0:
-            pyxel.rect(0, y + 3, 3, h - 6, c.RED)  # 入口のマット
-        if self.game.has_2f:  # 廊下の右端の階段
-            sx = self.lay.ox + c.STAIRS_X
-            for k in range(4):
-                pyxel.rect(sx + k * 3, y + 2 + k * 2, 3, h - 4 - k * 2, c.GRAY if k % 2 else c.BROWN)
-        for i in self._floor_lots():  # 施設と廊下をつなぐ出入口
-            kind = self.game.lots[i]
-            if kind is None:
-                continue
-            lx, ly, lw, lh = self.lay.lot(i)
-            dx = lx + (lw - c.DOOR_W) // 2
-            if ly < y:
-                pyxel.rect(dx, ly + lh - 1, c.DOOR_W, y - (ly + lh) + 1, c.PEACH)
-            else:
-                pyxel.rect(dx, y + h, c.DOOR_W, ly - (y + h) + 1, c.PEACH)
+    def _guests_here(self):
+        return [cu for cu in self.game.customers if cu.floor == self.floor and cu.x > 0]
 
     def _draw_guests(self):
-        ox = self.lay.ox
-        here = [cu for cu in self.game.customers if cu.floor == self.floor]
-        for cu in sorted(here, key=lambda cu: cu.y):
-            in_water = cu.state == "use" and cu.facility.group in ("water", "bath")
-            sprites.draw_guest(ox + round(cu.x), round(cu.y), cu.look, in_water)
+        iso = self.iso
+        here = self._guests_here()
+        for cu in sorted(here, key=lambda cu: sum(isov.feet(cu))):
+            pose, z, hat = isov.customer_pose(cu)
+            sx, sy = iso.plan(*isov.feet(cu), z)
+            nxt = cu.path[0] if cu.path else None
+            face = -1 if nxt and isinstance(nxt[0], (int, float)) and nxt[0] < cu.x else 1
+            isov.person(sx, sy, cu.look, pose, hat, face)
+
+    def _pick_customer(self, hx, hy):
+        """廊下を歩いている客のうち、タップに近い人をえらぶ。施設の中の客は区画のタップを優先。"""
+        best, best_d = None, 14 ** 2 + 1
+        for cu in self._guests_here():
+            if cu.lot is not None and not cu.path:
+                continue
+            sx, sy = self.iso.plan(*isov.feet(cu))
+            d = (sx - hx) ** 2 + (sy - 10 - hy) ** 2
+            if d < best_d:
+                best, best_d = cu, d
+        if best is None:
+            return False
+        self.focus.select(best)
+        return True
+
+    def _lot_at(self, hx, hy):
+        """画面の点の下にある区画（階の中での番号）。床の高さで判定する。"""
+        if not c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:
+            return None
+        px, py = self.iso.unplan(hx, hy)
+        for i in range(c.LOTS_PER_FLOOR):
+            x0, y0, x1, y1 = isov._lot_rect(i)
+            if x0 <= px < x1 and y0 <= py < y1:
+                return i
+        return None
+
+    def _draw_focus_mark(self):
+        cu = self.focus.customer
+        if cu is None or cu.floor != self.floor or cu.x <= 0:
+            return
+        pose, z, _ = isov.customer_pose(cu)
+        sx, sy = self.iso.plan(*isov.feet(cu), z)
+        col = c.WHITE if (pyxel.frame_count // 8) % 2 else c.YELLOW
+        pyxel.tri(sx - 4, sy - 34, sx + 4, sy - 34, sx, sy - 28, col)
 
     def _draw_popups(self):
-        ox = self.lay.ox
         for p in self.popups:
             x, y, text, col, left, floor = p
-            x, y = ox + round(x), round(y)
             if floor == self.floor:
-                pyxel.rect(x - 2, y, self.font.text_width(text) + 3, 12, c.NAVY)  # 読みやすいよう下地を敷く
-                self._text(x, y + 1, text, col)
+                sx, sy = self.iso.plan(x + 4, y + 8)
+                sy -= 34
+                tw = self.small.text_width(text)
+                pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
+                pyxel.text(sx - tw // 2, sy + 1, text, col, self.small)
             p[1] -= 0.3
             p[4] = left - 1
         self.popups = [p for p in self.popups if p[4] > 0]
 
     def _draw_selection(self, index):
-        x, y, w, h = self.lay.lot(index)
+        x0, y0, x1, y1 = isov._lot_rect(index)
         col = c.WHITE if (pyxel.frame_count // 15) % 2 else c.YELLOW
-        x0, y0, x1, y1, n = x - 2, y - 2, x + w + 1, y + h + 1, 5
-        for cx, cy, sx, sy in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
-            pyxel.line(cx, cy, cx + sx * n, cy, col)  # 四隅のカッコ
-            pyxel.line(cx, cy, cx, cy + sy * n, col)
+        iso = self.iso
+        corners = [iso.plan(x0, y0), iso.plan(x1, y0), iso.plan(x1, y1), iso.plan(x0, y1)]
+        for k in range(4):
+            a, b = corners[k], corners[(k + 1) % 4]
+            pyxel.line(*a, *b, col)
+            pyxel.line(a[0], a[1] + 1, b[0], b[1] + 1, col)
         name = self._lot_text(index)[0]
-        tw = self.font.text_width(name)
-        bx, by = x + (w - tw) // 2 - 3, y + 3
-        pyxel.rect(bx, by, tw + 6, 13, c.BLACK)
-        pyxel.rectb(bx, by, tw + 6, 13, c.WHITE)
-        self._text(bx + 3, by + 1, name, c.WHITE)
+        tw = self.font.font.text_width(name)
+        cx, cy = iso.plan((x0 + x1) / 2, y0, 40)
+        pyxel.rect(cx - tw // 2 - 4, cy, tw + 8, 16, isov.C["ui0"])
+        pyxel.rectb(cx - tw // 2 - 4, cy, tw + 8, 16, c.WHITE)
+        pyxel.text(cx - tw // 2, cy + 2, name, c.WHITE, self.font.font)
 
     def _lot_text(self, index):
         kind = self.game.lots[index]
@@ -282,7 +315,7 @@ class MainView:
 
     def _draw_hud(self):
         g, ox = self.game, self.lay.ox
-        pyxel.rect(0, 0, self.lay.w, c.HUD_H, c.NAVY)
+        ui.rect(0, 0, self.lay.w, c.HUD_H, c.NAVY)
         self._text(ox + 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.WHITE)
         self._text(ox + 68, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
         self._text(ox + 168, 2, t.HUD_GUESTS.format(guests=g.guests), c.WHITE)
@@ -291,14 +324,14 @@ class MainView:
 
     def _button(self, rect, label, col=c.DBLUE):
         x, y, w, h = rect
-        pyxel.rect(x, y + 1, w, h - 2, col)
-        pyxel.line(x, y + 1, x + w - 1, y + 1, c.LBLUE)
+        ui.rect(x, y + 1, w, h - 2, col)
+        ui.line(x, y + 1, x + w - 1, y + 1, c.LBLUE)
         if label:
             self._text(x + (w - self.font.text_width(label)) // 2, y + 3, label, c.WHITE)
 
     def _draw_bar(self):
         lay = self.lay
-        pyxel.rect(0, c.BAR_Y, lay.w, c.BAR_H, c.BLACK)
+        ui.rect(0, c.BAR_Y, lay.w, c.BAR_H, c.BLACK)
         self._button(lay.btn_manage, t.BTN_MANAGE)
         self._button(lay.btn_event, t.BTN_EVENT, c.DBLUE if self.game.can_hold_event() else c.NAVY)
         if self.game.has_2f:
@@ -309,12 +342,12 @@ class MainView:
         x, y, w, h = lay.btn_speed
         if c.SPEEDS[self.speed_index] == 0:
             self._button(lay.btn_speed, None, c.PURPLE)
-            pyxel.rect(x + 5, y + 5, 2, 7, c.WHITE)
-            pyxel.rect(x + 9, y + 5, 2, 7, c.WHITE)
+            ui.rect(x + 5, y + 5, 2, 7, c.WHITE)
+            ui.rect(x + 9, y + 5, 2, 7, c.WHITE)
             self._text(x + 15, y + 3, t.BTN_PAUSED, c.WHITE)
         else:
             self._button(lay.btn_speed, None)
-            pyxel.tri(x + 7, y + 4, x + 7, y + 12, x + 13, y + 8, c.WHITE)
+            ui.tri(x + 7, y + 4, x + 7, y + 12, x + 13, y + 8, c.WHITE)
             self._text(x + 19, y + 3, f"×{c.SPEEDS[self.speed_index]}", c.WHITE)
 
         mx, my, mw, _ = lay.msg_area
@@ -331,7 +364,7 @@ class MainView:
         if self.panel.is_open:
             text, col = self.panel.description(), c.WHITE
         else:
-            text, col = shown[(pyxel.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
+            text, col = shown[(ui.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
         self._text(mx + (mw - self.font.text_width(text)) // 2, my + 3, text, col)
 
     def _draw_banner(self):
@@ -342,12 +375,12 @@ class MainView:
         text = t.EVENTS[boost["name"]]
         tw = self.font.text_width(text)
         x = self.lay.ox + (c.CORE_W - tw) // 2
-        pyxel.rect(x - 4, c.HUD_H + 1, tw + 8, 13, c.RED)
-        pyxel.rectb(x - 4, c.HUD_H + 1, tw + 8, 13, c.WHITE)
+        ui.rect(x - 4, c.HUD_H + 1, tw + 8, 13, c.RED)
+        ui.rectb(x - 4, c.HUD_H + 1, tw + 8, 13, c.WHITE)
         self._text(x, c.HUD_H + 2, text, c.WHITE)
 
     def _draw_toast(self):
-        if not self.message or pyxel.frame_count >= self.message_until:
+        if not self.message or ui.frame_count >= self.message_until:
             return
         tw = self.font.text_width(self.message)
         x = self.lay.ox + (c.CORE_W - tw) // 2
@@ -355,8 +388,8 @@ class MainView:
         bottom_panel = (self.panel.is_open and self.panel.rect()[1] > c.HUD_H) or \
                        (self.focus.is_open and self.focus.rect()[1] > c.HUD_H)
         y = c.HUD_H + 16 if bottom_panel else c.BAR_Y - 15
-        pyxel.rect(x - 4, y - 1, tw + 8, 13, c.NAVY)
-        pyxel.rectb(x - 4, y - 1, tw + 8, 13, c.PINK)
+        ui.rect(x - 4, y - 1, tw + 8, 13, c.NAVY)
+        ui.rectb(x - 4, y - 1, tw + 8, 13, c.PINK)
         self._text(x, y, self.message, c.PINK)
 
     # --- 画面全体に重ねる知らせ（1 位 / 倒産 / ムシュランの発表 / エンディング）------
@@ -378,20 +411,20 @@ class MainView:
         x, y, w, h = self._overlay_rect()
         good = self.overlay in ("win", "ceremony", "ending")
         frame = c.YELLOW if good else c.RED
-        pyxel.rect(x, y, w, h, c.BLACK)
-        pyxel.rectb(x, y, w, h, frame)
-        pyxel.rectb(x + 2, y + 2, w - 4, h - 4, frame)
+        ui.rect(x, y, w, h, c.BLACK)
+        ui.rectb(x, y, w, h, frame)
+        ui.rectb(x + 2, y + 2, w - 4, h - 4, frame)
         label = t.WIN_CONTINUE
         if self.overlay == "ceremony":
             self._draw_ceremony(x, y, w, h, self.overlay_data)
         else:
             if self.overlay == "win":
                 tx, ty = x + 14, y + 12  # トロフィー
-                pyxel.rect(tx, ty, 14, 10, c.YELLOW)
-                pyxel.rect(tx - 3, ty + 1, 3, 5, c.ORANGE)
-                pyxel.rect(tx + 14, ty + 1, 3, 5, c.ORANGE)
-                pyxel.rect(tx + 5, ty + 10, 4, 4, c.ORANGE)
-                pyxel.rect(tx + 2, ty + 14, 10, 3, c.YELLOW)
+                ui.rect(tx, ty, 14, 10, c.YELLOW)
+                ui.rect(tx - 3, ty + 1, 3, 5, c.ORANGE)
+                ui.rect(tx + 14, ty + 1, 3, 5, c.ORANGE)
+                ui.rect(tx + 5, ty + 10, 4, 4, c.ORANGE)
+                ui.rect(tx + 2, ty + 14, 10, 3, c.YELLOW)
                 title, sub = t.WIN_TITLE, t.WIN_SUB.format(business=t.BUSINESS[g.business])
             elif self.overlay == "ending":
                 title, sub = t.ENDINGS[self.overlay_data]
@@ -405,17 +438,17 @@ class MainView:
             self._text(cx - self.font.text_width(title) // 2, y + 12, title, c.YELLOW if good else c.PINK)
             self._text(cx - self.font.text_width(sub) // 2, y + 28, sub, c.WHITE)
         bx, by, bw, bh = self._overlay_button()
-        pyxel.rect(bx, by, bw, bh, c.DBLUE)
-        pyxel.rectb(bx, by, bw, bh, c.LBLUE)
+        ui.rect(bx, by, bw, bh, c.DBLUE)
+        ui.rectb(bx, by, bw, bh, c.LBLUE)
         self._text(bx + (bw - self.font.text_width(label)) // 2, by + 4, label, c.WHITE)
 
     @staticmethod
     def _hat(x, y, col):
         """サウナハット（16×13）: 丸いフェルトの山と、広いつば。"""
-        pyxel.circ(x + 8, y + 5, 5, col)
-        pyxel.rect(x + 3, y + 5, 11, 5, col)
-        pyxel.rect(x, y + 10, 16, 3, col)
-        pyxel.pset(x + 8, y, c.WHITE if col == c.YELLOW else col)  # てっぺんのつまみ
+        ui.circ(x + 8, y + 5, 5, col)
+        ui.rect(x + 3, y + 5, 11, 5, col)
+        ui.rect(x, y + 10, 16, 3, col)
+        ui.pset(x + 8, y, c.WHITE if col == c.YELLOW else col)  # てっぺんのつまみ
 
     def _draw_ceremony(self, x, y, w, h, result):
         title = t.CEREMONY_TITLE.format(n=result["year"])
@@ -425,8 +458,8 @@ class MainView:
             ry = y + 22 + i * 12
             score = result["scores"][key]
             self._text(x + 8, ry, t.ASPECTS[key], c.WHITE)
-            pyxel.rect(x + 32, ry + 2, bar_w, 7, c.NAVY)
-            pyxel.rect(x + 32, ry + 2, bar_w * score // c.ASPECT_MAX, 7,
+            ui.rect(x + 32, ry + 2, bar_w, 7, c.NAVY)
+            ui.rect(x + 32, ry + 2, bar_w * score // c.ASPECT_MAX, 7,
                        c.YELLOW if score >= c.AWARD_ASPECT else c.LBLUE)
             self._text(x + 36 + bar_w, ry, str(score), c.WHITE)
         self._text(x + 10, y + 84, t.CEREMONY_TOTAL.format(total=result["total"]), c.WHITE)

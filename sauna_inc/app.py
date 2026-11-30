@@ -7,7 +7,7 @@ import const
 import device as plat
 import text_ja as t
 from sim.game import Game
-from view import sprites
+from view import gfx, palette
 from view.main_view import MainView
 from view.select import Select
 from view.title import Title
@@ -19,12 +19,14 @@ _EVENT_SOUNDS = {"pay": "pay", "totonou": "totonou", "goal": "goal", "win": "win
 
 class App:
     def __init__(self):
-        self.w, h = plat.screen_size()
+        self.w, h = plat.screen_size()       # 実際の画面（512×288 前後）
+        self.ui_w = self.w // const.UI_SCALE  # 部品の座標での幅
         pyxel.init(self.w, h, title=t.GAME_TITLE, fps=const.FPS)
         pyxel.mouse(not plat.is_touch())  # 指で触る端末ではカーソルを出さない
-        sprites.load()
+        palette.setup()
         audio.setup()
-        self.font = pyxel.Font("assets/umplus_j10r.bdf")
+        self.font = gfx.UIFont(pyxel.Font("assets/umplus_j12r.bdf"))
+        self.small = pyxel.Font("assets/umplus_j10r.bdf")
         self.meta = plat.load_meta()
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
         self.game = None
@@ -41,15 +43,15 @@ class App:
 
     def _show_title(self):
         self.game = None
-        self.scene = Title(self.w, self.font, self._saved_game() is not None)
+        self.scene = Title(self.ui_w, self.font, self._saved_game() is not None)
 
     def _show_select(self):
         self.game = None
-        self.scene = Select(self.w, self.font, self.meta["best_rank"])
+        self.scene = Select(self.ui_w, self.font, self.meta["best_rank"])
 
     def _play(self, game):
         self.game = game
-        self.scene = MainView(game, self.w, self.font)
+        self.scene = MainView(game, self.w, self.font, self.small)
 
     # --- 毎フレーム ---------------------------------------------------
     def update(self):
@@ -67,18 +69,19 @@ class App:
             plat.save(self.game.to_dict())
         if tapped:
             audio.play("tap")
-        px, py = pyxel.mouse_x, pyxel.mouse_y
+        px, py = pyxel.mouse_x, pyxel.mouse_y  # 実際の画面の座標
+        ux, uy = px // const.UI_SCALE, py // const.UI_SCALE  # 部品の座標（タイトル・立地えらび）
         scene = self.scene
 
         if isinstance(scene, Title):
-            choice = scene.tap(px, py) if tapped else None
+            choice = scene.tap(ux, uy) if tapped else None
             if choice == "continue":
                 self._play(self._saved_game())
             elif choice == "new":
                 plat.clear_save()
                 self._show_select()
         elif isinstance(scene, Select):
-            location = scene.tap(px, py) if tapped else None
+            location = scene.tap(ux, uy) if tapped else None
             if location:
                 audio.play("ok")
                 self._play(Game(location=location))
@@ -134,7 +137,7 @@ class App:
         self.scene.draw()
         if self.waiting:
             tw = self.font.text_width(t.RESUME)
-            x, y = (self.w - tw) // 2, const.CORE_H // 2 - 6
-            pyxel.rect(x - 10, y - 8, tw + 20, 27, const.BLACK)
-            pyxel.rectb(x - 10, y - 8, tw + 20, 27, const.YELLOW)
-            pyxel.text(x, y, t.RESUME, const.WHITE, self.font)
+            x, y = (self.ui_w - tw) // 2, const.CORE_H // 2 - 6
+            gfx.rect(x - 10, y - 8, tw + 20, 27, const.BLACK)
+            gfx.rectb(x - 10, y - 8, tw + 20, 27, const.YELLOW)
+            gfx.text(x, y, t.RESUME, const.WHITE, self.font)

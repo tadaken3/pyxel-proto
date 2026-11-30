@@ -1,6 +1,6 @@
 """経営メニュー（全画面）: せってい / 損益 / スタッフ / 銀行。開いている間は時間が止まる。"""
 
-import pyxel
+from view import gfx as pyxel
 
 import audio
 import const as c

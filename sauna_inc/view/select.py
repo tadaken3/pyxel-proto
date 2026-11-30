@@ -1,6 +1,6 @@
 """立地をえらぶ画面。新しく店をひらくときに出る。"""
 
-import pyxel
+from view import gfx as pyxel
 
 import const as c
 import text_ja as t

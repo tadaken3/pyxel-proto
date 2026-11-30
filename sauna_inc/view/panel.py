@@ -3,7 +3,7 @@
 カードは「1 回目のタップでえらぶ → もう一度タップで確定」。触っただけではお金は減らない。
 """
 
-import pyxel
+from view import gfx as pyxel
 
 import const as c
 import text_ja as t

@@ -14,14 +14,15 @@ META_KEY = "sauna_inc_meta"  # 何度遊んでも残るもの（最高順位）
 
 
 def screen_size():
-    """高さ 144 を基準に、端末の縦横比に合わせた幅を決める。"""
+    """実際の画面の大きさ。高さ 288 を基準に、端末の縦横比に合わせた幅を決める（部品の座標の 2 倍）。"""
+    k = const.UI_SCALE
     if js is None:
-        return const.CORE_W, const.CORE_H
+        return const.CORE_W * k, const.SCREEN_H
     w, h = js.window.innerWidth, js.window.innerHeight
     if h <= 0 or w <= h:
-        return const.CORE_W, const.CORE_H
-    width = round(const.CORE_H * w / h)
-    return max(const.CORE_W, min(const.MAX_W, width)), const.CORE_H
+        return const.CORE_W * k, const.SCREEN_H
+    width = round(const.CORE_H * w / h)  # 部品の座標の単位で決めてから 2 倍する（幅が必ず偶数になる）
+    return max(const.CORE_W, min(const.MAX_W, width)) * k, const.SCREEN_H
 
 
 def took_hidden():
