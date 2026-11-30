@@ -11,3 +11,12 @@ def no_random_breakdowns(monkeypatch):
     """設備故障（ランダムな出費）は、専用のテスト以外では起こさない。"""
     import const
     monkeypatch.setitem(const.BREAKDOWN, "chance", 0)
+
+
+@pytest.fixture(autouse=True)
+def applicants_always_come(monkeypatch):
+    """応募者が来ない月（人の集まりにくいステージ）は、専用のテスト以外では起こさない。"""
+    from sim import location
+    for stage in location.STAGES.values():
+        monkeypatch.setitem(stage, "applicant", 1.0)
+        monkeypatch.setitem(stage, "snow", 0.0)

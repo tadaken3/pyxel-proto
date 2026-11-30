@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """店を自動で回し、季節ごとの数字を出す（バランス確認用）。
 
-使い方: python3 tools/balance.py [年数] [乱数の種] [遊び方]
+使い方: [STAGE=ステージ] python3 tools/balance.py [年数] [乱数の種] [遊び方]
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
   sento お風呂中心の店を同じように育てる
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -98,7 +99,7 @@ def do(game, action):
 years = int(sys.argv[1]) if len(sys.argv) > 1 else 2
 seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 plan = list(PLANS[sys.argv[3] if len(sys.argv) > 3 else "idle"])
-game = Game(seed)
+game = Game(seed, os.environ.get("STAGE", "tokyo"))  # ステージは環境変数 STAGE（tokyo / city / mountain）
 if len(sys.argv) > 4:  # 温度を「ガチ勢向け」に寄せる
     game.sauna_temp, game.water_temp = 96, 13
 season_ticks = const.TICKS_PER_MONTH * const.MONTHS_PER_SEASON

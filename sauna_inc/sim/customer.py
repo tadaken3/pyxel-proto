@@ -41,11 +41,12 @@ def _plan(rng, ctype, kinds):
 
 
 class Customer:
-    def __init__(self, rng, ctype, kinds, inspector=False):
+    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0):
         self.ctype = ctype
         self.profile = c.CUSTOMER[ctype]
         self.skill = rng.choices((0, 1, 2), c.SKILL_WEIGHTS)[0]
         self.inspector = inspector  # ムシュランの覆面調査員（見た目はふつうの客）
+        self.stairs_x = stairs_x    # 廊下の右端の階段（ステージの建物の幅で決まる）
         self.look = rng.randrange(1 << 16)  # 見た目（髪と服の色）の種
         self.lane_y = rng.uniform(*c.LANE_Y)
         self.x, self.y = float(c.ENTRANCE_X), self.lane_y
@@ -121,7 +122,7 @@ class Customer:
     def _go(self, to_fac, dest, floor):
         """dest へ向かう。to_fac は入る部屋（廊下なら None）、floor は目的地の階。"""
         from_floor = self.floor if self.lot is None else self.lot.floor
-        self.path = w.path(self.lot, self.lane_y, to_fac, dest, from_floor, floor)
+        self.path = w.path(self.lot, self.lane_y, to_fac, dest, from_floor, floor, self.stairs_x)
         self.lot = to_fac
 
     # --- 次の行き先を決める -------------------------------------------
@@ -145,7 +146,7 @@ class Customer:
         self.move_in_queue(len(fac.queue) - 1)
 
     def move_in_queue(self, position):
-        self._go(None, self.facility.wait_point(position, self.lane_y), self.facility.floor)
+        self._go(None, self.facility.wait_point(position, self.lane_y, self.stairs_x), self.facility.floor)
 
     def enter(self, fac, spot):
         fac.occupants[spot] = self
@@ -187,7 +188,8 @@ class Customer:
             self.bathed.add(fac.kind)
             self.q_warm = c.BATH_WARM_QUALITY * q
         elif fac.group == "water":
-            self.q_water = _quality(game.water_temp, c.PREF_WATER[self.skill], c.TEMP_SPAN_WATER)
+            self.q_water = min(1.0, _quality(game.water_temp, c.PREF_WATER[self.skill], c.TEMP_SPAN_WATER)
+                               + game.stage["water"])  # 山あいの天然水
             self.used_water = True
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")

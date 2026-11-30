@@ -22,10 +22,14 @@ def _step_value(value, rng, direction):
 
 
 class Game:
-    def __init__(self, seed=None, location="lake"):
+    def __init__(self, seed=None, location="tokyo"):
         self.rng = random.Random(seed)
-        self.location = location
-        self.has_2f = loc.LOCATIONS[location]["second_floor"]
+        self.location = location   # ステージ（sim/location.STAGES のキー）
+        self.has_2f = False
+        self.buzz = const.START_BUZZ          # SNS の話題
+        self.regulars = const.START_REGULARS  # 常連
+        self.month_served = 0    # 今月に帰った客（常連の計算用）
+        self.month_happy = 0     # そのうち ★4 以上
         self.rank = const.START_RANK
         self.season_served = 0   # この季節に帰った客（ランキング用）
         self.season_happy = 0    # そのうち ★4 以上
@@ -107,7 +111,21 @@ class Game:
 
     @property
     def rent(self):
-        return loc.LOCATIONS[self.location]["rent"]
+        return self.stage["rent"]
+
+    @property
+    def stage(self):
+        return loc.STAGES[self.location]
+
+    @property
+    def width(self):
+        """建物の幅（マス）。ステージで決まる。"""
+        return self.stage["width"]
+
+    def channels(self):
+        """集客の経路ごとの強さ（開業時のふつうの店で、どれもおよそ 1）。"""
+        a, b = const.RATING_ARRIVAL
+        return {"walk": 1.0, "word": a + b * self.rating, "sns": self.buzz, "regular": self.regulars}
 
     def boost_value(self, key):
         """開催中のイベントの効果。arrival は倍率、quality は上乗せ。"""
@@ -129,9 +147,10 @@ class Game:
         return biz.fair_price(self.kinds, self.levels, ctype)
 
     def arrival_rate(self):
-        a, b = const.RATING_ARRIVAL
-        rate = const.ARRIVAL_PER_TICK * (a + b * self.rating) * sum(self.demand().values())
-        rate *= loc.LOCATIONS[self.location]["season"][self.season]
+        weights, power = self.stage["channels"], self.channels()
+        reach = sum(weights[k] * power[k] for k in weights)  # 店を知って来たくなる人の多さ
+        rate = const.ARRIVAL_PER_TICK * reach * sum(self.demand().values())
+        rate *= self.stage["season"][self.season]
         return rate * self.boost_value("arrival") * self.fame
 
     def extra_price(self, fac):
@@ -204,15 +223,18 @@ class Game:
         return round(ask / const.WAGE_STEP) * const.WAGE_STEP
 
     def _refresh_candidates(self):
-        """各役職の応募者を入れ替える（毎月）。"""
+        """各役職の応募者を入れ替える（毎月）。人の集まりにくいステージでは、来ない月もある。"""
         for role in const.STAFF_ROLES:
-            level = self.rng.choices((1, 2, 3), (5, 3, 1))[0]
+            if self.rng.random() >= self.stage["applicant"]:
+                self.candidates[role] = None
+                continue
+            level = self.rng.choices((1, 2, 3), self.stage["staff"])[0]
             self.candidates[role] = {"level": level, "ask": self._ask(level)}
 
     def hire(self, role):
-        if self.staff[role]:
-            return False
         cand = self.candidates[role]
+        if self.staff[role] or cand is None:
+            return False
         self.staff[role] = self._new_staff(cand["level"], cand["ask"])
         return True
 
@@ -285,7 +307,7 @@ class Game:
         top, bottom = const.ZONES[side]
         if not (min_w <= w <= max_w and min_d <= d <= max_d and d <= bottom - top):
             return False
-        if x < 0 or x + w > const.GRID_W or not 0 <= floor < (2 if self.has_2f else 1):
+        if x < 0 or x + w > self.width or not 0 <= floor < (2 if self.has_2f else 1):
             return False
         y = self.place_y(side, d)
         for r in self.rooms:
@@ -322,7 +344,7 @@ class Game:
         """建てられる場所 (x, side) を左から探す（自動プレイ・テスト用）。なければ None。"""
         dw, dd = fa.default_size(kind)
         for sd in ((side,) if side else ("up", "down")):
-            for x in range(const.GRID_W):
+            for x in range(self.width):
                 if self.can_place(kind, floor, x, sd, w or dw, d or dd):
                     return x, sd
         return None
@@ -410,12 +432,15 @@ class Game:
 
     def _start_boost(self, name, arrival, quality=0.0):
         self.boost = {"name": name, "ticks": const.EVENT_TICKS, "arrival": arrival, "quality": quality}
+        self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_EVENT.get(name, 0.0))
         self._emit(("event", 0, 0, name))
 
     def _random_event(self):
         """月の初めに、たまに起きること。"""
         r = self.rng.random()
-        if self.boost is None and self.season == 3 and r < const.COLD_WAVE["chance"]:
+        if self.boost is None and self.season == 3 and r < self.stage["snow"]:
+            self._start_boost("snow", const.SNOW["arrival"])
+        elif self.boost is None and self.season == 3 and r < const.COLD_WAVE["chance"]:
             self._start_boost("cold_wave", const.COLD_WAVE["arrival"])
         elif self.boost is None and self.rating >= const.TV_SHOW["rating"] and r < const.TV_SHOW["chance"]:
             self._start_boost("tv", const.TV_SHOW["arrival"])
@@ -485,6 +510,8 @@ class Game:
         result = judging.judge(self, self.visits)
         self.judgments.append(result)
         self.fame = judging.fame(result)
+        self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_PER_HAT * result["hats"]
+                        + const.BUZZ_PER_AWARD * len(result["awards"]))
         self.visits = []
         self.events.append(("judging", 0, 0, len(self.judgments) - 1))
         if not self.ending and len(self.judgments) >= const.DEADLINE_YEARS:
@@ -542,7 +569,7 @@ class Game:
     def _arrive(self, inspector=False):
         demand = self.demand()
         ctype = "sauner" if inspector else self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
-        customer = Customer(self.rng, ctype, self.world.kinds(), inspector)
+        customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.location))
         self.customers.append(customer)
         self.stats["arrived"] += 1
         self.stats[ctype] += 1
@@ -560,6 +587,8 @@ class Game:
         if customer.paid:  # 受付に入れずに帰った客は、さばいた数に入れない（口コミは残る）
             self.season_served += 1
             self.season_happy += stars >= 4
+            self.month_served += 1
+            self.month_happy += stars >= 4
         key = review.comment(customer, stars, self, fair)
         self.reviews = (self.reviews + [stars])[-const.REVIEW_WINDOW:]
         self.review_keys = (self.review_keys + [key])[-const.REVIEW_WINDOW:]
@@ -578,6 +607,7 @@ class Game:
         }])[-const.SALES_HISTORY:]
         self.sales = dict.fromkeys(SALES_KEYS, 0)
         self.debt_months = self.debt_months + 1 if self.funds < 0 else 0
+        self._update_reach()
 
         low, high = const.MORALE_CHANGE
         for role, s in self.staff.items():
@@ -591,6 +621,20 @@ class Game:
             elif s["morale"] < 30:
                 self.events.append(("low_morale", 0, 0, role))
         self._refresh_candidates()
+
+    def _update_reach(self):
+        """月末: SNS の話題は冷め、映える部屋とたまのバズで温まる。常連は満足した客の割合に近づく。"""
+        photo = sum(const.BUZZ_PHOTO.get(k, 0.0) for k in self.kinds)
+        self.buzz = self.buzz * const.BUZZ_DECAY + photo
+        if self.rng.random() < const.VIRAL["chance"]:
+            self.buzz += const.VIRAL["gain"]
+            if self.stage["channels"]["sns"] >= 0.3:  # SNS 頼みのステージでだけ知らせる
+                self.events.append(("viral", 0, 0, 0))
+        self.buzz = max(0.0, min(const.BUZZ_MAX, self.buzz))
+        if self.month_served:
+            target = const.REGULARS_MAX * self.month_happy / self.month_served
+            self.regulars += (target - self.regulars) * const.REGULARS_RATE
+        self.month_served = self.month_happy = 0
 
     # --- 口コミのまとめ（経営メニュー用）------------------------------
     def latest_comment(self):
@@ -613,7 +657,9 @@ class Game:
               "season_served", "season_happy", "goal", "won", "event_wait")
     # 版 6（M9）で足したもの。版 5 のセーブはこれらを初期値で読む
     _SAVED_V6 = ("judgments", "visits", "fame", "ending", "inspections", "inspector_tick")
-    _BOOSTS = ("aufguss", "cold_wave", "tv")
+    # 版 7（ステージ）で足したもの。なければ初期値
+    _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy")
+    _BOOSTS = ("aufguss", "cold_wave", "tv", "snow")
 
     @classmethod
     def _valid_boost(cls, boost):
@@ -648,6 +694,23 @@ class Game:
 
     _ROOM_KEYS = {"id", "kind", "floor", "x", "y", "w", "d", "level"}
     _OLD_LOT = (6, 5, 3)  # 区画 1 つを置きかえる部屋: 左端の列のずれ、幅、奥行き
+
+    @classmethod
+    def _stage_from_location(cls, data):
+        """立地（湖畔・駅前・住宅街・郊外）のセーブをステージに置きかえる。狭い東京に収まらなければ地方都市。"""
+        old = data.get("location")
+        if old not in loc.OLD_NAMES:
+            return data
+        data = dict(data)
+        stage = loc.OLD_NAMES[old]
+        try:
+            right = max((r["x"] + r["w"] for r in data.get("rooms", [])), default=0)
+        except (TypeError, KeyError):
+            right = 0
+        if right > loc.STAGES[stage]["width"]:
+            stage = "city"
+        data["location"] = stage
+        return data
 
     @classmethod
     def _rooms_from_lots(cls, data):
@@ -696,7 +759,7 @@ class Game:
         return True
 
     def to_dict(self):
-        data = {name: getattr(self, name) for name in self._SAVED + self._SAVED_V6}
+        data = {name: getattr(self, name) for name in self._SAVED + self._SAVED_V6 + self._SAVED_V7}
         data["boost"] = dict(self.boost) if self.boost else None  # 開催中のイベントと残り時間
         data["version"] = const.SAVE_VERSION
         return data
@@ -712,9 +775,12 @@ class Game:
             data = cls._rooms_from_lots(data)
             if data is None:
                 return None
+        data = cls._stage_from_location(data)
         try:
-            for name in cls._SAVED + cls._SAVED_V6:
+            for name in cls._SAVED + cls._SAVED_V6 + cls._SAVED_V7:
                 default = getattr(game, name)
+                if name in cls._SAVED_V7 and name not in data:
+                    continue
                 if old and name in cls._SAVED_V6:
                     if name in ("inspections", "inspector_tick"):  # 途中の年から始めるので、今年の調査を決め直す
                         game.month = data["month"]
@@ -732,7 +798,7 @@ class Game:
         if not cls._valid_boost(boost):
             return None
         game.boost = dict(boost) if boost else None
-        if game.location not in loc.LOCATIONS or not 0 <= game.goal <= len(goals.GOALS):
+        if game.location not in loc.STAGES or not 0 <= game.goal <= len(goals.GOALS):
             return None
         if not game._valid_rooms():
             return None

@@ -67,9 +67,9 @@ class Panel:
     def _start_place(self, kind):
         floor, cx, side = self.empty
         w, d = fa.default_size(kind)
-        x = max(0, min(c.GRID_W - w, cx - w // 2))
+        x = max(0, min(self.game.width - w, cx - w // 2))
         for dx in (0, 1, -1, 2, -2, 3, -3):  # タップした近くで置ける場所を探す
-            nx = max(0, min(c.GRID_W - w, x + dx))
+            nx = max(0, min(self.game.width - w, x + dx))
             if self.game.can_place(kind, floor, nx, side, w, d):
                 x = nx
                 break
@@ -85,7 +85,7 @@ class Panel:
             cx = self.empty[1]
             if not p["x"] <= cx < p["x"] + p["w"]:  # タップしたマスが枠に入るように
                 p["x"] = cx - p["w"] + 1 if cx >= p["x"] + p["w"] else cx
-            p["x"] = max(0, min(c.GRID_W - p["w"], p["x"]))
+            p["x"] = max(0, min(self.game.width - p["w"], p["x"]))
         else:
             p["d"] = max(min_d, min(max_d, bottom - top, p["d"] + step))
         self.armed = None

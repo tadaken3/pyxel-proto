@@ -265,6 +265,10 @@ class Manage:
             if not s:
                 cand = g.candidates[role]
                 self._text(ox + 40, y + 2, t.STAFF_VACANT, c.GRAY)
+                if cand is None:  # 人の集まりにくいステージでは、応募のない月がある
+                    self._text(ox + 6, y + 14, t.STAFF_NO_APPLICANT, c.GRAY)
+                    self._button(b["hire"], t.BTN_HIRE, enabled=False)
+                    continue
                 self._text(ox + 6, y + 14, t.STAFF_CANDIDATE.format(**cand), c.LBLUE)
                 self._button(b["hire"], t.BTN_HIRE)
                 continue

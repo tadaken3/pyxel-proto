@@ -13,6 +13,7 @@ import pyxel
 
 import const as c
 from sim import facilities as fa
+from sim import location as loc
 from view.palette import C
 
 PLAN_TILE = c.CELL        # 床の 1 マスが 1 タイル
@@ -23,16 +24,15 @@ WALL_H = 36               # 奥の壁の高さ
 CUT_H = 7                 # 区画の仕切り壁（低く切って中を見せる）
 OY = 66
 
-# 立地 → 背景
-STAGE_BG = {"lake": "mountain", "station": "tokyo", "town": "city", "roadside": "city"}
 
 
 class Iso:
     """画面の幅に合わせた投影。"""
 
-    def __init__(self, screen_w, ox=None, oy=OY, tw=TW, th=TH):
+    def __init__(self, screen_w, ox=None, oy=OY, tw=TW, th=TH, gw=GW):
         self.w = screen_w
-        self.ox = screen_w // 2 - round((GW - GD) * TW / 2) if ox is None else ox
+        self.gw = gw  # 建物の幅（ステージで変わる）
+        self.ox = screen_w // 2 - round((gw - GD) * TW / 2) if ox is None else ox
         self.oy, self.tw, self.th = oy, tw, th
 
     # --- 座標 ---------------------------------------------------------
@@ -178,7 +178,7 @@ def background(iso, stage, height):
             pyxel.line(x, top1, x, top1 + (h1 - 58) // 2, C["snow"])
         pyxel.line(x, horizon - 5 - h2, x, horizon, C["haze1"])
     _bands(W, ("meadow1", "meadow0"), horizon, height)
-    left, right = iso.p(0, GD)[0], iso.p(GW, 0)[0]
+    left, right = iso.p(0, GD)[0], iso.p(iso.gw, 0)[0]
     for x, y, s in ((left - 36, 196, 0.8), (left - 60, 222, 1.0), (right + 24, 196, 0.8), (right + 52, 228, 1.1)):
         if 10 < x < W - 10:
             tree(x, y, s)
@@ -273,8 +273,8 @@ def _wall_color(kind):
 
 def draw_building(iso, game, floor, font):
     """背景・建物・部屋（動かないもの）を描く。"""
-    shadow = background(iso, STAGE_BG.get(game.location, "mountain"), c.SCREEN_H)
-    p = iso.p
+    shadow = background(iso, game.location, c.SCREEN_H)
+    p, GW = iso.p, game.width
     # 地面の影と土台
     pts = [p(-0.6, -0.6), p(GW + 0.6, -0.6), p(GW + 0.6, GD + 0.6), p(-0.6, GD + 0.6)]
     iso.quad(*[(x, y + 5) for x, y in pts], C[shadow])
@@ -321,7 +321,7 @@ def draw_building(iso, game, floor, font):
         a = p(0, cy0 + 1.0, 30)
         pyxel.text(a[0] - 5, a[1] + 4, "ゆ", C["text"], font)
     if game.has_2f:  # 階段（廊下の右端）
-        sx = c.STAIRS_X
+        sx = loc.stairs_x(game.location)
         for k in range(4):
             iso.pbox(sx + k * 2.5, c.CORRIDOR_Y + 2, sx + k * 2.5 + 2.5, c.CORRIDOR_Y + c.CORRIDOR_H - 2, 0,
                      4 + k * 4, C["deck2"], C["deck0"], C["deck1"])

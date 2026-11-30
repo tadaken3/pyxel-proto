@@ -33,7 +33,7 @@ class MainView:
         self.font = font              # 部品用（gfx.UIFont）
         self.small = small_font       # 店の中の札（10px）
         self.lay = Layout(screen_w // c.UI_SCALE)
-        self.iso = isov.Iso(screen_w)
+        self.iso = isov.Iso(screen_w, gw=game.width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
         self.floor = 0            # 表示している階
@@ -164,6 +164,8 @@ class MainView:
                 old, new = x, y
                 fmt = t.MSG_RANK_UP if new < old else (t.MSG_RANK_DOWN if new > old else t.MSG_RANK_SAME)
                 self.flash(fmt.format(old=old, new=new), 120)
+            elif kind == "viral":
+                self.flash(t.MSG_VIRAL, 120)
             elif kind == "inspector":
                 self.flash(t.MSG_INSPECTOR, 150)
             elif kind == "win":
@@ -261,7 +263,7 @@ class MainView:
             return None
         px, py = self.iso.unplan(hx, hy)
         cx, cy = int(px // c.CELL), int(py // c.CELL)
-        if 0 <= cx < c.GRID_W and 0 <= cy < c.GRID_H:
+        if 0 <= cx < self.game.width and 0 <= cy < c.GRID_H:
             return cx, cy
         return None
 
@@ -272,7 +274,7 @@ class MainView:
             cell = self._cell_at(hx, hy)
             if cell and self.panel.empty and self._zone_of(cell[1]) == self.panel.empty[2]:
                 p = self.panel.place
-                p["x"] = max(0, min(c.GRID_W - p["w"], cell[0] - p["w"] // 2))
+                p["x"] = max(0, min(g.width - p["w"], cell[0] - p["w"] // 2))
                 self.panel.empty = (self.panel.empty[0], cell[0], self.panel.empty[2])
                 self.panel.armed = None
                 return

@@ -2,6 +2,12 @@ import json
 
 import const
 from sim.game import Game
+from sim import location as loc
+
+
+def G(seed=None, stage="city"):
+    """テストでは、建物の広い地方都市で動かす（東京は幅が狭い）。"""
+    return Game(seed, stage)
 from sim import economy as eco
 
 MONTH = const.TICKS_PER_MONTH
@@ -13,14 +19,14 @@ def run(game, ticks):
 
 
 def test_starts_in_year1_spring_with_movie_values():
-    g = Game(1)
+    g = G(1)
     assert (g.year, g.season, g.funds, g.rating) == (1, 0, 50_000, 2.5)
     assert g.kinds == ["sauna", "water", "rest", "reception"]
     assert all(r["floor"] == 0 for r in g.rooms) and not g.has_2f and g.rank == 100
 
 
 def test_month_and_season_advance():
-    g = Game(1)
+    g = G(1)
     changed = [g.step() for _ in range(MONTH)]
     assert changed.count(True) == 1 and changed[-1]
     assert (g.month, g.season) == (1, 0)
@@ -31,7 +37,7 @@ def test_month_and_season_advance():
 
 
 def test_customers_pay_and_funds_grow():
-    g = Game(1)
+    g = G(1, "tokyo")                          # 最初のステージは通りすがりが多く、すぐ黒字になる
     run(g, MONTH * 3)
     sales = sum(m["sales_total"] for m in g.history) + sum(g.sales.values())
     costs = sum(sum(m["costs"].values()) for m in g.history)
@@ -43,7 +49,7 @@ def test_customers_pay_and_funds_grow():
 
 
 def test_capacity_is_never_exceeded_and_spots_match_customers():
-    g = Game(2)
+    g = G(2)
     for _ in range(MONTH * 6):
         g.step()
         for fac in g.world.facilities:
@@ -57,7 +63,7 @@ def test_capacity_is_never_exceeded_and_spots_match_customers():
 
 
 def test_everyone_eventually_leaves():
-    g = Game(3)
+    g = G(3)
     run(g, MONTH * 3)
     assert g.guests > 0
     g.inspections, g.inspector_tick = [], -1
@@ -72,20 +78,20 @@ def test_everyone_eventually_leaves():
 
 
 def test_same_seed_gives_same_result():
-    a, b = Game(42), Game(42)
+    a, b = G(42), G(42)
     run(a, MONTH * 2)
     run(b, MONTH * 2)
     assert a.to_dict() == b.to_dict() and a.stats == b.stats
 
 
 def test_higher_price_brings_fewer_customers():
-    cheap, dear = Game(5), Game(5)
+    cheap, dear = G(5), G(5)
     dear.price = 1600
     assert dear.arrival_rate() < cheap.arrival_rate()
 
 
 def test_save_roundtrip_and_rejects_bad_data():
-    g = Game(1)
+    g = G(1)
     run(g, MONTH + 7)
     g2 = Game.from_dict(g.to_dict())
     assert g2.to_dict() == g.to_dict()
@@ -108,7 +114,7 @@ SAUNA, WATER, REST, RECEPTION = 1, 2, 3, 4  # 開業時の部屋の id
 
 
 def rich(seed=1):
-    g = Game(seed)
+    g = G(seed)
     g.funds = 10_000_000
     return g
 
@@ -123,7 +129,7 @@ def add(g, kind, floor=0, side=None, w=None, d=None):
 
 
 def test_build_costs_money_and_needs_funds_and_empty_space():
-    g = Game(1)
+    g = G(1)
     assert g.build("loyly", 0, 15, "up") is None   # 資金不足
     g.funds = 100_000
     assert g.build("loyly", 0, 3, "up") is None    # サウナ室と重なる
@@ -239,7 +245,7 @@ def test_baths_bring_bathers_and_families():
     before = g.arrival_rate()
     run(g, MONTH * 3)
     assert g.stats["bather"] > 0 and g.stats["family"] > 0
-    assert before > Game(6).arrival_rate()    # お風呂のある店のほうが客が来る
+    assert before > G(6).arrival_rate()    # お風呂のある店のほうが客が来る
 
 
 def test_bather_enjoys_variety():
@@ -280,7 +286,7 @@ import text_ja  # noqa: E402
 
 
 def test_settings_stay_in_range():
-    g = Game(1)
+    g = G(1)
     for name, rng in (("price", const.PRICE_RANGE), ("sauna_temp", const.SAUNA_RANGE),
                       ("water_temp", const.WATER_RANGE), ("bath_temp", const.BATH_RANGE)):
         for _ in range(100):
@@ -295,7 +301,7 @@ def test_settings_stay_in_range():
 
 
 def test_hotter_sauna_and_colder_water_cost_more():
-    g = Game(1)
+    g = G(1)
     base = eco.monthly_costs(g)["utility"]
     g.sauna_temp = 100
     hot = eco.monthly_costs(g)["utility"]
@@ -304,7 +310,7 @@ def test_hotter_sauna_and_colder_water_cost_more():
 
 
 def test_month_end_charges_costs_and_records_history():
-    g = Game(1)
+    g = G(1)
     expected = eco.monthly_costs(g)
     run(g, MONTH)
     last = g.history[-1]
@@ -314,7 +320,7 @@ def test_month_end_charges_costs_and_records_history():
 
 
 def test_temperature_changes_reviews():
-    good, bad = Game(11), Game(11)
+    good, bad = G(11), G(11)
     bad.sauna_temp, bad.water_temp = 80, 20   # ぬるいサウナとぬるい水風呂
     run(good, MONTH * 6), run(bad, MONTH * 6)
     assert good.rating > bad.rating
@@ -322,7 +328,7 @@ def test_temperature_changes_reviews():
 
 
 def test_underpaid_staff_lose_morale_and_quit():
-    g = Game(1)
+    g = G(1)
     assert g.staff["front"]["morale"] == const.START_MORALE
     g.staff["front"]["wage"] = 100
     quit_seen = False
@@ -334,7 +340,7 @@ def test_underpaid_staff_lose_morale_and_quit():
 
 
 def test_well_paid_staff_gain_morale():
-    g = Game(1)
+    g = G(1)
     g.staff["front"]["wage"] = g.staff["front"]["ask"] * 2
     run(g, MONTH * 2)
     assert g.staff["front"]["morale"] > const.START_MORALE
@@ -351,7 +357,7 @@ def test_hire_train_fire():
 
 
 def test_reception_is_slower_without_staff():
-    g = Game(1)
+    g = G(1)
     fac = g.world.by_id[RECEPTION]
     with_staff = g.use_ticks(fac)
     g.fire("front")
@@ -359,7 +365,7 @@ def test_reception_is_slower_without_staff():
 
 
 def test_cleaner_keeps_the_shop_clean():
-    dirty, clean = Game(3), Game(3)
+    dirty, clean = G(3), G(3)
     clean.hire("clean")
     run(dirty, MONTH * 9), run(clean, MONTH * 9)
     assert clean.dirt < dirty.dirt
@@ -376,7 +382,7 @@ def test_loyly_needs_aufguss_master():
 
 
 def test_loan_borrow_repay_and_monthly_payment():
-    g = Game(1)
+    g = G(1)
     limit = g.loan_limit()
     assert limit == const.LOAN_LIMIT[0]
     assert g.borrow() and g.borrow() and not g.borrow()
@@ -388,7 +394,7 @@ def test_loan_borrow_repay_and_monthly_payment():
 
 
 def test_debt_for_three_months_means_bankruptcy():
-    g = Game(1)
+    g = G(1)
     g.funds = -1_000_000
     run(g, MONTH * 2)
     assert not g.bankrupt
@@ -403,7 +409,7 @@ def test_every_comment_and_name_has_text():
         assert len(text_ja.FACILITIES[kind]) == 3
     assert set(text_ja.ROLES) == set(const.STAFF_ROLES)
     assert set(text_ja.CUSTOMER_TYPES) == set(biz.TYPES)
-    g = Game(2)
+    g = G(2)
     run(g, MONTH * 4)
     assert all(k in text_ja.COMMENTS for k in g.review_keys)
 
@@ -455,23 +461,95 @@ def test_customers_use_the_stairs_and_come_back_down():
     assert g.guests == 0
 
 
-def test_roadside_starts_with_two_floors_and_higher_rent():
-    lake, road = Game(1), Game(1, "roadside")
-    assert road.has_2f and not lake.has_2f
-    assert road.rent > lake.rent
-    assert eco.monthly_costs(road)["rent"] > eco.monthly_costs(lake)["rent"]
+def test_stages_differ_in_width_rent_and_customers():
+    tokyo, city, mountain = G(1, "tokyo"), G(1, "city"), G(1, "mountain")
+    assert tokyo.width < mountain.width < city.width
+    assert tokyo.rent > city.rent > mountain.rent
+    assert eco.monthly_costs(tokyo)["rent"] > eco.monthly_costs(mountain)["rent"]
+    assert tokyo.demand()["worker"] > city.demand()["worker"] > mountain.demand()["worker"]
+    assert tokyo.build("loyly", 0, 14, "up") is None   # 東京は狭いので、はみ出す
+    tokyo.funds = 10_000_000
+    assert tokyo.find_space("loyly") is not None and tokyo.find_space("loyly", w=5)[0] + 5 <= tokyo.width
 
 
-def test_locations_change_customer_mix_and_unlock_by_rank():
-    lake, station = Game(1), Game(1, "station")
-    assert station.demand()["worker"] > lake.demand()["worker"]
-    assert loc.unlocked("lake", 100) and not loc.unlocked("station", 100)
-    assert loc.unlocked("station", 50) and not loc.unlocked("roadside", 11)
-    assert loc.unlocked("roadside", 10)
+def test_stages_unlock_in_order_after_an_award():
+    assert loc.ORDER == ("tokyo", "city", "mountain")
+    assert loc.unlocked("tokyo", []) and not loc.unlocked("city", []) and not loc.unlocked("mountain", ["tokyo"])
+    assert loc.unlocked("city", ["tokyo"]) and loc.unlocked("mountain", ["tokyo", "city"])
+
+
+def test_reach_depends_on_the_stage():
+    tokyo, mountain = G(1, "tokyo"), G(1, "mountain")
+    # 山あいは SNS 頼み: 話題が冷めると客足が大きく落ちる。東京は通りすがりが多くあまり変わらない
+    drop = {}
+    for g in (tokyo, mountain):
+        before = g.arrival_rate()
+        g.buzz = 0.0
+        drop[g.location] = g.arrival_rate() / before
+    assert drop["mountain"] < drop["tokyo"] < 1.0
+
+
+def test_buzz_cools_down_and_photo_rooms_keep_it_warm():
+    plain, photo = G(1, "mountain"), G(1, "mountain")
+    photo.funds = 10_000_000
+    for kind in ("open_bath", "soda"):
+        spot = photo.find_space(kind)
+        photo.build(kind, 0, spot[0], spot[1])
+    const_viral = dict(const.VIRAL)
+    try:
+        const.VIRAL["chance"] = 0.0
+        for g in (plain, photo):
+            g.buzz = 1.0
+            for _ in range(6):
+                g._update_reach()
+    finally:
+        const.VIRAL.update(const_viral)
+    assert plain.buzz < 0.5 and photo.buzz > plain.buzz
+
+
+def test_regulars_follow_how_happy_customers_are():
+    g = G(1)
+    g.month_served, g.month_happy = 100, 100
+    before = g.regulars
+    g._update_reach()
+    assert g.regulars > before
+    g.month_served, g.month_happy = 100, 0
+    high = g.regulars
+    g._update_reach()
+    assert g.regulars < high
+
+
+def test_mountain_has_natural_water_and_fewer_applicants(monkeypatch):
+    monkeypatch.setitem(loc.STAGES["mountain"], "applicant", 0.0)
+    g = G(1, "mountain")
+    g._refresh_candidates()
+    assert all(v is None for v in g.candidates.values()) and not g.hire("clean")
+    assert loc.STAGES["mountain"]["water"] > loc.STAGES["tokyo"]["water"]
+
+
+def test_snow_stops_customers_in_winter(monkeypatch):
+    monkeypatch.setitem(loc.STAGES["mountain"], "snow", 1.0)
+    g = G(1, "mountain")
+    g.month = 9                                # 冬
+    base = g.arrival_rate()
+    g._random_event()
+    assert g.boost and g.boost["name"] == "snow" and g.arrival_rate() < base * 0.3
+
+
+def test_old_location_saves_become_stages():
+    g = G(1)
+    data = json.loads(json.dumps(g.to_dict()))
+    for old, new in (("lake", "mountain"), ("town", "city"), ("roadside", "city")):
+        data["location"] = old
+        assert Game.from_dict(data).location == new
+    data["location"] = "station"                # 東京に収まらない広さなら地方都市
+    data["rooms"].append({"id": 99, "kind": "bath", "floor": 0, "x": 18, "y": 7, "w": 4, "d": 3, "level": 1})
+    data["next_id"] = 100
+    assert Game.from_dict(data).location == "city"
 
 
 def test_rank_updates_each_season_and_better_shops_rank_higher():
-    idle, good = Game(7), rich(7)
+    idle, good = G(7), rich(7)
     for kind in ("loyly", "restaurant", "lounge"):
         add(good, kind)
     for room in list(good.rooms):
@@ -489,7 +567,7 @@ def test_rank_updates_each_season_and_better_shops_rank_higher():
 
 
 def test_first_place_wins_once():
-    g = Game(1)
+    g = G(1)
     g.reviews, g.review_keys = [5] * 50, ["good"] * 50
     g.season_served, g.season_happy = 300, 300
     g._close_season()
@@ -518,14 +596,14 @@ def test_aufguss_event_needs_staff_money_and_cooldown():
 
 def test_breakdown_costs_money(monkeypatch):
     monkeypatch.setitem(const.BREAKDOWN, "chance", 1.0)
-    g = Game(1)
+    g = G(1)
     run(g, MONTH)
     costs = [e[3] for e in g.events if e[0] == "breakdown"]
     assert costs and const.BREAKDOWN["low"] <= costs[0] <= const.BREAKDOWN["high"]
 
 
 def test_goals_complete_in_order_with_rewards():
-    g = Game(1)
+    g = G(1)
     assert goals.current(g)[0] == "chairs"
     g.funds = 100_000
     assert g.expand(REST, "w") and g.expand(REST, "d")  # 外気浴を広げてイスをふやす
@@ -541,9 +619,9 @@ def test_goals_complete_in_order_with_rewards():
 
 
 def test_every_event_and_location_has_text():
-    for key in ("aufguss", "cold_wave", "tv"):
+    for key in ("aufguss", "cold_wave", "tv", "snow"):
         assert key in text_ja.EVENTS
-    for key in loc.LOCATIONS:
+    for key in loc.STAGES:
         assert key in text_ja.LOCATIONS
 
 
@@ -576,7 +654,7 @@ def test_running_event_is_saved_and_restored():
 
 
 def test_old_save_without_event_field_still_loads_and_bad_event_is_rejected():
-    g = Game(1)
+    g = G(1)
     data = g.to_dict()
     del data["boost"]
     assert Game.from_dict(data) is not None and Game.from_dict(data).boost is None
@@ -588,7 +666,7 @@ def test_old_save_without_event_field_still_loads_and_bad_event_is_rejected():
 
 
 def test_customers_who_could_not_check_in_do_not_count_for_ranking():
-    g = Game(1)
+    g = G(1)
     g.fire("front")
     g.world.by_id[RECEPTION].occupants[0] = object()  # 受付がふさがったまま
     run(g, MONTH * 2)
@@ -598,7 +676,7 @@ def test_customers_who_could_not_check_in_do_not_count_for_ranking():
 
 
 def test_chair_goal_needs_a_bigger_rest_area_anywhere():
-    g = Game(1)
+    g = G(1)
     g.demolish(REST)                           # こわしただけでは達成にならない
     run(g, const.GOAL_CHECK_TICKS + 1)
     assert g.goal == 0 and g.funds <= const.START_FUNDS
@@ -609,7 +687,7 @@ def test_chair_goal_needs_a_bigger_rest_area_anywhere():
 
 
 def test_demolish_is_free_even_in_debt():
-    g = Game(1)
+    g = G(1)
     g.funds = -1
     assert g.demolish(REST) and g.room(REST) is None and g.funds == -1
 
@@ -619,13 +697,13 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "js", None)
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
-    assert device.load_meta() == {"best_rank": const.START_RANK, "bgm": True, "se": True}
+    assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
-    device.save_meta({"best_rank": 12, "bgm": False, "se": True})
+    device.save_meta({"best_rank": 12, "cleared": ["tokyo", "nowhere"], "bgm": False, "se": True})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
-    assert device.load_meta() == {"best_rank": 12, "bgm": False, "se": True}
+    assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True}
     device.clear_save()
     assert device.load() is None and device.load_meta()["best_rank"] == 12
     (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
@@ -637,7 +715,7 @@ from sim import judging  # noqa: E402
 
 
 def test_inspector_visits_three_times_and_judging_comes_at_year_end():
-    g = Game(11)
+    g = G(11)
     seen = []
     for _ in range(MONTH * 12):
         g.step()
@@ -662,7 +740,7 @@ def test_inspector_is_a_hardcore_sauner_doing_fixed_sets():
 
 def test_hats_and_awards_follow_scores():
     assert [judging.hats(s) for s in (0, 69, 70, 82, 92, 100)] == [0, 0, 1, 2, 3, 3]
-    g = Game(1)
+    g = G(1)
     g.month = 12  # 1 年目の発表
     top = {"heat": 20, "cold": 20, "rest": 20, "place": 20}
     r = judging.judge(g, [top, top])
@@ -680,7 +758,7 @@ def test_character_rewards_signature_facilities_and_bold_settings():
 
 
 def test_ending_after_five_judgments_and_play_continues():
-    g = Game(3)
+    g = G(3)
     events = []
     for year in range(const.DEADLINE_YEARS + 1):
         g.month = 12 * (year + 1)
@@ -703,7 +781,7 @@ def test_ending_branches():
 
 
 def test_awards_bring_more_customers_next_year():
-    g = Game(1)
+    g = G(1)
     plain = g.arrival_rate()
     g.fame = judging.fame({"hats": 2, "awards": ["stove"]})
     assert g.arrival_rate() > plain
@@ -711,7 +789,7 @@ def test_awards_bring_more_customers_next_year():
 
 def test_judging_survives_save_and_old_saves_still_load():
     import json
-    g = Game(4)
+    g = G(4)
     run(g, MONTH * 12 + 10)
     assert g.judgments
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
@@ -732,3 +810,17 @@ def test_judging_survives_save_and_old_saves_still_load():
     bad = g.to_dict()
     bad["judgments"][0]["hats"] = 9
     assert Game.from_dict(bad) is None
+
+
+def test_queues_stay_inside_the_building():
+    g = G(3, "tokyo")
+    for _ in range(MONTH * 6):
+        g.step()
+        right = loc.stairs_x(g.location)
+        for fac in g.world.facilities:
+            for i, _ in enumerate(fac.queue):
+                x, _ = fac.wait_point(i, 60, right)
+                assert 0 <= x <= right
+        for cu in g.customers:
+            if cu.state == "wait":
+                assert cu.x <= right + 1

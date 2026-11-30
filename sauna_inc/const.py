@@ -149,7 +149,6 @@ LOAN_REPAY = (0.05, 5_000)  # 毎月の返済 = 残高 × a（最低 b）
 COMMENTS_KEPT = 6
 
 # --- 2 階 -------------------------------------------------------------
-STAIRS_X = (GRID_W - 1) * CELL - SPRITE  # 廊下の右端の階段
 SECOND_FLOOR_COST = 200_000
 
 # --- ランキング（季節末に更新）------------------------------------------
@@ -181,3 +180,16 @@ AWARD_ASPECT = 17               # 部門賞（熱・冷・場）に必要な観�
 BIB_PRICE, BIB_TOTAL = 900, 50  # ビブ・ロウリュ: 入浴料がこれ以下で、合計がこれ以上
 ROOKIE_YEARS, ROOKIE_TOTAL = 2, 45  # 新人賞: この年までで、合計がこれ以上
 FAME_PER_HAT, FAME_PER_AWARD = 0.08, 0.03  # 受賞の翌年 1 年間の来店の上乗せ
+
+# --- 集客の経路（ステージごとに重みがちがう: sim/location.STAGES の channels）------------
+START_BUZZ = 0.5            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
+BUZZ_MAX = 3.0
+BUZZ_DECAY = 0.8            # 毎月、話題がこれだけ残る
+BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03}  # 映える部屋 1 つで毎月増える量
+BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
+BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
+VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）
+START_REGULARS = 0.3        # 常連（0〜REGULARS_MAX）。満足した客の割合に近づいていく
+REGULARS_MAX = 1.5
+REGULARS_RATE = 0.15        # 毎月、目標にこの割合だけ近づく
+SNOW = dict(arrival=0.15)   # 大雪の月の来店の倍率

@@ -148,7 +148,8 @@ BTN_ADD_FLOOR = "+2F"
 MSG_FLOOR_CONFIRM = "2階 ¥200,000 もう一度"
 MSG_FLOOR_BUILT = "2階ができた！"
 
-EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！"}
+EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！",
+          "snow": "大雪で客足が止まった…"}
 MSG_EVENT_CONFIRM = "イベント ¥20,000 もう一度"
 MSG_EVENT_NO_STAFF = "熱波師がいません"
 MSG_EVENT_WAIT = "あと{n}か月は開けません"
@@ -175,16 +176,17 @@ GOALS = {  # 操作バーに出す。全角 10 字まで
 MSG_GOAL = "目標達成！"
 MSG_GOAL_REWARD = "目標達成！+¥{reward:,}"
 
-LOCATIONS = {  # (名前, 特徴 1, 特徴 2)
-    "lake": ("湖畔", "サウナーが多い", "冬に強く夏に弱い"),
-    "station": ("駅前", "仕事帰りが多い", "家賃が高い"),
-    "town": ("住宅街", "風呂好きと家族", "安定している"),
-    "roadside": ("郊外", "家族連れが多い", "はじめから2階建て"),
+LOCATIONS = {  # ステージ: (名前, 特徴 1, 特徴 2)
+    "tokyo": ("東京", "通りすがりが多い", "狭くて家賃が高い"),
+    "city": ("地方都市", "家族と常連の店", "広くて家賃は中くらい"),
+    "mountain": ("山あい", "SNSが頼り", "天然水・人手不足"),
 }
 SELECT_TITLE = "どこに店をひらく？"
 SELECT_RENT = "家賃 ¥{rent:,}"
-SELECT_LOCKED = "{rank}位以内で解放"
+SELECT_LOCKED = ("前のステージで", "受賞すると解放")
 SELECT_BEST = "最高順位 {rank}位"
+MSG_VIRAL = "SNSでバズった！"
+STAFF_NO_APPLICANT = "今月は応募なし"
 SELECT_START = "ここではじめる"
 
 WIN_TITLE = "人気ランキング 1位！"
@@ -228,7 +230,7 @@ CEREMONY_HATS = "ハット {n}個！"
 CEREMONY_NO_HAT = "今年は選ばれず…"
 CEREMONY_NO_AWARD = "部門賞なし"
 ENDINGS = {  # (見出し, 一言)
-    "legend": ("ハット3個 達成！", "湖畔の小屋は、サウナの聖地になった"),
+    "legend": ("ハット3個 達成！", "あなたのサウナは、聖地になった"),
     "listed": ("ムシュラン掲載店", "名店として、地図にのった"),
     "local": ("みんなの町のサウナ", "賞はなくても、今日も客が来る"),
     "struggle": ("まだ道なかば", "ここから、もう一度"),

@@ -80,14 +80,18 @@ def save(data, key=SAVE_KEY):
 
 
 def load_meta():
-    """やり直しても残るもの: 最高順位と音の設定。"""
+    """やり直しても残るもの: 最高順位、受賞したことのあるステージ、音の設定。"""
+    from sim import location
     meta = load(META_KEY)
     meta = meta if isinstance(meta, dict) else {}
     try:
         best = max(1, min(const.START_RANK, int(meta.get("best_rank", const.START_RANK))))
     except (TypeError, ValueError):
         best = const.START_RANK
-    return {"best_rank": best, "bgm": meta.get("bgm") is not False, "se": meta.get("se") is not False}
+    cleared = meta.get("cleared")
+    cleared = [s for s in location.ORDER if isinstance(cleared, list) and s in cleared]
+    return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
+            "se": meta.get("se") is not False}
 
 
 def save_meta(meta):

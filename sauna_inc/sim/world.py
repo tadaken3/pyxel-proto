@@ -55,9 +55,13 @@ class Facility:
         x0, y0, x1, y1 = self.rect
         return self.door_x, (y1 - c.SPRITE - 2 if self.side == "up" else y0 + 2)
 
-    def wait_point(self, position, lane_y):
-        """行列の position 番目が廊下で立つ位置。"""
-        return self.door_x + position * (c.SPRITE + 1), lane_y
+    def wait_point(self, position, lane_y, right_x):
+        """行列の position 番目が廊下で立つ位置。右へ並び、廊下の右はし（right_x）に着いたら左へ折り返す。"""
+        step = c.SPRITE + 1
+        room = max(0, (right_x - self.door_x) // step + 1)  # 右に並べる人数
+        if position < room:
+            return self.door_x + position * step, lane_y
+        return max(0, self.door_x - (position - room + 1) * step), lane_y
 
     # --- 数字 ---------------------------------------------------------
     @property
@@ -83,7 +87,7 @@ class Facility:
         return None
 
 
-def path(from_fac, lane_y, to_fac, dest, floor, to_floor):
+def path(from_fac, lane_y, to_fac, dest, floor, to_floor, stairs_x):
     """いまの場所から目的地までの経由点。廊下では lane_y の高さを歩く。
 
     階がちがうときは廊下の右端の階段を通る。("floor", 階) は「ここで階を移る」の印。
@@ -92,7 +96,7 @@ def path(from_fac, lane_y, to_fac, dest, floor, to_floor):
     if from_fac is not None:
         pts += [from_fac.inside_door, (from_fac.door_x, lane_y)]
     if floor != to_floor:
-        pts += [(c.STAIRS_X, lane_y), ("floor", to_floor)]
+        pts += [(stairs_x, lane_y), ("floor", to_floor)]
     if to_fac is not None:
         pts += [(to_fac.door_x, lane_y), to_fac.inside_door]
     pts.append(dest)

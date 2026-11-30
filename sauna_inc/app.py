@@ -13,7 +13,7 @@ from view.select import Select
 from view.title import Title
 
 # sim のできごと → 効果音
-_EVENT_SOUNDS = {"pay": "pay", "totonou": "totonou", "goal": "goal", "win": "win",
+_EVENT_SOUNDS = {"pay": "pay", "totonou": "totonou", "goal": "goal", "win": "win", "viral": "goal",
                  "business": "build", "quit": "error", "breakdown": "error", "ending": "win"}
 
 
@@ -47,7 +47,7 @@ class App:
 
     def _show_select(self):
         self.game = None
-        self.scene = Select(self.ui_w, self.font, self.meta["best_rank"])
+        self.scene = Select(self.ui_w, self.font, self.meta["best_rank"], self.meta["cleared"])
 
     def _play(self, game):
         self.game = game
@@ -115,12 +115,23 @@ class App:
             if game.rank < self.meta["best_rank"]:
                 self.meta["best_rank"] = game.rank
                 plat.save_meta(self.meta)
+            self._note_awards(game)
             if month_changed:
                 plat.save(game.to_dict())
                 if game.bankrupt:
                     view.show_game_over()
                     audio.play("over")
                     break
+
+    def _note_awards(self, game):
+        """ムシュランでハットか部門賞を取ったら、そのステージを「受賞した」として残す（次のステージが開く）。"""
+        for kind, _, _, index in game.events:
+            if kind != "judging" or game.location in self.meta["cleared"]:
+                continue
+            result = game.judgments[index]
+            if result["hats"] or result["awards"]:
+                self.meta["cleared"].append(game.location)
+                plat.save_meta(self.meta)
 
     def _sound_for(self, event):
         kind = event[0]
