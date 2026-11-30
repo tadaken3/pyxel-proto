@@ -14,6 +14,7 @@ import pyxel
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs" / "images" / "mock_iso.png"
+BG = sys.argv[2] if len(sys.argv) > 2 else "mountain"  # plain / tokyo / city / mountain
 W, H = 512, 288
 
 # --- 色（Pyxel の 16 色のうしろに足す）-----------------------------------
@@ -40,6 +41,14 @@ PALETTE = {
     "text": 0xf6f4ee, "gold": 0xffd25a, "pink": 0xff8fa3, "lime": 0x9be564, "red": 0xd9473c,
     "bottle0": 0xf2a33a, "bottle1": 0x67c0e0, "fridge": 0xe9eef2, "plant0": 0x3c7d46, "plant1": 0x5aa95a,
     "pot": 0xb5653b, "sofa0": 0x6f4a8a, "sofa1": 0x8c65a8, "rope": 0xd9c08f,
+    # 背景の見比べ用
+    "dark0": 0x1e1c1f, "dark1": 0x2a272b, "dark2": 0x37333a, "dark3": 0x46414a,
+    "night0": 0x1a2342, "night1": 0x2b3560, "night2": 0x4a4479, "night3": 0x8a5a7f, "dusk": 0xd98a6a,
+    "bldg0": 0x1f2438, "bldg1": 0x2b3150, "bldg2": 0x3a4266, "win0": 0xffd98a, "win1": 0x9fd8ff,
+    "asph0": 0x3b3d44, "asph1": 0x4b4e57, "asph2": 0x5e626c,
+    "day0": 0xa9d6ec, "day1": 0xc8e6f2, "day2": 0xe6f4f7, "roof0": 0x8a4b3c, "roof1": 0x4f6a85,
+    "house0": 0xe8dcc6, "house1": 0xcbbfa8, "field0": 0x8fbf6a, "field1": 0xa6cf7d, "road": 0xb9b3a6,
+    "haze0": 0xa7c3d2, "haze1": 0x8eaec0, "meadow0": 0x7fae6a, "meadow1": 0x93bf78,
 }
 C = {}
 
@@ -122,28 +131,6 @@ def cut_wall_x(x, y0, y1, gaps=(), cols=("cap", "wall1", "wall0")):
 
 
 # --- 背景 ---------------------------------------------------------------
-def draw_sky():
-    bands = ("sky0", "sky1", "sky2", "sky3")
-    for y in range(0, H):
-        k = min(3, y * 4 // 170)
-        col = C[bands[k]]
-        if k < 3 and (y * 4) % 170 > 150 and (y % 2):  # 帯の境目をディザでぼかす
-            col = C[bands[k + 1]]
-        pyxel.line(0, y, W - 1, y, col)
-    # 遠くの山（雪をかぶった稜線）
-    for x in range(W):
-        h1 = 58 + 18 * math.sin(x / 47) + 9 * math.sin(x / 13 + 1)
-        h2 = 40 + 14 * math.sin(x / 31 + 2) + 6 * math.sin(x / 9)
-        pyxel.line(x, 150 - h1, x, 170, C["mtn0"])
-        if h1 > 74:
-            pyxel.line(x, 150 - h1, x, 150 - h1 + (h1 - 74) // 2, C["snow"])
-        pyxel.line(x, 170 - h2, x, 190, C["mtn1"])
-    pyxel.rect(0, 186, W, H - 186, C["grass0"])
-    for i in range(160):
-        gx, gy = (i * 89) % W, 188 + (i * 37) % 80
-        pyxel.pset(gx, gy, C["grass1"])
-
-
 def tree(x, y, s=1.0):
     pyxel.rect(x - 1, y - 4, 3, 6, C["cedar0"])
     for k in range(4):
@@ -151,6 +138,88 @@ def tree(x, y, s=1.0):
         ty = y - 4 - k * int(7 * s)
         pyxel.tri(x - w, ty, x + w, ty, x, ty - int(12 * s), C["tree0" if k % 2 else "tree1"])
     pyxel.tri(x - 3, y - 4 - 3 * int(7 * s), x + 1, y - 4 - 3 * int(7 * s), x, y - 18 - 3 * int(7 * s), C["tree2"])
+
+
+def bands(colors, y0, y1):
+    """y0〜y1 を色の帯で塗る（境目は 1 行おきにまぜる）。"""
+    n = len(colors)
+    for y in range(y0, y1):
+        t = (y - y0) * n / (y1 - y0)
+        k = min(n - 1, int(t))
+        col = colors[k]
+        if k < n - 1 and t - k > 0.8 and y % 2:
+            col = colors[k + 1]
+        pyxel.line(0, y, W - 1, y, C[col])
+
+
+def ground_shadow(col):
+    """建物の下の影（地面に落ちる）。"""
+    pts = [iso(-0.8, -0.8), iso(GW + 0.8, -0.8), iso(GW + 0.8, GD + 0.8), iso(-0.8, GD + 0.8)]
+    quad(*[(x, y + 6) for x, y in pts], C[col])
+
+
+def bg_plain():
+    """建物だけを見せる。暗い無地に、うっすら床の影。"""
+    bands(("dark3", "dark2", "dark1", "dark0"), 0, H)
+    ground_shadow("dark0")
+
+
+def bg_tokyo():
+    """東京: 夕暮れのビル街。窓に明かりがともる。"""
+    bands(("night0", "night1", "night2", "night3", "dusk"), 0, 190)
+    for i, (x, w, h) in enumerate(((0, 40, 120), (36, 30, 150), (62, 46, 96), (104, 28, 132), (130, 52, 84),
+                                   (360, 44, 110), (400, 26, 160), (424, 50, 100), (470, 42, 140))):
+        top = 190 - h
+        pyxel.rect(x, top, w, h, C["bldg1" if i % 2 else "bldg0"])
+        pyxel.line(x, top, x + w - 1, top, C["bldg2"])
+        for wy in range(top + 6, 186, 8):
+            for wx in range(x + 4, x + w - 4, 7):
+                if (wx * 7 + wy * 13 + i) % 5 < 2:
+                    pyxel.rect(wx, wy, 3, 4, C["win0" if (wx + wy) % 3 else "win1"])
+    pyxel.rect(408, 22, 2, 8, C["red"])  # 屋上の赤いランプ
+    bands(("asph1", "asph0"), 186, H)
+    for x in range(0, W, 24):
+        pyxel.line(x, 240, x + 10, 240, C["asph2"])
+    ground_shadow("asph0")
+
+
+def bg_city():
+    """地方都市: 昼の住宅地。低い家並みと電柱。"""
+    bands(("day0", "day1", "day2"), 0, 180)
+    for i, x in enumerate(range(-10, W, 46)):
+        if 120 < x < 400:
+            continue
+        top = 150 + (i * 7) % 12
+        pyxel.rect(x, top, 38, 186 - top, C["house0" if i % 2 else "house1"])
+        pyxel.tri(x - 4, top, x + 42, top, x + 19, top - 16, C["roof0" if i % 3 else "roof1"])
+        pyxel.rect(x + 8, top + 8, 7, 6, C["win1"])
+        pyxel.rect(x + 22, top + 8, 7, 6, C["win1"])
+    for x in (100, 420):  # 電柱と電線
+        pyxel.rect(x, 110, 3, 80, C["stone0"])
+        pyxel.rect(x - 8, 116, 19, 2, C["stone0"])
+    pyxel.line(101, 117, 421, 117, C["line"])
+    pyxel.line(101, 121, 421, 123, C["line"])
+    bands(("field1", "field0"), 186, H)
+    pyxel.rect(0, 250, W, 10, C["road"])
+
+
+def bg_mountain():
+    """山あい: かすんだ山と、少しの木。建物より目立たないよう色を薄く。"""
+    bands(("sky1", "sky2", "sky3"), 0, 150)
+    for x in range(W):
+        h1 = 46 + 14 * math.sin(x / 53) + 6 * math.sin(x / 17 + 1)
+        h2 = 30 + 10 * math.sin(x / 37 + 2) + 4 * math.sin(x / 11)
+        pyxel.line(x, 150 - h1, x, 190, C["haze0"])
+        if h1 > 58:
+            pyxel.line(x, 150 - h1, x, 150 - h1 + (h1 - 58) // 2, C["snow"])
+        pyxel.line(x, 175 - h2, x, 190, C["haze1"])
+    bands(("meadow1", "meadow0"), 186, H)
+    for x, y, s in ((36, 176, 1.0), (62, 184, 0.8), (462, 172, 1.1), (488, 186, 0.8)):
+        tree(x, y, s)
+    ground_shadow("meadow0")
+
+
+BACKGROUNDS = {"plain": bg_plain, "tokyo": bg_tokyo, "city": bg_city, "mountain": bg_mountain}
 
 
 # --- 人 -----------------------------------------------------------------
@@ -453,13 +522,8 @@ def main():
     font = pyxel.Font(str(ROOT / "sauna_inc" / "assets" / "umplus_j12r.bdf"))
     small = pyxel.Font(str(ROOT / "sauna_inc" / "assets" / "umplus_j10r.bdf"))
     pyxel.frame_count  # noqa: B018
-    draw_sky()
-    for x, y, s in ((40, 150, 1.2), (70, 160, 1.0), (470, 150, 1.3), (440, 165, 0.9),
-                    (110, 140, 0.9), (395, 120, 1.0), (420, 128, 1.1)):
-        tree(x, y, s)
+    BACKGROUNDS[BG]()
     building(small)
-    for x, y, s in ((30, 260, 1.1), (488, 250, 1.2)):
-        tree(x, y, s)
     hud(font)
     bar(font)
     save(OUT)
