@@ -1,0 +1,307 @@
+"""経営メニュー（全画面）: せってい / 損益 / スタッフ / 銀行。開いている間は時間が止まる。"""
+
+import pyxel
+
+import audio
+import const as c
+import text_ja as t
+from sim import economy as eco
+from view.layout import hit
+
+TAB_WIDTHS = (30, 30, 46, 30, 38)  # 設定 / 損益 / スタッフ / 銀行 / その他
+CLOSE_W = 44
+ROW_H = 16
+STAFF_ROW_H = 27
+TOP = c.HUD_H + 2
+
+
+class Manage:
+    def __init__(self, game, lay, font, flash):
+        self.game, self.lay, self.font, self.flash = game, lay, font, flash
+        self.is_open = False
+        self.tab = 0
+        self.armed = None  # 2 タップで確定するボタン（研修・解雇）のうち、1 回押されたもの
+        self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
+        self.sound_changed = False
+
+    def open(self):
+        self.is_open, self.armed = True, None
+
+    def close(self):
+        self.is_open = False
+
+    # --- 位置 ---------------------------------------------------------
+    def _tab_rect(self, i):
+        x = self.lay.ox + 2 + sum(TAB_WIDTHS[:i]) + i
+        return x, c.BAR_Y, TAB_WIDTHS[i], c.BAR_H
+
+    def _other_buttons(self):
+        x = self.lay.ox
+        return {"bgm": (x + 150, TOP + 2, 60, 18), "se": (x + 150, TOP + 24, 60, 18),
+                "title": (x + 58, TOP + 76, 140, 22)}
+
+    def _close_rect(self):
+        return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
+
+    def _stepper(self, row):
+        """設定 1 行の [−] と [＋]。"""
+        x, y = self.lay.ox, TOP + row * ROW_H
+        return (x + 110, y, 18, ROW_H), (x + 196, y, 18, ROW_H)
+
+    def _staff_buttons(self, row):
+        x, y = self.lay.ox, TOP + row * STAFF_ROW_H
+        return {"minus": (x + 100, y + 4, 16, 18), "plus": (x + 162, y + 4, 16, 18),
+                "train": (x + 182, y + 1, 42, 24), "fire": (x + 228, y + 1, 26, 24),
+                "hire": (x + 182, y + 1, 72, 24)}
+
+    def _bank_buttons(self):
+        x = self.lay.ox
+        return (x + 6, TOP + 82, 118, 22), (x + 132, TOP + 82, 118, 22)
+
+    # --- 入力 ---------------------------------------------------------
+    def tap(self, px, py):
+        if hit(self._close_rect(), px, py):
+            return self.close()
+        for i in range(len(t.TABS)):
+            if hit(self._tab_rect(i), px, py):
+                self.tab, self.armed = i, None
+                return
+        (self._tap_settings, self._tap_none, self._tap_staff, self._tap_bank, self._tap_other)[self.tab](px, py)
+
+    def _tap_none(self, px, py):
+        pass
+
+    def _tap_other(self, px, py):
+        b = self._other_buttons()
+        if hit(b["bgm"], px, py):
+            audio.bgm_on = not audio.bgm_on
+            self.sound_changed = True
+        elif hit(b["se"], px, py):
+            audio.se_on = not audio.se_on
+            self.sound_changed = True
+        elif hit(b["title"], px, py):
+            self.to_title = True
+
+    def _tap_settings(self, px, py):
+        for row, (name, _) in enumerate(t.SETTINGS):
+            minus, plus = self._stepper(row)
+            if hit(minus, px, py):
+                self.game.change(name, -1)
+            elif hit(plus, px, py):
+                self.game.change(name, 1)
+
+    def _tap_staff(self, px, py):
+        game = self.game
+        for row, role in enumerate(c.STAFF_ROLES):
+            b = self._staff_buttons(row)
+            if not game.staff[role]:
+                if hit(b["hire"], px, py):
+                    game.hire(role)
+                    self.armed = None
+                continue
+            if hit(b["minus"], px, py):
+                game.change_wage(role, -1)
+            elif hit(b["plus"], px, py):
+                game.change_wage(role, 1)
+            for action in ("train", "fire"):
+                if not hit(b[action], px, py):
+                    continue
+                if action == "train":
+                    cost = game.train_cost(role)
+                    if cost is None:
+                        return
+                    if cost > game.funds:
+                        self.armed = None
+                        return self.flash(t.MSG_NO_FUNDS)
+                if self.armed != (action, role):
+                    self.armed = (action, role)
+                    return
+                self.armed = None
+                game.train(role) if action == "train" else game.fire(role)
+                return
+
+    def _tap_bank(self, px, py):
+        borrow, repay = self._bank_buttons()
+        if hit(borrow, px, py) and not self.game.borrow():
+            self.flash(t.MSG_LOAN_LIMIT)
+        elif hit(repay, px, py) and not self.game.repay():
+            self.flash(t.MSG_NO_LOAN)
+
+    # --- 描画 ---------------------------------------------------------
+    def _text(self, x, y, s, col):
+        pyxel.text(x, y, s, col, self.font)
+
+    def _right(self, x, y, s, col):
+        self._text(x - self.font.text_width(s), y, s, col)
+
+    def _center(self, rect, s, col, dy=0):
+        x, y, w, h = rect
+        self._text(x + (w - self.font.text_width(s)) // 2, y + (h - 10) // 2 + dy, s, col)
+
+    def _button(self, rect, label, enabled=True, armed=False, label2=None):
+        x, y, w, h = rect
+        bg = c.PURPLE if armed else (c.DBLUE if enabled else c.NAVY)
+        pyxel.rect(x, y, w, h, bg)
+        pyxel.rectb(x, y, w, h, c.YELLOW if armed else (c.LBLUE if enabled else c.DBLUE))
+        col = c.WHITE if enabled else c.GRAY
+        if label2 is None:
+            self._center(rect, label, col)
+        else:
+            self._center(rect, label, col, -5)
+            self._center(rect, label2, c.YELLOW if enabled else c.GRAY, 6)
+
+    def draw(self, message):
+        g, ox = self.game, self.lay.ox
+        pyxel.rect(0, c.HUD_H, self.lay.w, c.CORE_H - c.HUD_H, c.BLACK)
+        pyxel.rect(0, 0, self.lay.w, c.HUD_H, c.DBLUE)
+        self._text(ox + 3, 2, t.MENU_TITLE, c.WHITE)
+        self._text(ox + 84, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
+        self._right(ox + c.CORE_W - 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.LBLUE)
+        (self._draw_settings, self._draw_pl, self._draw_staff, self._draw_bank, self._draw_other)[self.tab]()
+        for i, name in enumerate(t.TABS):
+            rect = self._tab_rect(i)
+            x, y, w, h = rect
+            pyxel.rect(x, y + 1, w, h - 1, c.LBLUE if i == self.tab else c.DBLUE)
+            self._center(rect, name, c.NAVY if i == self.tab else c.WHITE, 1)
+        x, y, w, h = self._close_rect()
+        pyxel.rect(x, y + 1, w, h - 1, c.PURPLE)
+        self._center((x, y, w, h), t.TAB_CLOSE, c.WHITE, 1)
+        if message:  # 資金不足などの知らせ
+            tw = self.font.text_width(message)
+            mx, my = ox + (c.CORE_W - tw) // 2, c.BAR_Y - 14
+            pyxel.rect(mx - 3, my - 1, tw + 6, 13, c.NAVY)
+            self._text(mx, my, message, c.PINK)
+
+    def _draw_other(self):
+        ox = self.lay.ox
+        b = self._other_buttons()
+        for key, label, on in (("bgm", t.OTHER_BGM, audio.bgm_on), ("se", t.OTHER_SE, audio.se_on)):
+            self._text(ox + 46, b[key][1] + 4, label, c.WHITE)
+            self._button(b[key], t.ON if on else t.OFF, enabled=on)
+        self._text(ox + 6, TOP + 54, t.OTHER_NOTE, c.GRAY)
+        self._button(b["title"], t.BTN_TO_TITLE)
+
+    def _value_text(self, name):
+        g = self.game
+        if name == "price":
+            return t.FMT_PRICE.format(v=g.price)
+        if name == "loyly":
+            minutes = c.LOYLY_MINUTES[g.loyly]
+            return t.FMT_LOYLY.format(v=minutes) if minutes else t.LOYLY_OFF
+        return t.FMT_TEMP.format(v=getattr(g, name))
+
+    def _draw_settings(self):
+        g, ox = self.game, self.lay.ox
+        kinds = g.world.kinds()
+        used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly"}), "water_temp": "water" in kinds,
+                "bath_temp": any(k in kinds for k in ("bath", "open_bath", "soda", "jet")),
+                "loyly": "loyly" in kinds and bool(g.staff["aufguss"])}
+        for row, (name, label) in enumerate(t.SETTINGS):
+            y = TOP + row * ROW_H
+            minus, plus = self._stepper(row)
+            col = c.WHITE if used[name] else c.GRAY  # いまの店で効かない設定は灰色
+            self._text(ox + 6, y + 3, label, col)
+            self._button(minus, "-")
+            self._button(plus, "+")
+            self._center((ox + 128, y, 68, ROW_H), self._value_text(name),
+                         c.YELLOW if used[name] else c.GRAY)
+        demand = g.demand()
+        main = max(demand, key=demand.get)  # いちばん多い客層が納得する額を目安に出す
+        self._text(ox + 218, TOP + 3, t.FAIR_HINT.format(v=round(g.fair_price(main))), c.LBLUE)
+
+        y = TOP + len(t.SETTINGS) * ROW_H + 4
+        pyxel.line(ox + 4, y - 2, ox + c.CORE_W - 5, y - 2, c.DBLUE)
+        latest = g.latest_comment()
+        if latest is None:
+            self._text(ox + 6, y, t.REVIEW_NONE, c.GRAY)
+            return
+        rating = g.rating
+        stars = "★" * round(rating) + "☆" * (5 - round(rating))
+        self._text(ox + 6, y, f"{stars} {rating:.1f}", c.YELLOW)
+        self._text(ox + 88, y, f"「{t.COMMENTS[latest[1]]}」", c.WHITE)
+        worst = g.top_complaint()
+        text = t.COMPLAINT_LABEL.format(text=t.COMMENTS[worst]) if worst else t.COMPLAINT_NONE
+        self._text(ox + 6, y + 12, text, c.PINK if worst else c.LIME)
+
+    def _draw_pl(self):
+        g, ox = self.game, self.lay.ox
+        self._text(ox + 6, TOP, t.PL_TITLE, c.LBLUE)
+        if not g.history:
+            self._text(ox + 6, TOP + 14, t.PL_NONE, c.GRAY)
+        else:
+            last, y = g.history[-1], TOP + 12
+            for key, label in t.PL_SALES:
+                self._text(ox + 10, y, label, c.WHITE)
+                self._right(ox + 126, y, f"{last['sales'][key]:,}", c.WHITE)
+                y += 11
+            for key, label in t.PL_COSTS:
+                self._text(ox + 10, y, label, c.WHITE)
+                self._right(ox + 126, y, f"-{last['costs'][key]:,}", c.PINK)
+                y += 11
+            pyxel.line(ox + 6, y, ox + 126, y, c.GRAY)
+            profit = last["profit"]
+            self._text(ox + 10, y + 2, t.PL_PROFIT, c.YELLOW)
+            self._right(ox + 126, y + 2, f"{profit:,}", c.YELLOW if profit >= 0 else c.RED)
+
+        # 売上のグラフ（過去の月 + 今月）
+        gx, gy, gw, gh = ox + 138, TOP + 14, 112, 84
+        self._right(gx + gw, TOP, t.PL_THIS_MONTH.format(v=sum(g.sales.values())), c.YELLOW)
+        pyxel.line(gx, gy + gh, gx + gw, gy + gh, c.GRAY)
+        bars = [m["sales_total"] for m in g.history] + [sum(g.sales.values())]
+        top = max(max(bars), 1)
+        bw = gw // (c.SALES_HISTORY + 1)
+        for i, v in enumerate(bars):
+            h = round(v / top * (gh - 2))
+            col = c.YELLOW if i == len(bars) - 1 else c.LIME
+            pyxel.rect(gx + i * bw + 1, gy + gh - h, bw - 2, h, col)
+
+    def _draw_staff(self):
+        g, ox = self.game, self.lay.ox
+        for row, role in enumerate(c.STAFF_ROLES):
+            y = TOP + row * STAFF_ROW_H
+            b = self._staff_buttons(row)
+            s = g.staff[role]
+            if row:
+                pyxel.line(ox + 4, y - 1, ox + c.CORE_W - 5, y - 1, c.NAVY)
+            self._text(ox + 6, y + 2, t.ROLES[role], c.WHITE)
+            if not s:
+                cand = g.candidates[role]
+                self._text(ox + 40, y + 2, t.STAFF_VACANT, c.GRAY)
+                self._text(ox + 6, y + 14, t.STAFF_CANDIDATE.format(**cand), c.LBLUE)
+                self._button(b["hire"], t.BTN_HIRE)
+                continue
+            self._text(ox + 44, y + 2, t.STAFF_LEVEL.format(level=s["level"]), c.YELLOW)
+            self._text(ox + 6, y + 14, t.STAFF_MORALE, c.GRAY)
+            m = s["morale"]
+            pyxel.rect(ox + 40, y + 16, 50, 6, c.NAVY)
+            pyxel.rect(ox + 40, y + 16, m // 2, 6, c.LIME if m >= 50 else (c.YELLOW if m >= 30 else c.RED))
+            self._button(b["minus"], "-")
+            self._button(b["plus"], "+")
+            wage_col = c.WHITE if s["wage"] >= s["ask"] else c.PINK  # 希望より低いと、やる気が下がる
+            self._center((ox + 116, y + 1, 46, 12), f"¥{s['wage']:,}", wage_col)
+            self._center((ox + 116, y + 13, 46, 12), t.STAFF_ASK.format(v=s["ask"]), c.GRAY)
+            cost = g.train_cost(role)
+            armed_train, armed_fire = self.armed == ("train", role), self.armed == ("fire", role)
+            if cost is None:
+                self._button(b["train"], t.BTN_TRAIN_MAX, enabled=False)
+            else:
+                self._button(b["train"], t.BTN_TRAIN, cost <= g.funds, armed_train,
+                             t.BTN_AGAIN if armed_train else f"¥{cost:,}")
+            self._button(b["fire"], t.BTN_FIRE, True, armed_fire)
+
+    def _draw_bank(self):
+        g, ox = self.game, self.lay.ox
+        principal, interest = eco.loan_payment(g.loan)
+        rows = ((t.BANK_LOAN, f"¥{g.loan:,}", c.YELLOW if g.loan else c.WHITE),
+                (t.BANK_LIMIT, f"¥{g.loan_limit():,}", c.WHITE),
+                (t.BANK_MONTHLY, f"¥{principal:,} + 利息 ¥{interest:,}", c.WHITE))
+        for i, (label, value, col) in enumerate(rows):
+            self._text(ox + 6, TOP + 4 + i * 14, label, c.LBLUE)
+            self._right(ox + c.CORE_W - 8, TOP + 4 + i * 14, value, col)
+        self._text(ox + 6, TOP + 50, t.BANK_NOTE_1, c.GRAY)
+        self._text(ox + 6, TOP + 62, t.BANK_NOTE_2, c.GRAY)
+        if g.debt_months:
+            self._text(ox + 186, TOP + 62, t.BANK_DEBT.format(n=g.debt_months), c.RED)
+        borrow, repay = self._bank_buttons()
+        self._button(borrow, t.BTN_BORROW, g.loan + c.LOAN_UNIT <= g.loan_limit())
+        self._button(repay, t.BTN_REPAY, 0 < min(c.LOAN_UNIT, g.loan) <= g.funds)

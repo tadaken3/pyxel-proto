@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SAUNA Inc.</title>
+  <style>
+    /* アプリとして動かすとき、長押しの選択やスクロールのはね返りが出ないようにする */
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #202224;
+                 -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+                 overscroll-behavior: none; touch-action: none; }
+  </style>
+  <script>
+    // アプリが裏に回ったことを覚えておく。戻ったときにゲーム側が読んで一時停止する（device.py）
+    window.saunaHidden = false;
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) window.saunaHidden = true;
+    });
+    // iOS では、裏から戻ると音が止まったままになることがある。次のタップで鳴らし直す
+    function saunaResumeAudio() {
+      try {
+        var mod = window.pyxelContext && window.pyxelContext.pyodide && window.pyxelContext.pyodide._module;
+        var ctx = mod && mod.SDL2 && mod.SDL2.audioContext;
+        if (ctx && ctx.state !== "running") ctx.resume();
+      } catch (e) {}
+    }
+    document.addEventListener("touchend", saunaResumeAudio, true);
+    document.addEventListener("click", saunaResumeAudio, true);
+  </script>
+  <script src="vendor/pyxel.js"></script>
+</head>
+<body>
+  <pyxel-run root="." name="main.py"></pyxel-run>
+</body>
+</html>

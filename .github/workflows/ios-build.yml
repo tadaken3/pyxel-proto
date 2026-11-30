@@ -1,0 +1,111 @@
+# iOS アプリがビルドできるか、シミュレータで起動するかを macOS のビルド機で確かめる。
+# 署名はしない（配信はしない）。Xcode Cloud に必要な Package.resolved もここで作って成果物に残す。
+name: iOS build check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "ios/**"
+      - "sauna_inc/**"
+      - "tools/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.json"
+      - ".github/workflows/ios-build.yml"
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Xcode の版
+        run: xcodebuild -version
+
+      - name: アプリの中身を用意する
+        run: |
+          npm ci
+          npm run ios:prepare
+          du -sh ios/App/App/public
+
+      - name: シミュレータ向けにビルドする（署名なし）
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | tail -n 60
+
+      - name: Package.resolved（Xcode Cloud に必要。リポジトリに入れる）
+        run: |
+          f=ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          ls -la "$(dirname "$f")" || true
+          echo "----- BEGIN Package.resolved -----"
+          cat "$f"
+          echo "----- END Package.resolved -----"
+
+      - name: シミュレータで起動してスクリーンショットを撮る
+        run: |
+          UDID=$(xcrun simctl list devices available -j \
+            | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']))")
+          echo "simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          APP=$(find build/Build/Products -name 'App.app' -maxdepth 3 | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          mkdir -p shots
+          # アプリ内ブラウザの console 出力（Capacitor が標準出力に流す）を記録する
+          xcrun simctl launch --console-pty "$UDID" "$BUNDLE" > shots/console.txt 2>&1 &
+          for t in 10 30 60; do
+            sleep $(( t == 10 ? 10 : (t == 30 ? 20 : 30) ))
+            xcrun simctl io "$UDID" screenshot "shots/launch_${t}s.png"
+          done
+          echo "----- console -----"
+          grep -vE '^\s*$' shots/console.txt | cut -c1-300 | tail -n 80 || true
+
+      - name: スクリーンショットの中身をログに出す（画像を開かずに確認できるように）
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          RAMP = " .:-=+*#%@"
+          for path in sorted(Path("shots").glob("*.png")):
+              im = Image.open(path).convert("RGB")
+              if im.height > im.width:  # 横持ちのアプリ。縦で撮れていたら回す
+                  im = im.rotate(90, expand=True)
+              colors = im.resize((200, 92)).getcolors(200 * 92) or []
+              top = sorted(colors, reverse=True)[:6]
+              print(f"== {path.name} size={im.size} colors={len(colors)}")
+              print("   top colors:", ", ".join(f"#{r:02x}{g:02x}{b:02x} {n * 100 // (200 * 92)}%" for n, (r, g, b) in top))
+              small = im.convert("L").resize((110, 25))
+              for y in range(small.height):
+                  print("   " + "".join(RAMP[small.getpixel((x, y)) * (len(RAMP) - 1) // 255] for x in range(small.width)))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-build-check
+          path: |
+            shots/
+            ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          if-no-files-found: warn

@@ -1,0 +1,117 @@
+# SAUNA Inc. を TestFlight に配信する（Mac なし）
+
+GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送る手順。Mac は使わない。
+このリポジトリは公開なので、ビルド機の利用は無料。
+
+署名には、**自分で作って持つ配布用の証明書**を使う。App Store Connect の API キーは送信にだけ使うので、強い権限（Admin）は要らない。
+
+この手順で、ビルド番号 4 を App Store Connect に送れることを確認している（2026-11-30）。アプリが iPhone の実機でどう動くかは、TestFlight で入れて確かめる。
+
+## 全体の流れ
+
+```
+① Apple 側の登録（済み）
+② 配布用の証明書とプロファイルを作る（1 年に 1 回）
+③ GitHub の Secrets に登録する
+④ プルリクエストに「testflight」ラベルを付ける → ビルドして TestFlight に届く
+⑤ iPhone の TestFlight アプリで入れて遊ぶ
+```
+
+## ① Apple 側の登録（済み）
+
+- 識別子 `tadaken3.saunainc` の登録
+- App Store Connect のアプリ作成
+- App Store Connect の API キー（チームキー）。アクセスは **App Manager** か **Developer** で足りる
+- GitHub の Secrets: `ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_KEY_P8` / `APPLE_TEAM_ID`
+
+## ② 配布用の証明書とプロファイルを作る
+
+bash と openssl が動くパソコンで行う（Mac / Linux のターミナル、Windows なら Git Bash）。手元になければ、GitHub の Codespaces でもできる（このリポジトリのページで Code → Codespaces → Create codespace。終わったら Codespace は削除する）。
+
+秘密鍵は、この作業をしたパソコン（または Codespace）の `signing/` フォルダにだけ作られる。`signing/` はリポジトリに入らない設定にしてある。
+
+### 1. 申請ファイルを作る
+
+リポジトリのフォルダで実行する。
+
+```bash
+./tools/ios_signing.sh csr
+```
+
+`signing/dist.csr` ができる。
+
+### 2. 証明書を発行してもらう
+
+1. https://developer.apple.com/account/resources/certificates/add を開く。
+2. **Apple Distribution** をえらんで Continue（**iOS Distribution** でもよい）。
+3. **Choose File** で `signing/dist.csr` をえらんで Continue。
+4. **Download** で `distribution.cer` を保存する。
+
+### 3. プロファイルを作る
+
+1. https://developer.apple.com/account/resources/profiles/add を開く。
+2. Distribution の **App Store Connect** をえらんで Continue。
+3. App ID に `tadaken3.saunainc` をえらんで Continue。
+4. いま作った証明書（今日作ったもの）にチェックして Continue。
+5. Provisioning Profile Name に `SAUNA Inc App Store` と入れて Generate。
+6. **Download** で `.mobileprovision` ファイルを保存する。
+
+### 4. Secrets に入れる値を作る
+
+ダウンロードした 2 つのファイルを指定して実行する（Codespaces なら、先に 2 つのファイルを左のファイル一覧にドラッグして入れる）。
+
+```bash
+./tools/ios_signing.sh pack distribution.cer SAUNA_Inc_App_Store.mobileprovision
+```
+
+`signing/` に 3 つのテキストファイルができる。
+
+## ③ GitHub の Secrets に登録する
+
+リポジトリの **Settings → Secrets and variables → Actions → Secrets タブ** で、New repository secret から 3 つ追加する。それぞれ、ファイルの中身をそのまま貼る。
+
+| Secret の名前 | 貼るファイル |
+|---|---|
+| `IOS_DIST_P12_BASE64` | `signing/IOS_DIST_P12_BASE64.txt` |
+| `IOS_DIST_P12_PASSWORD` | `signing/IOS_DIST_P12_PASSWORD.txt` |
+| `IOS_PROFILE_BASE64` | `signing/IOS_PROFILE_BASE64.txt` |
+
+登録したら、`signing/` は安全な場所に保管するか消す。Codespace を使った場合は Codespace ごと削除する。**これらの中身を、チャットやリポジトリに貼らない。**
+
+証明書の有効期間は 1 年。切れたら ② からやり直して、3 つの Secret を入れ替える。`signing/` を消していても作り直せる。
+
+## ④ ビルドして送る
+
+プルリクエスト（https://github.com/tadaken3/pyxel-proto/pull/4 ）の右側の **Labels** で `testflight` を付ける。付けた時点でワークフロー **iOS TestFlight** が動く。もう一度送りたいときは、ラベルを外して付け直す。
+
+main に入ったあとは、**Actions → iOS TestFlight → Run workflow** でも動かせる。
+
+10〜20 分ほどで終わる。成功すると、数分〜十数分後に App Store Connect の **TestFlight** タブにビルドが出る（「処理中」のあと使えるようになる）。ビルド番号は実行のたびに自動で増える。
+
+## ⑤ iPhone に入れる
+
+1. App Store Connect の **TestFlight** タブ → **内部テスト** でグループを作り、自分（Apple ID）をテスターに加える。
+2. iPhone に App Store から **TestFlight** アプリを入れ、同じ Apple ID でサインインする。
+3. 届いたビルドを **インストール**。
+
+入れたら、[ios_build.md の「実機で見てほしいこと」](ios_build.md#3-実機で見てほしいこと) の 7 項目を見てほしい。
+
+## 失敗したとき
+
+Actions のログの赤い行を教えてもらえれば、こちらで原因を調べる。
+
+| ログに出る内容 | 原因と対処 |
+|---|---|
+| `登録されていません: ...` | Secrets に入れもれがある |
+| `API キーが通りません（401）` | `ASC_KEY_ID`・`ASC_ISSUER_ID`・`ASC_KEY_P8` の組み合わせが違う |
+| `識別子の登録: なし` / `アプリの登録: なし` | ① の登録がない |
+| `証明書を読めません` | `IOS_DIST_P12_BASE64` か `IOS_DIST_P12_PASSWORD` の貼り間違い。`tools/ios_signing.sh pack` をやり直して入れ替える |
+| `このプロファイルは tadaken3.saunainc 用ではありません` | ②-3 で別の App ID をえらんでいる |
+| `端末を指定する種類のプロファイルです` | ②-3 で Ad Hoc や Development をえらんでいる。App Store Connect で作り直す |
+| `No signing certificate ... found` / `doesn't include signing certificate` | プロファイルを作るときにえらんだ証明書と、Secrets に入れた証明書が違う。②-3 からやり直す |
+| `Invalid Pre-Release Train` / `bundle version must be higher` | 同じ番号がすでに使われている。もう一度実行すれば番号が進む |
+
+## 参考: ほかのやり方
+
+- **Apple に証明書を持たせる方式（クラウド署名）**: 証明書を自分で作らなくてよいが、API キーに Admin の権限が毎回必要になる。強い鍵を公開リポジトリの Secrets に置くことになるので、採用しなかった。
+- **Xcode Cloud**: Apple のビルド機が Apple の中で署名するので、鍵も証明書も自分で用意しなくてよい。ただし最初の設定に画面のある Mac が要る。手順は [ios_build.md](ios_build.md)。

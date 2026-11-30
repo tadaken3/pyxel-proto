@@ -1,0 +1,245 @@
+"""客 1 人の状態機械。
+
+入店 → 受付 → 客層ごとの行き先（サウナのセット / 湯めぐり など）→ 食事・売店 → 退店 → 口コミ
+"""
+
+import const as c
+from sim import world as w
+from sim.facilities import BATH_KINDS, WARM_KINDS
+
+APPROACH, WALK, USE, WAIT, LEAVE = "approach", "walk", "use", "wait", "leave"
+SET_STEPS = ("warm", "water", "rest")
+_STEP_KINDS = {"warm": WARM_KINDS}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
+
+
+def _quality(temp, pref, span):
+    return max(c.MIN_QUALITY, 1 - abs(temp - pref) / span)
+
+
+def _plan(rng, ctype, kinds):
+    """来店時に、店にある施設を見て行き先を決める。"""
+    prof = c.CUSTOMER[ctype]
+    steps = ["reception"]
+    baths = [k for k in BATH_KINDS if k in kinds]
+    rng.shuffle(baths)
+    if ctype == "sauner":
+        steps += list(SET_STEPS) * rng.choices((1, 2, 3), c.SETS_WEIGHTS)[0]
+    elif ctype == "bather":
+        steps += baths[:c.MAX_BATHS[ctype]]
+        steps += [k for k in ("water", "rest") if k in kinds]  # 最後に水風呂と外気浴でしめる
+    elif ctype == "family":
+        baths.sort(key=lambda k: k not in ("jet", "bath"))     # ジェットバスと内湯が好き
+        steps += baths[:rng.randint(1, c.MAX_BATHS[ctype])]
+    elif baths:                                                # 仕事帰り: お風呂 1 つだけ
+        steps += baths[:1]
+    else:                                                      # お風呂がなければサウナ 1 セット
+        steps += list(SET_STEPS)
+    for kind, p in (("lounge", "p_lounge"), ("restaurant", "p_meal"), ("shop", "p_shop")):
+        if kind in kinds and rng.random() < prof[p]:
+            steps.append(kind)
+    return steps
+
+
+class Customer:
+    def __init__(self, rng, ctype, kinds):
+        self.ctype = ctype
+        self.profile = c.CUSTOMER[ctype]
+        self.skill = rng.choices((0, 1, 2), c.SKILL_WEIGHTS)[0]
+        self.look = rng.randrange(1 << 16)  # 見た目（髪と服の色）の種
+        self.lane_y = rng.uniform(*c.LANE_Y)
+        self.x, self.y = float(c.ENTRANCE_X), self.lane_y
+        self.steps = _plan(rng, ctype, kinds)
+        self.step = 0
+        self.state = WALK
+        self.path = []
+        self.facility = None   # いま使っている、または向かっている施設
+        self.spot = None
+        self.lot = None        # いま中にいる区画（廊下なら None）
+        self.floor = 0
+        self.timer = 0
+        self.patience = 0
+        self.paid = False
+        self.satisfaction = 0.0  # サウナーにとっては「ととのい度」
+        self.unhappy = 0.0
+        self.q_warm = self.q_water = 0.0
+        self.bathed = set()    # 入ったお風呂の種類
+        self.liked = set()     # 口コミでほめる候補（sim/review.py）
+        self.wait_ticks = 0
+        self.gave_up = False
+        self.used_warm = self.used_water = False
+        self.done = False      # 店を出た
+
+    @property
+    def kind(self):
+        return self.steps[self.step]
+
+    # --- 毎ティック ---------------------------------------------------
+    def update(self, game):
+        self._move()
+        if self.state == WAIT:
+            self.unhappy += c.UNHAPPY_PER_WAIT_TICK
+            self.wait_ticks += 1
+            self.patience -= 1
+            if self.patience <= 0:
+                self.facility.queue.remove(self)
+                self.gave_up = True
+                self._skip(game)
+        elif self.path:
+            return
+        elif self.state == APPROACH:
+            self._request()
+        elif self.state == WALK:
+            self.state, self.timer = USE, game.use_ticks(self.facility)
+        elif self.state == USE:
+            self.timer -= 1
+            if self.timer <= 0:
+                self._finish(game)
+        elif self.state == LEAVE:
+            self.done = True
+
+    def _move(self):
+        if not self.path:
+            return
+        if self.path[0][0] == "floor":  # 階段で階を移る
+            self.floor = self.path.pop(0)[1]
+            return
+        tx, ty = self.path[0]
+        dx, dy = tx - self.x, ty - self.y
+        dist = (dx * dx + dy * dy) ** 0.5
+        if dist <= c.WALK_SPEED:
+            self.x, self.y = float(tx), float(ty)
+            self.path.pop(0)
+        else:
+            self.x += dx / dist * c.WALK_SPEED
+            self.y += dy / dist * c.WALK_SPEED
+
+    def _go(self, to_lot, dest, floor):
+        """dest へ向かう。floor は目的地の階。"""
+        from_floor = self.floor if self.lot is None else w.floor_of(self.lot)
+        self.path = w.path(self.lot, self.lane_y, to_lot, dest, from_floor, floor)
+        self.lot = to_lot
+
+    # --- 次の行き先を決める -------------------------------------------
+    def next_step(self, game):
+        if self.step >= len(self.steps):
+            return self._leave()
+        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)))
+        if fac is None:
+            return self._skip(game)
+        # まず出入口の前まで歩く。席を取るのは着いてから（歩いている間に席をふさがない）
+        self.facility, self.state = fac, APPROACH
+        self._go(None, (w.door_x(fac.lot), self.lane_y), fac.floor)
+
+    def _request(self):
+        fac = self.facility
+        spot = fac.free_spot()
+        if spot is not None and not fac.queue:
+            return self.enter(fac, spot)
+        fac.queue.append(self)
+        self.state, self.patience = WAIT, c.PATIENCE_TICKS
+        self.move_in_queue(len(fac.queue) - 1)
+
+    def move_in_queue(self, position):
+        self._go(None, self.facility.wait_point(position, self.lane_y), self.facility.floor)
+
+    def enter(self, fac, spot):
+        fac.occupants[spot] = self
+        self.facility, self.spot, self.state = fac, spot, WALK
+        self._go(fac.lot, fac.spots[spot], fac.floor)
+
+    def _leave(self):
+        self.state, self.facility = LEAVE, None
+        self._go(None, (c.ENTRANCE_X, self.lane_y), 0)
+
+    def evict(self, game):
+        """向かっていた・使っていた施設がとりこわされた。不満なしで次へ進む。"""
+        self.facility = self.spot = None
+        if self.state != LEAVE:
+            self.step += 1
+            self.next_step(game)
+
+    # --- 施設を使い終えた / あきらめた ---------------------------------
+    def _finish(self, game):
+        fac, prof = self.facility, self.profile
+        fac.occupants[self.spot] = None
+        self.spot = None
+        game.admit_next(fac)
+        if fac.group == "reception":
+            self.paid = True
+            game.pay(game.price, self.x, self.y, "bath")
+        elif fac.group == "warm":
+            match = _quality(game.sauna_temp, c.PREF_SAUNA[self.skill], c.TEMP_SPAN_SAUNA)
+            self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
+            self.used_warm = True
+            if fac.kind == "loyly" and game.loyly_bonus() > 0:
+                self.liked.add("loyly")
+            elif match >= 0.9:
+                self.liked.add("sauna_hot")
+        elif fac.group == "bath":
+            repeat = c.BATH_REPEAT if fac.kind in self.bathed else 1
+            q = fac.quality * _quality(game.bath_temp, c.PREF_BATH[self.skill], c.TEMP_SPAN_BATH)
+            self.satisfaction += prof["bath"] * q * repeat
+            self.bathed.add(fac.kind)
+            self.q_warm = c.BATH_WARM_QUALITY * q
+        elif fac.group == "water":
+            self.q_water = _quality(game.water_temp, c.PREF_WATER[self.skill], c.TEMP_SPAN_WATER)
+            self.used_water = True
+            if self.q_water >= 0.9:
+                self.liked.add("water_cold")
+        elif fac.group == "rest":
+            self._end_set(game, fac.quality)
+        elif fac.group == "lounge":
+            self.satisfaction += prof["lounge"]
+            self.liked.add("lounge")
+            self.unhappy = max(0.0, self.unhappy - c.LOUNGE_RELIEF)
+        elif fac.group == "restaurant":
+            self.satisfaction += prof["meal"] * game.meal_factor()
+            self.liked.add("meal")
+            game.pay(game.extra_price(fac), self.x, self.y, "meal")
+        elif fac.group == "shop":
+            self.satisfaction += c.SHOP_GAIN
+            game.pay(game.extra_price(fac), self.x, self.y, "shop")
+        self.step += 1
+        self.next_step(game)
+
+    def _skip(self, game):
+        """いまの工程に入れなかった（満員であきらめた / その施設がない）。"""
+        kind = self.kind
+        game.stats["skips"] += 1
+        if kind == "reception":
+            self.unhappy += c.UNHAPPY_PER_SKIP
+            return self._leave()          # 受付できなければ帰る
+        if kind in ("lounge", "restaurant", "shop"):
+            self.unhappy += c.UNHAPPY_PER_SKIP_EXTRA
+        else:
+            self.unhappy += c.UNHAPPY_PER_SKIP
+        if kind == "warm":
+            self.step += len(SET_STEPS)   # あたたまれないので、このセットは丸ごとなし
+        else:
+            if kind == "water":
+                self.q_water = c.SKIP_QUALITY
+            elif kind == "rest":
+                self._end_set(game, c.SKIP_QUALITY)
+            self.step += 1
+        self.next_step(game)
+
+    def _end_set(self, game, q_rest):
+        """あたためる → ひやす → やすむ の 1 セットが終わった。"""
+        q_water = self.q_water or c.SKIP_QUALITY  # 水風呂に入らずに休んだ
+        before = self.satisfaction
+        self.satisfaction += (c.TOTONOI_PER_SET * self.profile["set"]
+                              * self.q_warm * q_water * q_rest)
+        self.q_warm = self.q_water = 0.0
+        if before < 100 <= self.satisfaction:
+            game.stats["totonou"] += 1
+            game.events.append(("totonou", self.x, self.y, 0))
+
+    # --- 口コミ -------------------------------------------------------
+    def stars(self, price, fair_price):
+        if not self.paid:
+            return c.UNPAID_STARS  # 受付に入れずに帰った
+        tw = c.REVIEW_TOTONOI_WEIGHT
+        score = tw * min(self.satisfaction, 100) / 100
+        score += (1 - tw) * max(0.0, 1 - self.unhappy / c.UNHAPPY_LIMIT)
+        score -= max(0.0, price / fair_price - 1) * c.REVIEW_PRICE_PENALTY
+        return max(1, min(5, round(1 + 4 * score)))

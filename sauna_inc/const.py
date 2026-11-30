@@ -1,0 +1,166 @@
+"""画面の寸法・色・バランス値。数字はここに集める。"""
+
+# --- 画面 -------------------------------------------------------------
+CORE_W, CORE_H = 256, 144  # 操作できるものは必ずこの範囲に置く
+MAX_W = 320                # 横長の端末ではここまで幅を広げ、余りは背景で埋める
+FPS = 30
+
+HUD_H = 14
+BAR_H = 16
+BAR_Y = CORE_H - BAR_H
+MIN_TAP = 16               # 指で押せる最小寸法（設計書 3-3）
+
+# --- 区画（基準 256 幅の中での座標）------------------------------------
+LOT_COLS, LOT_ROWS = 4, 2
+LOT_W, LOT_H = 58, 40
+LOT_X0, LOT_GAP = 4, 4
+LOT_Y = (18, 86)           # 上段・下段
+CORRIDOR_Y, CORRIDOR_H = 61, 22
+DOOR_W = 10
+
+# --- Pyxel の 16 色 ----------------------------------------------------
+BLACK, NAVY, PURPLE, TEAL, BROWN, DBLUE, LBLUE, WHITE = range(8)
+RED, ORANGE, YELLOW, LIME, CYAN, GRAY, PINK, PEACH = range(8, 16)
+
+# --- 時間 -------------------------------------------------------------
+TICKS_PER_MONTH = 30 * FPS  # ×1 で 1 か月 30 秒
+MONTHS_PER_SEASON = 3
+SPEEDS = (1, 2, 4, 0)       # 操作バーのボタンで順に切り替え。0 は停止
+
+# --- 開業時 -----------------------------------------------------------
+START_FUNDS = 50_000
+START_RATING = 2.5
+LOTS_PER_FLOOR = LOT_COLS * LOT_ROWS
+FLOORS = 2
+START_LOTS = ("sauna", None, "water", "rest", "reception", None, None, None) + (None,) * LOTS_PER_FLOOR
+RECEPTION_LOT = 4           # 受付はとりこわせない
+
+SAVE_VERSION = 5
+
+# --- 客の動き（座標は基準 256 幅、客スプライト 8×8 の左上）---------------
+SPRITE = 8
+ENTRANCE_X = -48            # 画面の左外。ここから入ってここへ帰る
+WALK_SPEED = 1.5            # 1 ティックに進む px
+LANE_Y = (CORRIDOR_Y + 2, CORRIDOR_Y + CORRIDOR_H - SPRITE - 2)  # 廊下で歩く高さの範囲
+MAX_GUESTS = 80
+
+PATIENCE_TICKS = 300        # 満員のとき廊下で待てる長さ
+
+# --- 来店 -------------------------------------------------------------
+ARRIVAL_PER_TICK = 0.012    # 来店の強さ 1.0・★2.5・春 のときの来店確率
+SETS_WEIGHTS = (30, 50, 20)   # 希望セット数 1 / 2 / 3 の割合
+SKILL_WEIGHTS = (30, 50, 20)  # ビギナー / ふつう / ガチ勢 の割合
+
+# --- 設定の初期値と客の好み --------------------------------------------
+START_PRICE = 800
+START_SAUNA_TEMP = 90
+START_WATER_TEMP = 16
+BASE_FAIR_PRICE = 400       # 何もない店でも払える額。施設がこれを押し上げる（sim/business.py）
+PREF_SAUNA = (84, 90, 96)   # 慣れごとの好みの温度
+PREF_WATER = (19, 16, 13)
+TEMP_SPAN_SAUNA = 25        # 好みからこれだけ外れると質が 0 になる幅
+TEMP_SPAN_WATER = 12
+MIN_QUALITY = 0.3
+
+# --- ととのい度と口コミ ------------------------------------------------
+TOTONOI_PER_SET = 50        # 質がすべて 1.0 のとき 1 セットで増える量
+SKIP_QUALITY = 0.4          # 水風呂・外気浴に入れなかったときの質
+UNHAPPY_PER_WAIT_TICK = 0.1
+UNHAPPY_PER_SKIP = 15
+UNHAPPY_PER_SKIP_EXTRA = 5  # 食事・売店・ラウンジに入れなかったとき
+LOUNGE_RELIEF = 20          # ラウンジで減る不満
+UNHAPPY_LIMIT = 60          # 不満がここまで溜まると満足度の不満ぶんが 0 になる
+REVIEW_TOTONOI_WEIGHT = 0.75
+REVIEW_PRICE_PENALTY = 0.4
+REVIEW_WINDOW = 50
+UNPAID_STARS = 2
+REVIEW_PRIOR = 10           # 開業時に ★2.5 の口コミがこの件数あるものとして扱う
+RATING_ARRIVAL = (0.4, 0.24)  # 来店係数 = a + b × ★評価
+PRICE_ELASTICITY = 1.5
+PRICE_FACTOR_MAX = 1.3      # 安くしても来店が増える上限
+SALES_HISTORY = 8           # 売上グラフに残す月数
+
+# --- 客層（sim/business.TYPES の順: サウナー / 風呂好き / ファミリー / 仕事帰り）---
+BATH_WARM_QUALITY = 0.6     # お風呂をサウナ代わりにしたときの「あたため」の質
+BATH_REPEAT = 0.3           # 同じ種類のお風呂に 2 回目に入ったときの満足の割合
+MAX_BATHS = {"bather": 4, "family": 2, "worker": 1}
+CUSTOMER = {
+    #          お風呂 1 種  セットの倍率  ラウンジ  食事   食事/売店/ラウンジに寄る確率
+    "sauner": dict(bath=0, set=1.0, lounge=12, meal=10, p_meal=0.35, p_shop=0.25, p_lounge=0.2),
+    "bather": dict(bath=30, set=1.0, lounge=12, meal=10, p_meal=0.4, p_shop=0.25, p_lounge=0.4),
+    "family": dict(bath=22, set=1.0, lounge=25, meal=25, p_meal=0.85, p_shop=0.3, p_lounge=0.8),
+    "worker": dict(bath=65, set=2.2, lounge=12, meal=10, p_meal=0.15, p_shop=0.1, p_lounge=0.05),
+}
+SHOP_GAIN = 5
+BUSINESS_BONUS = {           # 業態が客層の来店を押し上げる倍率
+    "sauna_spec": {"sauner": 1.3},
+    "sento": {"bather": 1.2, "worker": 1.2},
+    "super": {"family": 1.5},
+}
+
+# --- 経営メニューで変えられる設定: (最小, 最大, きざみ) -------------------
+PRICE_RANGE = (500, 2500, 100)
+SAUNA_RANGE = (80, 100, 2)
+WATER_RANGE = (12, 20, 1)
+BATH_RANGE = (38, 44, 1)
+START_BATH_TEMP = 41
+PREF_BATH = (40, 41, 43)    # 慣れごとの好みの湯温
+TEMP_SPAN_BATH = 6
+LOYLY_MINUTES = (0, 60, 30, 15)       # ロウリュの間隔（0 = なし）
+START_LOYLY = 2                       # 30 分ごと
+LOYLY_BONUS = (0.0, 0.10, 0.20, 0.30)  # 熱波師 Lv3 以上のときのサウナの質の上乗せ
+LOYLY_COST = (0, 500, 1_000, 2_000)    # 月あたりのアロマ水・タオル代
+LOYLY_NO_STAFF = 0.9        # 熱波師がいないロウリュサウナの質の倍率
+
+# --- 毎月の支出 --------------------------------------------------------
+MAINTENANCE_PER_LEVEL = 100
+UTILITY_OTHER = 100         # 温度に関係しない施設 1 つあたり
+UTILITY_WARM = (300, 30, 80)   # (基本, 1℃ あたり, 基準の温度): サウナは熱いほど高い
+UTILITY_WATER = (200, 40, 20)  # 水風呂は冷たいほど高い
+UTILITY_BATH = (500, 80, 38)   # お風呂は熱いほど高い
+DEBT_MONTHS_LIMIT = 3       # 資金マイナスがこの月数つづくと倒産
+
+# --- スタッフ ----------------------------------------------------------
+STAFF_ROLES = ("aufguss", "front", "clean", "cook")  # 熱波師 / 受付 / 清掃 / 調理
+STAFF_MAX_LEVEL = 5
+WAGE_PER_LEVEL = 800        # 希望給料の目安（月）
+WAGE_STEP = 100
+TRAIN_COST_PER_LEVEL = 5_000
+START_MORALE = 70
+MORALE_CHANGE = (-10, 10)   # 1 か月でやる気が動く幅
+MORALE_PERFORMANCE = (0.8, 0.4)  # 働き = a + b × やる気/100
+RECEPTION_NO_STAFF = 1.5    # 受付スタッフがいないときの処理時間の倍率
+RECEPTION_STAFF = (1.15, 0.1, 0.6)  # 倍率 = a − b × 実力（下限 c）
+DIRT_PER_CUSTOMER = 0.5
+DIRT_DECAY = (0.002, 0.012)  # 1 ティックに減る汚れ = a + b × 清掃の実力
+DIRT_UNHAPPY = 0.25          # 汚れ 1 あたり、帰る客の不満に足す量
+COOK_GAIN = (0.6, 0.7, 0.15, 1.5)  # 食事の満足の倍率: なし / a + b × 実力（上限）
+
+# --- 銀行 -------------------------------------------------------------
+LOAN_UNIT = 50_000
+LOAN_LIMIT = (100_000, 2_000_000)  # 借りられる上限の幅
+LOAN_SALES_MONTHS = 6       # 上限 = 直近の月平均売上 × これ × ★評価/3
+LOAN_INTEREST = 0.01        # 月利
+LOAN_REPAY = (0.05, 5_000)  # 毎月の返済 = 残高 × a（最低 b）
+
+COMMENTS_KEPT = 6
+
+# --- 2 階 -------------------------------------------------------------
+STAIRS_X = LOT_X0 + LOT_COLS * (LOT_W + LOT_GAP) - LOT_GAP - SPRITE - 4  # 廊下の右端の階段
+SECOND_FLOOR_COST = 200_000
+
+# --- ランキング（季節末に更新）------------------------------------------
+START_RANK = 100
+RIVAL_TOP, RIVAL_BOTTOM = 87.0, 20.0  # 1 位と 99 位のライバルの点
+RANK_WEIGHTS = (50, 30, 20)   # ★評価 / 来店数 / ★4 以上の割合
+RANK_VOLUME = 130             # 1 季節にこれだけ客をさばくと来店数が満点
+
+# --- イベント ----------------------------------------------------------
+EVENT_TICKS = TICKS_PER_MONTH
+AUFGUSS_EVENT = dict(cost=20_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
+COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
+TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以上）
+BREAKDOWN = dict(chance=0.06, share=0.05, low=3_000, high=30_000)  # 設備故障の修理費
+
+GOAL_CHECK_TICKS = 30
+AUTOSAVE_FRAMES = 10 * FPS  # 月末のほかに、この間隔でもセーブする（アプリが急に閉じられても失うのは数秒）

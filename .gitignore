@@ -47,3 +47,17 @@ Thumbs.db
 
 # ログファイル
 *.log 
+
+# Pyxel Web の実行環境（tools/fetch_pyxel_web.sh で取得）
+sauna_inc/vendor/
+
+# iOS アプリ化（Capacitor）で作られるもの
+node_modules/
+/dist/
+
+# iOS の署名に使う秘密のファイル（リポジトリに入れない）
+/signing/
+*.p12
+*.cer
+*.mobileprovision
+*.p8
