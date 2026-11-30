@@ -217,3 +217,56 @@ def facility_icon(kind):
     if kind is None:
         return "empty"
     return {"warm": "warm", "bath": "bath"}.get(fa.FACILITIES[kind]["group"], fa.FACILITIES[kind]["group"])
+
+
+# --- 店のロゴ（実際の画面の座標。size は一辺の px）------------------------------
+def logo(X, Y, size, brand):
+    """マーク × 色 × 枠 でできた店のロゴ。brand は game.brand。"""
+    fg, bg = (C[n] for n in c.LOGO_COLORS[brand["color"]])
+    frame = c.LOGO_FRAMES[brand["frame"]]
+    r = size // 2
+    cx, cy = X + r, Y + r
+    if frame == "circle":
+        pyxel.circ(cx, cy, r, bg)
+        pyxel.circb(cx, cy, r, fg)
+    elif frame == "square":
+        pyxel.rect(X, Y, size, size, bg)
+        pyxel.rectb(X, Y, size, size, fg)
+    else:  # のれん: 上の棒と、3 枚の布
+        pyxel.rect(X, Y, size, max(1, size // 10), fg)
+        w = size // 3
+        for k in range(3):
+            pyxel.rect(X + k * w + (1 if k else 0), Y + size // 10, w - 1, size - size // 10, bg)
+    _mark(c.LOGO_MARKS[brand["mark"]], cx, cy + (size // 12 if frame == "noren" else 0), size * 0.55, fg, bg)
+
+
+def _mark(kind, cx, cy, s, fg, bg):
+    """ロゴのマーク。中心 (cx, cy)、大きさ s。"""
+    h = s / 2
+    if kind == "flame":
+        pyxel.tri(cx, cy - h, cx - h * 0.7, cy + h * 0.4, cx + h * 0.7, cy + h * 0.4, fg)
+        pyxel.circ(cx, cy + h * 0.35, h * 0.62, fg)
+        pyxel.circ(cx, cy + h * 0.45, h * 0.3, bg)
+    elif kind == "hat":
+        pyxel.circ(cx, cy - h * 0.1, h * 0.6, fg)
+        pyxel.rect(cx - h * 0.6, cy - h * 0.1, h * 1.2 + 1, h * 0.5, fg)
+        pyxel.rect(cx - h, cy + h * 0.4, h * 2 + 1, max(1, h * 0.25), fg)
+    elif kind == "snow":
+        for dx, dy in ((1, 0), (0.5, 0.87), (-0.5, 0.87)):
+            pyxel.line(cx - dx * h, cy - dy * h, cx + dx * h, cy + dy * h, fg)
+        pyxel.circ(cx, cy, max(1, h * 0.2), fg)
+    elif kind == "tree":
+        for k in range(3):
+            y = cy - h + k * h * 0.55
+            w = h * (0.45 + k * 0.25)
+            pyxel.tri(cx, y, cx - w, y + h * 0.6, cx + w, y + h * 0.6, fg)
+        pyxel.rect(cx - max(1, h * 0.12), cy + h * 0.65, max(2, h * 0.25), h * 0.35, fg)
+    elif kind == "wave":
+        import math
+        for row in (-0.35, 0.35):
+            for i in range(int(-h), int(h) + 1):
+                y = cy + row * h + math.sin(i / max(1, h) * 3.2) * h * 0.25
+                pyxel.rect(cx + i, y, 1, max(1, h * 0.18), fg)
+    else:  # moon
+        pyxel.circ(cx, cy, h * 0.8, fg)
+        pyxel.circ(cx + h * 0.35, cy - h * 0.25, h * 0.7, bg)

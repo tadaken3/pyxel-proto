@@ -314,6 +314,7 @@ def draw_building(iso, game, floor, font):
     pyxel.line(*p(0, 0, WALL_H), *p(0, GD, WALL_H), C["cap"])
     # 入口（1 階の左の壁、廊下の高さ）にのれん
     if floor == 0:
+        _store_sign(iso, game, p(0, cy0 - 1.2, WALL_H - 2), font)
         for k in range(3):
             a = p(0, cy0 + 0.3 + k * 0.5, 30)
             iso.quad(a, (a[0] - 5, a[1] + 3), (a[0] - 5, a[1] + 19), (a[0], a[1] + 16),
@@ -328,6 +329,23 @@ def draw_building(iso, game, floor, font):
 
     for r in sorted(rooms, key=lambda r: (r["x"] + r["y"], r["x"])):  # 奥から順に
         _room(iso, game, r, game.world.by_id[r["id"]], font)
+
+
+def store_name(brand):
+    import text_ja as t
+    return t.NAME_A[brand["name_a"]] + t.NAME_B[brand["name_b"]]
+
+
+def _store_sign(iso, game, at, font):
+    """入口の上にかかる看板: 店のロゴと店名。"""
+    from view import uikit
+    name = store_name(game.brand)
+    tw = font.text_width(name)
+    x, y = at[0] - tw // 2 - 12, at[1]
+    pyxel.rect(x - 2, y - 2, tw + 22, 16, C["line"])
+    pyxel.rectb(x - 2, y - 2, tw + 22, 16, C["cedar1"])
+    uikit.logo(x, y, 12, game.brand)
+    pyxel.text(x + 15, y + 1, name, C["gold"], font)
 
 
 def _cut_wall(iso, fac, side, door):

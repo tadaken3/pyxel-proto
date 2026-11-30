@@ -64,6 +64,9 @@ class Game:
         self.hours = const.START_HOURS        # 営業時間（const.HOURS の何番目か）
         self.rules = dict(const.START_RULES)  # マナーのためのルール
         self.manners = const.START_MANNERS    # 店内の客のマナー（0〜100）
+        self.brand = dict(const.START_BRAND)  # 店名とロゴ（const.LOGO_* の何番目か）
+        self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
+        self.goods_sold = 0      # 今月売れたグッズ（ドリンクを除く。SNS の話題用）
         self.judgments = []      # ムシュランの発表の結果（年ごと。sim/judging.judge）
         self.visits = []         # 今年の覆面調査員の点
         self.fame = 1.0          # 受賞による来店の倍率（次の発表まで）
@@ -164,6 +167,48 @@ class Game:
 
     def extra_price(self, fac):
         return fa.FACILITIES[fac.kind]["price"]
+
+    # --- ブランド（店名・ロゴ・グッズ）-----------------------------------
+    _BRAND_SIZES = {"mark": len(const.LOGO_MARKS), "color": len(const.LOGO_COLORS),
+                    "frame": len(const.LOGO_FRAMES), "name_a": 6, "name_b": 6}
+
+    def change_brand(self, part, direction):
+        """ロゴ・店名の部品を 1 つ送る（ぐるっと回る）。"""
+        self.brand[part] = (self.brand[part] + direction) % self._BRAND_SIZES[part]
+
+    def order_cost(self, item):
+        g = const.GOODS[item]
+        if self.stock[item] + g["lot"] > const.STOCK_MAX:
+            return None
+        return g["cost"] * g["lot"]
+
+    def order(self, item):
+        """グッズをまとめて発注する（すぐ届く）。"""
+        cost = self.order_cost(item)
+        if cost is None or cost > self.funds:
+            return False
+        self.funds -= cost
+        self.stock[item] += const.GOODS[item]["lot"]
+        return True
+
+    def sell_goods(self, customer):
+        """売店に寄った客が、在庫のあるグッズを好みで 1 つ買う。買ったものを返す（なければ None）。"""
+        items = [k for k in const.GOODS_ORDER if self.stock[k] > 0]
+        if not items:
+            return None
+        gachi = customer.ctype == "sauner" and customer.skill == 2
+        weight = {"hat": 3 if gachi else (1 if customer.ctype == "sauner" else 0.3), "tshirt": 1,
+                  "towel": 1, "drink": 2}
+        item = self.rng.choices(items, [weight[k] for k in items])[0]
+        self.stock[item] -= 1
+        if item != "drink":
+            self.goods_sold += 1
+        self.pay(const.GOODS[item]["price"], customer.x, customer.y, "shop")
+        return item
+
+    def goods_kinds(self):
+        """在庫のあるグッズの種類の数（ドリンクを除く）。"""
+        return sum(self.stock[k] > 0 for k in const.GOODS_ORDER if k != "drink")
 
     def pay(self, amount, x, y, category):
         self.funds += amount
@@ -740,7 +785,9 @@ class Game:
     def _update_reach(self):
         """月末: SNS の話題は冷め、映える部屋とたまのバズで温まる。常連は満足した客の割合に近づく。"""
         photo = sum(const.BUZZ_PHOTO.get(k, 0.0) for k in self.kinds)
-        self.buzz = self.buzz * const.BUZZ_DECAY + photo
+        walking_ads = const.GOODS_BUZZ * self.goods_sold  # 売れたグッズは歩く広告
+        self.goods_sold = 0
+        self.buzz = self.buzz * const.BUZZ_DECAY + photo + walking_ads
         if self.rng.random() < const.VIRAL["chance"]:
             self.buzz += const.VIRAL["gain"]
             if self.stage["channels"]["sns"] >= 0.3:  # SNS 頼みのステージでだけ知らせる
@@ -773,7 +820,8 @@ class Game:
     # 版 6（M9）で足したもの。版 5 のセーブはこれらを初期値で読む
     _SAVED_V6 = ("judgments", "visits", "fame", "ending", "inspections", "inspector_tick")
     # 版 7（ステージ）で足したもの。なければ初期値
-    _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners")
+    _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
+                 "brand", "stock", "goods_sold")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow")
 
     @classmethod
@@ -943,6 +991,15 @@ class Game:
         if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):
             return None
         if not cls._valid_judging(game):
+            return None
+        try:
+            brand_ok = (set(game.brand) == set(const.START_BRAND)
+                        and all(type(v) is int and 0 <= v < cls._BRAND_SIZES[k] for k, v in game.brand.items())
+                        and set(game.stock) == set(const.GOODS_ORDER)
+                        and all(type(v) is int and 0 <= v <= const.STOCK_MAX for v in game.stock.values()))
+        except (TypeError, AttributeError):
+            brand_ok = False
+        if not brand_ok:
             return None
         if not (0 <= game.policy < len(const.POLICIES) and 0 <= game.hours < len(const.HOURS)
                 and set(game.rules) == set(const.RULES) and all(type(v) is bool for v in game.rules.values())

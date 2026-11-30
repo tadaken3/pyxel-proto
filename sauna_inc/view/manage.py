@@ -6,6 +6,7 @@ import audio
 import const as c
 import text_ja as t
 from sim import economy as eco
+from view import iso as isov
 from view import uikit
 from view.layout import hit
 from view.palette import C
@@ -13,8 +14,10 @@ from view.palette import C
 SETTING_ICONS = {"price": "coin", "sauna_temp": "thermo", "water_temp": "water", "bath_temp": "bath",
                  "loyly": "ladle"}
 
-TAB_WIDTHS = (28, 28, 28, 40, 28, 32)  # 設定 / 方針 / 損益 / スタッフ / 銀行 / その他
-CLOSE_W = 36
+TAB_WIDTHS = (28, 28, 28, 40, 28, 40, 32)  # 設定 / 方針 / 損益 / スタッフ / 銀行 / ブランド / その他
+CLOSE_W = 20
+BRAND_ROW = 14
+GOODS_ROW = 24
 ROW_H = 16
 STAFF_ROW_H = 27
 TOP = c.HUD_H + 2
@@ -72,7 +75,7 @@ class Manage:
                 self.tab, self.armed = i, None
                 return
         (self._tap_settings, self._tap_policy, self._tap_none, self._tap_staff, self._tap_bank,
-         self._tap_other)[self.tab](px, py)
+         self._tap_brand, self._tap_other)[self.tab](px, py)
 
     def _tap_none(self, px, py):
         pass
@@ -122,6 +125,76 @@ class Manage:
         self._text(ox + 6, y, t.MANNERS_LABEL.format(v=round(g.manners)), c.WHITE)
         m = g.manners / 100
         uikit.bar((ox + 60, y + 2, 140, 6), m, "lime" if m >= 0.6 else ("gold" if m >= 0.4 else "red"))
+
+    # --- ブランド（店名・ロゴ・グッズ）-----------------------------------
+    def _brand_buttons(self, row):
+        x, y = self.lay.ox, TOP + 30 + row * BRAND_ROW
+        return (x + 46, y, 14, BRAND_ROW - 1), (x + 106, y, 14, BRAND_ROW - 1)
+
+    def _order_button(self, row):
+        x, y = self.lay.ox, TOP + 2 + row * GOODS_ROW
+        return x + 196, y + 2, 58, GOODS_ROW - 4
+
+    def _tap_brand(self, px, py):
+        g = self.game
+        for row, (part, _) in enumerate(t.BRAND_PARTS):
+            minus, plus = self._brand_buttons(row)
+            if hit(minus, px, py):
+                g.change_brand(part, -1)
+            elif hit(plus, px, py):
+                g.change_brand(part, 1)
+        for row, item in enumerate(c.GOODS_ORDER):
+            if not hit(self._order_button(row), px, py):
+                continue
+            cost = g.order_cost(item)
+            if cost is None:
+                return
+            if cost > g.funds:
+                self.armed = None
+                return self.flash(t.MSG_NO_FUNDS)
+            if self.armed != ("order", item):  # 1 回目: えらぶだけ
+                self.armed = ("order", item)
+                return
+            self.armed = None
+            if g.order(item):
+                self.flash(t.MSG_ORDERED.format(name=t.GOODS_NAMES[item]))
+
+    def _brand_value(self, part):
+        b = self.game.brand
+        return {"mark": t.LOGO_MARKS, "frame": t.LOGO_FRAMES, "name_a": t.NAME_A, "name_b": t.NAME_B}.get(
+            part, [f"{i + 1}" for i in range(len(c.LOGO_COLORS))])[b[part]]
+
+    def _draw_brand(self):
+        g, ox, S = self.game, self.lay.ox, c.UI_SCALE
+        uikit.logo((ox + 6) * S, (TOP + 2) * S, 48, g.brand)  # 見本
+        self._text(ox + 34, TOP + 4, isov.store_name(g.brand), c.YELLOW)
+        for row, (part, label) in enumerate(t.BRAND_PARTS):
+            minus, plus = self._brand_buttons(row)
+            y = minus[1]
+            self._text(ox + 6, y + 2, label, c.WHITE)
+            self._button(minus, "-")
+            self._button(plus, "+")
+            if part == "color":  # 色は見本の四角で見せる
+                fg, bg = c.LOGO_COLORS[g.brand["color"]]
+                pyxel.rect(ox + 74, y + 2, 10, 9, C[bg])
+                pyxel.rect(ox + 84, y + 2, 10, 9, C[fg])
+            else:
+                self._center((ox + 60, y, 46, BRAND_ROW - 1), self._brand_value(part), c.YELLOW)
+        pyxel.line(ox + 126, TOP, ox + 126, c.BAR_Y - 4, c.NAVY)
+        for row, item in enumerate(c.GOODS_ORDER):
+            y = TOP + 2 + row * GOODS_ROW
+            info = c.GOODS[item]
+            self._text(ox + 132, y + 1, t.GOODS_NAMES[item], c.WHITE)
+            self._text(ox + 132, y + 11, t.GOODS_STOCK.format(n=g.stock[item]) + " " +
+                       t.GOODS_PRICE.format(v=info["price"]), c.LBLUE if g.stock[item] else c.GRAY)
+            cost = g.order_cost(item)
+            armed = self.armed == ("order", item)
+            if cost is None:
+                self._button(self._order_button(row), t.GOODS_FULL, enabled=False)
+            else:
+                label = t.BTN_AGAIN if armed else t.BTN_ORDER.format(n=info["lot"], cost=cost)
+                self._button(self._order_button(row), label, cost <= g.funds, armed)
+        self._text(ox + 132, TOP + 2 + 4 * GOODS_ROW, t.GOODS_NOTE, c.GRAY)
 
     def _tap_other(self, px, py):
         b = self._other_buttons()
@@ -204,7 +277,7 @@ class Manage:
         self._text(ox + 84, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
         self._right(ox + c.CORE_W - 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.LBLUE)
         (self._draw_settings, self._draw_policy, self._draw_pl, self._draw_staff, self._draw_bank,
-         self._draw_other)[self.tab]()
+         self._draw_brand, self._draw_other)[self.tab]()
         pyxel.rect(0, c.BAR_Y, self.lay.w, c.BAR_H, c.BLACK)
         for i, name in enumerate(t.TABS):
             x, y, w, h = self._tab_rect(i)

@@ -1013,3 +1013,66 @@ def test_no_argument_hides_the_pyxel_module():
             if isinstance(node, (ast.FunctionDef, ast.Lambda)):
                 names = {arg.arg for arg in node.args.args}
                 assert not names & aliases, (path.name, getattr(node, "name", "lambda"), names & aliases)
+
+
+# --- M13: ロゴとグッズ ----------------------------------------------------
+def _shopper(g, ctype="sauner", skill=1):
+    from sim.customer import Customer
+    import random
+    cu = Customer(random.Random(1), ctype, g.world.kinds())
+    cu.skill = skill
+    return cu
+
+
+def test_goods_are_ordered_in_lots_and_sold_at_the_shop():
+    g = rich()
+    assert g.sell_goods(_shopper(g)) is None             # 在庫がなければ何も売れない
+    cost = g.order_cost("hat")
+    before = g.funds
+    assert g.order("hat") and g.stock["hat"] == const.GOODS["hat"]["lot"] and g.funds == before - cost
+    sales = g.sales["shop"]
+    assert g.sell_goods(_shopper(g, skill=2)) == "hat"
+    assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] and g.goods_sold == 1
+    while g.order_cost("drink") is not None:
+        assert g.order("drink")
+    assert g.stock["drink"] <= const.STOCK_MAX and not g.order("drink")  # 在庫には上限
+
+
+def test_unsold_goods_cost_storage_and_sold_goods_warm_up_sns():
+    g = rich()
+    base = eco.monthly_costs(g)["rent"]
+    g.order("tshirt")
+    assert eco.monthly_costs(g)["rent"] == base + const.STORAGE_PER_ITEM * const.GOODS["tshirt"]["lot"]
+    g.buzz, g.goods_sold = 0.0, 50
+    const_viral = dict(const.VIRAL)
+    try:
+        const.VIRAL["chance"] = 0.0
+        g._update_reach()
+    finally:
+        const.VIRAL.update(const_viral)
+    assert g.buzz >= 50 * const.GOODS_BUZZ and g.goods_sold == 0
+
+
+def test_own_goods_add_character():
+    g = rich()
+    base = judging.character(g)
+    g.order("hat")
+    assert judging.character(g) == base           # 1 種類ではまだ
+    g.order("towel")
+    assert judging.character(g) == base + const.GOODS_CHARACTER[1]
+
+
+def test_brand_parts_cycle_and_are_saved():
+    g = G(1)
+    g.change_brand("mark", -1)
+    assert g.brand["mark"] == len(const.LOGO_MARKS) - 1
+    g.change_brand("name_b", 2)
+    g.order("drink")
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert g2.brand == g.brand and g2.stock == g.stock
+    bad = g.to_dict()
+    bad["brand"] = dict(bad["brand"], color=99)
+    assert Game.from_dict(bad) is None
+    for key in const.GOODS_ORDER:
+        assert key in text_ja.GOODS_NAMES
+    assert len(text_ja.NAME_A) == len(text_ja.NAME_B) == 6 and len(text_ja.LOGO_MARKS) == len(const.LOGO_MARKS)

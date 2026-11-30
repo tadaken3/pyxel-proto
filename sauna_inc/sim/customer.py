@@ -217,9 +217,10 @@ class Customer:
             self.satisfaction += prof["meal"] * game.meal_factor()
             self.liked.add("meal")
             game.pay(game.extra_price(fac), self.x, self.y, "meal")
-        elif fac.group == "shop":
+        elif fac.group == "shop":  # 在庫のあるグッズを 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
-            game.pay(game.extra_price(fac), self.x, self.y, "shop")
+            if game.sell_goods(self):
+                self.liked.add("goods")
         self.step += 1
         self.next_step(game)
 

@@ -90,7 +90,7 @@ COMPLAINT_NONE = "多い不満: とくになし"
 COMMENTS = {
     "totonou": "ととのった〜！", "loyly": "熱波がすごい！", "water_cold": "水風呂がキンキン！",
     "sauna_hot": "サウナがちょうどいい", "baths": "湯めぐりが楽しい", "meal": "サ飯がうまい…",
-    "lounge": "ラウンジでのんびり", "good": "いい店だった",
+    "lounge": "ラウンジでのんびり", "goods": "グッズを買っちゃった", "good": "いい店だった",
     "crowded": "混みすぎ…", "pricey": "ちょっと高い", "dirty": "そうじが気になる",
     "sauna_cool": "サウナがぬるい", "sauna_too_hot": "サウナが熱すぎる",
     "water_warm": "水風呂がぬるい", "water_too_cold": "水風呂がつめたすぎ",
@@ -203,7 +203,7 @@ TITLE_NEW = "はじめから"
 TITLE_START = "はじめる"
 TITLE_ERASE = "いまの店は消えます"
 
-TABS = ("設定", "方針", "損益", "スタッフ", "銀行", "その他")
+TABS = ("設定", "方針", "損益", "スタッフ", "銀行", "ブランド", "その他")
 
 # --- M10・M11: 方針タブ ------------------------------------------------------
 POLICY_LABEL = "客層の方針"
@@ -236,6 +236,20 @@ CARD_STOVE = "ストーブ交換"
 CARD_STOVE_NOW = "いま {name}"
 CARD_STOVE_NEXT = "→{name}"
 MSG_STOVE_SET = "{name}ストーブにした！"
+
+# --- M13: ロゴとグッズ -------------------------------------------------------
+NAME_A = ("湖畔の", "街の", "森の", "黄金の", "真夜中の", "ととのい")
+NAME_B = ("サウナ", "蒸し小屋", "湯", "サウナ道場", "ロウリュ館", "熱気堂")
+LOGO_MARKS = ("炎", "ハット", "雪", "木", "波", "月")
+LOGO_FRAMES = ("丸", "四角", "のれん")
+BRAND_PARTS = (("mark", "マーク"), ("color", "色"), ("frame", "枠"), ("name_a", "店名 前"), ("name_b", "店名 後"))
+GOODS_NAMES = {"hat": "サウナハット", "tshirt": "Tシャツ", "towel": "タオル", "drink": "ドリンク"}
+GOODS_STOCK = "在庫{n}"
+GOODS_PRICE = "売値¥{v:,}"
+BTN_ORDER = "{n}個 ¥{cost:,}"
+GOODS_FULL = "在庫いっぱい"
+GOODS_NOTE = "売店で売れる。在庫には保管代"
+MSG_ORDERED = "{name}を発注した！"
 OTHER_BGM = "音楽"
 OTHER_SE = "効果音"
 ON, OFF = "オン", "オフ"

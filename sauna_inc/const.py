@@ -243,3 +243,22 @@ STOVE = {
                   character=2, keeper=False),
 }
 WOOD_NO_KEEPER = 0.1  # 薪ストーブの世話をする人がいないときに下がる質
+
+# --- ロゴとグッズ（M13）-----------------------------------------------------
+LOGO_MARKS = ("flame", "hat", "snow", "tree", "wave", "moon")
+LOGO_COLORS = (("gold", "ui0"), ("text", "accent0"), ("water3", "noren0"), ("lime", "tree0"),
+               ("pink", "night1"), ("fire1", "line"))  # (マークの色, 地の色)。view/palette の名前
+LOGO_FRAMES = ("circle", "square", "noren")
+START_BRAND = {"mark": 0, "color": 0, "frame": 0, "name_a": 0, "name_b": 0}
+# グッズ: cost 仕入れ値（1 個）、price 売値、lot 1 回の発注の個数
+GOODS = {
+    "hat": dict(cost=1_200, price=3_000, lot=20),
+    "tshirt": dict(cost=1_000, price=2_500, lot=20),
+    "towel": dict(cost=400, price=1_200, lot=30),
+    "drink": dict(cost=100, price=400, lot=50),
+}
+GOODS_ORDER = ("hat", "tshirt", "towel", "drink")
+STOCK_MAX = 200                     # 1 種類あたりの在庫の上限
+STORAGE_PER_ITEM = 5                # 在庫 1 個あたり、毎月の保管代
+GOODS_BUZZ = 0.01                   # 売れたグッズ 1 個（ドリンクを除く）で、月末に SNS の話題が増える量
+GOODS_CHARACTER = (2, 2)            # 在庫のあるグッズが a 種類以上で、審査の個性 ＋b

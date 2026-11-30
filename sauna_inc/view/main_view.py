@@ -227,7 +227,8 @@ class MainView:
         g = self.game
         staff = g.staff["front"] is not None
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
-        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff)
+        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff,
+               tuple(sorted(g.brand.items())))
         if key != self.scene_key or self.scene is None:
             isov.draw_building(self.iso, g, self.floor, self.small)
             self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)
@@ -366,9 +367,10 @@ class MainView:
         g, ox, S = self.game, self.lay.ox, c.UI_SCALE
         ui.rect(0, 0, self.lay.w, c.HUD_H, c.BLACK)
         ui.line(0, c.HUD_H, self.lay.w, c.HUD_H, c.DBLUE)
-        self._text(ox + 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.WHITE)
-        uikit.icon("coin", (ox + 60) * S, 7)
-        self._text(ox + 68, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
+        uikit.logo((ox + 2) * S, 3, 22, g.brand)  # 自分の店のロゴ
+        self._text(ox + 16, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.WHITE)
+        uikit.icon("coin", (ox + 66) * S, 7)
+        self._text(ox + 74, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
         uikit.icon("guest", (ox + 160) * S, 7)
         self._text(ox + 168, 2, t.HUD_GUESTS.format(guests=g.guests), c.WHITE)
         rating = f"{g.rating:.1f}"
@@ -497,6 +499,7 @@ class MainView:
     def _draw_ceremony(self, x, y, w, h, result):
         title = t.CEREMONY_TITLE.format(n=result["year"])
         self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
+        uikit.logo((x + 8) * c.UI_SCALE, (y + 4) * c.UI_SCALE, 24, self.game.brand)  # 自分の店
         bar_w = 60
         for i, key in enumerate(judging.ASPECTS):  # 観点ごとの点（各 20 点満点）
             ry = y + 22 + i * 12
