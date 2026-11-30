@@ -158,7 +158,8 @@ GOALS = {  # 操作バーに出す。全角 10 字まで
     "rank20": "20位以内をめざそう",
     "floor2": "2階を増築しよう",
     "rank10": "10位以内をめざそう",
-    "rank1": "めざせ日本一！",
+    "hat1": "ムシュランに載ろう",
+    "rank1": "人気1位をめざそう",
 }
 MSG_GOAL = "目標達成！"
 MSG_GOAL_REWARD = "目標達成！+¥{reward:,}"
@@ -175,7 +176,7 @@ SELECT_LOCKED = "{rank}位以内で解放"
 SELECT_BEST = "最高順位 {rank}位"
 SELECT_START = "ここではじめる"
 
-WIN_TITLE = "全国ランキング 1位！"
+WIN_TITLE = "人気ランキング 1位！"
 WIN_SUB = "{business}部門"
 WIN_CONTINUE = "つづける"
 OVER_TITLE = "倒産してしまった…"
@@ -196,3 +197,29 @@ ON, OFF = "オン", "オフ"
 BTN_TO_TITLE = "タイトルにもどる"
 OTHER_NOTE = "あそんでいる間、自動でセーブします。"
 RESUME = "タップでつづける"
+
+# --- M9: ムシュラン -------------------------------------------------------
+GAME_TITLE = "THE SAUNA"
+BAR_DEADLINE = "ムシュラン あと{n}回"
+BAR_DEADLINE_LAST = "最後の審査の年！"
+MSG_INSPECTOR = "…あの客、メモを取っていたような"
+ASPECTS = {"heat": "熱", "cold": "冷", "rest": "休", "place": "場", "character": "個性"}
+AWARDS = {  # 部門賞（料理と映画の賞のもじり）
+    "bib": "ビブ・ロウリュ",
+    "stove": "ゴールデン・ストーブ賞",
+    "cold": "金冷し賞",
+    "towel": "ブルータオル賞",
+    "rookie": "新人賞",
+}
+CEREMONY_TITLE = "第{n}回 ムシュラン発表"
+CEREMONY_TOTAL = "合計 {total}点"
+CEREMONY_HATS = "ハット {n}個！"
+CEREMONY_NO_HAT = "今年は選ばれず…"
+CEREMONY_NO_AWARD = "部門賞なし"
+ENDINGS = {  # (見出し, 一言)
+    "legend": ("ハット3個 達成！", "湖畔の小屋は、サウナの聖地になった"),
+    "listed": ("ムシュラン掲載店", "名店として、地図にのった"),
+    "local": ("みんなの町のサウナ", "賞はなくても、今日も客が来る"),
+    "struggle": ("まだ道なかば", "ここから、もう一度"),
+}
+ENDING_NOTE = "5年がたちました。このまま続けられます"

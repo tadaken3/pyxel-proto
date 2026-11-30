@@ -14,13 +14,13 @@ from view.title import Title
 
 # sim のできごと → 効果音
 _EVENT_SOUNDS = {"pay": "pay", "totonou": "totonou", "goal": "goal", "win": "win",
-                 "business": "build", "quit": "error", "breakdown": "error"}
+                 "business": "build", "quit": "error", "breakdown": "error", "ending": "win"}
 
 
 class App:
     def __init__(self):
         self.w, h = plat.screen_size()
-        pyxel.init(self.w, h, title="SAUNA Inc.", fps=const.FPS)
+        pyxel.init(self.w, h, title=t.GAME_TITLE, fps=const.FPS)
         pyxel.mouse(not plat.is_touch())  # 指で触る端末ではカーソルを出さない
         sprites.load()
         audio.setup()
@@ -125,6 +125,8 @@ class App:
             old, new = event[1], event[2]
             if new != old:
                 audio.play("rank_up" if new < old else "rank_down")
+        elif kind == "judging":
+            audio.play("win" if self.game.judgments[event[3]]["hats"] else "goal")
         elif kind in _EVENT_SOUNDS:
             audio.play(_EVENT_SOUNDS[kind])
 

@@ -57,6 +57,7 @@ def test_everyone_eventually_leaves():
     g = Game(3)
     run(g, MONTH * 3)
     assert g.guests > 0
+    g.inspections, g.inspector_tick = [], -1
     const_rate, const.ARRIVAL_PER_TICK = const.ARRIVAL_PER_TICK, 0  # 新しい客を止める
     try:
         run(g, MONTH * 4)
@@ -197,6 +198,7 @@ def test_full_shop_still_empties_out():
     for lot, kind in ((1, "loyly"), (5, "restaurant"), (6, "lounge"), (7, "shop")):
         g.build(lot, kind)
     run(g, MONTH * 4)
+    g.inspections, g.inspector_tick = [], -1  # 覆面調査員も止める
     saved, const.ARRIVAL_PER_TICK = const.ARRIVAL_PER_TICK, 0
     try:
         run(g, MONTH * 5)
@@ -568,3 +570,101 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert device.load() is None and device.load_meta()["best_rank"] == 12
     (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
     assert device.load() is None
+
+
+# --- M9: ムシュラン -------------------------------------------------------
+from sim import judging  # noqa: E402
+
+
+def test_inspector_visits_three_times_and_judging_comes_at_year_end():
+    g = Game(11)
+    seen = []
+    for _ in range(MONTH * 12):
+        g.step()
+        seen += [e for e in g.events if e[0] in ("inspector", "judging")]
+    kinds = [e[0] for e in seen]
+    assert kinds.count("inspector") == const.INSPECTOR_VISITS
+    assert kinds[-1] == "judging" and kinds.count("judging") == 1
+    r = g.judgments[0]
+    assert r["year"] == 1 and r["visits"] == const.INSPECTOR_VISITS
+    assert set(r["scores"]) == set(judging.ASPECTS)
+    assert r["total"] == sum(r["scores"].values()) and 0 <= r["hats"] <= 3
+    assert g.visits == [] and len(g.inspections) == const.INSPECTOR_VISITS
+    assert g.years_left == const.DEADLINE_YEARS - 1
+
+
+def test_inspector_is_a_hardcore_sauner_doing_fixed_sets():
+    from sim.customer import Customer
+    import random
+    cu = Customer(random.Random(1), "sauner", {"sauna", "water", "rest"}, inspector=True)
+    assert cu.skill == 2 and cu.steps == ["reception"] + ["warm", "water", "rest"] * const.INSPECTOR_SETS
+
+
+def test_hats_and_awards_follow_scores():
+    assert [judging.hats(s) for s in (0, 69, 70, 82, 92, 100)] == [0, 0, 1, 2, 3, 3]
+    g = Game(1)
+    g.month = 12  # 1 年目の発表
+    top = {"heat": 20, "cold": 20, "rest": 20, "place": 20}
+    r = judging.judge(g, [top, top])
+    assert {"stove", "cold", "towel", "rookie", "bib"} <= set(r["awards"])
+    assert r["scores"]["character"] == judging.character(g)
+    assert judging.judge(g, [])["hats"] == 0  # 調査員が来なかった年は 0 点
+
+
+def test_character_rewards_signature_facilities_and_bold_settings():
+    g = rich()
+    base = judging.character(g)
+    g.build(1, "loyly")
+    g.sauna_temp, g.water_temp = 96, 14
+    assert judging.character(g) == base + 5 + 2 + 2 + 1  # 施設の種類が 5 つになった 1 点も
+
+
+def test_ending_after_five_judgments_and_play_continues():
+    g = Game(3)
+    events = []
+    for year in range(const.DEADLINE_YEARS + 1):
+        g.month = 12 * (year + 1)
+        g.events.clear()
+        g._close_year()
+        events += g.events
+    assert len(g.judgments) == const.DEADLINE_YEARS + 1
+    endings = [e for e in events if e[0] == "ending"]
+    assert len(endings) == 1 and g.ending == endings[0][3] in judging.ENDINGS
+    assert g.years_left == 0
+
+
+def test_ending_branches():
+    def res(h):
+        return {"hats": h}
+    assert judging.ending([res(0), res(3)], 0) == "legend"
+    assert judging.ending([res(1)], 0) == "listed"
+    assert judging.ending([res(0)], 10) == "local"
+    assert judging.ending([res(0)], -10) == "struggle"
+
+
+def test_awards_bring_more_customers_next_year():
+    g = Game(1)
+    plain = g.arrival_rate()
+    g.fame = judging.fame({"hats": 2, "awards": ["stove"]})
+    assert g.arrival_rate() > plain
+
+
+def test_judging_survives_save_and_old_saves_still_load():
+    import json
+    g = Game(4)
+    run(g, MONTH * 12 + 10)
+    assert g.judgments
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert g2 is not None and g2.to_dict() == g.to_dict()
+
+    old = g.to_dict()
+    old["version"] = 5
+    for name in Game._SAVED_V6:
+        del old[name]
+    g3 = Game.from_dict(old)
+    assert g3 is not None and g3.judgments == [] and g3.month == g.month
+    assert len(g3.inspections) == const.INSPECTOR_VISITS
+
+    bad = g.to_dict()
+    bad["judgments"][0]["hats"] = 9
+    assert Game.from_dict(bad) is None

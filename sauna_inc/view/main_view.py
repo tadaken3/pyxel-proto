@@ -5,7 +5,7 @@ import pyxel
 import audio
 import const as c
 import text_ja as t
-from sim import goals
+from sim import goals, judging
 from view import rooms, sprites
 from view.layout import Layout, hit
 from view.focus import Focus
@@ -32,7 +32,9 @@ class MainView:
         self.message = None       # 画面に一時的に出す知らせ
         self.message_until = 0
         self.confirm = None       # (ボタン名, 期限のフレーム): 1 回押されて確定待ち
-        self.overlay = None       # "win" / "over": 画面全体に重ねる知らせ
+        self.overlay = None       # "win" / "over" / "ceremony" / "ending": 画面全体に重ねる知らせ
+        self.overlay_data = None  # ceremony なら発表の結果、ending ならエンディングのキー
+        self.overlay_queue = []   # 重ねる順番を待っている知らせ [(種類, データ)]
         self.popups = []          # [x, y, 文, 色, 残りフレーム, 階]
         self.panel = Panel(game, self.lay, font, self.flash)
         self.manage = Manage(game, self.lay, font, self.flash)
@@ -51,7 +53,8 @@ class MainView:
         lay = self.lay
         if self.overlay:
             if hit(self._overlay_button(), px, py):
-                kind, self.overlay = self.overlay, None
+                kind = self.overlay
+                self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
                 return "restart" if kind == "over" else None
             return None
         if self.manage.is_open:
@@ -155,15 +158,27 @@ class MainView:
                 old, new = x, y
                 fmt = t.MSG_RANK_UP if new < old else (t.MSG_RANK_DOWN if new > old else t.MSG_RANK_SAME)
                 self.flash(fmt.format(old=old, new=new), 120)
+            elif kind == "inspector":
+                self.flash(t.MSG_INSPECTOR, 150)
             elif kind == "win":
-                self._close_panels()
-                self.manage.close()
-                self.overlay = "win"
+                self._show_overlay("win")
+            elif kind == "judging":
+                self._show_overlay("ceremony", self.game.judgments[amount])
+            elif kind == "ending":
+                self._show_overlay("ending", amount)
 
-    def show_game_over(self):
+    def _show_overlay(self, kind, data=None):
         self._close_panels()
         self.manage.close()
-        self.overlay = "over"
+        if self.overlay:
+            self.overlay_queue.append((kind, data))
+        else:
+            self.overlay, self.overlay_data = kind, data
+
+    def show_game_over(self):
+        self.overlay_queue.clear()
+        self.overlay = None
+        self._show_overlay("over")
 
     # --- 描画 ---------------------------------------------------------
     def draw(self):
@@ -304,13 +319,19 @@ class MainView:
 
         mx, my, mw, _ = lay.msg_area
         g = self.game
+        # 「業態と順位」「いまの目標」「ムシュランまでの残り」を順に切り替えて出す
+        shown = [(t.BAR_RANK.format(business=t.BUSINESS[g.business], rank=g.rank), c.LIME)]
         goal = goals.current(g)
+        if goal:
+            shown.append((t.GOALS[goal[0]], c.YELLOW))
+        if g.years_left > 1:
+            shown.append((t.BAR_DEADLINE.format(n=g.years_left), c.PINK))
+        elif g.years_left == 1:
+            shown.append((t.BAR_DEADLINE_LAST, c.PINK))
         if self.panel.is_open:
             text, col = self.panel.description(), c.WHITE
-        elif goal and (pyxel.frame_count // GOAL_SWITCH_FRAMES) % 2:
-            text, col = t.GOALS[goal[0]], c.YELLOW
         else:
-            text, col = t.BAR_RANK.format(business=t.BUSINESS[g.business], rank=g.rank), c.LIME
+            text, col = shown[(pyxel.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
         self._text(mx + (mw - self.font.text_width(text)) // 2, my + 3, text, col)
 
     def _draw_banner(self):
@@ -338,36 +359,84 @@ class MainView:
         pyxel.rectb(x - 4, y - 1, tw + 8, 13, c.PINK)
         self._text(x, y, self.message, c.PINK)
 
-    # --- 画面全体に重ねる知らせ（1 位 / 倒産）--------------------------
+    # --- 画面全体に重ねる知らせ（1 位 / 倒産 / ムシュランの発表 / エンディング）------
     def _overlay_rect(self):
+        if self.overlay == "ceremony":
+            return self.lay.ox + 8, 12, 240, 120
+        if self.overlay == "ending":
+            return self.lay.ox + 12, 30, 232, 84
         return self.lay.ox + 28, 30, 200, 84
 
     def _overlay_button(self):
         x, y, w, h = self._overlay_rect()
-        return x + 50, y + h - 24, 100, 18
+        if self.overlay == "ceremony":
+            return x + 10, y + h - 22, 96, 18
+        return x + (w - 100) // 2, y + h - 24, 100, 18
 
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        win = self.overlay == "win"
+        good = self.overlay in ("win", "ceremony", "ending")
+        frame = c.YELLOW if good else c.RED
         pyxel.rect(x, y, w, h, c.BLACK)
-        pyxel.rectb(x, y, w, h, c.YELLOW if win else c.RED)
-        pyxel.rectb(x + 2, y + 2, w - 4, h - 4, c.YELLOW if win else c.RED)
-        if win:
-            tx, ty = x + 14, y + 12  # トロフィー
-            pyxel.rect(tx, ty, 14, 10, c.YELLOW)
-            pyxel.rect(tx - 3, ty + 1, 3, 5, c.ORANGE)
-            pyxel.rect(tx + 14, ty + 1, 3, 5, c.ORANGE)
-            pyxel.rect(tx + 5, ty + 10, 4, 4, c.ORANGE)
-            pyxel.rect(tx + 2, ty + 14, 10, 3, c.YELLOW)
-            title, sub, label = t.WIN_TITLE, t.WIN_SUB.format(business=t.BUSINESS[g.business]), t.WIN_CONTINUE
+        pyxel.rectb(x, y, w, h, frame)
+        pyxel.rectb(x + 2, y + 2, w - 4, h - 4, frame)
+        label = t.WIN_CONTINUE
+        if self.overlay == "ceremony":
+            self._draw_ceremony(x, y, w, h, self.overlay_data)
         else:
-            title, label = t.OVER_TITLE, t.OVER_RETRY
-            sub = t.OVER_SUB.format(year=g.year, season=t.SEASONS[g.season], rank=g.rank)
-        cx = x + w // 2 + (12 if win else 0)
-        self._text(cx - self.font.text_width(title) // 2, y + 12, title, c.YELLOW if win else c.PINK)
-        self._text(cx - self.font.text_width(sub) // 2, y + 28, sub, c.WHITE)
+            if self.overlay == "win":
+                tx, ty = x + 14, y + 12  # トロフィー
+                pyxel.rect(tx, ty, 14, 10, c.YELLOW)
+                pyxel.rect(tx - 3, ty + 1, 3, 5, c.ORANGE)
+                pyxel.rect(tx + 14, ty + 1, 3, 5, c.ORANGE)
+                pyxel.rect(tx + 5, ty + 10, 4, 4, c.ORANGE)
+                pyxel.rect(tx + 2, ty + 14, 10, 3, c.YELLOW)
+                title, sub = t.WIN_TITLE, t.WIN_SUB.format(business=t.BUSINESS[g.business])
+            elif self.overlay == "ending":
+                title, sub = t.ENDINGS[self.overlay_data]
+                for i in range(3):
+                    self._hat(x + 8 + i * 18, y + 6, c.YELLOW if i < g.best_hats else c.NAVY)
+                self._text(x + (w - self.font.text_width(t.ENDING_NOTE)) // 2, y + 44, t.ENDING_NOTE, c.GRAY)
+            else:
+                title, label = t.OVER_TITLE, t.OVER_RETRY
+                sub = t.OVER_SUB.format(year=g.year, season=t.SEASONS[g.season], rank=g.rank)
+            cx = x + w // 2 + (12 if self.overlay == "win" else 0)
+            self._text(cx - self.font.text_width(title) // 2, y + 12, title, c.YELLOW if good else c.PINK)
+            self._text(cx - self.font.text_width(sub) // 2, y + 28, sub, c.WHITE)
         bx, by, bw, bh = self._overlay_button()
         pyxel.rect(bx, by, bw, bh, c.DBLUE)
         pyxel.rectb(bx, by, bw, bh, c.LBLUE)
         self._text(bx + (bw - self.font.text_width(label)) // 2, by + 4, label, c.WHITE)
+
+    @staticmethod
+    def _hat(x, y, col):
+        """サウナハット（16×13）: 丸いフェルトの山と、広いつば。"""
+        pyxel.circ(x + 8, y + 5, 5, col)
+        pyxel.rect(x + 3, y + 5, 11, 5, col)
+        pyxel.rect(x, y + 10, 16, 3, col)
+        pyxel.pset(x + 8, y, c.WHITE if col == c.YELLOW else col)  # てっぺんのつまみ
+
+    def _draw_ceremony(self, x, y, w, h, result):
+        title = t.CEREMONY_TITLE.format(n=result["year"])
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
+        bar_w = 60
+        for i, key in enumerate(judging.ASPECTS):  # 観点ごとの点（各 20 点満点）
+            ry = y + 22 + i * 12
+            score = result["scores"][key]
+            self._text(x + 8, ry, t.ASPECTS[key], c.WHITE)
+            pyxel.rect(x + 32, ry + 2, bar_w, 7, c.NAVY)
+            pyxel.rect(x + 32, ry + 2, bar_w * score // c.ASPECT_MAX, 7,
+                       c.YELLOW if score >= c.AWARD_ASPECT else c.LBLUE)
+            self._text(x + 36 + bar_w, ry, str(score), c.WHITE)
+        self._text(x + 10, y + 84, t.CEREMONY_TOTAL.format(total=result["total"]), c.WHITE)
+
+        rx = x + 116
+        for i in range(3):
+            self._hat(rx + i * 20, y + 22, c.YELLOW if i < result["hats"] else c.NAVY)
+        hats = t.CEREMONY_HATS.format(n=result["hats"]) if result["hats"] else t.CEREMONY_NO_HAT
+        self._text(rx, y + 40, hats, c.YELLOW if result["hats"] else c.GRAY)
+        awards = result["awards"] or [None]
+        for i, key in enumerate(awards):
+            text, col = (t.AWARDS[key], c.LIME) if key else (t.CEREMONY_NO_AWARD, c.GRAY)
+            self._text(rx, y + 56 + i * 11, text, col)

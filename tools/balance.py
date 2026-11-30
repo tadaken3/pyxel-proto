@@ -72,6 +72,8 @@ years = int(sys.argv[1]) if len(sys.argv) > 1 else 2
 seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 plan = list(PLANS[sys.argv[3] if len(sys.argv) > 3 else "idle"])
 game = Game(seed)
+if len(sys.argv) > 4:  # 温度を「ガチ勢向け」に寄せる
+    game.sauna_temp, game.water_temp = 96, 13
 season_ticks = const.TICKS_PER_MONTH * const.MONTHS_PER_SEASON
 
 print("年 季節      資金  利益/季  来店(サウナー/風呂好き/家族/仕事帰り)  ★評価 順位 平均客数 あきらめ/人  この季節にしたこと")
@@ -104,3 +106,9 @@ for _ in range(years * 4):
           f"{game.rating:>12.2f} {game.rank:>4} {guests_sum / season_ticks:>8.1f} {s['skips'] / served:>10.2f}  {', '.join(done)}")
 print("業態:", text_ja.BUSINESS[game.business], "/ 残りの予定:", len(plan), "/ 借入:", game.loan,
       "/ 入浴料:", game.price, "/ 多い不満:", game.top_complaint())
+for r in game.judgments:
+    s = r["scores"]
+    print(f"ムシュラン {r['year']}年目: 熱{s['heat']} 冷{s['cold']} 休{s['rest']} 場{s['place']} 個性{s['character']}"
+          f" = {r['total']}点 ハット{r['hats']} 部門賞{r['awards']} 調査{r['visits']}回")
+if game.ending:
+    print("エンディング:", game.ending)
