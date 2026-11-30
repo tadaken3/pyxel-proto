@@ -27,7 +27,8 @@ class Facility:
         self.update(room)
 
     def update(self, room):
-        """大きさやグレードが変わったら、席を作り直す。"""
+        """大きさやグレードが変わったら、席を作り直す。ストーブと温度はいつでも写す。"""
+        self.stove, self.temp = room["stove"], room["temp"]
         geometry = (room["x"], room["y"], room["w"], room["d"], room["level"])
         if geometry == self.geometry:
             return
@@ -128,12 +129,12 @@ class World:
     def kinds(self):
         return {f.kind for f in self.by_id.values()}
 
-    def pick(self, kinds):
-        """kinds のどれかの施設を 1 つ選ぶ。空きがあれば質の高いもの、なければ行列の短いもの。"""
+    def pick(self, kinds, score=None):
+        """kinds のどれかの施設を 1 つ選ぶ。空きがあれば良いもの（score。なければ質）、なければ行列の短いもの。"""
         found = [f for f in self.by_id.values() if f.kind in kinds and not f.broken]
         if not found:
             return None
         free = [f for f in found if f.free_spot() is not None and not f.queue]
         if free:
-            return max(free, key=lambda f: (f.quality, -f.used / f.capacity))
+            return max(free, key=lambda f: (score(f) if score else f.quality, -f.used / f.capacity))
         return min(found, key=lambda f: len(f.queue) / f.capacity)

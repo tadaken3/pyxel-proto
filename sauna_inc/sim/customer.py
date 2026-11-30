@@ -73,6 +73,7 @@ class Customer:
         self.wait_ticks = 0
         self.gave_up = False
         self.used_warm = self.used_water = False
+        self.warm_temp = c.START_SAUNA_TEMP
         self.done = False      # 店を出た
 
     @property
@@ -129,7 +130,10 @@ class Customer:
     def next_step(self, game):
         if self.step >= len(self.steps):
             return self._leave()
-        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)))
+        score = None
+        if self.kind == "warm":  # サウナは、好みの温度に近くて質の良い部屋をえらぶ
+            score = lambda f: game.warm_quality(f) * game.warm_match(f, self.skill)  # noqa: E731
+        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score)
         if fac is None:
             return self._skip(game)
         # まず出入口の前まで歩く。席を取るのは着いてから（歩いている間に席をふさがない）
@@ -174,15 +178,18 @@ class Customer:
             self.paid = True
             game.pay(game.price, self.x, self.y, "bath")
         elif fac.group == "warm":
-            match = _quality(game.sauna_temp, c.PREF_SAUNA[self.skill], c.TEMP_SPAN_SAUNA)
+            match = game.warm_match(fac, self.skill)
             self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
             self.used_warm = True
+            self.warm_temp = fac.temp  # 口コミの一言用
+            if self.skill == 0:  # ガスストーブのカラカラの熱さは、ビギナーにはきつい
+                self.unhappy += c.STOVE[fac.stove]["beginner"]
             if self.skill == 2:  # ガチ勢: おしゃべりが気になる。セルフロウリュができないと物足りない
                 limit, per = c.CHATTER_UNHAPPY
                 self.unhappy += max(0.0, limit - game.manners) / per
                 if fac.kind == "loyly" and not game.rules["self_loyly"]:
                     self.unhappy += c.NO_SELF_LOYLY_UNHAPPY
-            if fac.kind == "loyly" and game.loyly_bonus() > 0:
+            if fac.kind == "loyly" and game.loyly_bonus() * c.STOVE[fac.stove]["loyly"] > 0:
                 self.liked.add("loyly")
             elif match >= 0.9:
                 self.liked.add("sauna_hot")

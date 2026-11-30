@@ -116,8 +116,12 @@ class Panel:
         """(種類, 引数) の一覧。種類は build / info / upgrade / expand_w / expand_d / demolish。"""
         if self.empty is not None:
             return [("build", k) for k in fa.BUILDABLE]
-        kind = self.game.room(self.room_id)["kind"]
-        cards = [("info", kind), ("upgrade", kind)]
+        room = self.game.room(self.room_id)
+        kind = room["kind"]
+        cards = [("info", kind)]
+        if room["temp"] is not None:  # サウナ室: 温度とストーブ
+            cards += [("temp_down", kind), ("temp_up", kind), ("stove", kind)]
+        cards += [("upgrade", kind)]
         if kind != "reception":
             cards += [("expand_w", kind), ("expand_d", kind), ("demolish", kind)]
         return cards
@@ -134,6 +138,8 @@ class Panel:
             return g.upgrade_cost(self.room_id)
         if action in ("expand_w", "expand_d"):
             return g.expand_cost(self.room_id, action[-1])
+        if action == "stove":
+            return g.stove_cost(self.room_id, g.next_stove(self.room_id))
         return 0
 
     def description(self):
@@ -208,6 +214,10 @@ class Panel:
             if game.build_cost(kind) > game.funds:
                 return self.flash(t.MSG_NO_FUNDS)
             return self._start_place(kind)
+        if action in ("temp_down", "temp_up"):  # 温度はお金がかからないので 1 回で変える
+            self.armed = None
+            game.change_room_temp(self.room_id, 1 if action == "temp_up" else -1)
+            return
         cost = self._cost(card)
         if action != "demolish" and cost is None:
             return
@@ -223,6 +233,10 @@ class Panel:
             self.flash(t.MSG_UPGRADED.format(name=t.FACILITIES[kind][2]))
         elif action in ("expand_w", "expand_d") and game.expand(self.room_id, action[-1]):
             self.flash(t.MSG_EXPANDED.format(name=name))
+        elif action == "stove":
+            stove = game.next_stove(self.room_id)
+            if game.set_stove(self.room_id, stove):
+                self.flash(t.MSG_STOVE_SET.format(name=t.STOVE_NAMES[stove]))
         elif action == "demolish" and game.demolish(self.room_id):
             self.flash(t.MSG_DEMOLISHED)
             self.close()
@@ -300,6 +314,17 @@ class Panel:
         elif action in ("expand_w", "expand_d"):
             label = t.CARD_EXPAND_W if action == "expand_w" else t.CARD_EXPAND_D
             lines = [label, t.CARD_NO_ROOM if cost is None else t.CARD_PRICE.format(cost=cost), ""]
+        elif action in ("temp_down", "temp_up"):
+            low, high, step = c.SAUNA_RANGE
+            now = room["temp"]
+            new = max(low, min(high, now + (step if action == "temp_up" else -step)))
+            label = t.CARD_TEMP_UP if action == "temp_up" else t.CARD_TEMP_DOWN
+            lines = [label, t.CARD_TEMP.format(v=now, n=new), ""]
+            cost = 0 if new != now else None
+        elif action == "stove":
+            nxt = game.next_stove(self.room_id)
+            lines = [t.CARD_STOVE, t.CARD_STOVE_NEXT.format(name=t.STOVE_NAMES[nxt]) + f" ¥{cost:,}",
+                     t.CARD_STOVE_NOW.format(name=t.STOVE_NAMES[room["stove"]])]
         else:
             lines = [t.CARD_DEMOLISH, t.CARD_NO_REFUND, ""]
 
@@ -312,7 +337,8 @@ class Panel:
         if action == "info":
             style = "tab"
         uikit.button(rect, "", self.font.font, style)
-        icon = "demolish" if action == "demolish" else uikit.facility_icon(kind)
+        icon = {"demolish": "demolish", "temp_down": "thermo", "temp_up": "thermo"}.get(
+            action, uikit.facility_icon(kind))
         cols = (c.WHITE, c.YELLOW, c.YELLOW if armed else c.LBLUE) if enabled else (c.GRAY,) * 3
         for i, line in enumerate(lines):
             tw = self.font.text_width(line) + (8 if i == 0 else 0)

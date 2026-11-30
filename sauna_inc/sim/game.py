@@ -40,6 +40,7 @@ class Game:
         self.tick = 0            # 今月に入ってからのティック数
         self.month = 0           # 開業からの通算月（0 = 1 年目 春の 1 か月目）
         self.funds = const.START_FUNDS
+        self.sauna_temp = const.START_SAUNA_TEMP  # 新しいサウナ室の温度（経営メニューでは全室まとめて変える）
         self.rooms = []          # 部屋の一覧（dict: id / kind / floor / x / y / w / d / level）
         self.next_id = 1
         for kind, floor, x, side, w, d in const.START_ROOMS:
@@ -201,11 +202,56 @@ class Game:
         return const.LOYLY_BONUS[self.loyly] * min(1.0, self.skill("aufguss") / 3)
 
     def warm_quality(self, fac):
+        stove = const.STOVE[fac.stove]
+        base = fac.quality + stove["quality"]
+        if stove["keeper"] and not (self.staff["aufguss"] or self.staff["clean"]):
+            base -= const.WOOD_NO_KEEPER  # 薪の世話をする人がいない
         if fac.kind != "loyly":
-            return fac.quality
+            return base
+        if stove["loyly"] == 0:  # ガスストーブではロウリュできない
+            return base * const.LOYLY_NO_STAFF
         if not self.staff["aufguss"]:  # 熱波師がいなくても、セルフロウリュができれば質は落ちない
-            return fac.quality * (1.0 if self.rules["self_loyly"] else const.LOYLY_NO_STAFF)
-        return fac.quality * (1 + self.loyly_bonus())
+            return base * (1.0 if self.rules["self_loyly"] else const.LOYLY_NO_STAFF)
+        return base * (1 + self.loyly_bonus() * stove["loyly"])
+
+    def warm_match(self, fac, skill):
+        """その慣れの客にとって、この部屋の温度がどれだけ好みに合うか（0〜1）。"""
+        return max(const.MIN_QUALITY, 1 - abs(fac.temp - const.PREF_SAUNA[skill]) / const.TEMP_SPAN_SAUNA)
+
+    # --- サウナ室ごとの温度とストーブ -----------------------------------
+    def change_room_temp(self, room_id, direction):
+        room = self.room(room_id)
+        if room is None or room["temp"] is None:
+            return False
+        new = _step_value(room["temp"], const.SAUNA_RANGE, direction)
+        if new == room["temp"]:
+            return False
+        room["temp"] = new
+        self._rooms_changed()
+        return True
+
+    def next_stove(self, room_id):
+        """入れかえ候補（いまの次の種類）。サウナ室でなければ None。"""
+        room = self.room(room_id)
+        if room is None or room["stove"] is None:
+            return None
+        return const.STOVES[(const.STOVES.index(room["stove"]) + 1) % len(const.STOVES)]
+
+    def stove_cost(self, room_id, stove):
+        room = self.room(room_id)
+        return int(round(const.STOVE[stove]["cost"] * fa.area_ratio(room["kind"], room["w"], room["d"]) / 1000) * 1000)
+
+    def set_stove(self, room_id, stove):
+        room = self.room(room_id)
+        if room is None or room["stove"] is None or stove not in const.STOVE or stove == room["stove"]:
+            return False
+        cost = self.stove_cost(room_id, stove)
+        if self.funds < cost:
+            return False
+        self.funds -= cost
+        room["stove"] = stove
+        self._rooms_changed()
+        return True
 
     def meal_factor(self):
         none, a, b, top = const.COOK_GAIN
@@ -217,6 +263,12 @@ class Game:
         """設定を 1 段階うごかす。name: price / sauna_temp / water_temp / bath_temp / loyly"""
         if name == "loyly":
             self.loyly = max(0, min(len(const.LOYLY_MINUTES) - 1, self.loyly + direction))
+        elif name == "sauna_temp":  # 全室まとめて。部屋ごとの温度はそろう
+            self.sauna_temp = _step_value(self.sauna_temp, const.SAUNA_RANGE, direction)
+            for room in self.rooms:
+                if room["temp"] is not None:
+                    room["temp"] = self.sauna_temp
+            self._rooms_changed()
         else:
             rng = {"price": const.PRICE_RANGE, "sauna_temp": const.SAUNA_RANGE,
                    "water_temp": const.WATER_RANGE, "bath_temp": const.BATH_RANGE}[name]
@@ -326,8 +378,10 @@ class Game:
         return True
 
     def _add_room(self, kind, floor, x, side, w, d, level=1):
+        warm = fa.FACILITIES[kind]["group"] == "warm"  # サウナ室はストーブと温度を部屋ごとに持つ
         room = {"id": self.next_id, "kind": kind, "floor": floor, "x": x, "y": self.place_y(side, d),
-                "w": w, "d": d, "level": level}
+                "w": w, "d": d, "level": level, "stove": "electric" if warm else None,
+                "temp": self.sauna_temp if warm else None}
         self.next_id += 1
         self.rooms.append(room)
         return room
@@ -674,7 +728,9 @@ class Game:
         a, b, top = const.STOVE_BREAK
         chance = a + b * max(0.0, top - self.manners) / top
         for fac in self.world.facilities:
-            if fac.group != "warm" or fac.broken or self.rng.random() >= chance:
+            if fac.group != "warm" or fac.broken:
+                continue
+            if self.rng.random() >= chance * const.STOVE[fac.stove]["breaks"]:
                 continue
             cost = round(const.STOVE_REPAIR["cost"] * fa.area_ratio(fac.kind, fac.w, fac.d))
             self.funds -= cost
@@ -751,7 +807,7 @@ class Game:
         except (TypeError, KeyError, AttributeError):
             return False
 
-    _ROOM_KEYS = {"id", "kind", "floor", "x", "y", "w", "d", "level"}
+    _ROOM_KEYS = {"id", "kind", "floor", "x", "y", "w", "d", "level", "stove", "temp"}
     _OLD_LOT = (6, 5, 3)  # 区画 1 つを置きかえる部屋: 左端の列のずれ、幅、奥行き
 
     @classmethod
@@ -790,9 +846,20 @@ class Game:
             kw, kd = (4, 2) if kind == "reception" else (w, d)
             rooms.append({"id": len(rooms) + 1, "kind": kind, "floor": floor, "x": 1 + col * step,
                           "y": cls.place_y(side, kd), "w": kw, "d": kd, "level": level})
+        cls._add_room_options(rooms, data.get("sauna_temp", const.START_SAUNA_TEMP))
         data = dict(data)
         data["rooms"], data["next_id"] = rooms, len(rooms) + 1
         return data
+
+    @staticmethod
+    def _add_room_options(rooms, sauna_temp):
+        """ストーブと温度のない部屋に足す（サウナ室は電気ストーブと店の温度、ほかはなし）。"""
+        for r in rooms:
+            if not isinstance(r, dict) or r.get("kind") not in fa.FACILITIES:
+                continue
+            warm = fa.FACILITIES[r["kind"]]["group"] == "warm"
+            r.setdefault("stove", "electric" if warm else None)
+            r.setdefault("temp", sauna_temp if warm else None)
 
     def _valid_rooms(self):
         try:
@@ -804,7 +871,13 @@ class Game:
             for r in self.rooms:
                 if set(r) != self._ROOM_KEYS or r["kind"] not in fa.FACILITIES:
                     return False
-                if not all(type(r[k]) is int for k in self._ROOM_KEYS - {"kind"}):
+                if not all(type(r[k]) is int for k in self._ROOM_KEYS - {"kind", "stove", "temp"}):
+                    return False
+                if fa.FACILITIES[r["kind"]]["group"] == "warm":
+                    low, high, _ = const.SAUNA_RANGE
+                    if r["stove"] not in const.STOVE or type(r["temp"]) is not int or not low <= r["temp"] <= high:
+                        return False
+                elif r["stove"] is not None or r["temp"] is not None:
                     return False
                 if not 1 <= r["level"] <= fa.MAX_LEVEL:
                     return False
@@ -835,6 +908,10 @@ class Game:
             if data is None:
                 return None
         data = cls._stage_from_location(data)
+        if isinstance(data.get("rooms"), list):  # 版 7 のはじめのセーブには、ストーブと温度がない
+            data = dict(data)
+            data["rooms"] = [dict(r) if isinstance(r, dict) else r for r in data["rooms"]]
+            cls._add_room_options(data["rooms"], data.get("sauna_temp", const.START_SAUNA_TEMP))
         try:
             for name in cls._SAVED + cls._SAVED_V6 + cls._SAVED_V7:
                 default = getattr(game, name)

@@ -397,18 +397,39 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
     for sy, h in rows:  # 段ごとのベンチ（奥から順に描く）
         feet_y = sy + c.SPRITE - 1
         iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C["cedar4"], C["cedar2"], C["cedar1"], C["cedar0"])
-    # ストーブ（右のはし、真ん中）
-    sx0, sy0 = x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5
-    if fac.kind == "loyly":
-        iso.pbox(sx0, sy0, sx0 + 9, sy0 + 10, 0, 12, C["metal1"], C["metal0"], C["metal1"], C["metal0"])
-        for k in range(6):
-            a = iso.plan(sx0 + 2 + (k % 3) * 3, sy0 + 2 + (k // 3) * 4, 13 + k % 2)
-            pyxel.circ(*a, 2, C["stone1" if k % 2 else "stone2"])
+    _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
+    if fac.side == "up":  # 奥の壁に温度の札。手前の部屋は手前の低い壁に
+        _sign(iso, (x0 + x1) / 2, y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
     else:
-        iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 14, C["metal2"], C["metal1"], C["metal2"], C["metal0"])
-        pyxel.rect(*iso.plan(sx0 + 9, sy0 + 4, 7), 2, 2, C["red"])
-    if fac.side == "up":
-        _sign(iso, (x0 + x1) / 2, y0, 22 + 5 * fac.d, f"{game.sauna_temp}℃", font, "fire1", "line")
+        _sign(iso, (x0 + x1) / 2, y1, 16, f"{fac.temp}℃", font, "fire1", "line")
+
+
+def _stones(iso, sx0, sy0, z, n=6):
+    for k in range(n):
+        a = iso.plan(sx0 + 2 + (k % 3) * 3, sy0 + 2 + (k // 3) * 4, z + k % 2)
+        pyxel.circ(*a, 2, C["stone1" if k % 2 else "stone2"])
+
+
+def _stove(iso, kind, sx0, sy0):
+    """ストーブの絵（種類ごと）。"""
+    if kind == "gas":  # 黒い箱に青い炎の窓
+        iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 13, C["metal0"], C["metal0"], C["metal1"], C["line"])
+        pyxel.rect(*iso.plan(sx0 + 9, sy0 + 3, 7), 3, 3, C["water2"])
+    elif kind == "wood":  # 鉄のストーブ、オレンジの火の窓、横に薪
+        iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 10, C["metal1"], C["metal0"], C["metal0"], C["line"])
+        _stones(iso, sx0, sy0, 11, 3)
+        fx, fy = iso.plan(sx0 + 9, sy0 + 3, 5)
+        pyxel.rect(fx, fy - 1, 4, 3, C["fire0"])
+        pyxel.pset(fx + 1, fy, C["fire1"])
+        pyxel.rect(*iso.plan(sx0 + 1, sy0 + 12, 2), 6, 2, C["cedar0"])  # 薪
+    elif kind == "stone":  # 石を高く積んだ塔
+        iso.pbox(sx0, sy0, sx0 + 10, sy0 + 10, 0, 8, C["metal1"], C["metal0"], C["metal1"], C["metal0"])
+        for layer in range(3):
+            _stones(iso, sx0, sy0, 9 + layer * 4)
+    else:  # 電気: 銀色の箱に赤いランプ、上に石
+        iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 12, C["metal2"], C["metal1"], C["metal2"], C["metal0"])
+        _stones(iso, sx0, sy0, 13)
+        pyxel.rect(*iso.plan(sx0 + 9, sy0 + 4, 6), 2, 2, C["red"])
 
 
 def _pool(iso, x0, y0, x1, y1, edge, water, light):

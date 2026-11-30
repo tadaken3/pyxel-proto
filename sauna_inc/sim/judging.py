@@ -37,7 +37,9 @@ def character(game):
         points += 5
         aufguss = game.staff["aufguss"]
         points += 4 if aufguss and aufguss["level"] >= 3 else 0
-    points += 2 if game.sauna_temp >= 96 else 0
+    warm = [r for r in game.rooms if r["temp"] is not None]
+    points += 2 if any(r["temp"] >= 96 for r in warm) else 0
+    points += max((c.STOVE[r["stove"]]["character"] for r in warm), default=0)  # 薪・大型ストーン
     points += 2 if game.water_temp <= 14 else 0
     points += min(5, max(0, len(kinds) - 4))  # 受付を含めた種類が 5 つ以上で 1 点ずつ
     return min(c.ASPECT_MAX, points)

@@ -103,7 +103,7 @@ BUSINESS_BONUS = {           # 業態が客層の来店を押し上げる倍率
 
 # --- 経営メニューで変えられる設定: (最小, 最大, きざみ) -------------------
 PRICE_RANGE = (500, 2500, 100)
-SAUNA_RANGE = (80, 100, 2)
+SAUNA_RANGE = (70, 110, 2)  # サウナ室ごとの温度（経営メニューの「サウナ」は全室まとめて）
 WATER_RANGE = (12, 20, 1)
 BATH_RANGE = (38, 44, 1)
 START_BATH_TEMP = 41
@@ -225,3 +225,21 @@ HOURS_MORALE = (0, 3, 6)            # 毎月、やる気が下がる量
 HOURS_CLEANING = (1.0, 1.0, 0.6)    # 清掃の汚れ取りの倍率（24 時間は掃除の時間がない）
 NIGHT_STAY = 600                    # 24 時間営業で、休憩ラウンジを使った客が払う仮眠代
 NOISE_COMPLAINT = dict(chance=0.2, cost=10_000, stages=("city",))  # 24 時間営業で近所から苦情（毎月）
+
+# --- サウナ室のつくり込み（M12）: ストーブ ------------------------------------
+# cost: 入れかえの費用（建てたときは電気が付いている）。quality: サウナの質の上乗せ
+# loyly: ロウリュの効き（0 はロウリュできない）。utility: 光熱費の倍率。fuel: 毎月の燃料代（薪）
+# breaks: セルフロウリュでの壊れやすさの倍率。beginner: ビギナーがこの部屋を出るときの不満
+# character: 審査の「個性」の点。keeper: 世話をする人（熱波師か清掃）がいないと質が下がる
+STOVES = ("electric", "gas", "wood", "stone")
+STOVE = {
+    "electric": dict(cost=5_000, quality=0.0, loyly=0.7, utility=1.0, fuel=0, breaks=1.0, beginner=0,
+                     character=0, keeper=False),
+    "gas": dict(cost=20_000, quality=0.03, loyly=0.0, utility=0.7, fuel=0, breaks=0.0, beginner=4,
+                character=0, keeper=False),
+    "wood": dict(cost=60_000, quality=0.08, loyly=1.2, utility=0.4, fuel=1_500, breaks=1.0, beginner=0,
+                 character=3, keeper=True),
+    "stone": dict(cost=120_000, quality=0.05, loyly=1.5, utility=1.3, fuel=0, breaks=2.0, beginner=0,
+                  character=2, keeper=False),
+}
+WOOD_NO_KEEPER = 0.1  # 薪ストーブの世話をする人がいないときに下がる質

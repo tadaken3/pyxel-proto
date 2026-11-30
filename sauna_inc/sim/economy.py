@@ -16,8 +16,9 @@ def monthly_costs(game):
     for room in game.rooms:  # 広い部屋ほど光熱費がかかる（建てるときの大きさが基準）
         kind, size = room["kind"], area_ratio(room["kind"], room["w"], room["d"])
         group = FACILITIES[kind]["group"]
-        if group == "warm":
-            utility += _linear(c.UTILITY_WARM, game.sauna_temp) * size
+        if group == "warm":  # 部屋ごとの温度とストーブで変わる。薪は燃料代がかかる
+            stove = c.STOVE[room["stove"]]
+            utility += _linear(c.UTILITY_WARM, room["temp"]) * size * stove["utility"] + stove["fuel"]
         elif group == "water":
             utility += _linear(c.UTILITY_WATER, game.water_temp, colder_is_costly=True) * size
         elif group == "bath":

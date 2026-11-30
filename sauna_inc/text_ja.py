@@ -72,7 +72,7 @@ TAB_CLOSE = "とじる"
 
 SETTINGS = (  # (設定の名前, 表示名)
     ("price", "入浴料"),
-    ("sauna_temp", "サウナ"),
+    ("sauna_temp", "サウナ全室"),
     ("water_temp", "水風呂"),
     ("bath_temp", "お風呂"),
     ("loyly", "ロウリュ"),
@@ -224,6 +224,18 @@ MANNERS_LABEL = "マナー {v}"
 MSG_STOVE = "{name}のストーブが故障 -¥{cost:,}"
 MSG_NOISE = "近所から苦情 -¥{cost:,}"
 BROKEN = "故障中"
+
+# --- M12: サウナ室のつくり込み ---------------------------------------------
+STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン"}
+STOVE_HINTS = {"electric": "安い・壊れにくい", "gas": "光熱費安・ロウリュ不可", "wood": "質が高い・薪代",
+               "stone": "ロウリュ最強・高い"}
+CARD_TEMP_DOWN = "温度を下げる"
+CARD_TEMP_UP = "温度を上げる"
+CARD_TEMP = "{v}℃ → {n}℃"
+CARD_STOVE = "ストーブ交換"
+CARD_STOVE_NOW = "いま {name}"
+CARD_STOVE_NEXT = "→{name}"
+MSG_STOVE_SET = "{name}ストーブにした！"
 OTHER_BGM = "音楽"
 OTHER_SE = "効果音"
 ON, OFF = "オン", "オフ"

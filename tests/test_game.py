@@ -303,7 +303,8 @@ def test_settings_stay_in_range():
 def test_hotter_sauna_and_colder_water_cost_more():
     g = G(1)
     base = eco.monthly_costs(g)["utility"]
-    g.sauna_temp = 100
+    for _ in range(5):
+        g.change("sauna_temp", 1)              # 全室まとめて 100℃
     hot = eco.monthly_costs(g)["utility"]
     g.water_temp = 12
     assert base < hot < eco.monthly_costs(g)["utility"]
@@ -756,7 +757,8 @@ def test_character_rewards_signature_facilities_and_bold_settings():
     g = rich()
     base = judging.character(g)
     add(g, "loyly")
-    g.sauna_temp, g.water_temp = 96, 14
+    g.change("sauna_temp", 3)                  # 全室 96℃
+    g.water_temp = 14
     assert judging.character(g) == base + 5 + 2 + 2 + 1  # 施設の種類が 5 つになった 1 点も
 
 
@@ -917,3 +919,82 @@ def test_policy_hours_and_rules_are_saved():
     bad = g.to_dict()
     bad["rules"] = {"sign": True}
     assert Game.from_dict(bad) is None
+
+
+# --- M12: サウナ室のつくり込み（ストーブ・部屋ごとの温度）----------------
+def test_each_sauna_room_has_its_own_temperature():
+    g = rich()
+    cool = add(g, "sauna", side="down")
+    for _ in range(5):
+        g.change_room_temp(SAUNA, 1)           # 100℃
+        g.change_room_temp(cool, -1)           # 80℃
+    assert (g.room(SAUNA)["temp"], g.room(cool)["temp"]) == (100, 80)
+    hot_fac, cool_fac = g.world.by_id[SAUNA], g.world.by_id[cool]
+    assert g.warm_match(hot_fac, 2) > g.warm_match(cool_fac, 2)   # ガチ勢は熱い部屋が合う
+    assert g.warm_match(cool_fac, 0) > g.warm_match(hot_fac, 0)   # ビギナーはぬるい部屋
+    assert g.room(WATER)["temp"] is None and not g.change_room_temp(WATER, 1)
+    g.change("sauna_temp", 1)                  # 経営メニューの「サウナ」は全室をそろえる
+    assert g.room(SAUNA)["temp"] == g.room(cool)["temp"] == 92
+
+
+def test_customers_pick_the_room_that_suits_them():
+    g = rich(2)
+    cool = add(g, "sauna", side="down")
+    for _ in range(5):
+        g.change_room_temp(SAUNA, 1), g.change_room_temp(cool, -1)
+    from sim.customer import Customer
+    import random
+    picks = {}
+    for skill in (0, 2):
+        cu = Customer(random.Random(1), "sauner", g.world.kinds())
+        cu.skill, cu.step = skill, 1           # 受付のつぎ = サウナ
+        cu.next_step(g)
+        picks[skill] = cu.facility.id
+    assert picks == {0: cool, 2: SAUNA}
+
+
+def test_stoves_trade_quality_for_cost():
+    g = rich()
+    fac = g.world.by_id[SAUNA]
+    electric = g.warm_quality(fac)
+    cost0 = eco.monthly_costs(g)["utility"]
+    assert g.next_stove(SAUNA) == "gas" and g.set_stove(SAUNA, "gas")
+    assert eco.monthly_costs(g)["utility"] < cost0         # ガスは光熱費が安い
+    assert g.set_stove(SAUNA, "wood") and g.warm_quality(fac) < electric  # 世話をする人がいないと薪は質が落ちる
+    g.hire("clean")
+    assert g.warm_quality(fac) > electric
+    assert eco.monthly_costs(g)["utility"] >= const.STOVE["wood"]["fuel"]  # 薪代
+    before = g.funds
+    assert g.set_stove(SAUNA, "stone") and g.funds == before - g.stove_cost(SAUNA, "stone")
+    assert not g.set_stove(SAUNA, "stone") and not g.set_stove(WATER, "gas")
+
+
+def test_gas_stove_means_no_loyly_and_stone_loyly_is_strongest():
+    g = rich()
+    g.hire("aufguss")
+    fac = g.world.by_id[add(g, "loyly")]
+    q = {}
+    for stove in const.STOVES:
+        g.set_stove(fac.id, stove)
+        q[stove] = g.warm_quality(fac) - const.STOVE[stove]["quality"]
+    assert q["stone"] > q["electric"] and q["gas"] < fac.quality  # ガスではロウリュできない
+
+
+def test_old_rooms_without_stove_get_one():
+    g = G(1)
+    data = json.loads(json.dumps(g.to_dict()))
+    for r in data["rooms"]:
+        del r["stove"], r["temp"]
+    g2 = Game.from_dict(data)
+    assert g2 is not None and g2.room(SAUNA)["stove"] == "electric" and g2.room(SAUNA)["temp"] == g.sauna_temp
+    assert g2.room(WATER)["stove"] is None
+    bad = g.to_dict()
+    bad["rooms"][0]["stove"] = "nuclear"
+    assert Game.from_dict(bad) is None
+
+
+def test_money_stays_whole_yen():
+    g = rich()
+    g.set_stove(SAUNA, "gas"), g.expand(SAUNA, "w"), g.set_stove(SAUNA, "stone")
+    run(g, MONTH)
+    assert type(g.funds) is int and type(g.stove_cost(SAUNA, "wood")) is int
