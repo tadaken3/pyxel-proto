@@ -31,7 +31,7 @@ def visit(customer, dirt):
 
 def character(game):
     """個性（0〜ASPECT_MAX）: 看板になる設備と、攻めた設定。発表のときの店の姿で決める。"""
-    kinds = {k for k in game.lots if k}
+    kinds = set(game.kinds)
     points = 0
     if "loyly" in kinds:
         points += 5

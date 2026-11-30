@@ -58,7 +58,7 @@ class Customer:
         self.path = []
         self.facility = None   # いま使っている、または向かっている施設
         self.spot = None
-        self.lot = None        # いま中にいる区画（廊下なら None）
+        self.lot = None        # いま中にいる部屋（Facility。廊下なら None）
         self.floor = 0
         self.timer = 0
         self.patience = 0
@@ -118,11 +118,11 @@ class Customer:
             self.x += dx / dist * c.WALK_SPEED
             self.y += dy / dist * c.WALK_SPEED
 
-    def _go(self, to_lot, dest, floor):
-        """dest へ向かう。floor は目的地の階。"""
-        from_floor = self.floor if self.lot is None else w.floor_of(self.lot)
-        self.path = w.path(self.lot, self.lane_y, to_lot, dest, from_floor, floor)
-        self.lot = to_lot
+    def _go(self, to_fac, dest, floor):
+        """dest へ向かう。to_fac は入る部屋（廊下なら None）、floor は目的地の階。"""
+        from_floor = self.floor if self.lot is None else self.lot.floor
+        self.path = w.path(self.lot, self.lane_y, to_fac, dest, from_floor, floor)
+        self.lot = to_fac
 
     # --- 次の行き先を決める -------------------------------------------
     def next_step(self, game):
@@ -133,7 +133,7 @@ class Customer:
             return self._skip(game)
         # まず出入口の前まで歩く。席を取るのは着いてから（歩いている間に席をふさがない）
         self.facility, self.state = fac, APPROACH
-        self._go(None, (w.door_x(fac.lot), self.lane_y), fac.floor)
+        self._go(None, (fac.door_x, self.lane_y), fac.floor)
 
     def _request(self):
         fac = self.facility
@@ -150,7 +150,7 @@ class Customer:
     def enter(self, fac, spot):
         fac.occupants[spot] = self
         self.facility, self.spot, self.state = fac, spot, WALK
-        self._go(fac.lot, fac.spots[spot], fac.floor)
+        self._go(fac, fac.spots[spot], fac.floor)
 
     def _leave(self):
         self.state, self.facility = LEAVE, None

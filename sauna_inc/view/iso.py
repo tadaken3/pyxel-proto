@@ -13,13 +13,11 @@ import pyxel
 
 import const as c
 from sim import facilities as fa
-from sim import world as w
 from view.palette import C
 
-PLAN_TILE = 10            # 平面図の 10 px を 1 タイルにする
-PLAN_Y0 = 14              # 平面図の上端（HUD の下）
-GW = 256 / PLAN_TILE      # 建物の広さ（タイル）: x 方向
-GD = 116 / PLAN_TILE      #                     y 方向（区画の下端 126 ＋ 余白まで）
+PLAN_TILE = c.CELL        # 床の 1 マスが 1 タイル
+PLAN_Y0 = 0
+GW, GD = c.GRID_W, c.GRID_H  # 建物の広さ（タイル）
 TW, TH = 10, 5            # タイル半分の幅・高さ（画面の px）
 WALL_H = 36               # 奥の壁の高さ
 CUT_H = 7                 # 区画の仕切り壁（低く切って中を見せる）
@@ -256,18 +254,11 @@ WARM_WALL = {"sauna": "cedar3", "loyly": "cedar3"}
 TILE_WALL = ("water", "bath", "soda", "jet")
 
 
-def _lot_rect(lot):
-    ox, oy = w.lot_origin(lot)
-    return ox, oy, ox + c.LOT_W, oy + c.LOT_H
-
-
-def _top_row(lot):
-    return lot % c.LOTS_PER_FLOOR < c.LOT_COLS
-
-
-def bench_z(dy):
-    """サウナのひな壇の高さ（席の平面図での上下位置から）。奥ほど高い。"""
-    return {3: 15, 15: 10, 27: 5}.get(dy, 5)
+def room_rect(room):
+    """部屋の範囲（平面図の px）。room は game.rooms の 1 件か Facility。"""
+    get = room.get if isinstance(room, dict) else lambda k: getattr(room, k)
+    x, y, w, d = get("x"), get("y"), get("w"), get("d")
+    return x * c.CELL, y * c.CELL, (x + w) * c.CELL, (y + d) * c.CELL
 
 
 def _wall_color(kind):
@@ -289,94 +280,96 @@ def draw_building(iso, game, floor, font):
     iso.quad(*[(x, y + 5) for x, y in pts], C[shadow])
     iso.quad(p(0, GD), p(GW, GD), p(GW, GD, -6), p(0, GD, -6), C["wall0"])
     iso.quad(p(GW, 0), p(GW, GD), p(GW, GD, -6), p(GW, 0, -6), C["wall1"])
-    # 床（区画のあいだはコンクリート、廊下は板張り）
+    # 床（部屋を置けるところはコンクリート、廊下は板張り）
     iso.floor(0, 0, GW, GD, C["concrete0"])
-    cy0, cy1 = iso.tile(0, c.CORRIDOR_Y)[1], iso.tile(0, c.CORRIDOR_Y + c.CORRIDOR_H)[1]
+    cy0, cy1 = c.ZONES["up"][1], c.ZONES["down"][0]
     iso.floor(0, cy0, GW, cy1, C["floor1"])
-    for i in range(1, int(GW * 2)):
+    for i in range(1, GW * 2):
         pyxel.line(*p(i / 2, cy0), *p(i / 2, cy1), C["floor0"])
+    rooms = [r for r in game.rooms if r["floor"] == floor]
+    taken = {(cx, cy) for r in rooms for cx in range(r["x"], r["x"] + r["w"]) for cy in range(r["y"], r["y"] + r["d"])}
+    for side in ("up", "down"):  # 空いているマスに目印（ここに建てられる）
+        for cy in range(*c.ZONES[side]):
+            for cx in range(GW):
+                if (cx, cy) not in taken:
+                    pyxel.pset(*p(cx + 0.5, cy + 0.5), C["concrete1"])
 
-    # 奥の壁（上段の区画のうしろは、その部屋の素材）
+    # 奥の壁（奥の壁に接する部屋のうしろは、その部屋の素材）
     iso.wall_y(0, 0, GW, WALL_H, C["wall2"])
     iso.wall_x(0, 0, GD, WALL_H, C["wall1"])
-    first = floor * c.LOTS_PER_FLOOR
-    for i in range(first, first + c.LOTS_PER_FLOOR):
-        kind = game.lots[i]
-        x0, y0, x1, y1 = _lot_rect(i)
-        a, b = _wall_color(kind)
-        if _top_row(i):
-            tx0, tx1 = x0 / PLAN_TILE, x1 / PLAN_TILE
+    for r in rooms:
+        a, b = _wall_color(r["kind"])
+        if r["y"] == 0:
+            tx0, tx1 = r["x"], r["x"] + r["w"]
             iso.wall_y(0, tx0, tx1, WALL_H, C[a])
-            if kind in WARM_WALL:
+            if r["kind"] in WARM_WALL:
                 for z in range(6, WALL_H, 6):
                     pyxel.line(*p(tx0, 0, z), *p(tx1, 0, z), C["cedar2"])
-            elif kind in TILE_WALL:
+            elif r["kind"] in TILE_WALL:
                 for z in range(0, WALL_H, 7):
                     pyxel.line(*p(tx0, 0, z), *p(tx1, 0, z), C["tile1"])
-        if i % c.LOT_COLS == 0:
-            ty0, ty1 = iso.tile(0, y0)[1], iso.tile(0, y1)[1]
-            iso.wall_x(0, ty0, ty1, WALL_H, C[b])
+        if r["x"] == 0:
+            iso.wall_x(0, r["y"], r["y"] + r["d"], WALL_H, C[b])
     pyxel.line(*p(0, 0, WALL_H), *p(GW, 0, WALL_H), C["cap"])
     pyxel.line(*p(0, 0, WALL_H), *p(0, GD, WALL_H), C["cap"])
     # 入口（1 階の左の壁、廊下の高さ）にのれん
-    for k in range(3 if floor == 0 else 0):
-        a = p(0, cy0 + 0.4 + k * 0.6, 30)
-        iso.quad(a, (a[0] - 6, a[1] + 3), (a[0] - 6, a[1] + 19), (a[0], a[1] + 16),
-                 C["noren1" if k % 2 else "noren0"])
     if floor == 0:
-        a = p(0, cy0 + 1.2, 30)
+        for k in range(3):
+            a = p(0, cy0 + 0.3 + k * 0.5, 30)
+            iso.quad(a, (a[0] - 5, a[1] + 3), (a[0] - 5, a[1] + 19), (a[0], a[1] + 16),
+                     C["noren1" if k % 2 else "noren0"])
+        a = p(0, cy0 + 1.0, 30)
         pyxel.text(a[0] - 5, a[1] + 4, "ゆ", C["text"], font)
-    if floor == 1 or game.has_2f:  # 階段（廊下の右端）
+    if game.has_2f:  # 階段（廊下の右端）
         sx = c.STAIRS_X
         for k in range(4):
-            iso.pbox(sx + k * 3, c.CORRIDOR_Y + 2, sx + k * 3 + 3, c.CORRIDOR_Y + c.CORRIDOR_H - 2, 0,
+            iso.pbox(sx + k * 2.5, c.CORRIDOR_Y + 2, sx + k * 2.5 + 2.5, c.CORRIDOR_Y + c.CORRIDOR_H - 2, 0,
                      4 + k * 4, C["deck2"], C["deck0"], C["deck1"])
 
-    # 区画を奥から順に
-    lots = sorted(range(first, first + c.LOTS_PER_FLOOR), key=lambda i: sum(_lot_rect(i)[:2]))
-    for i in lots:
-        fac = game.world.by_lot.get(i)
-        _room(iso, game, i, fac, font)
+    for r in sorted(rooms, key=lambda r: (r["x"] + r["y"], r["x"])):  # 奥から順に
+        _room(iso, game, r, game.world.by_id[r["id"]], font)
 
 
-def _cut_wall(iso, lot, side, door):
-    """区画のふちの低い壁。side: 'front'（y の大きい側）/'back'/'right'/'left'。door は出入口を開けるか。"""
-    x0, y0, x1, y1 = _lot_rect(lot)
+def _cut_wall(iso, fac, side, door):
+    """部屋のふちの低い壁。side: 'front'（y の大きい側）/'back'/'right'/'left'。door は出入口を開けるか。"""
+    x0, y0, x1, y1 = room_rect(fac)
     t = 2.5
     cols = (C["cap"], C["wall1"], C["wall0"], C["wall0"])
     if side in ("front", "back"):
-        y = y1 if side == "front" else y0
-        dx = w.door_x(lot)
+        y = y1 if side == "front" else y0 + t
+        dx = fac.door_x
         spans = [(x0, dx - 2), (dx + c.SPRITE + 2, x1)] if door else [(x0, x1)]
         for a, b in spans:
-            iso.pbox(a, y - t, b, y, 0, CUT_H, *cols)
+            if b - a > 0.5:
+                iso.pbox(a, y - t, b, y, 0, CUT_H, *cols)
     else:
-        x = x1 if side == "right" else x0
+        x = x1 if side == "right" else x0 + t
         iso.pbox(x - t, y0, x, y1, 0, CUT_H, *cols)
 
 
-def _room(iso, game, lot, fac, font):
-    x0, y0, x1, y1 = _lot_rect(lot)
-    top = _top_row(lot)
-    if fac is None:  # 空き区画: 点線のわく
-        iso.pfloor(x0, y0, x1, y1, C["concrete1"])
-        for k in range(0, c.LOT_W, 6):
-            pyxel.pset(*iso.plan(x0 + k, y0), C["stone0"])
-            pyxel.pset(*iso.plan(x0 + k, y1), C["stone0"])
-        for k in range(0, c.LOT_H, 4):
-            pyxel.pset(*iso.plan(x0, y0 + k), C["stone0"])
-            pyxel.pset(*iso.plan(x1, y0 + k), C["stone0"])
-        cx, cy = iso.plan((x0 + x1) / 2, (y0 + y1) / 2)
-        pyxel.rect(cx - 5, cy - 1, 11, 3, C["stone1"])
-        pyxel.rect(cx - 1, cy - 5, 3, 11, C["stone1"])
-        return
-    if not top:  # 下段は廊下側（奥）に出入口
-        _cut_wall(iso, lot, "back", True)
-    if lot % c.LOT_COLS:
-        _cut_wall(iso, lot, "left", False)
+def _room(iso, game, room, fac, font):
+    x0, y0, x1, y1 = room_rect(room)
+    up = fac.side == "up"
+    _cut_wall(iso, fac, "back", not up)  # 下の部屋は廊下側（奥）に出入口
+    if room["x"] > 0:
+        _cut_wall(iso, fac, "left", False)
     DRAW_ROOM[fac.kind](iso, game, fac, x0, y0, x1, y1, font)
-    _cut_wall(iso, lot, "front", top)
-    _cut_wall(iso, lot, "right", False)
+    _cut_wall(iso, fac, "front", up)
+    _cut_wall(iso, fac, "right", False)
+
+
+def draw_ghost(iso, x, y, w, d, ok):
+    """建てる前の完成予想の枠。置けるなら緑、置けないなら赤。"""
+    col = C["lime"] if ok else C["red"]
+    for cy in range(y, y + d):  # 1 マスおきに塗って、下が透けて見えるようにする
+        for cx in range(x, x + w):
+            if (cx + cy) % 2 == 0:
+                iso.floor(cx + 0.15, cy + 0.15, cx + 0.85, cy + 0.85, col, 1)
+    corners = [iso.p(x, y, 1), iso.p(x + w, y, 1), iso.p(x + w, y + d, 1), iso.p(x, y + d, 1)]
+    blink = (pyxel.frame_count // 10) % 2
+    for k in range(4):
+        a, b = corners[k], corners[(k + 1) % 4]
+        pyxel.line(*a, *b, C["text"] if blink else col)
 
 
 def _slats(iso, x0, y0, x1, y1, col, step=5):
@@ -391,119 +384,127 @@ def _sign(iso, px, py, z, text, font, fg, bg):
     pyxel.text(sx - tw // 2, sy + 1, text, C[fg], font)
 
 
+def _far_edge(fac, y0, y1):
+    """出入口から遠いほうの辺の y（平面図）。"""
+    return y0 if fac.side == "up" else y1
+
+
 def _warm(iso, game, fac, x0, y0, x1, y1, font):
     iso.pfloor(x0, y0, x1, y1, C["cedar1"])
     _slats(iso, x0, y0, x1, y1, C["cedar0"])
-    rows = sorted({dy for _, dy in fa.spots(fac.kind, fac.level)})
-    for dy in rows:  # 奥の段から順に
-        z = bench_z(dy)
-        iso.pbox(x0 + 2, y0 + dy - 1, x0 + 44, y0 + dy + 9, 0, z, C["cedar4"], C["cedar2"], C["cedar1"], C["cedar0"])
-    # ストーブ
-    sx0, sy0 = x1 - 13, y0 + (c.LOT_H - 12) // 2
+    bench_x1 = x1 - fa.STOVE_W
+    rows = sorted({(sy, h) for (_, sy), h in zip(fac.spots, fac.heights)})
+    for sy, h in rows:  # 段ごとのベンチ（奥から順に描く）
+        feet_y = sy + c.SPRITE - 1
+        iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C["cedar4"], C["cedar2"], C["cedar1"], C["cedar0"])
+    # ストーブ（右のはし、真ん中）
+    sx0, sy0 = x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5
     if fac.kind == "loyly":
-        iso.pbox(sx0, sy0, sx0 + 10, sy0 + 12, 0, 12, C["metal1"], C["metal0"], C["metal1"], C["metal0"])
-        for k in range(8):
+        iso.pbox(sx0, sy0, sx0 + 9, sy0 + 10, 0, 12, C["metal1"], C["metal0"], C["metal1"], C["metal0"])
+        for k in range(6):
             a = iso.plan(sx0 + 2 + (k % 3) * 3, sy0 + 2 + (k // 3) * 4, 13 + k % 2)
             pyxel.circ(*a, 2, C["stone1" if k % 2 else "stone2"])
-        iso.pbox(x1 - 15, sy0 + 13, x1 - 2, sy0 + 15, 0, 9, C["cedar3"], C["cedar2"], C["cedar1"])  # 柵
     else:
-        iso.pbox(sx0, sy0, sx0 + 10, sy0 + 10, 0, 14, C["metal2"], C["metal1"], C["metal2"], C["metal0"])
-        pyxel.rect(*iso.plan(sx0 + 10, sy0 + 5, 7), 2, 2, C["red"])
-    if _top_row(fac.lot):
-        _sign(iso, x0 + 40, y0, 26, f"{game.sauna_temp}℃", font, "fire1", "line")
+        iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 14, C["metal2"], C["metal1"], C["metal2"], C["metal0"])
+        pyxel.rect(*iso.plan(sx0 + 9, sy0 + 4, 7), 2, 2, C["red"])
+    if fac.side == "up":
+        _sign(iso, (x0 + x1) / 2, y0, 22 + 5 * fac.d, f"{game.sauna_temp}℃", font, "fire1", "line")
 
 
 def _pool(iso, x0, y0, x1, y1, edge, water, light):
     iso.pbox(x0, y0, x1, y1, 0, 7, C[edge[0]], C[edge[1]], C[edge[2]], C[edge[2]])
     iso.pfloor(x0 + 2, y0 + 2, x1 - 2, y1 - 2, C[water], 6)
-    for k in range(4):
-        a = iso.plan(x0 + 8 + k * 9, y0 + 6 + (k % 2) * 12, 6)
-        pyxel.line(*a, a[0] + 6, a[1], C[light])
+    for k in range(int((x1 - x0) * (y1 - y0) / 300) + 2):
+        a = iso.plan(x0 + 6 + (k * 13) % max(1, int(x1 - x0 - 12)), y0 + 5 + (k * 7) % max(1, int(y1 - y0 - 10)), 6)
+        pyxel.line(*a, a[0] + 5, a[1], C[light])
 
 
 def _water(iso, game, fac, x0, y0, x1, y1, font):
     iso.pfloor(x0, y0, x1, y1, C["tile1"])
     _slats(iso, x0, y0, x1, y1, C["tile0"], 6)
-    _pool(iso, x0 + 5, y0 + 5, x1 - 5, y1 - 5, ("tile3", "tile1", "tile0"), "water1", "water3")
-    if _top_row(fac.lot):
-        _sign(iso, x0 + 34, y0, 26, f"{game.water_temp}℃", font, "water3", "noren0")
+    _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("tile3", "tile1", "tile0"), "water1", "water3")
+    if fac.side == "up":
+        _sign(iso, (x0 + x1) / 2, y0, 22, f"{game.water_temp}℃", font, "water3", "noren0")
 
 
 def _bath(iso, game, fac, x0, y0, x1, y1, font):
     kind = fac.kind
     if kind == "open_bath":
         iso.pfloor(x0, y0, x1, y1, C["rock0"])
-        for k in range(10):
-            pyxel.circ(*iso.plan(x0 + 4 + (k * 13) % 50, y0 + 3 + (k * 7) % 34), 2, C["rock1"])
-        _pool(iso, x0 + 5, y0 + 5, x1 - 5, y1 - 5, ("rock1", "rock0", "rock0"), "water1", "water3")
-        iso.pbox(x1 - 10, y0 + 2, x1 - 3, y0 + 8, 0, 18, C["plant1"], C["plant0"], C["plant0"])
+        for k in range(int((x1 - x0) * (y1 - y0) / 120)):
+            pyxel.circ(*iso.plan(x0 + 3 + (k * 13) % int(x1 - x0 - 4), y0 + 3 + (k * 7) % int(y1 - y0 - 4)), 2,
+                       C["rock1"])
+        _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("rock1", "rock0", "rock0"), "water1", "water3")
+        iso.pbox(x1 - 8, y0 + 1, x1 - 2, y0 + 7, 0, 18, C["plant1"], C["plant0"], C["plant0"])
         return
     iso.pfloor(x0, y0, x1, y1, C["tile1"])
     if kind == "soda":
-        _pool(iso, x0 + 5, y0 + 5, x1 - 5, y1 - 5, ("tile3", "tile1", "tile0"), "soda0", "soda1")
-        for k in range(12):
-            pyxel.pset(*iso.plan(x0 + 9 + (k * 11) % 38, y0 + 8 + (k * 5) % 22, 6), C["soda1"])
+        _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("tile3", "tile1", "tile0"), "soda0", "soda1")
+        for k in range(int((x1 - x0) * (y1 - y0) / 60)):
+            pyxel.pset(*iso.plan(x0 + 6 + (k * 11) % int(x1 - x0 - 12), y0 + 6 + (k * 5) % int(y1 - y0 - 12), 6),
+                       C["soda1"])
     elif kind == "jet":
-        _pool(iso, x0 + 5, y0 + 5, x1 - 5, y1 - 5, ("tile3", "tile1", "tile0"), "water1", "towel0")
-        for k in range(3):
-            pyxel.circ(*iso.plan(x0 + 14 + k * 14, y0 + 20, 6), 3, C["water3"])
+        _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("tile3", "tile1", "tile0"), "water1", "towel0")
+        for sx, sy in fac.spots:
+            pyxel.circ(*iso.plan(sx + 4, sy + 6, 6), 3, C["water3"])
     else:  # 内湯: 木のふち
-        _pool(iso, x0 + 5, y0 + 5, x1 - 5, y1 - 5, ("cedar4", "cedar2", "cedar1"), "water2", "water3")
+        _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("cedar4", "cedar2", "cedar1"), "water2", "water3")
 
 
 def _rest(iso, game, fac, x0, y0, x1, y1, font):
     iso.pfloor(x0, y0, x1, y1, C["deck1"])
     _slats(iso, x0, y0, x1, y1, C["deck0"], 4)
     for sx, sy in fac.spots:  # ととのいイス
-        iso.pbox(sx - 1, sy + 3, sx + 13, sy + 9, 2, 2, C["towel0"], C["metal2"], C["metal1"])
-    iso.pbox(x1 - 7, y0 + 2, x1 - 2, y0 + 7, 0, 6, C["pot"], C["cedar0"], C["pot"])
-    a = iso.plan(x1 - 4, y0 + 4, 6)
+        iso.pbox(sx - 2, sy + 3, sx + 9, sy + 9, 2, 2, C["towel0"], C["metal2"], C["metal1"])
+    fy = _far_edge(fac, y0, y1)
+    py = fy + 1 if fac.side == "up" else fy - 6
+    iso.pbox(x1 - 6, py, x1 - 1, py + 5, 0, 6, C["pot"], C["cedar0"], C["pot"])
+    a = iso.plan(x1 - 3, py + 2, 6)
     pyxel.circ(a[0], a[1] - 5, 5, C["plant0"])
     pyxel.circ(a[0] - 2, a[1] - 8, 3, C["plant1"])
 
 
 def _lounge(iso, game, fac, x0, y0, x1, y1, font):
     iso.pfloor(x0, y0, x1, y1, C["carpet1"])
-    iso.pfloor(x0 + 4, y0 + 4, x1 - 4, y1 - 4, C["carpet0"])
+    iso.pfloor(x0 + 3, y0 + 3, x1 - 3, y1 - 3, C["carpet0"])
     for sx, sy in fac.spots:
-        iso.pbox(sx - 1, sy + 3, sx + 10, sy + 9, 0, 4, C["sofa1"], C["sofa0"], C["sofa1"], C["line"])
-    iso.pbox(x0 + 22, y0 + 2, x0 + 36, y0 + 4, 8, 9, C["metal0"], C["metal0"], C["metal1"])  # テレビ
+        iso.pbox(sx - 1, sy + 3, sx + 9, sy + 9, 0, 4, C["sofa1"], C["sofa0"], C["sofa1"], C["line"])
 
 
 def _restaurant(iso, game, fac, x0, y0, x1, y1, font):
     iso.pfloor(x0, y0, x1, y1, C["floor2"])
     _slats(iso, x0, y0, x1, y1, C["floor1"], 6)
-    iso.pbox(x0 + 3, y0 + 15, x1 - 6, y0 + 22, 0, 7, C["cedar3"], C["cedar1"], C["cedar2"], C["cedar0"])
-    for k in range(4):  # 皿
-        a = iso.plan(x0 + 9 + k * 11, y0 + 18, 7)
-        pyxel.circ(*a, 2, C["cloth"])
+    for sx, sy in fac.spots:  # 1 人に 1 つの小さなテーブル
+        iso.pbox(sx + 7, sy + 2, sx + 12, sy + 8, 0, 6, C["cedar3"], C["cedar1"], C["cedar2"], C["cedar0"])
+        a = iso.plan(sx + 9, sy + 5, 6)
         pyxel.pset(*a, C["fire1"])
-    if _top_row(fac.lot):
-        _sign(iso, x0 + 30, y0, 24, "サ飯", font, "text", "noren0")
+    if fac.side == "up":
+        _sign(iso, (x0 + x1) / 2, y0, 22, "サ飯", font, "text", "noren0")
 
 
 def _shop(iso, game, fac, x0, y0, x1, y1, font):
     iso.pfloor(x0, y0, x1, y1, C["floor2"])
-    iso.pbox(x0 + 3, y0 + 2, x1 - 14, y0 + 7, 0, 16, C["cedar2"], C["cedar1"], C["cedar2"], C["cedar0"])
-    for k in range(9):
-        a = iso.plan(x0 + 6 + k * 4, y0 + 7, 4 + (k % 3) * 5)
+    fy = _far_edge(fac, y0, y1)
+    sy0 = fy + 1 if fac.side == "up" else fy - 6
+    iso.pbox(x0 + 2, sy0, x1 - 10, sy0 + 5, 0, 16, C["cedar2"], C["cedar1"], C["cedar2"], C["cedar0"])
+    for k in range(int((x1 - x0 - 12) / 4)):
+        a = iso.plan(x0 + 4 + k * 4, sy0 + 5, 4 + (k % 3) * 5)
         pyxel.rect(a[0] - 1, a[1] - 3, 3, 3, C[("bottle0", "hatred", "towel1")[k % 3]])
-    iso.pbox(x1 - 11, y0 + 2, x1 - 3, y0 + 9, 0, 20, C["fridge"], C["tile1"], C["fridge"], C["tile0"])
-    a = iso.plan(x1 - 3, y0 + 4, 14)
-    for k in range(3):
-        pyxel.rect(a[0] - 3 + k * 2, a[1], 1, 5, C["bottle1" if k % 2 else "bottle0"])
+    iso.pbox(x1 - 9, sy0, x1 - 2, sy0 + 6, 0, 20, C["fridge"], C["tile1"], C["fridge"], C["tile0"])
 
 
 def _reception(iso, game, fac, x0, y0, x1, y1, font):
     iso.pfloor(x0, y0, x1, y1, C["floor2"])
     _slats(iso, x0, y0, x1, y1, C["floor1"], 6)
-    iso.pbox(x0 + 6, y0 + 4, x0 + 46, y0 + 9, 0, 9, C["cedar3"], C["cedar1"], C["cedar2"], C["cedar0"])
+    fy = _far_edge(fac, y0, y1)
+    cy0 = fy + 3 if fac.side == "up" else fy - 9
+    iso.pbox(x0 + 4, cy0, x1 - 6, cy0 + 5, 0, 9, C["cedar3"], C["cedar1"], C["cedar2"], C["cedar0"])
     if game.staff["front"]:
-        staff(*iso.plan(x0 + 26, y0 + 2))
+        staff(*iso.plan((x0 + x1) / 2 - 3, cy0 + (-1 if fac.side == "up" else 7)))
     for k in range(fac.level - 1):  # 券売機
-        iso.pbox(x1 - 9 - k * 0, y0 + 14 + k * 10, x1 - 3, y0 + 20 + k * 10, 0, 14,
+        iso.pbox(x1 - 6, cy0 - 1 + k * 6, x1 - 1, cy0 + 4 + k * 6, 0, 14,
                  C["tile3"], C["tile1"], C["tile2"], C["tile0"])
-    iso.pbox(x0 + 2, y1 - 9, x0 + 9, y1 - 3, 0, 18, C["cedar1"], C["cedar0"], C["cedar1"], C["line"])  # 下駄箱
+    iso.pbox(x0 + 1, y0 + 2, x0 + 4, y1 - 2, 0, 18, C["cedar1"], C["cedar0"], C["cedar1"], C["line"])  # 下駄箱
 
 
 DRAW_ROOM = {"sauna": _warm, "loyly": _warm, "water": _water, "bath": _bath, "open_bath": _bath,
@@ -523,15 +524,10 @@ def customer_pose(cu):
     fac = cu.facility
     if cu.state == "use" and fac is not None and not cu.path:
         pose = _POSES.get(fac.group, "stand")
-        z = 0
-        if fac.group == "warm":
-            z = bench_z(round(cu.y) - w.lot_origin(fac.lot)[1])
-        elif pose == "bath":
-            z = 4
-        elif pose == "lie":
-            z = 4
-        elif pose == "sit":
-            z = 4
+        if fac.group == "warm" and cu.spot is not None and cu.spot < len(fac.heights):
+            z = fac.heights[cu.spot]
+        else:
+            z = 4 if pose in ("bath", "lie", "sit") else 0
         return pose, z, fac.group == "warm" and cu.skill == 2
     return ("walk" if cu.path else "stand"), 0, False
 
@@ -543,12 +539,11 @@ def feet(cu):
 
 def steam(iso, game, floor):
     f = pyxel.frame_count
-    first = floor * c.LOTS_PER_FLOOR
-    for lot in range(first, first + c.LOTS_PER_FLOOR):
-        if game.lots[lot] != "loyly":
+    for fac in game.world.facilities:
+        if fac.kind != "loyly" or fac.floor != floor:
             continue
-        x0, y0, x1, _ = _lot_rect(lot)
-        sx, sy = iso.plan(x1 - 8, y0 + (c.LOT_H - 12) // 2 + 6, 16)
+        x0, y0, x1, y1 = room_rect(fac)
+        sx, sy = iso.plan(x1 - fa.STOVE_W + 5, (y0 + y1) / 2, 16)
         for i in range(8):
             h = (i * 7 + f // 2) % 26
             pyxel.pset(sx + int(3 * math.sin(i + f / 9)), sy - h, C["towel0" if i % 3 else "stone2"])

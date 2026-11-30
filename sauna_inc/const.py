@@ -12,13 +12,13 @@ BAR_H = 16
 BAR_Y = CORE_H - BAR_H
 MIN_TAP = 16               # 指で押せる最小寸法（設計書 3-3）
 
-# --- 区画（基準 256 幅の中での座標）------------------------------------
-LOT_COLS, LOT_ROWS = 4, 2
-LOT_W, LOT_H = 58, 40
-LOT_X0, LOT_GAP = 4, 4
-LOT_Y = (18, 86)           # 上段・下段
-CORRIDOR_Y, CORRIDOR_H = 61, 22
-DOOR_W = 10
+# --- 床のマス目（部屋を好きな大きさで置く）-------------------------------
+# 1 フロアは GRID_W × GRID_H マス。真ん中の 2 行が廊下で、その上下に部屋を置く。どの部屋も廊下に面する。
+# 客の座標（平面図）は 1 マス = CELL px。
+GRID_W, GRID_H = 24, 12
+CELL = 10
+ZONES = {"up": (0, 5), "down": (7, 12)}  # 部屋を置ける行の範囲 [始め, 終わり)。上の部屋は廊下側（下）に、下の部屋は上に出入口
+CORRIDOR_Y, CORRIDOR_H = 5 * CELL, 2 * CELL
 
 # --- Pyxel の 16 色 ----------------------------------------------------
 BLACK, NAVY, PURPLE, TEAL, BROWN, DBLUE, LBLUE, WHITE = range(8)
@@ -32,12 +32,13 @@ SPEEDS = (1, 2, 4, 0)       # 操作バーのボタンで順に切り替え。0 
 # --- 開業時 -----------------------------------------------------------
 START_FUNDS = 50_000
 START_RATING = 2.5
-LOTS_PER_FLOOR = LOT_COLS * LOT_ROWS
 FLOORS = 2
-START_LOTS = ("sauna", None, "water", "rest", "reception", None, None, None) + (None,) * LOTS_PER_FLOOR
-RECEPTION_LOT = 4           # 受付はとりこわせない
+START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。受付はとりこわせない
+    ("sauna", 0, 2, "up", 4, 2), ("water", 0, 7, "up", 3, 2), ("rest", 0, 11, "up", 3, 2),
+    ("reception", 0, 2, "down", 4, 2),
+)
 
-SAVE_VERSION = 6
+SAVE_VERSION = 7
 
 # --- 客の動き（座標は基準 256 幅、客スプライト 8×8 の左上）---------------
 SPRITE = 8
@@ -148,7 +149,7 @@ LOAN_REPAY = (0.05, 5_000)  # 毎月の返済 = 残高 × a（最低 b）
 COMMENTS_KEPT = 6
 
 # --- 2 階 -------------------------------------------------------------
-STAIRS_X = LOT_X0 + LOT_COLS * (LOT_W + LOT_GAP) - LOT_GAP - SPRITE - 4  # 廊下の右端の階段
+STAIRS_X = (GRID_W - 1) * CELL - SPRITE  # 廊下の右端の階段
 SECOND_FLOOR_COST = 200_000
 
 # --- ランキング（季節末に更新）------------------------------------------

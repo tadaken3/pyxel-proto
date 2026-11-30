@@ -1,6 +1,10 @@
-"""区画をえらんだときに出るパネル: 建てる / 増設する / とりこわす。
+"""床をタップしたときに出るパネル。
 
-カードは「1 回目のタップでえらぶ → もう一度タップで確定」。触っただけではお金は減らない。
+- 空いているマス: 建てるものをえらぶ → 完成予想の枠を見ながら幅と奥行きを決める → 「たてる」
+- 部屋: 説明 / グレードを上げる / 横に広げる / 奥へ広げる / とりこわす
+
+お金が動くボタンは「1 回目のタップでえらぶ → もう一度タップで確定」。触っただけではお金は減らない。
+位置と大きさは部品の座標（256×144）。
 """
 
 from view import gfx as pyxel
@@ -20,48 +24,75 @@ PER_PAGE = 3
 class Panel:
     def __init__(self, game, lay, font, flash):
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
-        self.lot = None
+        self.room_id = None   # えらんだ部屋
+        self.empty = None     # えらんだ空きマス (階, 列, 上か下か)
+        self.place = None     # 建てる前の枠 {"kind", "x", "w", "d"}
         self.page = 0
-        self.armed = None  # 1 回目のタップでえらんだカード
+        self.armed = None     # 1 回目のタップでえらんだカード・ボタン
 
     @property
     def is_open(self):
-        return self.lot is not None
+        return self.room_id is not None or self.empty is not None
 
-    def open(self, lot):
-        self.lot, self.page, self.armed = lot, 0, None
+    def open_room(self, room_id):
+        self.close()
+        self.room_id = room_id
+
+    def open_empty(self, floor, cx, side):
+        self.close()
+        self.empty = (floor, cx, side)
 
     def close(self):
-        self.lot = self.armed = None
+        self.room_id = self.empty = self.place = self.armed = None
+        self.page = 0
 
-    # --- カードの中身 -------------------------------------------------
-    def _cards(self):
-        """(種類, 引数) の一覧。種類は build / info / upgrade / demolish。"""
-        kind = self.game.lots[self.lot]
-        if kind is None:
-            return [("build", k) for k in fa.BUILDABLE]
-        return [("info", kind), ("upgrade", kind), ("demolish", kind)]
+    @property
+    def top_side(self):
+        """パネルを画面の上に出すか（えらんだ場所が隠れない側）。上の部屋（画面の右上）なら下に出す。"""
+        if self.room_id is not None:
+            room = self.game.room(self.room_id)
+            return room is not None and room["y"] >= c.ZONES["down"][0]
+        return self.empty is not None and self.empty[2] == "down"
 
-    def _cost(self, card):
-        action, kind = card
-        if action == "build":
-            return self.game.build_cost(kind)
-        if action == "upgrade":
-            return self.game.upgrade_cost(self.lot)
-        return 0
+    # --- 建てる前の枠 -------------------------------------------------
+    def ghost(self):
+        """(x, y, w, d, 置けるか)。枠がなければ None。メイン画面が描く。"""
+        if not self.place:
+            return None
+        floor, _, side = self.empty
+        p = self.place
+        ok = self.game.can_place(p["kind"], floor, p["x"], side, p["w"], p["d"])
+        return p["x"], self.game.place_y(side, p["d"]), p["w"], p["d"], ok
 
-    def description(self):
-        """操作バーに出す一言。"""
-        card = self.armed
-        if card and card[0] in ("build", "info"):
-            return t.FACILITIES[card[1]][1]
-        kind = self.game.lots[self.lot]
-        return (t.FACILITIES[kind] if kind else t.EMPTY_LOT)[1]
+    def _start_place(self, kind):
+        floor, cx, side = self.empty
+        w, d = fa.default_size(kind)
+        x = max(0, min(c.GRID_W - w, cx - w // 2))
+        for dx in (0, 1, -1, 2, -2, 3, -3):  # タップした近くで置ける場所を探す
+            nx = max(0, min(c.GRID_W - w, x + dx))
+            if self.game.can_place(kind, floor, nx, side, w, d):
+                x = nx
+                break
+        self.place = {"kind": kind, "x": x, "w": w, "d": d}
+        self.armed = None
+
+    def _resize(self, axis, step):
+        p = self.place
+        (min_w, min_d), (max_w, max_d), _ = fa.size_limits(p["kind"])
+        top, bottom = c.ZONES[self.empty[2]]
+        if axis == "w":
+            p["w"] = max(min_w, min(max_w, p["w"] + step))
+            cx = self.empty[1]
+            if not p["x"] <= cx < p["x"] + p["w"]:  # タップしたマスが枠に入るように
+                p["x"] = cx - p["w"] + 1 if cx >= p["x"] + p["w"] else cx
+            p["x"] = max(0, min(c.GRID_W - p["w"], p["x"]))
+        else:
+            p["d"] = max(min_d, min(max_d, bottom - top, p["d"] + step))
+        self.armed = None
 
     # --- 位置 ---------------------------------------------------------
     def rect(self):
-        top_row = self.lot % c.LOTS_PER_FLOOR < c.LOT_COLS  # えらんだ区画が隠れない側に出す
-        y = c.BAR_Y - PANEL_H if top_row else c.HUD_H
+        y = c.HUD_H if self.top_side else c.BAR_Y - PANEL_H
         return self.lay.ox, y, c.CORE_W, PANEL_H
 
     def _card_rect(self, slot):
@@ -72,14 +103,57 @@ class Panel:
         x, y, w, h = self.rect()
         return (x, y, ARROW_W + 2, h), (x + w - ARROW_W - 2, y, ARROW_W + 2, h)
 
+    def _place_buttons(self):
+        x, y, _, _ = self.rect()
+        y += 6
+        return {"back": (x + 4, y, 34, 38),
+                "w-": (x + 108, y + 20, 18, 18), "w+": (x + 140, y + 20, 18, 18),
+                "d-": (x + 164, y + 20, 18, 18), "d+": (x + 196, y + 20, 18, 18),
+                "build": (x + 218, y, 34, 38)}
+
+    # --- カードの中身 -------------------------------------------------
+    def _cards(self):
+        """(種類, 引数) の一覧。種類は build / info / upgrade / expand_w / expand_d / demolish。"""
+        if self.empty is not None:
+            return [("build", k) for k in fa.BUILDABLE]
+        kind = self.game.room(self.room_id)["kind"]
+        cards = [("info", kind), ("upgrade", kind)]
+        if kind != "reception":
+            cards += [("expand_w", kind), ("expand_d", kind), ("demolish", kind)]
+        return cards
+
     def _pages(self):
         return (len(self._cards()) + PER_PAGE - 1) // PER_PAGE
+
+    def _cost(self, card):
+        action, kind = card
+        g = self.game
+        if action == "build":
+            return g.build_cost(kind)
+        if action == "upgrade":
+            return g.upgrade_cost(self.room_id)
+        if action in ("expand_w", "expand_d"):
+            return g.expand_cost(self.room_id, action[-1])
+        return 0
+
+    def description(self):
+        """操作バーに出す一言。"""
+        if self.place:
+            return t.MSG_PLACE_HINT
+        if self.armed and self.armed[0] in ("build", "info"):
+            return t.FACILITIES[self.armed[1]][1]
+        if self.room_id is not None:
+            return t.FACILITIES[self.game.room(self.room_id)["kind"]][1]
+        return t.EMPTY_LOT[1]
 
     # --- 入力 ---------------------------------------------------------
     def tap(self, px, py):
         """パネルの中のタップなら処理して True を返す。"""
         if not self.is_open or not hit(self.rect(), px, py):
             return False
+        if self.place:
+            self._tap_place(px, py)
+            return True
         left, right = self._arrows()
         pages = self._pages()
         if pages > 1 and (hit(left, px, py) or hit(right, px, py)):
@@ -95,17 +169,48 @@ class Panel:
             self.armed = None
         return True
 
+    def _tap_place(self, px, py):
+        b = self._place_buttons()
+        if hit(b["back"], px, py):
+            self.place, self.armed = None, None
+        elif hit(b["w-"], px, py):
+            self._resize("w", -1)
+        elif hit(b["w+"], px, py):
+            self._resize("w", 1)
+        elif hit(b["d-"], px, py):
+            self._resize("d", -1)
+        elif hit(b["d+"], px, py):
+            self._resize("d", 1)
+        elif hit(b["build"], px, py):
+            p, g = self.place, self.game
+            floor, _, side = self.empty
+            cost = fa.build_cost(p["kind"], p["w"], p["d"])
+            if not g.can_place(p["kind"], floor, p["x"], side, p["w"], p["d"]):
+                self.armed = None
+                return self.flash(t.MSG_CANT_PLACE)
+            if cost > g.funds:
+                self.armed = None
+                return self.flash(t.MSG_NO_FUNDS)
+            if self.armed != "build":  # 1 回目: えらぶだけ
+                self.armed = "build"
+                return
+            if g.build(p["kind"], floor, p["x"], side, p["w"], p["d"]):
+                self.flash(t.MSG_BUILT.format(name=t.FACILITIES[p["kind"]][0]))
+                self.close()
+
     def _tap_card(self, card):
         action, kind = card
-        game, name = self.game, t.FACILITIES[kind][0]
+        game = self.game
         if action == "info":
             self.armed = card
             return
+        if action == "build":  # 建てるものをえらんだら、枠を出して大きさを決める
+            if game.build_cost(kind) > game.funds:
+                return self.flash(t.MSG_NO_FUNDS)
+            return self._start_place(kind)
         cost = self._cost(card)
-        if action == "upgrade" and cost is None:
+        if action != "demolish" and cost is None:
             return
-        if action == "demolish" and self.lot == c.RECEPTION_LOT:
-            return self.flash(t.MSG_CANNOT_DEMOLISH)
         if action != "demolish" and cost > game.funds:  # とりこわしは無料。赤字でもできる
             self.armed = None
             return self.flash(t.MSG_NO_FUNDS)
@@ -113,24 +218,30 @@ class Panel:
             self.armed = card
             return
         self.armed = None
-        if action == "build" and game.build(self.lot, kind):
-            self.page = 0
-            self.flash(t.MSG_BUILT.format(name=name))
-        elif action == "upgrade" and game.upgrade(self.lot):
+        name = t.FACILITIES[kind][0]
+        if action == "upgrade" and game.upgrade(self.room_id):
             self.flash(t.MSG_UPGRADED.format(name=t.FACILITIES[kind][2]))
-        elif action == "demolish" and game.demolish(self.lot):
-            self.page = 0
+        elif action in ("expand_w", "expand_d") and game.expand(self.room_id, action[-1]):
+            self.flash(t.MSG_EXPANDED.format(name=name))
+        elif action == "demolish" and game.demolish(self.room_id):
             self.flash(t.MSG_DEMOLISHED)
+            self.close()
 
     # --- 描画 ---------------------------------------------------------
     def _text(self, x, y, s, col):
         pyxel.text(x, y, s, col, self.font)
+
+    def _center_text(self, rect, y, s, col):
+        x, _, w, _ = rect
+        self._text(x + max(1, (w - self.font.text_width(s)) // 2), y, s, col)
 
     def draw(self):
         if not self.is_open:
             return
         x, y, w, h = self.rect()
         uikit.panel((x + 1, y, w - 2, h))
+        if self.place:
+            return self._draw_place()
         pages = self._pages()
         if pages > 1:
             cy = y + h // 2
@@ -142,6 +253,32 @@ class Panel:
         for slot, card in enumerate(cards):
             self._draw_card(self._card_rect(slot), card)
 
+    def _draw_place(self):
+        p, g, f = self.place, self.game, self.font.font
+        floor, _, side = self.empty
+        b = self._place_buttons()
+        ok = g.can_place(p["kind"], floor, p["x"], side, p["w"], p["d"])
+        cost = fa.build_cost(p["kind"], p["w"], p["d"])
+        uikit.button(b["back"], t.BTN_BACK, f, "tab")
+        x, y = b["back"][0] + 40, b["back"][1]
+        name = t.FACILITIES[p["kind"]][0]
+        uikit.icon(uikit.facility_icon(p["kind"]), x * c.UI_SCALE, y * c.UI_SCALE + 5)
+        self._text(x + 8, y + 1, name, c.WHITE)
+        cap = fa.capacity(p["kind"], 1, p["w"], p["d"])
+        self._text(x, y + 13, t.PLACE_SIZE.format(w=p["w"], d=p["d"], n=cap), c.LBLUE)
+        self._text(x, y + 25, t.CARD_PRICE.format(cost=cost), c.YELLOW if cost <= g.funds else c.PINK)
+        for axis, label, value in (("w", t.PLACE_W, p["w"]), ("d", t.PLACE_D, p["d"])):
+            minus, plus = b[axis + "-"], b[axis + "+"]
+            self._center_text((minus[0], 0, plus[0] + plus[2] - minus[0], 0), minus[1] - 15, label, c.GRAY)
+            uikit.button(minus, "-", f)
+            uikit.button(plus, "+", f)
+            self._center_text((minus[0] + minus[2], 0, plus[0] - minus[0] - minus[2], 0), minus[1] + 4,
+                              str(value), c.WHITE)
+        style = "armed" if self.armed == "build" else ("primary" if ok and cost <= g.funds else "disabled")
+        uikit.button(b["build"], t.BTN_AGAIN if self.armed == "build" else t.BTN_BUILD, f, style)
+        if not ok:
+            self._text(b["w-"][0], b["back"][1] + 1, t.MSG_CANT_PLACE, c.PINK)
+
     def _draw_card(self, rect, card):
         x, y, w, h = rect
         action, kind = card
@@ -149,25 +286,27 @@ class Panel:
         name, _, up_name = t.FACILITIES[kind]
         cost = self._cost(card)
         armed = self.armed == card
-        level = game.levels[self.lot]
+        room = game.room(self.room_id) if self.room_id is not None else None
+        fac = game.world.by_id.get(self.room_id) if room else None
 
         if action == "build":
-            lines = [name, t.CARD_PRICE.format(cost=cost), t.CARD_CAPACITY.format(n=len(fa.spots(kind, 1)))]
+            dw, dd = fa.default_size(kind)
+            lines = [name, t.CARD_PRICE.format(cost=cost), f"{dw}×{dd}〜"]
         elif action == "info":
-            lines = [name, t.CARD_LEVEL.format(level=level, n=len(fa.spots(kind, level))), ""]
+            lines = [name, t.CARD_LEVEL.format(level=room["level"], n=fac.capacity),
+                     f"{room['w']}×{room['d']}マス"]
         elif action == "upgrade":
-            if cost is None:
-                lines = [up_name, t.CARD_MAX, ""]
-            else:
-                lines = [up_name, t.CARD_PRICE.format(cost=cost),
-                         t.CARD_CAPACITY.format(n=len(fa.spots(kind, level + 1)))]
+            lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=cost), f"Lv{room['level']}"]
+        elif action in ("expand_w", "expand_d"):
+            label = t.CARD_EXPAND_W if action == "expand_w" else t.CARD_EXPAND_D
+            lines = [label, t.CARD_NO_ROOM if cost is None else t.CARD_PRICE.format(cost=cost), ""]
         else:
             lines = [t.CARD_DEMOLISH, t.CARD_NO_REFUND, ""]
 
         enabled = action == "info" or (cost is not None and cost <= game.funds)
         if action == "demolish":
-            enabled = self.lot != c.RECEPTION_LOT
-        if armed and action != "info":
+            enabled = kind != "reception"
+        if armed and action not in ("info", "build"):
             lines[2] = t.CARD_CONFIRM
         style = "armed" if armed and action != "info" else ("normal" if enabled else "disabled")
         if action == "info":

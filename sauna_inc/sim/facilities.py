@@ -1,56 +1,82 @@
-"""施設の一覧: 建設費・定員・所要時間・質。Pyxel には依存しない。
+"""施設の一覧: 大きさ・建設費・定員の決まり方・所要時間・質。Pyxel には依存しない。
 
-spots は「区画の左上からのずれ」の一覧をレベルごとに持つ。数がそのレベルの定員になる。
+部屋は床のマス目に好きな大きさで置く（幅 w × 奥行き d マス）。定員は広さで決まる。
+グレード（Lv1〜3）は質を上げる（受付だけはグレードで窓口が増える）。
 """
 
+import const as c
+
 MAX_LEVEL = 3
+QUALITY_PER_LEVEL = 0.05
 
-
-def _grid(xs, ys):
-    return [(x, y) for y in ys for x in xs]
-
-
-# 湯船の中の位置（中央から順に埋まる）
-_POOL = [(24, 15), (9, 9), (39, 10), (9, 21), (39, 22), (24, 8), (24, 23), (10, 15), (38, 16)]
-_BENCH = [_grid((5, 19, 33), (3, 15)), _grid((5, 19, 33), (3, 15, 27)), _grid((3, 13, 23, 33), (3, 15, 27))]
-_SEATS = [(5, 7), (23, 7), (5, 23), (23, 23), (41, 7), (41, 23), (14, 15), (32, 15)]
-_SOFA = [(6, 26), (19, 26), (32, 26), (45, 26), (6, 15), (19, 15), (32, 15), (45, 15)]
-
-
-def _pool(*caps):
-    return [_POOL[:n] for n in caps]
-
-
+# size: (最小の幅, 最小の奥行き), (最大の幅, 最大の奥行き), (建てるときの幅, 奥行き)
+# cost: 建てるときの大きさでの建設費。広さに比例する（cell_cost は広げるときの 1 マスあたり）
+# per_cell: 1 マスあたりの定員（サウナと受付は別の決まり方）
 # group: 客の行き先としての分類。ticks: 1 回の利用にかかるティック数
 FACILITIES = {
-    "reception": dict(group="reception", cost=0, up_cost=15_000,
-                      spots=[[(25, 12)], [(25, 12), (37, 14)], [(25, 12), (37, 14), (13, 16)]],
+    "reception": dict(group="reception", size=((4, 2), (4, 2), (4, 2)), cost=0, up_cost=15_000,
                       ticks=(20, 16, 12)),
-    "sauna": dict(group="warm", cost=50_000, up_cost=25_000, spots=_BENCH, ticks=150, quality=0.85),
-    "loyly": dict(group="warm", cost=90_000, up_cost=35_000, spots=_BENCH, ticks=150, quality=1.0),
-    "water": dict(group="water", cost=40_000, up_cost=20_000, spots=_pool(3, 5, 7), ticks=40),
-    "rest": dict(group="rest", cost=30_000, up_cost=20_000, ticks=90, quality=0.8,
-                 spots=[_grid((9, 25, 41), ys) for ys in ((4,), (4, 17), (4, 17, 29))]),
-    "bath": dict(group="bath", cost=55_000, up_cost=25_000, spots=_pool(5, 7, 9), ticks=120),
-    "open_bath": dict(group="bath", cost=80_000, up_cost=30_000, spots=_pool(3, 5, 7), ticks=130),
-    "soda": dict(group="bath", cost=65_000, up_cost=28_000, spots=_pool(3, 5, 7), ticks=180),
-    "jet": dict(group="bath", cost=60_000, up_cost=28_000, spots=_pool(3, 5, 7), ticks=90),
-    "lounge": dict(group="lounge", cost=70_000, up_cost=25_000,
-                   spots=[_SOFA[:4], _SOFA[:6], _SOFA[:8]], ticks=150),
-    "restaurant": dict(group="restaurant", cost=50_000, up_cost=25_000,
-                       spots=[_SEATS[:4], _SEATS[:6], _SEATS[:8]], ticks=150, price=900),
-    "shop": dict(group="shop", cost=60_000, up_cost=20_000,
-                 spots=[[(10, 24), (26, 24)], [(10, 24), (26, 24), (42, 24)],
-                        [(10, 24), (26, 24), (42, 24), (18, 13)]], ticks=40, price=1_500),
+    "sauna": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=50_000, up_cost=25_000, ticks=150,
+                  quality=0.85),
+    "loyly": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=90_000, up_cost=35_000, ticks=150,
+                  quality=1.0),
+    "water": dict(group="water", size=((2, 2), (6, 4), (3, 2)), cost=40_000, up_cost=20_000, ticks=40,
+                  per_cell=0.5),
+    "rest": dict(group="rest", size=((2, 2), (8, 5), (3, 2)), cost=30_000, up_cost=20_000, ticks=90,
+                 quality=0.8, per_cell=0.5),
+    "bath": dict(group="bath", size=((3, 2), (8, 5), (4, 3)), cost=55_000, up_cost=25_000, ticks=120,
+                 per_cell=0.42),
+    "open_bath": dict(group="bath", size=((3, 2), (8, 5), (4, 3)), cost=80_000, up_cost=30_000, ticks=130,
+                      per_cell=0.3),
+    "soda": dict(group="bath", size=((3, 2), (6, 4), (4, 3)), cost=65_000, up_cost=28_000, ticks=180,
+                 per_cell=0.3),
+    "jet": dict(group="bath", size=((3, 2), (6, 4), (4, 3)), cost=60_000, up_cost=28_000, ticks=90,
+                per_cell=0.3),
+    "lounge": dict(group="lounge", size=((3, 2), (8, 5), (4, 3)), cost=70_000, up_cost=25_000, ticks=150,
+                   per_cell=0.34),
+    "restaurant": dict(group="restaurant", size=((3, 2), (8, 5), (4, 3)), cost=50_000, up_cost=25_000,
+                       ticks=150, price=900, per_cell=0.34),
+    "shop": dict(group="shop", size=((2, 2), (6, 4), (3, 2)), cost=60_000, up_cost=20_000, ticks=40,
+                 price=1_500, per_cell=0.34),
 }
 BUILDABLE = [k for k in FACILITIES if k != "reception"]  # 建設メニューに出す順
 BATH_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "bath")
 WARM_KINDS = ("loyly", "sauna")  # 質の高い順
-QUALITY_PER_LEVEL = 0.05
+SEAT_STEP = 8      # サウナのベンチで 1 人が座る幅（平面図の px）
+STOVE_W = 12       # サウナのストーブが取る幅
 
 
-def spots(kind, level):
-    return FACILITIES[kind]["spots"][level - 1]
+def size_limits(kind):
+    return FACILITIES[kind]["size"]
+
+
+def default_size(kind):
+    return FACILITIES[kind]["size"][2]
+
+
+def area_ratio(kind, w, d):
+    """建てるときの大きさに対する広さの割合（費用・光熱費の倍率）。"""
+    dw, dd = default_size(kind)
+    return (w * d) / (dw * dd)
+
+
+def build_cost(kind, w, d):
+    cost = FACILITIES[kind]["cost"] * area_ratio(kind, w, d)
+    return int(round(cost / 1000) * 1000)
+
+
+def expand_cost(kind, w, d, nw, nd):
+    """広げる費用 = 広げた後の建設費 − 今の建設費（最低 ¥1,000）。"""
+    return max(1000, build_cost(kind, nw, nd) - build_cost(kind, w, d))
+
+
+def upgrade_cost(kind, level):
+    """いまのグレードから 1 つ上げる費用。上限なら None。"""
+    return None if level >= MAX_LEVEL else FACILITIES[kind]["up_cost"] * level
+
+
+def quality(kind, level):
+    return FACILITIES[kind].get("quality", 1.0) + QUALITY_PER_LEVEL * (level - 1)
 
 
 def use_ticks(kind, level):
@@ -58,10 +84,47 @@ def use_ticks(kind, level):
     return ticks[level - 1] if isinstance(ticks, tuple) else ticks
 
 
-def quality(kind, level):
-    return FACILITIES[kind].get("quality", 1.0) + QUALITY_PER_LEVEL * (level - 1)
+# --- 席の位置 --------------------------------------------------------------
+def _grid(x0, y0, w, h, n):
+    """幅 w × 高さ h の範囲に n 個の席を、なるべく均等な格子に並べる（客の絵の左上）。"""
+    if n <= 0:
+        return []
+    cols = max(1, min(n, round((n * w / max(h, 1)) ** 0.5)))
+    rows = (n + cols - 1) // cols
+    sx, sy = w / cols, h / rows
+    spots = []
+    for i in range(n):
+        r, k = divmod(i, cols)
+        spots.append((round(x0 + sx * (k + 0.5) - c.SPRITE / 2), round(y0 + sy * (r + 0.5) - c.SPRITE / 2)))
+    return spots
 
 
-def upgrade_cost(kind, level):
-    """いまのレベルから 1 つ上げる費用。上限なら None。"""
-    return None if level >= MAX_LEVEL else FACILITIES[kind]["up_cost"] * level
+def layout(kind, level, x, y, w, d, side):
+    """部屋の席の位置（客の絵の左上、平面図の座標）と、それぞれの高さ（サウナのひな壇）。
+
+    x, y, w, d はマス。side は "up"（出入口が下）/ "down"（出入口が上）。
+    """
+    X0, Y0, W, D = x * c.CELL, y * c.CELL, w * c.CELL, d * c.CELL
+    fac = FACILITIES[kind]
+    if fac["group"] == "warm":  # 段ごとにベンチ。出入口から遠い段ほど高い
+        per_row = max(1, (W - STOVE_W - 2) // SEAT_STEP)
+        spots, heights = [], []
+        for r in range(d):
+            far = d - 1 - r if side == "up" else r  # 出入口からの遠さ
+            feet_y = Y0 + r * c.CELL + 7
+            for i in range(per_row):
+                spots.append((X0 + 2 + i * SEAT_STEP, feet_y - c.SPRITE + 1))
+                heights.append(5 + 5 * far)
+        return spots, heights
+    if kind == "reception":  # 窓口の数はグレードで決まる
+        n = level
+        spots = [(X0 + 10 + i * 10, Y0 + (2 if side == "down" else D - 12)) for i in range(n)]
+        return spots, [0] * n
+    n = max(1, round(w * d * fac["per_cell"]))
+    margin = 4
+    spots = _grid(X0 + margin, Y0 + margin, W - 2 * margin, D - 2 * margin, n)
+    return spots, [0] * n
+
+
+def capacity(kind, level, w, d):
+    return len(layout(kind, level, 0, 0, w, d, "up")[0])

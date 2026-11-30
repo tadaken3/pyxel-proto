@@ -4,12 +4,12 @@ import const as c
 
 
 def _built(game):
-    return sum(k is not None for k in game.lots)
+    return len(game.rooms)
 
 
 # (キー, 達成の条件, ごほうび)。文言は text_ja.GOALS
 GOALS = (
-    ("chairs", lambda g: any(k == "rest" and lv >= 2 for k, lv in zip(g.lots, g.levels)), 5_000),
+    ("chairs", lambda g: any(f.kind == "rest" and f.capacity >= 5 for f in g.world.facilities), 5_000),
     ("cleaner", lambda g: g.staff["clean"] is not None, 5_000),
     ("rating35", lambda g: g.rating >= 3.5, 10_000),
     ("build5", lambda g: _built(g) >= 5, 10_000),

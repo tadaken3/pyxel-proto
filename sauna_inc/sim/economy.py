@@ -1,7 +1,7 @@
 """毎月の支出と、銀行からの借入。"""
 
 import const as c
-from sim.facilities import FACILITIES
+from sim.facilities import FACILITIES, area_ratio
 
 
 def _linear(spec, temp, colder_is_costly=False):
@@ -13,20 +13,20 @@ def _linear(spec, temp, colder_is_costly=False):
 def monthly_costs(game):
     """今月の支出の内訳（返済をのぞく）。"""
     utility = maintenance = 0
-    for kind, level in zip(game.lots, game.levels):
-        if kind is None:
-            continue
+    for room in game.rooms:  # 広い部屋ほど光熱費がかかる（建てるときの大きさが基準）
+        kind, size = room["kind"], area_ratio(room["kind"], room["w"], room["d"])
         group = FACILITIES[kind]["group"]
         if group == "warm":
-            utility += _linear(c.UTILITY_WARM, game.sauna_temp)
+            utility += _linear(c.UTILITY_WARM, game.sauna_temp) * size
         elif group == "water":
-            utility += _linear(c.UTILITY_WATER, game.water_temp, colder_is_costly=True)
+            utility += _linear(c.UTILITY_WATER, game.water_temp, colder_is_costly=True) * size
         elif group == "bath":
-            utility += _linear(c.UTILITY_BATH, game.bath_temp)
+            utility += _linear(c.UTILITY_BATH, game.bath_temp) * size
         else:
-            utility += c.UTILITY_OTHER
-        maintenance += c.MAINTENANCE_PER_LEVEL * level
-    if "loyly" in game.lots and game.staff["aufguss"]:
+            utility += c.UTILITY_OTHER * size
+        maintenance += c.MAINTENANCE_PER_LEVEL * room["level"]
+    utility = round(utility)
+    if "loyly" in game.kinds and game.staff["aufguss"]:
         utility += c.LOYLY_COST[game.loyly]
     wages = sum(s["wage"] for s in game.staff.values() if s)
     return {"wages": wages, "utility": utility, "rent": game.rent + maintenance}
