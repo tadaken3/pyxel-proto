@@ -6,7 +6,12 @@ import audio
 import const as c
 import text_ja as t
 from sim import economy as eco
+from view import uikit
 from view.layout import hit
+from view.palette import C
+
+SETTING_ICONS = {"price": "coin", "sauna_temp": "thermo", "water_temp": "water", "bath_temp": "bath",
+                 "loyly": "ladle"}
 
 TAB_WIDTHS = (30, 30, 46, 30, 38)  # 設定 / 損益 / スタッフ / 銀行 / その他
 CLOSE_W = 44
@@ -139,37 +144,29 @@ class Manage:
         self._text(x + (w - self.font.text_width(s)) // 2, y + (h - 10) // 2 + dy, s, col)
 
     def _button(self, rect, label, enabled=True, armed=False, label2=None):
-        x, y, w, h = rect
-        bg = c.PURPLE if armed else (c.DBLUE if enabled else c.NAVY)
-        pyxel.rect(x, y, w, h, bg)
-        pyxel.rectb(x, y, w, h, c.YELLOW if armed else (c.LBLUE if enabled else c.DBLUE))
-        col = c.WHITE if enabled else c.GRAY
-        if label2 is None:
-            self._center(rect, label, col)
-        else:
-            self._center(rect, label, col, -5)
-            self._center(rect, label2, c.YELLOW if enabled else c.GRAY, 6)
+        style = "armed" if armed else ("normal" if enabled else "disabled")
+        uikit.button(rect, label, self.font.font, style, sub=label2)
 
     def draw(self, message):
         g, ox = self.game, self.lay.ox
-        pyxel.rect(0, c.HUD_H, self.lay.w, c.CORE_H - c.HUD_H, c.BLACK)
-        pyxel.rect(0, 0, self.lay.w, c.HUD_H, c.DBLUE)
+        pyxel.cls(C["ui4"])
+        pyxel.rect(0, 0, self.lay.w, c.HUD_H, c.BLACK)
+        pyxel.line(0, c.HUD_H, self.lay.w, c.HUD_H, c.DBLUE)
         self._text(ox + 3, 2, t.MENU_TITLE, c.WHITE)
+        uikit.icon("coin", (ox + 76) * c.UI_SCALE, 6)
         self._text(ox + 84, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
         self._right(ox + c.CORE_W - 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.LBLUE)
         (self._draw_settings, self._draw_pl, self._draw_staff, self._draw_bank, self._draw_other)[self.tab]()
+        pyxel.rect(0, c.BAR_Y, self.lay.w, c.BAR_H, c.BLACK)
         for i, name in enumerate(t.TABS):
-            rect = self._tab_rect(i)
-            x, y, w, h = rect
-            pyxel.rect(x, y + 1, w, h - 1, c.LBLUE if i == self.tab else c.DBLUE)
-            self._center(rect, name, c.NAVY if i == self.tab else c.WHITE, 1)
+            x, y, w, h = self._tab_rect(i)
+            uikit.button((x, y + 1, w, h - 1), name, self.font.font, "tab_on" if i == self.tab else "tab")
         x, y, w, h = self._close_rect()
-        pyxel.rect(x, y + 1, w, h - 1, c.PURPLE)
-        self._center((x, y, w, h), t.TAB_CLOSE, c.WHITE, 1)
+        uikit.button((x, y + 1, w, h - 1), t.TAB_CLOSE, self.font.font, "primary")
         if message:  # 資金不足などの知らせ
             tw = self.font.text_width(message)
-            mx, my = ox + (c.CORE_W - tw) // 2, c.BAR_Y - 14
-            pyxel.rect(mx - 3, my - 1, tw + 6, 13, c.NAVY)
+            mx, my = ox + (c.CORE_W - tw) // 2, c.BAR_Y - 15
+            uikit.panel((mx - 5, my - 2, tw + 10, 14), border="pink", shadow=False)
             self._text(mx, my, message, c.PINK)
 
     def _draw_other(self):
@@ -200,7 +197,8 @@ class Manage:
             y = TOP + row * ROW_H
             minus, plus = self._stepper(row)
             col = c.WHITE if used[name] else c.GRAY  # いまの店で効かない設定は灰色
-            self._text(ox + 6, y + 3, label, col)
+            uikit.icon(SETTING_ICONS[name], (ox + 6) * c.UI_SCALE, (y + 3) * c.UI_SCALE + 3)
+            self._text(ox + 16, y + 3, label, col)
             self._button(minus, "-")
             self._button(plus, "+")
             self._center((ox + 128, y, 68, ROW_H), self._value_text(name),
@@ -252,7 +250,7 @@ class Manage:
         bw = gw // (c.SALES_HISTORY + 1)
         for i, v in enumerate(bars):
             h = round(v / top * (gh - 2))
-            col = c.YELLOW if i == len(bars) - 1 else c.LIME
+            col = c.YELLOW if i == len(bars) - 1 else c.LBLUE  # 今月だけ金色
             pyxel.rect(gx + i * bw + 1, gy + gh - h, bw - 2, h, col)
 
     def _draw_staff(self):
@@ -273,8 +271,7 @@ class Manage:
             self._text(ox + 44, y + 2, t.STAFF_LEVEL.format(level=s["level"]), c.YELLOW)
             self._text(ox + 6, y + 14, t.STAFF_MORALE, c.GRAY)
             m = s["morale"]
-            pyxel.rect(ox + 40, y + 16, 50, 6, c.NAVY)
-            pyxel.rect(ox + 40, y + 16, m // 2, 6, c.LIME if m >= 50 else (c.YELLOW if m >= 30 else c.RED))
+            uikit.bar((ox + 40, y + 16, 50, 6), m / 100, "lime" if m >= 50 else ("gold" if m >= 30 else "red"))
             self._button(b["minus"], "-")
             self._button(b["plus"], "+")
             wage_col = c.WHITE if s["wage"] >= s["ask"] else c.PINK  # 希望より低いと、やる気が下がる

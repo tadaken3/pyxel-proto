@@ -42,7 +42,7 @@ PALETTE = {
     # 画面の枠
     "line": 0x2a1d17, "ui0": 0x1d2027, "ui1": 0x2c3340, "ui2": 0x3d5079, "ui3": 0x5674ad,
     "text": 0xf6f4ee, "gold": 0xffd25a, "pink": 0xff8fa3, "lime": 0x9be564, "red": 0xd9473c,
-    "dark0": 0x1e1c1f,
+    "dark0": 0x1e1c1f, "accent0": 0xa8502e, "accent1": 0xd9773f, "muted": 0x8f96a3, "ui4": 0x252a33,
 }
 C = {name: 16 + i for i, name in enumerate(PALETTE)}
 

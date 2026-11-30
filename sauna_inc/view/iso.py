@@ -32,13 +32,14 @@ STAGE_BG = {"lake": "mountain", "station": "tokyo", "town": "city", "roadside": 
 class Iso:
     """画面の幅に合わせた投影。"""
 
-    def __init__(self, screen_w):
+    def __init__(self, screen_w, ox=None, oy=OY, tw=TW, th=TH):
         self.w = screen_w
-        self.ox = screen_w // 2 - round((GW - GD) * TW / 2)
+        self.ox = screen_w // 2 - round((GW - GD) * TW / 2) if ox is None else ox
+        self.oy, self.tw, self.th = oy, tw, th
 
     # --- 座標 ---------------------------------------------------------
     def p(self, x, y, z=0):
-        return round(self.ox + (x - y) * TW), round(OY + (x + y) * TH - z)
+        return round(self.ox + (x - y) * self.tw), round(self.oy + (x + y) * self.th - z)
 
     @staticmethod
     def tile(px, py):
@@ -50,7 +51,7 @@ class Iso:
 
     def unplan(self, sx, sy):
         """画面の点（床の高さ）を平面図へ。"""
-        a, b = (sx - self.ox) / TW, (sy - OY) / TH
+        a, b = (sx - self.ox) / self.tw, (sy - self.oy) / self.th
         x, y = (a + b) / 2, (b - a) / 2
         return x * PLAN_TILE, y * PLAN_TILE + PLAN_Y0
 

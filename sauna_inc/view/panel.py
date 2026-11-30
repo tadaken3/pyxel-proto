@@ -8,6 +8,7 @@ from view import gfx as pyxel
 import const as c
 import text_ja as t
 from sim import facilities as fa
+from view import uikit
 from view.layout import hit
 
 PANEL_H = 50
@@ -129,15 +130,14 @@ class Panel:
         if not self.is_open:
             return
         x, y, w, h = self.rect()
-        pyxel.rect(x, y, w, h, c.BLACK)
-        pyxel.rectb(x, y, w, h, c.LBLUE)
+        uikit.panel((x + 1, y, w - 2, h))
         pages = self._pages()
         if pages > 1:
             cy = y + h // 2
-            pyxel.tri(x + 12, cy - 6, x + 12, cy + 6, x + 5, cy, c.WHITE)
-            pyxel.tri(x + w - 13, cy - 6, x + w - 13, cy + 6, x + w - 6, cy, c.WHITE)
+            pyxel.tri(x + 12, cy - 6, x + 12, cy + 6, x + 5, cy, c.LBLUE)
+            pyxel.tri(x + w - 13, cy - 6, x + w - 13, cy + 6, x + w - 6, cy, c.LBLUE)
             for i in range(pages):  # いま何ページ目か
-                pyxel.pset(x + w // 2 - pages * 2 + i * 4, y + 3, c.WHITE if i == self.page else c.GRAY)
+                pyxel.circ(x + w // 2 - pages * 3 + i * 6, y + 3, 1, c.WHITE if i == self.page else c.NAVY)
         cards = self._cards()[self.page * PER_PAGE:(self.page + 1) * PER_PAGE]
         for slot, card in enumerate(cards):
             self._draw_card(self._card_rect(slot), card)
@@ -169,10 +169,16 @@ class Panel:
             enabled = self.lot != c.RECEPTION_LOT
         if armed and action != "info":
             lines[2] = t.CARD_CONFIRM
-        bg = c.PURPLE if armed and action != "info" else (c.DBLUE if enabled else c.NAVY)
-        pyxel.rect(x, y, w, h, bg)
-        pyxel.rectb(x, y, w, h, c.YELLOW if armed else (c.LBLUE if enabled else c.DBLUE))
+        style = "armed" if armed and action != "info" else ("normal" if enabled else "disabled")
+        if action == "info":
+            style = "tab"
+        uikit.button(rect, "", self.font.font, style)
+        icon = "demolish" if action == "demolish" else uikit.facility_icon(kind)
         cols = (c.WHITE, c.YELLOW, c.YELLOW if armed else c.LBLUE) if enabled else (c.GRAY,) * 3
         for i, line in enumerate(lines):
-            tw = self.font.text_width(line)
-            self._text(x + max(1, (w - tw) // 2), y + 2 + i * 12, line, cols[i])
+            tw = self.font.text_width(line) + (8 if i == 0 else 0)
+            lx = x + max(1, (w - tw) // 2)
+            if i == 0:
+                uikit.icon(icon, lx * c.UI_SCALE - 2, (y + 3) * c.UI_SCALE + 3)
+                lx += 8
+            self._text(lx, y + 3 + i * 11, line, cols[i])

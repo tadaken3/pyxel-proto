@@ -12,6 +12,7 @@ import text_ja as t
 from sim import goals, judging
 from view import gfx as ui
 from view import iso as isov
+from view import uikit
 from view.layout import Layout, hit
 from view.focus import Focus
 from view.manage import Manage
@@ -314,41 +315,46 @@ class MainView:
         return t.EMPTY_LOT if kind is None else t.FACILITIES[kind]
 
     def _draw_hud(self):
-        g, ox = self.game, self.lay.ox
-        ui.rect(0, 0, self.lay.w, c.HUD_H, c.NAVY)
+        g, ox, S = self.game, self.lay.ox, c.UI_SCALE
+        ui.rect(0, 0, self.lay.w, c.HUD_H, c.BLACK)
+        ui.line(0, c.HUD_H, self.lay.w, c.HUD_H, c.DBLUE)
         self._text(ox + 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.WHITE)
+        uikit.icon("coin", (ox + 60) * S, 7)
         self._text(ox + 68, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
+        uikit.icon("guest", (ox + 160) * S, 7)
         self._text(ox + 168, 2, t.HUD_GUESTS.format(guests=g.guests), c.WHITE)
-        rating = t.HUD_RATING.format(rating=g.rating)
-        self._text(ox + c.CORE_W - 3 - self.font.text_width(rating), 2, rating, c.YELLOW)
+        rating = f"{g.rating:.1f}"
+        rx = ox + c.CORE_W - 3 - self.font.text_width(rating)
+        uikit.icon("star", (rx - 8) * S, 7)
+        self._text(rx, 2, rating, c.YELLOW)
+        for i in range(3):  # これまでの最高のハット
+            uikit._hat((ox + 196 + i * 8) * S, 6, "gold" if i < g.best_hats else "ui1")
 
-    def _button(self, rect, label, col=c.DBLUE):
+    def _button(self, rect, label, style="normal"):
         x, y, w, h = rect
-        ui.rect(x, y + 1, w, h - 2, col)
-        ui.line(x, y + 1, x + w - 1, y + 1, c.LBLUE)
-        if label:
-            self._text(x + (w - self.font.text_width(label)) // 2, y + 3, label, c.WHITE)
+        uikit.button((x + 1, y + 2, w - 2, h - 3), label or "", self.font.font, style)
 
     def _draw_bar(self):
         lay = self.lay
         ui.rect(0, c.BAR_Y, lay.w, c.BAR_H, c.BLACK)
+        ui.line(0, c.BAR_Y, lay.w, c.BAR_Y, c.DBLUE)
         self._button(lay.btn_manage, t.BTN_MANAGE)
-        self._button(lay.btn_event, t.BTN_EVENT, c.DBLUE if self.game.can_hold_event() else c.NAVY)
+        self._button(lay.btn_event, t.BTN_EVENT, "normal" if self.game.can_hold_event() else "disabled")
         if self.game.has_2f:
-            self._button(lay.btn_floor, t.BTN_FLOOR[self.floor], c.PURPLE if self.floor else c.DBLUE)
+            self._button(lay.btn_floor, t.BTN_FLOOR[self.floor], "primary" if self.floor else "normal")
         else:
-            self._button(lay.btn_floor, t.BTN_ADD_FLOOR, c.NAVY)
+            self._button(lay.btn_floor, t.BTN_ADD_FLOOR, "disabled")
 
         x, y, w, h = lay.btn_speed
         if c.SPEEDS[self.speed_index] == 0:
-            self._button(lay.btn_speed, None, c.PURPLE)
-            ui.rect(x + 5, y + 5, 2, 7, c.WHITE)
-            ui.rect(x + 9, y + 5, 2, 7, c.WHITE)
-            self._text(x + 15, y + 3, t.BTN_PAUSED, c.WHITE)
+            self._button(lay.btn_speed, None, "primary")
+            ui.rect(x + 6, y + 6, 2, 6, c.WHITE)
+            ui.rect(x + 10, y + 6, 2, 6, c.WHITE)
+            self._text(x + 16, y + 3, t.BTN_PAUSED, c.WHITE)
         else:
             self._button(lay.btn_speed, None)
-            ui.tri(x + 7, y + 4, x + 7, y + 12, x + 13, y + 8, c.WHITE)
-            self._text(x + 19, y + 3, f"×{c.SPEEDS[self.speed_index]}", c.WHITE)
+            ui.tri(x + 8, y + 5, x + 8, y + 12, x + 14, y + 8, c.WHITE)
+            self._text(x + 20, y + 3, f"×{c.SPEEDS[self.speed_index]}", c.WHITE)
 
         mx, my, mw, _ = lay.msg_area
         g = self.game
@@ -375,9 +381,8 @@ class MainView:
         text = t.EVENTS[boost["name"]]
         tw = self.font.text_width(text)
         x = self.lay.ox + (c.CORE_W - tw) // 2
-        ui.rect(x - 4, c.HUD_H + 1, tw + 8, 13, c.RED)
-        ui.rectb(x - 4, c.HUD_H + 1, tw + 8, 13, c.WHITE)
-        self._text(x, c.HUD_H + 2, text, c.WHITE)
+        uikit.panel((x - 6, c.HUD_H + 2, tw + 12, 13), border="gold", bg="accent0")
+        self._text(x, c.HUD_H + 3, text, c.WHITE)
 
     def _draw_toast(self):
         if not self.message or ui.frame_count >= self.message_until:
@@ -388,8 +393,7 @@ class MainView:
         bottom_panel = (self.panel.is_open and self.panel.rect()[1] > c.HUD_H) or \
                        (self.focus.is_open and self.focus.rect()[1] > c.HUD_H)
         y = c.HUD_H + 16 if bottom_panel else c.BAR_Y - 15
-        ui.rect(x - 4, y - 1, tw + 8, 13, c.NAVY)
-        ui.rectb(x - 4, y - 1, tw + 8, 13, c.PINK)
+        uikit.panel((x - 6, y - 1, tw + 12, 13), border="pink")
         self._text(x, y, self.message, c.PINK)
 
     # --- 画面全体に重ねる知らせ（1 位 / 倒産 / ムシュランの発表 / エンディング）------
@@ -410,10 +414,7 @@ class MainView:
         g = self.game
         x, y, w, h = self._overlay_rect()
         good = self.overlay in ("win", "ceremony", "ending")
-        frame = c.YELLOW if good else c.RED
-        ui.rect(x, y, w, h, c.BLACK)
-        ui.rectb(x, y, w, h, frame)
-        ui.rectb(x + 2, y + 2, w - 4, h - 4, frame)
+        uikit.panel((x, y, w, h), border="gold" if good else "red")
         label = t.WIN_CONTINUE
         if self.overlay == "ceremony":
             self._draw_ceremony(x, y, w, h, self.overlay_data)
@@ -425,6 +426,7 @@ class MainView:
                 ui.rect(tx + 14, ty + 1, 3, 5, c.ORANGE)
                 ui.rect(tx + 5, ty + 10, 4, 4, c.ORANGE)
                 ui.rect(tx + 2, ty + 14, 10, 3, c.YELLOW)
+                ui.rect(tx + 2, ty + 1, 2, 6, c.WHITE)
                 title, sub = t.WIN_TITLE, t.WIN_SUB.format(business=t.BUSINESS[g.business])
             elif self.overlay == "ending":
                 title, sub = t.ENDINGS[self.overlay_data]
@@ -437,18 +439,12 @@ class MainView:
             cx = x + w // 2 + (12 if self.overlay == "win" else 0)
             self._text(cx - self.font.text_width(title) // 2, y + 12, title, c.YELLOW if good else c.PINK)
             self._text(cx - self.font.text_width(sub) // 2, y + 28, sub, c.WHITE)
-        bx, by, bw, bh = self._overlay_button()
-        ui.rect(bx, by, bw, bh, c.DBLUE)
-        ui.rectb(bx, by, bw, bh, c.LBLUE)
-        self._text(bx + (bw - self.font.text_width(label)) // 2, by + 4, label, c.WHITE)
+        uikit.button(self._overlay_button(), label, self.font.font, "primary" if good else "normal")
 
     @staticmethod
     def _hat(x, y, col):
-        """サウナハット（16×13）: 丸いフェルトの山と、広いつば。"""
-        ui.circ(x + 8, y + 5, 5, col)
-        ui.rect(x + 3, y + 5, 11, 5, col)
-        ui.rect(x, y + 10, 16, 3, col)
-        ui.pset(x + 8, y, c.WHITE if col == c.YELLOW else col)  # てっぺんのつまみ
+        """サウナハット（部品の座標で 16×13 の場所に、実際の画面の解像度で描く）。"""
+        uikit.big_hat(x * c.UI_SCALE, y * c.UI_SCALE, col == c.YELLOW)
 
     def _draw_ceremony(self, x, y, w, h, result):
         title = t.CEREMONY_TITLE.format(n=result["year"])
@@ -458,9 +454,8 @@ class MainView:
             ry = y + 22 + i * 12
             score = result["scores"][key]
             self._text(x + 8, ry, t.ASPECTS[key], c.WHITE)
-            ui.rect(x + 32, ry + 2, bar_w, 7, c.NAVY)
-            ui.rect(x + 32, ry + 2, bar_w * score // c.ASPECT_MAX, 7,
-                       c.YELLOW if score >= c.AWARD_ASPECT else c.LBLUE)
+            uikit.bar((x + 32, ry + 2, bar_w, 7), score / c.ASPECT_MAX,
+                      "gold" if score >= c.AWARD_ASPECT else "ui3")
             self._text(x + 36 + bar_w, ry, str(score), c.WHITE)
         self._text(x + 10, y + 84, t.CEREMONY_TOTAL.format(total=result["total"]), c.WHITE)
 

@@ -4,6 +4,8 @@ from view import gfx as pyxel
 
 import const as c
 import text_ja as t
+from view import iso as isov
+from view import uikit
 
 PANEL_H = 50
 
@@ -38,16 +40,17 @@ class Focus:
         pyxel.text(x, y, s, col, self.font)
 
     def _bar(self, x, y, value, col):
-        pyxel.rect(x, y, 100, 7, c.NAVY)
-        pyxel.rect(x, y, round(max(0, min(100, value))), 7, col)
+        uikit.bar((x, y, 100, 7), value / 100, col)
 
     def draw(self):
         if not self.is_open:
             return
         cu = self.customer  # 客の頭の上の目印はメイン画面が描く
         x, y, w, h = self.rect()
-        pyxel.rect(x, y, w, h, c.BLACK)
-        pyxel.rectb(x, y, w, h, c.LBLUE)
+        uikit.panel((x + 1, y, w - 2, h))
+        S = c.UI_SCALE  # 右はしに、その客の姿
+        pyxel.rect(x + w - 34, y + 6, 28, h - 12, c.NAVY)
+        isov.person((x + w - 20) * S, (y + h - 9) * S, cu.look, "stand", cu.skill == 2)
         self._text(x + 6, y + 3, f"{t.CUSTOMER_TYPES[cu.ctype]}（{t.SKILLS[cu.skill]}）", c.YELLOW)
         if cu.state == "leave" or cu.step >= len(cu.steps):
             self._text(x + 6, y + 14, t.FOCUS_LEAVING, c.WHITE)
@@ -58,7 +61,7 @@ class Focus:
             self._text(x + 110, y + 14, t.FOCUS_NEXT.format(next=nxt), c.LBLUE)
         label = t.FOCUS_TOTONOI if cu.ctype == "sauner" else t.FOCUS_SATISFACTION
         self._text(x + 6, y + 25, label, c.WHITE)
-        self._bar(x + 62, y + 27, cu.satisfaction, c.YELLOW if cu.satisfaction >= 100 else c.LIME)
+        self._bar(x + 62, y + 27, cu.satisfaction, "gold" if cu.satisfaction >= 100 else "lime")
         self._text(x + 168, y + 25, f"{min(100, round(cu.satisfaction))}%", c.WHITE)
         self._text(x + 6, y + 36, t.FOCUS_UNHAPPY, c.WHITE)
-        self._bar(x + 62, y + 38, cu.unhappy / c.UNHAPPY_LIMIT * 100, c.RED)
+        self._bar(x + 62, y + 38, cu.unhappy / c.UNHAPPY_LIMIT * 100, "red")
