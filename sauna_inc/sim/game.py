@@ -7,6 +7,7 @@ from sim import business as biz
 from sim import economy as eco
 from sim import facilities as fa
 from sim import goals
+from sim import judging
 from sim import location as loc
 from sim import review
 from sim.customer import Customer
@@ -52,6 +53,11 @@ class Game:
         self.loan = 0
         self.dirt = 0.0          # 汚れ 0〜100
         self.debt_months = 0     # 資金マイナスがつづいている月数
+        self.judgments = []      # ムシュランの発表の結果（年ごと。sim/judging.judge）
+        self.visits = []         # 今年の覆面調査員の点
+        self.fame = 1.0          # 受賞による来店の倍率（次の発表まで）
+        self.ending = ""         # 出したエンディングのキー（まだなら空）
+        self._schedule_inspections()
         self._refresh_candidates()
         self._reset_runtime()
 
@@ -115,7 +121,7 @@ class Game:
         a, b = const.RATING_ARRIVAL
         rate = const.ARRIVAL_PER_TICK * (a + b * self.rating) * sum(self.demand().values())
         rate *= loc.LOCATIONS[self.location]["season"][self.season]
-        return rate * self.boost_value("arrival")
+        return rate * self.boost_value("arrival") * self.fame
 
     def extra_price(self, fac):
         return fa.FACILITIES[fac.kind]["price"]
@@ -361,6 +367,37 @@ class Game:
             self._business = self.business
             self._emit(("business", 0, 0, self._business))
 
+    # --- ムシュラン -----------------------------------------------------
+    @property
+    def years_left(self):
+        """エンディングまでに残っている発表の回数（今年の分を含む）。"""
+        return max(0, const.DEADLINE_YEARS - len(self.judgments))
+
+    @property
+    def best_hats(self):
+        return max((r["hats"] for r in self.judgments), default=0)
+
+    def _schedule_inspections(self):
+        """今年、調査員が来る月を決め、今月来るなら時刻も決める。"""
+        self.inspections = sorted(self.rng.sample(range(const.INSPECTOR_MONTHS), const.INSPECTOR_VISITS))
+        self._plan_inspector()
+
+    def _plan_inspector(self):
+        due = self.month % 12 in self.inspections
+        self.inspector_tick = self.rng.randrange(const.TICKS_PER_MONTH // 2) if due else -1
+
+    def _close_year(self):
+        """冬の終わり: ムシュランの発表。5 回目のあとにエンディング。"""
+        result = judging.judge(self, self.visits)
+        self.judgments.append(result)
+        self.fame = judging.fame(result)
+        self.visits = []
+        self.events.append(("judging", 0, 0, len(self.judgments) - 1))
+        if not self.ending and len(self.judgments) >= const.DEADLINE_YEARS:
+            self.ending = judging.ending(self.judgments, self.funds)
+            self.events.append(("ending", 0, 0, self.ending))
+        self._schedule_inspections()
+
     # --- 進行 ---------------------------------------------------------
     def step(self):
         """1 ティック進める。月が替わったら True を返す。"""
@@ -372,7 +409,9 @@ class Game:
             self._in_step = False
 
     def _step(self):
-        if len(self.customers) < const.MAX_GUESTS and self.rng.random() < self.arrival_rate():
+        if self.tick == self.inspector_tick:  # 調査員は満員でも入ってくる
+            self._arrive(inspector=True)
+        elif len(self.customers) < const.MAX_GUESTS and self.rng.random() < self.arrival_rate():
             self._arrive()
         for customer in self.customers:
             customer.update(self)
@@ -398,14 +437,18 @@ class Game:
         self._close_month()
         if self.month % const.MONTHS_PER_SEASON == 0:
             self._close_season()
+        if self.month % 12 == 0:
+            self._close_year()
+        else:
+            self._plan_inspector()
         self.event_wait = max(0, self.event_wait - 1)
         self._random_event()
         return True
 
-    def _arrive(self):
+    def _arrive(self, inspector=False):
         demand = self.demand()
-        ctype = self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
-        customer = Customer(self.rng, ctype, self.world.kinds())
+        ctype = "sauner" if inspector else self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
+        customer = Customer(self.rng, ctype, self.world.kinds(), inspector)
         self.customers.append(customer)
         self.stats["arrived"] += 1
         self.stats[ctype] += 1
@@ -413,6 +456,9 @@ class Game:
 
     def _review(self, customer):
         self.stats["served"] += 1
+        if customer.inspector:
+            self.visits.append(judging.visit(customer, self.dirt))
+            self.events.append(("inspector", customer.x, customer.y, 0))
         customer.unhappy += self.dirt * const.DIRT_UNHAPPY
         self.dirt = min(100.0, self.dirt + const.DIRT_PER_CUSTOMER)
         fair = self.fair_price(customer.ctype)
@@ -471,6 +517,8 @@ class Game:
               "bath_temp", "loyly", "reviews", "review_keys", "sales", "history", "staff",
               "candidates", "loan", "dirt", "debt_months", "location", "has_2f", "rank",
               "season_served", "season_happy", "goal", "won", "event_wait")
+    # 版 6（M9）で足したもの。版 5 のセーブはこれらを初期値で読む
+    _SAVED_V6 = ("judgments", "visits", "fame", "ending", "inspections", "inspector_tick")
     _BOOSTS = ("aufguss", "cold_wave", "tv")
 
     @classmethod
@@ -485,8 +533,27 @@ class Game:
         except (TypeError, KeyError, ValueError):
             return False
 
+    @staticmethod
+    def _valid_judging(game):
+        try:
+            for r in game.judgments:
+                if set(r) != {"year", "scores", "total", "hats", "awards", "visits"}:
+                    return False
+                if set(r["scores"]) != set(judging.ASPECTS) or not 0 <= r["hats"] <= 3:
+                    return False
+                if not set(r["awards"]) <= set(judging.AWARDS):
+                    return False
+            for v in game.visits:
+                if set(v) != set(judging.ASPECTS[:4]):
+                    return False
+            return (all(type(m) is int and 0 <= m < 12 for m in game.inspections)
+                    and type(game.inspector_tick) is int and 0.5 <= game.fame <= 3
+                    and game.ending in ("",) + judging.ENDINGS)
+        except (TypeError, KeyError, AttributeError):
+            return False
+
     def to_dict(self):
-        data = {name: getattr(self, name) for name in self._SAVED}
+        data = {name: getattr(self, name) for name in self._SAVED + self._SAVED_V6}
         data["boost"] = dict(self.boost) if self.boost else None  # 開催中のイベントと残り時間
         data["version"] = const.SAVE_VERSION
         return data
@@ -494,12 +561,18 @@ class Game:
     @classmethod
     def from_dict(cls, data, seed=None):
         """壊れたデータや古い版のデータなら None を返す。"""
-        if not isinstance(data, dict) or data.get("version") != const.SAVE_VERSION:
+        if not isinstance(data, dict) or data.get("version") not in (5, const.SAVE_VERSION):
             return None
         game = cls(seed)
+        old = data["version"] == 5
         try:
-            for name in cls._SAVED:
+            for name in cls._SAVED + cls._SAVED_V6:
                 default = getattr(game, name)
+                if old and name in cls._SAVED_V6:
+                    if name in ("inspections", "inspector_tick"):  # 途中の年から始めるので、今年の調査を決め直す
+                        game.month = data["month"]
+                        game._schedule_inspections()
+                    continue
                 value = data[name]
                 if type(value) is not type(default):
                     if not (isinstance(default, float) and type(value) is int):
@@ -526,6 +599,8 @@ class Game:
         if set(game.staff) != set(const.STAFF_ROLES) or set(game.sales) != set(SALES_KEYS):
             return None
         if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):
+            return None
+        if not cls._valid_judging(game):
             return None
         game._reset_runtime()
         return game

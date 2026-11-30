@@ -1,4 +1,4 @@
-# SAUNA Inc.
+# THE SAUNA
 
 設計は [docs/sauna_inc_design.md](../docs/sauna_inc_design.md)。
 

@@ -1,11 +1,18 @@
 """立地をえらぶ画面。新しく店をひらくときに出る。"""
 
-import pyxel
+import math
+
+import pyxel as px
+
+from view import gfx as pyxel
 
 import const as c
 import text_ja as t
 from sim import location as loc
+from view import iso as isov
+from view import uikit
 from view.layout import hit
+from view.palette import C
 
 CARD_W, CARD_H, CARD_GAP = 60, 78, 3
 
@@ -36,7 +43,8 @@ class Select:
         pyxel.text(x + max(1, (w - self.font.text_width(s)) // 2), y, s, col, self.font)
 
     def draw(self):
-        pyxel.cls(c.NAVY)
+        S = c.UI_SCALE
+        pyxel.cls(C["ui4"])
         full = (self.ox, 0, c.CORE_W, 0)
         self._center(full, 4, t.SELECT_TITLE, c.YELLOW)
         for i, key in enumerate(loc.ORDER):
@@ -46,22 +54,69 @@ class Select:
             name, line1, line2 = t.LOCATIONS[key]
             open_ = loc.unlocked(key, self.best_rank)
             chosen = key == self.chosen
-            pyxel.rect(x, y, w, h, c.DBLUE if open_ else c.BLACK)
-            pyxel.rectb(x, y, w, h, c.YELLOW if chosen else (c.LBLUE if open_ else c.DBLUE))
-            self._center(rect, y + 4, name, c.WHITE if open_ else c.GRAY)
-            self._center(rect, y + 18, f"¥{info['rent']:,}/月", c.YELLOW if open_ else c.GRAY)
+            uikit.panel(rect, border="gold" if chosen else ("ui3" if open_ else "ui1"),
+                        bg="ui1" if chosen else "ui0")
+            thumb(isov.STAGE_BG.get(key, "mountain"), (x + 3) * S, (y + 3) * S, (w - 6) * S, 26 * S, open_)
+            self._center(rect, y + 31, name, c.WHITE if open_ else c.GRAY)
+            self._center(rect, y + 42, f"¥{info['rent']:,}/月", c.YELLOW if open_ else c.GRAY)
             if open_:
                 for k, part in enumerate(self._wrap(line1) + self._wrap(line2)):
-                    self._center(rect, y + 32 + k * 11, part, c.LBLUE)
+                    self._center(rect, y + 53 + k * 7, part, c.LBLUE)
             else:
-                self._center(rect, y + 38, f"{info['unlock']}位以内", c.PINK)
-                self._center(rect, y + 50, "で解放", c.PINK)
+                self._center(rect, y + 55, f"{info['unlock']}位以内", c.PINK)
+                self._center(rect, y + 64, "で解放", c.PINK)
         self._center(full, 132, t.SELECT_BEST.format(rank=self.best_rank), c.GRAY)
-        x, y, w, h = self._start()
-        pyxel.rect(x, y, w, h, c.PURPLE)
-        pyxel.rectb(x, y, w, h, c.YELLOW)
-        self._center(self._start(), y + 5, t.SELECT_START, c.WHITE)
+        uikit.button(self._start(), t.SELECT_START, self.font.font, "primary")
 
     def _wrap(self, text):
         """カードの幅（全角 5 字）で折り返す。"""
-        return [text[i:i + 5] for i in range(0, len(text), 5)]
+        return [text[i:i + 8] for i in range(0, len(text), 8)]
+
+
+def thumb(stage, X, Y, W, H, open_):
+    """カードの上の小さな景色（実際の画面の座標）。解放前は暗くする。"""
+    px.clip(X, Y, W, H)
+    horizon = Y + H * 2 // 3
+    if stage == "tokyo":
+        for yy in range(Y, horizon):
+            k = min(3, (yy - Y) * 4 // (horizon - Y))
+            px.line(X, yy, X + W, yy, C[("night0", "night1", "night2", "dusk")[k]])
+        bx = X
+        for i in range(12):
+            bw, bh = 10 + (i * 7) % 9, 14 + (i * 23) % 26
+            px.rect(bx, horizon - bh, bw, bh, C["bldg0" if i % 2 else "bldg1"])
+            for wy in range(horizon - bh + 3, horizon - 2, 5):
+                for wx in range(bx + 2, bx + bw - 2, 4):
+                    if (wx + wy + i) % 3 == 0:
+                        px.pset(wx, wy, C["win0"])
+            bx += bw + 1
+        px.rect(X, horizon, W, H, C["asph1"])
+    elif stage == "city":
+        for yy in range(Y, horizon):
+            px.line(X, yy, X + W, yy, C["day0" if yy < Y + H // 3 else "day1"])
+        for i in range(5):
+            hx = X + 4 + i * 23
+            px.rect(hx, horizon - 12, 16, 12, C["house0" if i % 2 else "house1"])
+            px.tri(hx - 2, horizon - 12, hx + 18, horizon - 12, hx + 8, horizon - 20, C["roof0" if i % 2 else "roof1"])
+            px.rect(hx + 5, horizon - 8, 4, 3, C["win1"])
+        px.rect(X, horizon, W, H, C["field0"])
+        px.rect(X, horizon, W, 3, C["road"])
+    else:
+        for yy in range(Y, horizon):
+            px.line(X, yy, X + W, yy, C["sky1" if yy < Y + H // 3 else "sky2"])
+        for xx in range(X, X + W):
+            h = 14 + 6 * math.sin((xx - X) / 11) + 3 * math.sin((xx - X) / 4)
+            px.line(xx, horizon - h, xx, horizon, C["haze1"])
+            if h > 18:
+                px.line(xx, horizon - h, xx, horizon - h + 2, C["snow"])
+        px.rect(X, horizon, W, H, C["meadow0"])
+        isov.tree(X + 14, horizon + 10, 0.5)
+        isov.tree(X + W - 16, horizon + 12, 0.6)
+    if not open_:  # 解放前: 1 行おきに暗くして錠前
+        for yy in range(Y, Y + H, 2):
+            px.line(X, yy, X + W, yy, C["ui0"])
+        cx, cy = X + W // 2, Y + H // 2
+        px.circb(cx, cy - 4, 5, C["muted"])
+        px.rect(cx - 7, cy - 2, 15, 11, C["muted"])
+        px.rect(cx - 1, cy + 2, 3, 4, C["ui0"])
+    px.clip()

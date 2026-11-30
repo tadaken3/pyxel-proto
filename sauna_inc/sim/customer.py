@@ -41,14 +41,18 @@ def _plan(rng, ctype, kinds):
 
 
 class Customer:
-    def __init__(self, rng, ctype, kinds):
+    def __init__(self, rng, ctype, kinds, inspector=False):
         self.ctype = ctype
         self.profile = c.CUSTOMER[ctype]
         self.skill = rng.choices((0, 1, 2), c.SKILL_WEIGHTS)[0]
+        self.inspector = inspector  # ムシュランの覆面調査員（見た目はふつうの客）
         self.look = rng.randrange(1 << 16)  # 見た目（髪と服の色）の種
         self.lane_y = rng.uniform(*c.LANE_Y)
         self.x, self.y = float(c.ENTRANCE_X), self.lane_y
         self.steps = _plan(rng, ctype, kinds)
+        if inspector:  # ガチ勢のサウナーとして、決まったセット数を回る
+            self.skill = 2
+            self.steps = ["reception"] + list(SET_STEPS) * c.INSPECTOR_SETS
         self.step = 0
         self.state = WALK
         self.path = []
@@ -62,6 +66,7 @@ class Customer:
         self.satisfaction = 0.0  # サウナーにとっては「ととのい度」
         self.unhappy = 0.0
         self.q_warm = self.q_water = 0.0
+        self.sets_log = []     # 終えたセットごとの (あたため, ひやし, やすみ) の質（審査用）
         self.bathed = set()    # 入ったお風呂の種類
         self.liked = set()     # 口コミでほめる候補（sim/review.py）
         self.wait_ticks = 0
@@ -226,6 +231,7 @@ class Customer:
     def _end_set(self, game, q_rest):
         """あたためる → ひやす → やすむ の 1 セットが終わった。"""
         q_water = self.q_water or c.SKIP_QUALITY  # 水風呂に入らずに休んだ
+        self.sets_log.append((self.q_warm, q_water, q_rest))
         before = self.satisfaction
         self.satisfaction += (c.TOTONOI_PER_SET * self.profile["set"]
                               * self.q_warm * q_water * q_rest)

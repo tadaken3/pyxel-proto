@@ -19,6 +19,7 @@ GOALS = (
     ("rank20", lambda g: g.rank <= 20, 30_000),
     ("floor2", lambda g: g.has_2f, 30_000),
     ("rank10", lambda g: g.rank <= 10, 50_000),
+    ("hat1", lambda g: g.best_hats >= 1, 50_000),
     ("rank1", lambda g: g.rank <= 1, 0),
 )
 

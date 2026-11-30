@@ -2,7 +2,7 @@
   "name": "sauna-inc",
   "version": "1.0.0",
   "private": true,
-  "description": "SAUNA Inc. の iOS アプリ化（Capacitor）",
+  "description": "THE SAUNA の iOS アプリ化（Capacitor）",
   "scripts": {
     "build:web": "bash tools/build_web.sh",
     "ios:prepare": "bash tools/build_web.sh && cap sync ios",
