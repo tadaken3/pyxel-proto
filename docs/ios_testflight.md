@@ -13,7 +13,8 @@ GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送�
 ① Apple 側の登録（済み）
 ② 配布用の証明書とプロファイルを作る（1 年に 1 回）
 ③ GitHub の Secrets に登録する
-④ プルリクエストに「testflight」ラベルを付ける → ビルドして TestFlight に届く
+④ main に変更が入る（プルリクエストのマージ）→ 自動でビルドして TestFlight に届く
+   マージ前に試したいときは、プルリクエストに「testflight」ラベルを付ける
 ⑤ iPhone の TestFlight アプリで入れて遊ぶ
 ```
 

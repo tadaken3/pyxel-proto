@@ -1,6 +1,7 @@
 # iOS アプリをビルドして TestFlight に送る。Mac は使わない。
 #
 # 動かし方（どれか）:
+#   - main に変更が入る（プルリクエストのマージなど）→ 自動で配信。ゲームやアプリに関わるファイルが変わったときだけ
 #   - プルリクエストに「testflight」ラベルを付ける
 #   - testflight- で始まるタグをプッシュする
 #   - （main に入ったあと）Actions タブの「Run workflow」
@@ -16,8 +17,19 @@ name: iOS TestFlight
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "testflight-*"
+    paths:
+      - "ios/**"
+      - "sauna_inc/**"
+      - "tools/build_web.sh"
+      - "tools/fetch_pyxel_web.sh"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.json"
+      - ".github/workflows/ios-testflight.yml"
   pull_request:
     types: [labeled]
 
