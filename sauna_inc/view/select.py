@@ -7,6 +7,7 @@ import pyxel as px
 from view import gfx as pyxel
 
 import const as c
+import device
 import text_ja as t
 from sim import location as loc
 from view import iso as isov
@@ -18,26 +19,64 @@ CARD_W, CARD_H, CARD_GAP = 80, 78, 4
 
 
 class Select:
-    def __init__(self, screen_w, font, best_rank, cleared=()):
+    PER_PAGE = 3  # 1 ページのカードの数。ステージが増えたら ◀ ▶ でめくる
+
+    def __init__(self, screen_w, font, best_rank, cleared=(), owned=None):
         self.w = screen_w
         self.ox = (screen_w - c.CORE_W) // 2
         self.font = font
         self.best_rank = best_rank
         self.cleared = list(cleared)  # 受賞したことのあるステージ
+        self.owned = device.owned_packs() if owned is None else frozenset(owned)  # 買った追加パック
         self.chosen = loc.ORDER[0]
+        self.page = 0
+
+    @property
+    def pages(self):
+        return (len(loc.ORDER) + self.PER_PAGE - 1) // self.PER_PAGE
+
+    def _shown(self):
+        """このページのステージ（カードの順）。"""
+        return loc.ORDER[self.page * self.PER_PAGE:(self.page + 1) * self.PER_PAGE]
 
     def _card(self, i):
         return self.ox + 6 + i * (CARD_W + CARD_GAP), 20, CARD_W, CARD_H
 
+    def _arrows(self):
+        return {"prev": (self.ox + 6, 106, 50, 20), "next": (self.ox + c.CORE_W - 56, 106, 50, 20)}
+
     def _start(self):
         return self.ox + 68, 106, 120, 20
 
+    def _restore(self):
+        return self.ox + c.CORE_W - 62, 130, 58, 12
+
+    def _lock(self, key):
+        return loc.lock_reason(key, self.cleared, self.owned)
+
     def tap(self, tx, ty):
         """「ここではじめる」が押されたら、えらんだステージを返す。（px はこのファイルでは pyxel のこと）"""
-        for i, key in enumerate(loc.ORDER):
-            if hit(self._card(i), tx, ty) and loc.unlocked(key, self.cleared):
+        if self.pages > 1:
+            arrows = self._arrows()
+            if hit(arrows["prev"], tx, ty):
+                self.page = (self.page - 1) % self.pages
+            elif hit(arrows["next"], tx, ty):
+                self.page = (self.page + 1) % self.pages
+        if loc.PACKS and hit(self._restore(), tx, ty):
+            device.restore_purchases()
+        for i, key in enumerate(self._shown()):
+            if not hit(self._card(i), tx, ty):
+                continue
+            lock = self._lock(key)
+            if lock is None:
                 self.chosen = key
+            elif lock == "purchase":  # 買っていない追加ステージ: 購入画面へ
+                device.request_purchase(loc.pack_of(key))
         return self.chosen if hit(self._start(), tx, ty) else None
+
+    def refresh_owned(self):
+        """購入や復元のあとに、買ったパックを読み直す（毎フレーム呼んでも軽い）。"""
+        self.owned = device.owned_packs() | self.owned
 
     def _center(self, rect, y, s, col):
         x, _, w, _ = rect
@@ -48,12 +87,15 @@ class Select:
         pyxel.cls(C["ui4"])
         full = (self.ox, 0, c.CORE_W, 0)
         self._center(full, 4, t.SELECT_TITLE, c.YELLOW)
-        for i, key in enumerate(loc.ORDER):
+        if loc.PACKS:
+            self.refresh_owned()
+        for i, key in enumerate(self._shown()):
             rect = self._card(i)
             x, y, w, h = rect
             info = loc.STAGES[key]
             name, line1, line2 = t.LOCATIONS[key]
-            open_ = loc.unlocked(key, self.cleared)
+            lock = self._lock(key)
+            open_ = lock is None
             chosen = key == self.chosen
             uikit.panel(rect, border="gold" if chosen else ("ui3" if open_ else "ui1"),
                         bg="ui1" if chosen else "ui0")
@@ -64,8 +106,15 @@ class Select:
                 for k, part in enumerate(self._wrap(line1) + self._wrap(line2)):
                     self._center(rect, y + 53 + k * 7, part, c.LBLUE)
             else:
-                self._center(rect, y + 55, t.SELECT_LOCKED[0], c.PINK)
-                self._center(rect, y + 64, t.SELECT_LOCKED[1], c.PINK)
+                lines = t.SELECT_PACK if lock == "purchase" else t.SELECT_LOCKED
+                col = c.YELLOW if lock == "purchase" else c.PINK
+                self._center(rect, y + 55, lines[0], col)
+                self._center(rect, y + 64, lines[1], col)
+        if self.pages > 1:
+            for name, (ax, ay, aw, ah) in self._arrows().items():
+                uikit.button((ax, ay, aw, ah), "◀" if name == "prev" else "▶", self.font.font, "normal")
+        if loc.PACKS:
+            uikit.button(self._restore(), t.SELECT_RESTORE, self.font.font, "normal")
         self._center(full, 132, t.SELECT_BEST.format(rank=self.best_rank), c.GRAY)
         uikit.button(self._start(), t.SELECT_START, self.font.font, "primary")
 
@@ -78,6 +127,7 @@ def thumb(stage, X, Y, W, H, open_):
     """カードの上の小さな景色（実際の画面の座標）。解放前は暗くする。"""
     px.clip(X, Y, W, H)
     horizon = Y + H * 2 // 3
+    stage = loc.STAGES[stage].get("scene", stage)  # 追加ステージは、どの景色の描き方を使うかを scene で指す
     if stage == "tokyo":
         for yy in range(Y, horizon):
             k = min(3, (yy - Y) * 4 // (horizon - Y))

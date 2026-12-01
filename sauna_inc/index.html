@@ -26,6 +26,14 @@
     }
     document.addEventListener("touchend", saunaResumeAudio, true);
     document.addEventListener("click", saunaResumeAudio, true);
+    // 追加パック（有料の追加ステージ）の窓口。ゲーム側は device.py の owned_packs / request_purchase から使う。
+    // いまは決済のプラグインを入れていないので、何も買っていない状態を返す。売るときに、ここを
+    // Capacitor の課金プラグイン（StoreKit）につなぐ: buy で購入画面を出し、買えたら owned に id を足す
+    window.saunaStore = window.saunaStore || {
+      owned: [],
+      buy: function (packId) {},
+      restore: function () {}
+    };
   </script>
   <script>
     // 画面をくっきり出す。Pyxel は下書きを CSS の単位の大きさで作るので、iPhone（1 単位 = 3px）では

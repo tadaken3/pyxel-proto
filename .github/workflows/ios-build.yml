@@ -54,6 +54,19 @@ jobs:
           npm run ios:prepare
           du -sh ios/App/App/public
 
+      - name: Swift のパッケージを取ってくる（GitHub からのダウンロードがときどき失敗するので、待ってやり直す）
+        run: |
+          set -o pipefail
+          for i in 1 2 3 4; do
+            if xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme App -derivedDataPath build 2>&1 | tail -n 20; then
+              exit 0
+            fi
+            echo "::warning::パッケージの取得に失敗しました（${i} 回目）。$(( i * 30 )) 秒待ってやり直します"
+            sleep $(( i * 30 ))
+          done
+          echo "::error::パッケージを 4 回取れませんでした（GitHub の混雑か障害）。しばらくして再実行してください"
+          exit 1
+
       - name: シミュレータ向けにビルドする（署名なし）
         run: |
           set -o pipefail

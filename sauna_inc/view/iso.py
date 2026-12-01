@@ -124,6 +124,7 @@ def tree(x, y, s=1.0, snow=False):
 def background(iso, stage, height, winter=False):
     W = iso.w
     horizon = 176
+    stage = loc.STAGES[stage].get("scene", stage)  # 追加ステージは、どの景色の描き方を使うかを scene で指す
     if stage == "tokyo":  # 夕暮れのビル街。車道は奥のビルの前だけ
         _bands(W, ("night0", "night1", "night2", "night3", "dusk"), 0, horizon)
         x, i = 0, 0

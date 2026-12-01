@@ -1375,3 +1375,23 @@ def test_building_starts_small_and_extends_to_the_right():
     assert g.width == loc.STAGES["tokyo"]["width"] and g.extend_cost() is None
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert g2.width == g.width
+
+
+def test_pack_stages_need_a_purchase(monkeypatch):
+    """追加パックのステージ: 受賞の順番に関係なく、パックを買っていれば遊べる。"""
+    stages = dict(loc.STAGES, onsen=dict(loc.STAGES["mountain"], pack="onsen", scene="mountain"))
+    monkeypatch.setattr(loc, "STAGES", stages)
+    monkeypatch.setattr(loc, "ORDER", tuple(stages))
+    monkeypatch.setattr(loc, "PACKS", {"onsen": dict(product="test.onsen")})
+    monkeypatch.setattr(rivals, "RIVALS", dict(rivals.RIVALS, onsen=rivals.RIVALS["mountain"]))  # ライバルも中身の一部
+    assert loc.lock_reason("onsen", []) == "purchase"
+    assert loc.lock_reason("onsen", [], owned={"onsen"}) is None
+    assert loc.lock_reason("city", [], owned={"onsen"}) == "clear"   # 本編の順番はそのまま
+    assert loc.lock_reason("mountain", ["city"]) is None
+    assert Game(1, "onsen").width == const.START_WIDTH               # 追加ステージでも遊べる
+
+
+def test_store_window_is_empty_without_a_plugin():
+    import device
+    assert device.owned_packs() == frozenset()
+    assert not device.request_purchase("nothing") and not device.restore_purchases()

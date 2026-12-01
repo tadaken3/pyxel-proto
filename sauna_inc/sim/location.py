@@ -1,6 +1,8 @@
 """ステージ（地域）: 建物の広さ・家賃・客層・季節の波・集客の経路・人の集まりやすさがちがう。
 
 東京 → 地方都市 → 山あい の順に解放する。前のステージでムシュランのハットか部門賞を 1 つ取ると次が開く。
+追加ステージ（有料の追加パック）は、ステージに "pack" を書き、PACKS に商品を登録する。
+パックのステージは、受賞の順番に関係なく、そのパックを買っていれば遊べる。
 """
 
 import const as c
@@ -24,6 +26,12 @@ STAGES = {
                      channels=dict(walk=0.0, word=0.5, sns=0.45, regular=0.05),
                      staff=(6, 2, 1), applicant=0.55, water=0.1, snow=0.25, outdoor=True),
 }
+# 追加パック: パックの id → 商品 id（App Store Connect の非消耗型の課金アイテム）。
+# ステージのデータはアプリの中に入れて配り、買った人だけ解放する（遊びの中身をあとからダウンロードしない）
+# 例: PACKS = {"onsen": dict(product="jp.tadaken3.thesauna.pack.onsen")}、STAGES["onsen"] = dict(..., pack="onsen")
+# 追加ステージの景色は、専用の描き方ができるまで scene で既存のステージの描き方を借りられる（scene="mountain" など）
+PACKS = {}
+
 ORDER = tuple(STAGES)
 OLD_NAMES = {"lake": "mountain", "station": "tokyo", "town": "city", "roadside": "city"}  # 版 7 より前の立地
 
@@ -32,10 +40,27 @@ def mix(stage):
     return dict(zip(TYPES, STAGES[stage]["mix"]))
 
 
-def unlocked(stage, cleared):
-    """cleared: 受賞したことのあるステージ。最初のステージはいつでもえらべる。"""
-    i = ORDER.index(stage)
-    return i == 0 or ORDER[i - 1] in cleared
+def pack_of(stage):
+    """そのステージが入っている追加パックの id。本編なら None。"""
+    return STAGES[stage].get("pack")
+
+
+def lock_reason(stage, cleared, owned=()):
+    """遊べない理由: None（遊べる）/ "clear"（前のステージで受賞していない）/ "purchase"（パックを買っていない）。
+
+    cleared: 受賞したことのあるステージ。owned: 買ったパックの id。
+    本編は 東京 → 地方都市 → 山あい の順。最初のステージはいつでもえらべる。
+    """
+    pack = pack_of(stage)
+    if pack is not None:
+        return None if pack in owned else "purchase"
+    base = [s for s in ORDER if pack_of(s) is None]
+    i = base.index(stage)
+    return None if i == 0 or base[i - 1] in cleared else "clear"
+
+
+def unlocked(stage, cleared, owned=()):
+    return lock_reason(stage, cleared, owned) is None
 
 
 def outdoor(stage, floor, side):
