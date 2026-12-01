@@ -1,10 +1,18 @@
 # iOS アプリがビルドできるか、シミュレータで起動するかを macOS のビルド機で確かめる。
 # 署名はしない（配信はしない）。Xcode Cloud に必要な Package.resolved もここで作って成果物に残す。
+# シミュレータでの起動とスクリーンショットは時間がかかる（ビルドの 6 倍ほど）ので、頼まれたときだけ:
+#   手動実行で screenshots にチェック、または PR に ios-screenshot ラベルを付ける
 name: iOS build check
 
 on:
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: "シミュレータで起動してスクリーンショットも撮る（4〜5 分かかる）"
+        type: boolean
+        default: false
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - "ios/**"
       - "sauna_inc/**"
@@ -88,6 +96,7 @@ jobs:
           echo "----- END Package.resolved -----"
 
       - name: シミュレータで起動してスクリーンショットを撮る
+        if: ${{ inputs.screenshots || contains(github.event.pull_request.labels.*.name, 'ios-screenshot') }}
         run: |
           UDID=$(xcrun simctl list devices available -j \
             | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']))")
@@ -108,6 +117,7 @@ jobs:
           grep -vE '^\s*$' shots/console.txt | cut -c1-300 | tail -n 80 || true
 
       - name: スクリーンショットの中身をログに出す（画像を開かずに確認できるように）
+        if: ${{ inputs.screenshots || contains(github.event.pull_request.labels.*.name, 'ios-screenshot') }}
         run: |
           python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
           python3 - <<'PY'
