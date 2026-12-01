@@ -565,13 +565,21 @@ class MainView:
             self._hat(rx + i * 20, y + 20, c.YELLOW if i < result["hats"] else c.NAVY)
         hats = t.CEREMONY_HATS.format(n=result["hats"]) if result["hats"] else t.CEREMONY_NO_HAT
         self._text(rx, y + 37, hats, c.YELLOW if result["hats"] else c.GRAY)
+        if "rank" in result:  # 全国順位と選出（11 月発表になる前の結果にはない）
+            self._text(rx, y + 48, t.CEREMONY_RANK.format(rank=f"{result['rank']:,}"), c.WHITE)
+            if result["selected"]:
+                self._text(rx, y + 58, t.CEREMONY_SELECTED, c.YELLOW)
+            else:
+                self._text(rx, y + 58, t.CEREMONY_NOT_SELECTED.format(n=f"{result['rank'] - c.SELECT_COUNT:,}"), c.GRAY)
+        top = y + 71 if "rank" in result else y + 50
         awards = result["awards"] or [None]
-        shown = awards[:5]  # 多いときは 5 つまで出して、残りはまとめる
+        room = 2 if "rank" in result else 5  # 多いときは入るだけ出して、残りはまとめる
+        shown = awards if len(awards) <= room + 1 else awards[:room]
         for i, key in enumerate(shown):
             text, col = (t.AWARDS[key], c.LIME) if key else (t.CEREMONY_NO_AWARD, c.GRAY)
-            self._text(rx, y + 50 + i * 9, text, col)
+            self._text(rx, top + i * 9, text, col)
         if len(awards) > len(shown):
-            self._text(rx, y + 50 + len(shown) * 9, t.CEREMONY_MORE.format(n=len(awards) - len(shown)), c.LIME)
+            self._text(rx, top + len(shown) * 9, t.CEREMONY_MORE.format(n=len(awards) - len(shown)), c.LIME)
 
     def _draw_panel(self, x, y, w, h, result):
         """審査員の協議: 5 人それぞれの推すハットの数・点・講評。まん中の審査員の推す数がハットになる。"""

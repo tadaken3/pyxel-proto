@@ -269,7 +269,8 @@ def test_full_shop_still_empties_out():
     for kind in ("loyly", "restaurant", "lounge", "shop"):
         add(g, kind)
     run(g, MONTH * 4)
-    g.inspections, g.inspector_tick = [], -1  # 覆面調査員も止める
+    g.inspections, g.inspector_tick = [], -1  # 覆面調査員も止める（発表のあとの予定も）
+    g._schedule_inspections = lambda: None
     saved, const.ARRIVAL_PER_TICK = const.ARRIVAL_PER_TICK, 0
     try:
         run(g, MONTH * 5)
@@ -728,10 +729,10 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
 from sim import judging  # noqa: E402
 
 
-def test_five_judges_visit_once_each_and_judging_comes_at_year_end():
+def test_five_judges_visit_once_each_and_judging_comes_in_november():
     g = G(11)
     seen = []
-    for _ in range(MONTH * 12):
+    for _ in range(MONTH * const.JUDGING_MONTH):
         g.step()
         seen += [e for e in g.events if e[0] in ("inspector", "judging")]
     kinds = [e[0] for e in seen]
@@ -742,6 +743,7 @@ def test_five_judges_visit_once_each_and_judging_comes_at_year_end():
     assert set(r["scores"]) == set(judging.ASPECTS)
     assert [p["judge"] for p in r["panel"]] == list(judging.JUDGE_KEYS)
     assert 0 <= r["hats"] <= 3 and g.visits == []
+    assert r["rank"] == judging.national_rank(r["total"]) and r["selected"] == (r["rank"] <= const.SELECT_COUNT)
     assert sorted(g.inspection_order) == sorted(judging.JUDGE_KEYS)
     assert g.years_left == const.DEADLINE_YEARS - 1
 
@@ -829,12 +831,21 @@ def test_ending_after_five_judgments_and_play_continues():
 
 
 def test_ending_branches():
-    def res(h):
-        return {"hats": h}
+    def res(h, selected=True):
+        return {"hats": h, "selected": selected}
     assert judging.ending([res(0), res(3)], 0) == "legend"
     assert judging.ending([res(1)], 0) == "listed"
-    assert judging.ending([res(0)], 10) == "local"
-    assert judging.ending([res(0)], -10) == "struggle"
+    assert judging.ending([res(3, False), res(0)], 0) == "listed"  # 選出とハット 3 個は同じ年に
+    assert judging.ending([res(2, False)], 10) == "local"           # ハットがあっても選出されなければ
+    assert judging.ending([res(0, False)], 10) == "local"
+    assert judging.ending([res(0, False)], -10) == "struggle"
+
+
+def test_national_rank_picks_eleven():
+    assert judging.national_rank(100) == 1 and judging.national_rank(30) == const.NATION_FACILITIES
+    ranks = [judging.national_rank(t) for t in range(40, 101)]
+    assert ranks == sorted(ranks, reverse=True)
+    assert judging.national_rank(80) > const.SELECT_COUNT >= judging.national_rank(86)
 
 
 def test_awards_bring_more_customers_next_year():

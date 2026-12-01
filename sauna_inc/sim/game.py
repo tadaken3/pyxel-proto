@@ -656,8 +656,15 @@ class Game:
         return max((r["hats"] for r in self.judgments), default=0)
 
     def _schedule_inspections(self):
-        """今年、調査員が来る月を決め、今月来るなら時刻も決める。"""
-        months = sorted(self.rng.sample(range(const.INSPECTOR_MONTHS), const.INSPECTOR_VISITS))
+        """次の発表までに調査員が来る月を決め、今月来るなら時刻も決める。
+
+        いまの月から、発表の 2 か月前まで（行列で長居しても、発表までに帰って協議できるように）。
+        """
+        now = self.month % 12
+        span = (const.JUDGING_MONTH - now - 1) % 12 + 1  # 発表までの月数（今月を含む）
+        cycle = [(now + i) % 12 for i in range(max(1, span - const.INSPECTOR_MARGIN))]
+        months = self.rng.sample(cycle, min(len(cycle), const.INSPECTOR_VISITS))
+        months.sort(key=cycle.index)
         order = list(judging.JUDGE_KEYS)
         self.rng.shuffle(order)
         self.inspections = months
@@ -669,7 +676,7 @@ class Game:
         self.inspector_tick = self.rng.randrange(const.TICKS_PER_MONTH // 2) if due else -1
 
     def _close_year(self):
-        """冬の終わり: ムシュランの発表。5 回目のあとにエンディング。"""
+        """11 月「ととのいの日」: ムシュランの発表。5 回目のあとにエンディング。"""
         result = judging.judge(self, self.visits)
         result["rivals"] = rivals.results(self.location, result["year"], self.rival_bonus)
         self.judgments.append(result)
@@ -732,7 +739,7 @@ class Game:
         self._close_month()
         if self.month % const.MONTHS_PER_SEASON == 0:
             self._close_season()
-        if self.month % 12 == 0:
+        if self.month % 12 == const.JUDGING_MONTH:
             self._close_year()
         else:
             self._plan_inspector()
@@ -934,7 +941,7 @@ class Game:
     def _valid_judging(game):
         try:
             for r in game.judgments:
-                if set(r) - {"rivals", "panel"} != {"year", "scores", "total", "hats", "awards", "visits"}:
+                if set(r) - {"rivals", "panel", "rank", "selected"} != {"year", "scores", "total", "hats", "awards", "visits"}:
                     return False
                 if not set(r["scores"]) <= set(judging.ASPECTS) or not 0 <= r["hats"] <= 3:
                     return False  # 観点が 5 つだったころの結果も読む
@@ -1058,6 +1065,7 @@ class Game:
         data["boost"] = dict(self.boost) if self.boost else None  # 開催中のイベントと残り時間
         data["version"] = const.SAVE_VERSION
         data["yen"] = 1  # お金が実物の桁（この印がないセーブは、読むときに置きかえる）
+        data["autumn"] = 1  # 発表が 11 月（この印がないセーブは、調査の月を決め直す）
         return data
 
     @classmethod
@@ -1111,6 +1119,8 @@ class Game:
             return None
         if money_old:
             game._money_to_real_yen()
+        if "autumn" not in data:  # 発表が冬の終わりだったころのセーブ
+            game._schedule_inspections()
         try:
             brand_ok = (set(game.brand) == set(const.START_BRAND)
                         and all(type(v) is int and 0 <= v < cls._BRAND_SIZES[k] for k, v in game.brand.items())

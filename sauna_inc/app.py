@@ -129,7 +129,7 @@ class App:
             if kind != "judging" or game.location in self.meta["cleared"]:
                 continue
             result = game.judgments[index]
-            if result["hats"] or result["awards"]:
+            if result["hats"] or result["awards"] or result.get("selected"):
                 self.meta["cleared"].append(game.location)
                 plat.save_meta(self.meta)
 

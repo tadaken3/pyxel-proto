@@ -331,15 +331,18 @@ JUDGE_COMMENTS = {  # 講評: (いちばん良い観点をほめる, 悪い観�
 CEREMONY_PANEL = "審査員の協議"
 CEREMONY_MORE = "ほか{n}賞"
 CEREMONY_PANEL_NOTE = "まん中の審査員の推す数がハットになる"
-CEREMONY_TITLE = "第{n}回 ムシュラン発表"
+CEREMONY_TITLE = "第{n}回ムシュラン　11月11日 ととのいの日"
 CEREMONY_TOTAL = "合計 {total}点"
 CEREMONY_HATS = "ハット {n}個！"
-CEREMONY_NO_HAT = "今年は選ばれず…"
+CEREMONY_NO_HAT = "ハットなし"
+CEREMONY_RANK = "全国 {rank}位 / 1.2万施設"
+CEREMONY_SELECTED = "今行くべき11施設に選出！"
+CEREMONY_NOT_SELECTED = "選出まで あと{n}施設"
 CEREMONY_NO_AWARD = "部門賞なし"
 ENDINGS = {  # (見出し, 一言)
     "legend": ("ハット3個 達成！", "あなたのサウナは、聖地になった"),
-    "listed": ("ムシュラン掲載店", "名店として、地図にのった"),
+    "listed": ("ムシュラン選出", "今行くべき11施設に選ばれた"),
     "local": ("みんなの町のサウナ", "賞はなくても、今日も客が来る"),
     "struggle": ("まだ道なかば", "ここから、もう一度"),
 }
-ENDING_NOTE = "5年がたちました。このまま続けられます"
+ENDING_NOTE = "5回目の発表が終わりました。このまま続けられます"

@@ -1,7 +1,7 @@
 """ムシュランの審査。Pyxel には依存しない。
 
 専門のちがう審査員 5 人が、年に 1 回ずつ覆面で来店し、自分の見る観点で採点する。
-冬の終わりに協議して、ハット 0〜3 個と部門賞を決める。
+毎年 11 月の「ととのいの日」に協議して、全国の順位（上位 11 施設が選出）、ハット 0〜3 個、部門賞を決める。
 
 - 観点（各 0〜ASPECT_MAX）: 熱 / 冷 / 休 / 湯 / 食 / 物 / 場 は審査員の体験から、個性は店の姿から
 - 審査員の点 = 自分の重みで観点をまとめた 80 点満点 ＋ 個性（20 点）。そこから推すハットの数を出す
@@ -92,6 +92,13 @@ def character(game):
     return min(c.ASPECT_MAX, points)
 
 
+def national_rank(total):
+    """合計点からの全国順位（1〜NATION_FACILITIES）。合計が同じなら同じ順位。"""
+    span = 100 - c.NATION_RANK_LOW
+    share = max(0.0, min(1.0, (100 - total) / span))
+    return max(1, min(c.NATION_FACILITIES, round(c.NATION_FACILITIES ** share)))
+
+
 def hats(total):
     return sum(total >= s for s in c.HAT_SCORES)
 
@@ -127,7 +134,9 @@ def _comment(spec, scores, offer):
 
 
 def judge(game, visits):
-    """発表の結果: {"year", "scores", "total", "hats", "awards", "visits", "panel"}。
+    """発表の結果: {"year", "scores", "total", "rank", "selected", "hats", "awards", "visits", "panel"}。
+
+    year は何回目の発表か。rank は全国順位、selected は上位 SELECT_COUNT に入ったか。
 
     panel は審査員ごとの {"judge", "points", "hats", "comment"}（来なかった審査員は 0 点）。
     """
@@ -162,9 +171,12 @@ def judge(game, visits):
                        ("food", "food"), ("goods", "goods")):
         if scores[key] >= c.AWARD_ASPECT:
             awards.append(award)
-    if game.year - 1 <= c.ROOKIE_YEARS and total >= c.ROOKIE_TOTAL:  # 発表は年が明けた直後に出る
+    number = len(game.judgments) + 1
+    if number <= c.ROOKIE_YEARS and total >= c.ROOKIE_TOTAL:
         awards.append("rookie")
-    return {"year": game.year - 1, "scores": scores, "total": total, "hats": hat_count,
+    rank = national_rank(total) if visits else c.NATION_FACILITIES
+    return {"year": number, "scores": scores, "total": total, "rank": rank,
+            "selected": rank <= c.SELECT_COUNT, "hats": hat_count,
             "awards": awards, "visits": len(visits), "panel": panel}
 
 
@@ -174,10 +186,13 @@ def fame(result):
 
 
 def ending(results, funds):
-    """5 年の結果からエンディングを決める（text_ja.ENDINGS のキー）。"""
-    best = max((r["hats"] for r in results), default=0)
-    if best >= 3:
+    """5 回の結果からエンディングを決める（text_ja.ENDINGS のキー）。
+
+    legend: 選出されてハット 3 個、listed: 選出された、それ以外は資金で local / struggle。
+    """
+    chosen = [r for r in results if r.get("selected")]
+    if any(r["hats"] >= 3 for r in chosen):
         return "legend"
-    if best >= 1:
+    if chosen:
         return "listed"
     return "local" if funds >= 0 else "struggle"
