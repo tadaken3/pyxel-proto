@@ -33,6 +33,7 @@ class MainView:
         self.font = font              # 部品用（gfx.UIFont）
         self.small = small_font       # 店の中の札（10px）
         self.lay = Layout(screen_w // c.UI_SCALE)
+        self.screen_w = screen_w
         self.iso = isov.Iso(screen_w, gw=game.width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
@@ -84,10 +85,32 @@ class MainView:
             self._tap_floor()
         elif not self.panel.is_open and not self._room_under(hx, hy) and self._pick_customer(hx, hy):
             self.selected = None  # 部屋の中をタップしたときは部屋を優先し、廊下の客だけえらぶ
+        elif self._on_extension(hx, hy):
+            self._tap_extend()
         else:
             self.focus.close()
             self._tap_floor_cell(hx, hy)
         return None
+
+    def _on_extension(self, hx, hy):
+        """建物の右どなりの、増築できる区画をタップしたか（1 階を見ていて、建てる枠を出していないとき）。"""
+        g = self.game
+        if self.floor != 0 or self.panel.place or g.extend_cost() is None:
+            return False
+        if not c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:
+            return False
+        px, py = self.iso.unplan(hx, hy)
+        cx, cy = px / c.CELL, py / c.CELL
+        return g.width <= cx < g.width + c.EXTEND_STEP and 0 <= cy < c.GRID_H
+
+    def _tap_extend(self):
+        g = self.game
+        cost = g.extend_cost()
+        self._close_panels()
+        if g.funds < cost:
+            self.flash(t.MSG_NO_FUNDS)
+        elif self._confirmed("extend", t.MSG_EXTEND_CONFIRM.format(n=c.EXTEND_STEP, cost=t.yen(cost))) and g.extend():
+            self.flash(t.MSG_EXTENDED)
 
     def _confirmed(self, name, prompt):
         """2 タップで確定するボタン。1 回目は確認を出して False、期限内の 2 回目で True。"""
@@ -215,6 +238,9 @@ class MainView:
             showing = self.message and ui.frame_count < self.message_until
             return self.manage.draw(self.message if showing else None)
         self._draw_scene()
+        if self.floor == 0 and not self.panel.place and self.game.extend_cost() is not None:
+            isov.draw_extension(self.iso, self.game.width, c.EXTEND_STEP,
+                                t.EXTEND_SIGN.format(cost=t.yen(self.game.extend_cost())), self.small)
         isov.steam(self.iso, self.game, self.floor)
         self._draw_guests()
         self._draw_broken()
@@ -245,6 +271,9 @@ class MainView:
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
         key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff,
                tuple(sorted(g.brand.items())), winter)
+        if self.iso.gw != g.width:  # 増築したら、建物が画面の真ん中に来るように描き直す
+            self.iso = isov.Iso(self.screen_w, gw=g.width)
+            self.scene_key = None
         if key != self.scene_key or self.scene is None:
             isov.draw_building(self.iso, g, self.floor, self.small)
             self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)

@@ -114,9 +114,12 @@ from sim import facilities as fa  # noqa: E402
 SAUNA, WATER, REST, RECEPTION = 1, 2, 3, 4  # 開業時の部屋の id
 
 
-def rich(seed=1):
-    g = G(seed)
+def rich(seed=1, stage="mountain"):
+    """お金持ちで、建物もステージの幅いっぱいまで増築した店。"""
+    g = G(seed, stage)
     g.funds = 10_000_000_000
+    while g.extend():
+        pass
     return g
 
 
@@ -129,6 +132,10 @@ def energy_cost(g):
 def add(g, kind, floor=0, side=None, w=None, d=None):
     """空いている場所に建てて、部屋の id を返す。"""
     spot = g.find_space(kind, floor, w, d, side)
+    while spot is None and g.extend_cost() is not None:  # 空きがなければ増築する
+        g.funds += g.extend_cost()
+        g.extend()
+        spot = g.find_space(kind, floor, w, d, side)
     assert spot is not None, kind
     room_id = g.build(kind, floor, spot[0], spot[1], w, d)
     assert room_id is not None, kind
@@ -137,17 +144,17 @@ def add(g, kind, floor=0, side=None, w=None, d=None):
 
 def test_build_costs_money_and_needs_funds_and_empty_space():
     g = G(1)
-    assert g.build("loyly", 0, 15, "up") is None   # 資金不足
+    assert g.build("loyly", 0, 5, "down") is None   # 資金不足
     g.funds = 25_000_000
-    assert g.build("loyly", 0, 3, "up") is None    # サウナ室と重なる
-    assert g.build("reception", 0, 15, "up") is None  # 建設メニューにないもの
-    assert g.build("loyly", 0, 22, "up") is None   # はみ出す
-    assert g.build("loyly", 0, 15, "up", 4, 6) is None  # 奥行きが廊下までに収まらない
-    room_id = g.build("loyly", 0, 15, "up")
+    assert g.build("loyly", 0, 2, "down") is None    # 受付と重なる
+    assert g.build("reception", 0, 5, "down") is None  # 建設メニューにないもの
+    assert g.build("loyly", 0, 10, "down") is None   # 建物からはみ出す（開業時の幅は 12 マス）
+    assert g.build("loyly", 0, 5, "down", 4, 6) is None  # 奥行きが手前の壁までに収まらない
+    room_id = g.build("loyly", 0, 5, "down")
     assert room_id and g.funds == 25_000_000 - const.GROUP * 0 - 22_500_000
     room = g.room(room_id)
     assert (room["kind"], room["level"], room["w"], room["d"]) == ("loyly", 1, 4, 2)
-    assert room["y"] + room["d"] == const.ZONES["up"][1]  # 廊下に面している
+    assert room["y"] == const.ZONES["down"][0]  # 廊下に面している
     assert g.world.by_id[room_id].kind == "loyly"
 
 
@@ -192,9 +199,11 @@ def test_expand_and_upgrade():
 
 def test_expand_goes_left_when_the_right_is_taken():
     g = rich()
-    # 水風呂（7〜9 列）の右には 1 列空けて外気浴（11〜）がある。右に 1 マスは広げられる
-    assert g.expand(WATER, "w") and g.room(WATER)["x"] == 7
-    assert g.expand(WATER, "w") and g.room(WATER)["x"] == 6  # 右がふさがったので左へ
+    rest = g.build("rest", 0, 6, "down", 3, 2)
+    g.build("shop", 0, 10, "down", 3, 2)
+    # 外気浴（6〜8 列）の右には 1 列空けて売店（10〜）がある。右に 1 マスは広げられる
+    assert g.expand(rest, "w") and g.room(rest)["x"] == 6
+    assert g.expand(rest, "w") and g.room(rest)["x"] == 5  # 右がふさがったので左へ
 
 
 def test_every_room_seats_inside_its_walls():
@@ -447,8 +456,9 @@ from sim import location as loc  # noqa: E402
 def test_second_floor_must_be_bought_before_building_upstairs():
     g = rich()
     assert g.build("bath", 1, 0, "up") is None
+    before = g.funds
     assert g.buy_second_floor() and not g.buy_second_floor()
-    assert g.funds == 10_000_000_000 - const.SECOND_FLOOR_COST
+    assert g.funds == before - const.SECOND_FLOOR_COST
     bath = g.build("bath", 1, 0, "up")
     assert bath and g.build("lounge", 1, 0, "down")
     assert g.world.by_id[bath].floor == 1
@@ -479,7 +489,9 @@ def test_customers_use_the_stairs_and_come_back_down():
 
 def test_stages_differ_in_width_rent_and_customers():
     tokyo, city, mountain = G(1, "tokyo"), G(1, "city"), G(1, "mountain")
-    assert tokyo.width < mountain.width < city.width
+    wide = {k: s["width"] for k, s in loc.STAGES.items()}  # 増築で広げられる幅
+    assert wide["tokyo"] < wide["mountain"] < wide["city"]
+    assert tokyo.width == city.width == const.START_WIDTH      # 開業時はどこも同じ
     assert tokyo.rent > city.rent > mountain.rent
     assert eco.monthly_costs(tokyo)["rent"] > eco.monthly_costs(mountain)["rent"]
     assert tokyo.demand()["worker"] > city.demand()["worker"] > mountain.demand()["worker"]
@@ -555,6 +567,7 @@ def test_snow_stops_customers_in_winter(monkeypatch):
 def test_old_location_saves_become_stages():
     g = G(1)
     data = json.loads(json.dumps(g.to_dict()))
+    del data["lot_width"]                       # 増築ができる前のセーブ
     for old, new in (("lake", "mountain"), ("town", "city"), ("roadside", "city")):
         data["location"] = old
         assert Game.from_dict(data).location == new
@@ -599,8 +612,9 @@ def test_aufguss_event_needs_staff_money_and_cooldown():
     assert not g.hold_event()                  # 熱波師がいない
     g.hire("aufguss")
     base = g.arrival_rate()
+    before = g.funds
     assert g.hold_event()
-    assert g.funds == 10_000_000_000 - const.AUFGUSS_EVENT["cost"]
+    assert g.funds == before - const.AUFGUSS_EVENT["cost"]
     assert g.arrival_rate() > base and g.boost_value("quality") > 0
     assert not g.hold_event()                  # 開催中
     run(g, MONTH + 1)
@@ -885,7 +899,7 @@ def test_queues_stay_inside_the_building():
     g = G(3, "tokyo")
     for _ in range(MONTH * 6):
         g.step()
-        right = loc.stairs_x(g.location)
+        right = loc.stairs_x(g.width)
         for fac in g.world.facilities:
             for i, _ in enumerate(fac.queue):
                 x, _ = fac.wait_point(i, 60, right)
@@ -1245,7 +1259,8 @@ def test_money_is_in_real_yen():
     attendants = 0.5 * 4 * 1_300 * 12 * 30                     # 4 部屋の係
     assert costs["wages"] == front + attendants
     cells = sum(r["w"] * r["d"] for r in g.rooms)             # 家賃は借りている広さに比例
-    assert costs["rent"] == loc.STAGES["tokyo"]["rent"] + loc.STAGES["tokyo"]["rent_cell"] * cells
+    base = loc.STAGES["tokyo"]["rent"] * g.width // loc.STAGES["tokyo"]["width"]  # 基本は建物の幅に比例
+    assert costs["rent"] == base + loc.STAGES["tokyo"]["rent_cell"] * cells
     assert 100_000 < costs["electric"] < 1_000_000
     run(g, MONTH)
     assert g.history[-1]["sales"]["bath"] % (g.price * const.GROUP) == 0  # 入浴料はグループの人数ぶん
@@ -1259,7 +1274,7 @@ def test_yen_is_easy_to_read():
 def test_utilities_follow_size_hours_and_settings():
     g = rich()
     base = eco.monthly_costs(g)
-    g.expand(SAUNA, "w")                                       # 設備を大きくすると、契約 kW と使う量が増える
+    assert g.expand(REST, "w")                                 # 設備を大きくすると、契約 kW と使う量が増える
     bigger = eco.monthly_costs(g)
     assert bigger["electric"] > base["electric"] and bigger["repair"] > base["repair"]  # 保守も増える
     g.change_hours(2)                                          # 24 時間営業は使う時間が 2 倍
@@ -1342,3 +1357,21 @@ def test_mountain_yard_is_outdoor_with_tent_sauna():
     assert not G(1, "city").world.by_id[G(1, "city").rooms[0]["id"]].outdoor
     base = judging.character(G(1))
     assert judging.character(g) >= base + 3 + 2   # テントサウナと森の外気浴は革新
+
+
+def test_building_starts_small_and_extends_to_the_right():
+    g = G(1, "tokyo")
+    assert g.width == const.START_WIDTH and max(r["x"] + r["w"] for r in g.rooms) <= g.width
+    rent0 = g.rent
+    cost = g.extend_cost()
+    assert cost == loc.STAGES["tokyo"]["extend"] * const.EXTEND_STEP
+    g.funds = cost - 1
+    assert not g.extend()                       # お金が足りない
+    g.funds = 10_000_000_000
+    assert g.extend() and g.width == const.START_WIDTH + const.EXTEND_STEP
+    assert g.rent > rent0                       # 建物が広いほど家賃の基本が上がる
+    while g.extend():
+        pass
+    assert g.width == loc.STAGES["tokyo"]["width"] and g.extend_cost() is None
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert g2.width == g.width

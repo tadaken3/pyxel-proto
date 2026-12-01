@@ -166,6 +166,9 @@ BTN_FLOOR = ("1F", "2F")
 BTN_ADD_FLOOR = "+2F"
 MSG_FLOOR_CONFIRM = "2階 5,000万円 もう一度"
 MSG_FLOOR_BUILT = "2階ができた！"
+EXTEND_SIGN = "＋増築 {cost}"
+MSG_EXTEND_CONFIRM = "右へ{n}マス増築 {cost} もう一度"
+MSG_EXTENDED = "建物を広げた！"
 
 EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！",
           "snow": "大雪で客足が止まった…", "rival": "ライバルのイベントに客足をとられ中"}

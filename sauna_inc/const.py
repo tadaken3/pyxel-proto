@@ -38,10 +38,12 @@ GROUP = 200  # 参考: ある銭湯で 1 日 230〜440 人（月 8,000〜9,000 �
 START_FUNDS = 12_500_000    # 開業したときの手元の資金
 START_RATING = 2.5
 FLOORS = 2
-START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。受付はとりこわせない
-    ("sauna", 0, 2, "up", 4, 3), ("water", 0, 7, "up", 3, 2), ("rest", 0, 11, "up", 4, 2),
-    ("reception", 0, 2, "down", 4, 2),
+START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。受付はとりこわせない。左から詰めて置く
+    ("sauna", 0, 0, "up", 4, 3), ("water", 0, 4, "up", 3, 2), ("rest", 0, 7, "up", 4, 2),
+    ("reception", 0, 0, "down", 4, 2),
 )
+START_WIDTH = 12   # 開業時の建物の幅（マス）。増築で右へ EXTEND_STEP マスずつ、ステージの幅まで広げられる
+EXTEND_STEP = 2
 
 SAVE_VERSION = 7
 

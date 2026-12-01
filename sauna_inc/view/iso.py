@@ -345,7 +345,7 @@ def draw_building(iso, game, floor, font):
         a = p(0, cy0 + 1.0, 30)
         pyxel.text(a[0] - 5, a[1] + 4, "ゆ", C["text"], font)
     if game.has_2f:  # 階段（廊下の右端）
-        sx = loc.stairs_x(game.location)
+        sx = loc.stairs_x(game.width)
         for k in range(4):
             iso.pbox(sx + k * 2.5, c.CORRIDOR_Y + 2, sx + k * 2.5 + 2.5, c.CORRIDOR_Y + c.CORRIDOR_H - 2, 0,
                      4 + k * 4, C["deck2"], C["deck0"], C["deck1"])
@@ -369,7 +369,7 @@ def _store_sign(iso, game, at, font):
     from view import uikit
     name = store_name(game.brand)
     tw = font.text_width(name)
-    x, y = at[0] - tw // 2 - 12, at[1]
+    x, y = at[0] - tw - 16, at[1]  # 左の壁から外へ張り出す（奥の壁の札とかさならないように）
     pyxel.rect(x - 2, y - 2, tw + 22, 16, C["line"])
     pyxel.rectb(x - 2, y - 2, tw + 22, 16, C["cedar1"])
     uikit.logo(x, y, 12, game.brand)
@@ -430,6 +430,23 @@ def _tent_back(iso, x0, y0, x1):
     pyxel.pset(cx + 2, cy - 18, C["stone2"])
 
 
+def draw_extension(iso, x0, step, label, font):
+    """建物の右どなりの、増築できる区画: 点線の枠と札。"""
+    col = C["gold"] if (pyxel.frame_count // 20) % 2 else C["cap"]
+    corners = [iso.p(x0, 0), iso.p(x0 + step, 0), iso.p(x0 + step, GD), iso.p(x0, GD)]
+    for k in range(4):
+        (ax, ay), (bx, by) = corners[k], corners[(k + 1) % 4]
+        n = max(1, int(math.hypot(bx - ax, by - ay) // 4))
+        for i in range(0, n, 2):  # 点線
+            pyxel.line(round(ax + (bx - ax) * i / n), round(ay + (by - ay) * i / n),
+                       round(ax + (bx - ax) * (i + 1) / n), round(ay + (by - ay) * (i + 1) / n), col)
+    sx, sy = iso.p(x0 + step / 2, GD / 2)
+    tw = font.text_width(label)
+    pyxel.rect(sx - tw // 2 - 3, sy - 6, tw + 6, 12, C["line"])
+    pyxel.rectb(sx - tw // 2 - 3, sy - 6, tw + 6, 12, col)
+    pyxel.text(sx - tw // 2, sy - 5, label, C["gold"], font)
+
+
 def draw_ghost(iso, x, y, w, d, ok):
     """建てる前の完成予想の枠。置けるなら緑、置けないなら赤。"""
     col = C["lime"] if ok else C["red"]
@@ -470,8 +487,8 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
         feet_y = sy + c.SPRITE - 1
         iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C["cedar4"], C["cedar2"], C["cedar1"], C["cedar0"])
     _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
-    if fac.side == "up":  # 奥の壁に温度の札。手前の部屋は手前の低い壁に
-        _sign(iso, (x0 + x1) / 2, y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
+    if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
+        _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
     else:
         _sign(iso, (x0 + x1) / 2, y1, 16, f"{fac.temp}℃", font, "fire1", "line")
 

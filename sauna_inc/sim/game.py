@@ -27,6 +27,7 @@ class Game:
         self.rng = random.Random(seed)
         self.location = location   # ステージ（sim/location.STAGES のキー）
         self.has_2f = False
+        self.lot_width = min(const.START_WIDTH, loc.STAGES.get(location, {}).get("width", const.START_WIDTH))
         self.buzz = const.START_BUZZ          # SNS の話題
         self.regulars = loc.STAGES.get(location, {}).get("regulars", const.START_REGULARS)  # 常連
         self.month_served = 0    # 今月に帰った客（常連の計算用）
@@ -65,7 +66,7 @@ class Game:
         self.hours = const.START_HOURS        # 営業時間（const.HOURS の何番目か）
         self.rules = dict(const.START_RULES)  # マナーのためのルール
         self.manners = const.START_MANNERS    # 店内の客のマナー（0〜100）
-        self.brand = dict(const.START_BRAND)  # 店名とロゴ（const.LOGO_* の何番目か）
+        self.brand = dict(const.START_BRAND, **loc.STAGES.get(location, {}).get("brand", {}))  # 店名とロゴ
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
         self.goods_sold = 0      # 今月売れたグッズ（ドリンクを除く。SNS の話題用）
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
@@ -125,9 +126,10 @@ class Game:
 
     @property
     def rent(self):
-        """月の家賃 = 基本（ロビー・廊下）＋ 部屋のマス数 × マスあたり。広げるほど高くなる。"""
+        """月の家賃 = 基本（ロビー・廊下。建物の幅に比例）＋ 部屋のマス数 × マスあたり。広げるほど高くなる。"""
         cells = sum(r["w"] * r["d"] for r in self.rooms)
-        return self.stage["rent"] + self.stage["rent_cell"] * cells
+        base = self.stage["rent"] * self.width / self.stage["width"]
+        return round(base / 1000) * 1000 + self.stage["rent_cell"] * cells
 
     @property
     def stage(self):
@@ -135,8 +137,23 @@ class Game:
 
     @property
     def width(self):
-        """建物の幅（マス）。ステージで決まる。"""
-        return self.stage["width"]
+        """建物のいまの幅（マス）。増築で広がる。"""
+        return self.lot_width
+
+    def extend_cost(self):
+        """右へ EXTEND_STEP マス増築する費用。もう広げられなければ None。"""
+        step = min(const.EXTEND_STEP, self.stage["width"] - self.lot_width)
+        return None if step <= 0 else self.stage["extend"] * step
+
+    def extend(self):
+        """建物を右へ増築する。"""
+        cost = self.extend_cost()
+        if cost is None or self.funds < cost:
+            return False
+        self.funds -= cost
+        self.lot_width = min(self.stage["width"], self.lot_width + const.EXTEND_STEP)
+        self._rooms_changed()
+        return True
 
     def channels(self):
         """集客の経路ごとの強さ（開業時のふつうの店で、どれもおよそ 1）。"""
@@ -767,7 +784,7 @@ class Game:
             ctype = judging.judge_spec(inspector)["ctype"]
         else:
             ctype = self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
-        customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.location),
+        customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.width),
                             const.POLICY_SKILLS[self.policy])
         self.customers.append(customer)
         self.stats["arrived"] += 1
@@ -937,7 +954,8 @@ class Game:
     _SAVED_V6 = ("judgments", "visits", "fame", "ending", "inspections", "inspector_tick")
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
-                 "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order")
+                 "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
+                 "lot_width")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -1125,6 +1143,10 @@ class Game:
             return None
         game.boost = dict(boost) if boost else None
         if game.location not in loc.STAGES or not 0 <= game.goal <= len(goals.GOALS):
+            return None
+        if "lot_width" not in data or old:  # 増築ができる前のセーブは、建物がステージの幅いっぱい
+            game.lot_width = game.stage["width"]
+        if not 0 < game.lot_width <= game.stage["width"]:
             return None
         if not game._valid_rooms():
             return None

@@ -83,8 +83,10 @@ def cost_of(game, action):
     if kind == "build":
         w, d = (action[2], action[3]) if len(action) > 2 else (None, None)
         floor = action[4] if len(action) > 4 else 0
-        if floor and not game.has_2f or game.find_space(action[1], floor, w, d) is None:
+        if floor and not game.has_2f:
             return None
+        if game.find_space(action[1], floor, w, d) is None:  # 空きがなければ、まず増築（できなければあきらめる）
+            return None if floor or game.extend_cost() is None else game.extend_cost()
         return game.build_cost(action[1], w, d)
     if kind in ("wide", "deep", "up", "demolish"):
         room = first_room(game, action[1])
@@ -96,8 +98,10 @@ def cost_of(game, action):
             return game.upgrade_cost(room["id"])
         return game.expand_cost(room["id"], "w" if kind == "wide" else "d")
     if kind == "need":
-        if action[1] in game.kinds or game.find_space(action[1]) is None:
+        if action[1] in game.kinds:
             return None
+        if game.find_space(action[1]) is None:
+            return game.extend_cost()
         return game.build_cost(action[1])
     if kind == "hire" and (game.staff[action[1]] or game.candidates[action[1]] is None):
         return None  # 応募者がいなければ飛ばす（いつまでも待たない）
@@ -125,6 +129,9 @@ def do(game, action):
         w, d = (action[2], action[3]) if len(action) > 2 else (None, None)
         floor = action[4] if len(action) > 4 else 0
         spot = game.find_space(action[1], floor, w, d)
+        if spot is None:  # 増築して、次の機会に建てる
+            game.extend()
+            return False
         return spot is not None and game.build(action[1], floor, spot[0], spot[1], w, d) is not None
     if kind in ("wide", "deep", "up", "demolish"):
         room_id = first_room(game, action[1])["id"]
