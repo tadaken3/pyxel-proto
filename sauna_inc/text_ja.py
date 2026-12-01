@@ -2,11 +2,24 @@
 
 SEASONS = ("春", "夏", "秋", "冬")
 
+
+def yen(v):
+    """金額を読みやすく: 1 万円未満は「¥8,000」、1 億円未満は「1,250万円」「3.5万円」、それ以上は「1.2億円」。"""
+    sign, a = ("-" if v < 0 else ""), abs(int(v))
+    if a >= 100_000_000:
+        return f"{sign}{a / 100_000_000:.1f}".rstrip("0").rstrip(".") + "億円"
+    if a >= 10_000:
+        man = a / 10_000
+        text = f"{man:,.0f}" if man >= 100 else f"{man:.1f}".rstrip("0").rstrip(".")
+        return f"{sign}{text}万円"
+    return f"{sign}¥{a:,}"
+
 # 施設: (名前, 操作バーに出す一言, 増設の名前)
 FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げるときの名前)
     "reception": ("受付", "入浴料をうけとる", "券売機"),
     "sauna": ("サウナ室", "奥行き＝ひな壇の段数", "ストーブ強化"),
     "loyly": ("ロウリュサウナ", "熱波でととのう", "ストーブ強化"),
+    "tent": ("テントサウナ", "屋外だけ・薪", "テント新調"),
     "water": ("水風呂", "ひやす", "チラー強化"),
     "rest": ("外気浴", "やすませる", "イス新調"),
     "bath": ("内湯", "お風呂の基本", "湯質改善"),
@@ -39,7 +52,7 @@ BUSINESS = {
 }
 
 HUD_YEAR = "{year}年目 {season}"
-HUD_FUNDS = "資金 ¥{funds:,}"
+HUD_FUNDS = "資金 {funds}"
 HUD_GUESTS = "客{guests}"
 HUD_RATING = "★{rating:.1f}"
 
@@ -47,7 +60,7 @@ BTN_MANAGE = "経営"
 BTN_EVENT = "イベント"
 BTN_PAUSED = "停止"
 
-POP_PAY = "+¥{amount:,}"
+POP_PAY = "+{amount}"
 POP_TOTONOU = "ととのった！"
 
 MSG_NOT_YET = "まだ使えません"
@@ -58,7 +71,7 @@ MSG_DEMOLISHED = "とりこわした"
 MSG_BUSINESS = "業態が{name}に！"
 MSG_CANNOT_DEMOLISH = "受付はこわせません"
 
-CARD_PRICE = "¥{cost:,}"
+CARD_PRICE = "{cost}"
 CARD_CAPACITY = "定員{n}"
 CARD_LEVEL = "Lv{level} 定員{n}"
 CARD_CONFIRM = "もう一度タップ"
@@ -77,11 +90,11 @@ SETTINGS = (  # (設定の名前, 表示名)
     ("bath_temp", "お風呂"),
     ("loyly", "ロウリュ"),
 )
-FMT_PRICE = "¥{v:,}"
+FMT_PRICE = "¥{v:,}"  # 入浴料（1 人）
 FMT_TEMP = "{v}℃"
 FMT_LOYLY = "{v}分ごと"
 LOYLY_OFF = "なし"
-FAIR_HINT = "目安{v:,}"
+FAIR_HINT = "目安¥{v:,}"
 REVIEW_LABEL = "口コミ"
 REVIEW_NONE = "まだ口コミがありません"
 COMPLAINT_LABEL = "多い不満: {text}"
@@ -100,16 +113,22 @@ COMMENTS = {
 PL_TITLE = "先月の損益"
 PL_NONE = "月末に最初の決算が出ます"
 PL_SALES = (("bath", "入浴料"), ("meal", "食事"), ("shop", "売店"))
-PL_COSTS = (("wages", "人件費"), ("utility", "光熱費"), ("rent", "家賃・維持"), ("repay", "返済"))
+PL_COSTS = (("wages", "人件費"), ("electric", "電気代"), ("gas", "ガス・薪代"), ("water", "水道代"),
+            ("rent", "家賃"), ("repair", "修繕費"), ("supplies", "消耗品・雑費"), ("repay", "返済"))
+CARD_REPAIR = "修繕する"
+CARD_WEAR = "傷み {v}%"
+MSG_REPAIRED = "{name}を修繕した！"
+MSG_WORN = "{name}が故障 -{cost}"
+PL_GUESTS = "来店 {n:,}人（1日{d:,}人）"
 PL_PROFIT = "利益"
-PL_THIS_MONTH = "今月 ¥{v:,}"
+PL_THIS_MONTH = "今月 {v}"
 
 ROLES = {"aufguss": "熱波師", "front": "受付", "clean": "清掃", "cook": "調理"}
 STAFF_LEVEL = "Lv{level}"
 STAFF_MORALE = "やる気"
-STAFF_ASK = "希望{v}"
+STAFF_ASK = "希望¥{v:,}"
 STAFF_VACANT = "（空き）"
-STAFF_CANDIDATE = "応募 Lv{level} 希望¥{ask:,}"
+STAFF_CANDIDATE = "応募 Lv{level} 時給¥{ask:,}"
 BTN_HIRE = "やとう"
 BTN_TRAIN = "研修"
 BTN_TRAIN_MAX = "最高"
@@ -124,8 +143,8 @@ BANK_MONTHLY = "毎月の返済"
 BANK_NOTE_1 = "利息は月1%。残高の5%ずつ返します。"
 BANK_NOTE_2 = "資金マイナスが3か月つづくと倒産。"
 BANK_DEBT = "いま{n}か月め！"
-BTN_BORROW = "かりる +¥50,000"
-BTN_REPAY = "かえす -¥50,000"
+BTN_BORROW = "かりる +1,000万円"
+BTN_REPAY = "かえす -1,000万円"
 MSG_LOAN_LIMIT = "上限までかりています"
 MSG_NO_LOAN = "かえせません"
 
@@ -145,16 +164,19 @@ FOCUS_UNHAPPY = "不満"
 BAR_RANK = "{business} {rank}位"
 BTN_FLOOR = ("1F", "2F")
 BTN_ADD_FLOOR = "+2F"
-MSG_FLOOR_CONFIRM = "2階 ¥200,000 もう一度"
+MSG_FLOOR_CONFIRM = "2階 5,000万円 もう一度"
 MSG_FLOOR_BUILT = "2階ができた！"
+EXTEND_SIGN = "＋増築 {cost}"
+MSG_EXTEND_CONFIRM = "右へ{n}マス増築 {cost} もう一度"
+MSG_EXTENDED = "建物を広げた！"
 
 EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！",
           "snow": "大雪で客足が止まった…", "rival": "ライバルのイベントに客足をとられ中"}
-MSG_EVENT_CONFIRM = "イベント ¥20,000 もう一度"
+MSG_EVENT_CONFIRM = "イベント 100万円 もう一度"
 MSG_EVENT_NO_STAFF = "熱波師がいません"
 MSG_EVENT_WAIT = "あと{n}か月は開けません"
 MSG_EVENT_BUSY = "いまはイベント中です"
-MSG_BREAKDOWN = "設備故障 -¥{cost:,}"
+MSG_BREAKDOWN = "設備故障 -{cost}"
 MSG_RANK_UP = "{old}位 → {new}位！"
 MSG_RANK_DOWN = "{old}位 → {new}位…"
 MSG_RANK_SAME = "ランキング {new}位"
@@ -174,16 +196,32 @@ GOALS = {  # 操作バーに出す。全角 10 字まで
     "rank1": "人気1位をめざそう",
 }
 MSG_GOAL = "目標達成！"
-MSG_GOAL_REWARD = "目標達成！+¥{reward:,}"
+MSG_GOAL_REWARD = "目標達成！+{reward}"
 
 LOCATIONS = {  # ステージ: (名前, 特徴 1, 特徴 2)
     "tokyo": ("東京", "通りすがりが多い", "狭くて家賃が高い"),
-    "city": ("地方都市", "家族と常連の店", "広くて家賃は中くらい"),
+    "city": ("地方都市", "街の銭湯を継ぐ", "地元の常連が頼り"),
     "mountain": ("山あい", "SNSが頼り", "天然水・人手不足"),
 }
 SELECT_TITLE = "どこに店をひらく？"
-SELECT_RENT = "家賃 ¥{rent:,}"
+SELECT_RENT = "家賃 {rent}/月"
 SELECT_LOCKED = ("前のステージで", "受賞すると解放")
+SELECT_PACK = ("追加ステージ", "タップで購入")   # 有料の追加パックで、まだ買っていないステージ
+SELECT_RESTORE = "購入を復元"
+# --- シェア -----------------------------------------------------------------
+BTN_SHARE = "お店をシェア"
+SHARE_NOTE = "お店の絵と成績を SNS に"
+MSG_SHARED = "シェアの画面をひらいた"
+MSG_SHARE_SAVED = "画像を保存した"
+MSG_SHARE_FAILED = "シェアできなかった"
+SHARE_RANK = "ムシュラン全国{rank}位"
+SHARE_SELECTED = "（今行くべき11施設）"
+SHARE_HATS = " ハット{n}個"
+SHARE_RATING = "★{rating}"
+SHARE_LINE = "{stage} {year}年目  {result}"
+SHARE_TAG = "#THESAUNA"
+SHARE_TEXT = "サウナ経営ゲーム『THE SAUNA』で「{name}」を経営中！ {stage}・{year}年目 {result} #THESAUNA #サウナ"
+PACKS = {}  # 追加パックの名前（sim/location.PACKS と同じ id）
 SELECT_BEST = "最高順位 {rank}位"
 MSG_VIRAL = "SNSでバズった！"
 STAFF_NO_APPLICANT = "今月は応募なし"
@@ -221,8 +259,8 @@ RULE_HINTS = {  # 右に出す、代わりに失うもの
 POLICY_HINTS = ("客は多い・マナーは悪い", "", "客は少ない・高くても納得")
 HOURS_HINTS = ("", "仕事帰り増・給料割増", "仮眠代・掃除できない")
 MANNERS_LABEL = "マナー {v}"
-MSG_STOVE = "{name}のストーブが故障 -¥{cost:,}"
-MSG_NOISE = "近所から苦情 -¥{cost:,}"
+MSG_STOVE = "{name}のストーブが故障 -{cost}"
+MSG_NOISE = "近所から苦情 -{cost}"
 BROKEN = "故障中"
 
 # --- M12: サウナ室のつくり込み ---------------------------------------------
@@ -245,8 +283,8 @@ LOGO_FRAMES = ("丸", "四角", "のれん")
 BRAND_PARTS = (("mark", "マーク"), ("color", "色"), ("frame", "枠"), ("name_a", "店名 前"), ("name_b", "店名 後"))
 GOODS_NAMES = {"hat": "サウナハット", "tshirt": "Tシャツ", "towel": "タオル", "drink": "ドリンク"}
 GOODS_STOCK = "在庫{n}"
-GOODS_PRICE = "売値¥{v:,}"
-BTN_ORDER = "{n}個 ¥{cost:,}"
+GOODS_PRICE = "売値¥{v:,}"  # 1 個
+BTN_ORDER = "{n:,}個 {cost}"
 GOODS_FULL = "在庫いっぱい"
 GOODS_NOTE = "売店で売れる。在庫には保管代"
 MSG_ORDERED = "{name}を発注した！"
@@ -278,23 +316,56 @@ GAME_TITLE = "THE SAUNA"
 BAR_DEADLINE = "ムシュラン あと{n}回"
 BAR_DEADLINE_LAST = "最後の審査の年！"
 MSG_INSPECTOR = "…あの客、メモを取っていたような"
-ASPECTS = {"heat": "熱", "cold": "冷", "rest": "休", "place": "場", "character": "個性"}
+ASPECTS = {"heat": "熱", "cold": "冷", "rest": "休", "bath": "湯", "food": "食", "goods": "物",
+           "hosp": "接客", "fun": "楽しさ", "place": "場", "character": "革新"}
+ASPECTS_SHORT = dict(ASPECTS, hosp="接", fun="楽", character="革")  # ライバルの表の見出し
 AWARDS = {  # 部門賞（料理と映画の賞のもじり）
     "bib": "ビブ・ロウリュ",
     "stove": "ゴールデン・ストーブ賞",
     "cold": "金冷し賞",
     "towel": "ブルータオル賞",
+    "bath": "名湯賞",
+    "food": "金のおたま賞",
+    "goods": "ナイス・グッズ賞",
+    "hosp": "おもてなし賞",
+    "fun": "エンタメ賞",
     "rookie": "新人賞",
 }
-CEREMONY_TITLE = "第{n}回 ムシュラン発表"
+JUDGES = {  # ムシュランの審査員（名前は架空）
+    "hot": "熱の審査員 火野",
+    "totonoi": "ととのいの審査員 森",
+    "yu": "湯の審査員 湯川",
+    "meshi": "食の審査員 皿井",
+    "mono": "物の審査員 品田",
+}
+JUDGE_COMMENTS = {  # 講評: (いちばん良い観点をほめる, 悪い観点に注文, ふつう)
+    "high": {"heat": "熱は申し分ない", "cold": "水風呂は文句なし", "rest": "外気浴で深くととのえた",
+             "bath": "湯めぐりが見事", "food": "サ飯が絶品", "goods": "グッズが欲しくなる",
+             "hosp": "気配りが行き届く", "fun": "アウフグースに沸いた", "place": "清潔で静か"},
+    "low": {"heat": "熱がもう一歩", "cold": "水風呂がぬるい", "rest": "休める場所が足りない",
+            "bath": "お風呂がさびしい", "food": "料理がもう一歩", "goods": "売店がさびしい",
+            "hosp": "待たされすぎた", "fun": "もうひと盛り上がり", "place": "混雑とマナーが気になる"},
+    "none": {"heat": "サウナがないとは", "cold": "水風呂がほしい", "rest": "休む場所がほしい",
+             "bath": "お風呂があれば推せた", "food": "食事処があれば推せた", "goods": "売店があれば推せた",
+             "hosp": "", "fun": "", "place": ""},
+    "mid": "悪くない。次に期待",
+    "absent": "今年は来られなかった",
+}
+CEREMONY_PANEL = "審査員の協議"
+CEREMONY_MORE = "ほか{n}賞"
+CEREMONY_PANEL_NOTE = "まん中の審査員の推す数がハットになる"
+CEREMONY_TITLE = "第{n}回ムシュラン　11月11日 ととのいの日"
 CEREMONY_TOTAL = "合計 {total}点"
 CEREMONY_HATS = "ハット {n}個！"
-CEREMONY_NO_HAT = "今年は選ばれず…"
+CEREMONY_NO_HAT = "ハットなし"
+CEREMONY_RANK = "全国 {rank}位 / 1.2万施設"
+CEREMONY_SELECTED = "今行くべき11施設に選出！"
+CEREMONY_NOT_SELECTED = "選出まで あと{n}施設"
 CEREMONY_NO_AWARD = "部門賞なし"
 ENDINGS = {  # (見出し, 一言)
     "legend": ("ハット3個 達成！", "あなたのサウナは、聖地になった"),
-    "listed": ("ムシュラン掲載店", "名店として、地図にのった"),
+    "listed": ("ムシュラン選出", "今行くべき11施設に選ばれた"),
     "local": ("みんなの町のサウナ", "賞はなくても、今日も客が来る"),
     "struggle": ("まだ道なかば", "ここから、もう一度"),
 }
-ENDING_NOTE = "5年がたちました。このまま続けられます"
+ENDING_NOTE = "5回目の発表が終わりました。このまま続けられます"

@@ -19,6 +19,7 @@ CLOSE_W = 20
 BRAND_ROW = 14
 GOODS_ROW = 24
 ROW_H = 16
+PL_ROW = 8   # 損益の 1 行（売上 3 行・費用 8 行・利益を 1 画面に収める）
 STAFF_ROW_H = 27
 TOP = c.HUD_H + 2
 
@@ -30,6 +31,7 @@ class Manage:
         self.tab = 0
         self.armed = None  # 2 タップで確定するボタン（研修・解雇）のうち、1 回押されたもの
         self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
+        self.share_requested = False  # 「お店をシェア」が押された（MainView が見て、閉じてから画像を作る）
         self.sound_changed = False
 
     def open(self):
@@ -46,7 +48,7 @@ class Manage:
     def _other_buttons(self):
         x = self.lay.ox
         return {"bgm": (x + 150, TOP + 2, 60, 18), "se": (x + 150, TOP + 24, 60, 18),
-                "title": (x + 58, TOP + 76, 140, 22)}
+                "share": (x + 58, TOP + 46, 140, 20), "title": (x + 58, TOP + 70, 140, 20)}
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
@@ -192,7 +194,7 @@ class Manage:
             if cost is None:
                 self._button(self._order_button(row), t.GOODS_FULL, enabled=False)
             else:
-                label = t.BTN_AGAIN if armed else t.BTN_ORDER.format(n=info["lot"], cost=cost)
+                label = t.BTN_AGAIN if armed else t.BTN_ORDER.format(n=info["lot"], cost=t.yen(cost))
                 self._button(self._order_button(row), label, cost <= g.funds, armed)
         self._text(ox + 132, TOP + 2 + 4 * GOODS_ROW, t.GOODS_NOTE, c.GRAY)
 
@@ -204,6 +206,8 @@ class Manage:
         elif hit(b["se"], px, py):
             audio.se_on = not audio.se_on
             self.sound_changed = True
+        elif hit(b["share"], px, py):
+            self.share_requested = True
         elif hit(b["title"], px, py):
             self.to_title = True
 
@@ -274,7 +278,7 @@ class Manage:
         pyxel.line(0, c.HUD_H, self.lay.w, c.HUD_H, c.DBLUE)
         self._text(ox + 3, 2, t.MENU_TITLE, c.WHITE)
         uikit.icon("coin", (ox + 76) * c.UI_SCALE, 6)
-        self._text(ox + 84, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
+        self._text(ox + 84, 2, t.HUD_FUNDS.format(funds=t.yen(g.funds)), c.YELLOW)
         self._right(ox + c.CORE_W - 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.LBLUE)
         (self._draw_settings, self._draw_policy, self._draw_pl, self._draw_staff, self._draw_bank,
          self._draw_brand, self._draw_other)[self.tab]()
@@ -296,8 +300,9 @@ class Manage:
         for key, label, on in (("bgm", t.OTHER_BGM, audio.bgm_on), ("se", t.OTHER_SE, audio.se_on)):
             self._text(ox + 46, b[key][1] + 4, label, c.WHITE)
             self._button(b[key], t.ON if on else t.OFF, enabled=on)
-        self._text(ox + 6, TOP + 54, t.OTHER_NOTE, c.GRAY)
+        self._button(b["share"], t.BTN_SHARE)
         self._button(b["title"], t.BTN_TO_TITLE)
+        self._text(ox + 6, TOP + 94, t.OTHER_NOTE, c.GRAY)
 
     def _value_text(self, name):
         g = self.game
@@ -311,7 +316,7 @@ class Manage:
     def _draw_settings(self):
         g, ox = self.game, self.lay.ox
         kinds = g.world.kinds()
-        used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly"}), "water_temp": "water" in kinds,
+        used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly", "tent"}), "water_temp": "water" in kinds,
                 "bath_temp": any(k in kinds for k in ("bath", "open_bath", "soda", "jet")),
                 "loyly": "loyly" in kinds and bool(g.staff["aufguss"])}
         for row, (name, label) in enumerate(t.SETTINGS):
@@ -348,23 +353,27 @@ class Manage:
         if not g.history:
             self._text(ox + 6, TOP + 14, t.PL_NONE, c.GRAY)
         else:
-            last, y = g.history[-1], TOP + 12
+            last = g.history[-1]
+            y = TOP + 10
             for key, label in t.PL_SALES:
                 self._text(ox + 10, y, label, c.WHITE)
-                self._right(ox + 126, y, f"{last['sales'][key]:,}", c.WHITE)
-                y += 11
+                self._right(ox + 126, y, t.yen(last['sales'][key]), c.WHITE)
+                y += PL_ROW
             for key, label in t.PL_COSTS:
                 self._text(ox + 10, y, label, c.WHITE)
-                self._right(ox + 126, y, f"-{last['costs'][key]:,}", c.PINK)
-                y += 11
+                self._right(ox + 126, y, t.yen(-last['costs'].get(key, 0)), c.PINK)
+                y += PL_ROW
             pyxel.line(ox + 6, y, ox + 126, y, c.GRAY)
             profit = last["profit"]
-            self._text(ox + 10, y + 2, t.PL_PROFIT, c.YELLOW)
-            self._right(ox + 126, y + 2, f"{profit:,}", c.YELLOW if profit >= 0 else c.RED)
+            self._text(ox + 10, y + 1, t.PL_PROFIT, c.YELLOW)
+            self._right(ox + 126, y + 1, t.yen(profit), c.YELLOW if profit >= 0 else c.RED)
 
         # 売上のグラフ（過去の月 + 今月）
-        gx, gy, gw, gh = ox + 138, TOP + 14, 112, 84
-        self._right(gx + gw, TOP, t.PL_THIS_MONTH.format(v=sum(g.sales.values())), c.YELLOW)
+        gx, gy, gw, gh = ox + 138, TOP + 14, 112, 80
+        if g.history:  # 先月の来店（実際の人数。客の絵 1 人 = GROUP 人）
+            guests = g.history[-1].get("guests", 0)
+            self._right(gx + gw, gy + gh + 4, t.PL_GUESTS.format(n=guests, d=guests // c.DAYS_PER_MONTH), c.GRAY)
+        self._right(gx + gw, TOP, t.PL_THIS_MONTH.format(v=t.yen(sum(g.sales.values()))), c.YELLOW)
         pyxel.line(gx, gy + gh, gx + gw, gy + gh, c.GRAY)
         bars = [m["sales_total"] for m in g.history] + [sum(g.sales.values())]
         top = max(max(bars), 1)
@@ -400,7 +409,7 @@ class Manage:
             self._button(b["minus"], "-")
             self._button(b["plus"], "+")
             wage_col = c.WHITE if s["wage"] >= s["ask"] else c.PINK  # 希望より低いと、やる気が下がる
-            self._center((ox + 116, y + 1, 46, 12), f"¥{s['wage']:,}", wage_col)
+            self._center((ox + 116, y + 1, 46, 12), f"時給¥{s['wage']:,}", wage_col)
             self._center((ox + 116, y + 13, 46, 12), t.STAFF_ASK.format(v=s["ask"]), c.GRAY)
             cost = g.train_cost(role)
             armed_train, armed_fire = self.armed == ("train", role), self.armed == ("fire", role)
@@ -408,15 +417,15 @@ class Manage:
                 self._button(b["train"], t.BTN_TRAIN_MAX, enabled=False)
             else:
                 self._button(b["train"], t.BTN_TRAIN, cost <= g.funds, armed_train,
-                             t.BTN_AGAIN if armed_train else f"¥{cost:,}")
+                             t.BTN_AGAIN if armed_train else t.yen(cost))
             self._button(b["fire"], t.BTN_FIRE, True, armed_fire)
 
     def _draw_bank(self):
         g, ox = self.game, self.lay.ox
         principal, interest = eco.loan_payment(g.loan)
-        rows = ((t.BANK_LOAN, f"¥{g.loan:,}", c.YELLOW if g.loan else c.WHITE),
-                (t.BANK_LIMIT, f"¥{g.loan_limit():,}", c.WHITE),
-                (t.BANK_MONTHLY, f"¥{principal:,} + 利息 ¥{interest:,}", c.WHITE))
+        rows = ((t.BANK_LOAN, t.yen(g.loan), c.YELLOW if g.loan else c.WHITE),
+                (t.BANK_LIMIT, t.yen(g.loan_limit()), c.WHITE),
+                (t.BANK_MONTHLY, f"{t.yen(principal)} + 利息 {t.yen(interest)}", c.WHITE))
         for i, (label, value, col) in enumerate(rows):
             self._text(ox + 6, TOP + 4 + i * 14, label, c.LBLUE)
             self._right(ox + c.CORE_W - 8, TOP + 4 + i * 14, value, col)

@@ -108,20 +108,23 @@ def _bands(width, names, y0, y1):
         pyxel.line(0, y, width - 1, y, C[col])
 
 
-def tree(x, y, s=1.0):
+def tree(x, y, s=1.0, snow=False):
     pyxel.rect(x - 1, y - 4, 3, 6, C["cedar0"])
     step = int(7 * s)
     for k in range(4):
         hw = int((12 - k * 2.5) * s)
         ty = y - 4 - k * step
         pyxel.tri(x - hw, ty, x + hw, ty, x, ty - int(12 * s), C["tree0" if k % 2 else "tree1"])
+        if snow:  # 枝に積もった雪
+            pyxel.tri(x - hw // 2, ty - int(6 * s), x + hw // 2, ty - int(6 * s), x, ty - int(12 * s), C["snow"])
     top = y - 4 - 3 * step
-    pyxel.tri(x - 3, top, x + 1, top, x, top - 14, C["tree2"])
+    pyxel.tri(x - 3, top, x + 1, top, x, top - 14, C["snow" if snow else "tree2"])
 
 
-def background(iso, stage, height):
+def background(iso, stage, height, winter=False):
     W = iso.w
     horizon = 176
+    stage = loc.STAGES[stage].get("scene", stage)  # 追加ステージは、どの景色の描き方を使うかを scene で指す
     if stage == "tokyo":  # 夕暮れのビル街。車道は奥のビルの前だけ
         _bands(W, ("night0", "night1", "night2", "night3", "dusk"), 0, horizon)
         x, i = 0, 0
@@ -177,12 +180,12 @@ def background(iso, stage, height):
         if h1 > 58:
             pyxel.line(x, top1, x, top1 + (h1 - 58) // 2, C["snow"])
         pyxel.line(x, horizon - 5 - h2, x, horizon, C["haze1"])
-    _bands(W, ("meadow1", "meadow0"), horizon, height)
+    _bands(W, ("snow", "sky3") if winter else ("meadow1", "meadow0"), horizon, height)
     left, right = iso.p(0, GD)[0], iso.p(iso.gw, 0)[0]
     for x, y, s in ((left - 36, 196, 0.8), (left - 60, 222, 1.0), (right + 24, 196, 0.8), (right + 52, 228, 1.1)):
         if 10 < x < W - 10:
-            tree(x, y, s)
-    return "meadow0"
+            tree(x, y, s, winter)
+    return "sky3" if winter else "meadow0"
 
 
 # =========================================================================
@@ -250,7 +253,7 @@ def staff(sx, sy):
 # =========================================================================
 # 建物と部屋（変わったときだけ描き直して、絵として取っておく）
 # =========================================================================
-WARM_WALL = {"sauna": "cedar3", "loyly": "cedar3"}
+WARM_WALL = {"sauna": "cedar3", "loyly": "cedar3", "tent": "felt1"}
 TILE_WALL = ("water", "bath", "soda", "jet")
 
 
@@ -273,16 +276,30 @@ def _wall_color(kind):
 
 def draw_building(iso, game, floor, font):
     """背景・建物・部屋（動かないもの）を描く。"""
-    shadow = background(iso, game.location, c.SCREEN_H)
+    outdoor = bool(game.stage.get("outdoor")) and floor == 0  # 山あいの 1 階: 手前は屋外の庭
+    winter = outdoor and game.season == 3
+    shadow = background(iso, game.location, c.SCREEN_H, winter)
     p, GW = iso.p, game.width
     # 地面の影と土台
     pts = [p(-0.6, -0.6), p(GW + 0.6, -0.6), p(GW + 0.6, GD + 0.6), p(-0.6, GD + 0.6)]
     iso.quad(*[(x, y + 5) for x, y in pts], C[shadow])
-    iso.quad(p(0, GD), p(GW, GD), p(GW, GD, -6), p(0, GD, -6), C["wall0"])
-    iso.quad(p(GW, 0), p(GW, GD), p(GW, GD, -6), p(GW, 0, -6), C["wall1"])
-    # 床（部屋を置けるところはコンクリート、廊下は板張り）
-    iso.floor(0, 0, GW, GD, C["concrete0"])
     cy0, cy1 = c.ZONES["up"][1], c.ZONES["down"][0]
+    if outdoor:  # 庭の土の断面
+        iso.quad(p(0, GD), p(GW, GD), p(GW, GD, -6), p(0, GD, -6), C["deck0"])
+        iso.quad(p(GW, cy1), p(GW, GD), p(GW, GD, -6), p(GW, cy1, -6), C["deck1"])
+        iso.quad(p(GW, 0), p(GW, cy1), p(GW, cy1, -6), p(GW, 0, -6), C["wall1"])
+    else:
+        iso.quad(p(0, GD), p(GW, GD), p(GW, GD, -6), p(0, GD, -6), C["wall0"])
+        iso.quad(p(GW, 0), p(GW, GD), p(GW, GD, -6), p(GW, 0, -6), C["wall1"])
+    # 床（部屋を置けるところはコンクリート、廊下は板張り。山あいの 1 階の手前は草地か雪）
+    iso.floor(0, 0, GW, GD, C["concrete0"])
+    if outdoor:
+        ground, tuft = ("snow", "sky3") if winter else ("meadow0", "meadow1")
+        iso.floor(0, cy1, GW, GD, C[ground])
+        for k in range(GW * 5):  # 草むら（雪なら吹きだまり）
+            gx, gy = (k * 7.3) % GW, cy1 + 0.3 + (k * 3.7) % (GD - cy1 - 0.6)
+            a = p(gx, gy)
+            pyxel.line(a[0] - 1, a[1], a[0] + 1, a[1] - 1, C[tuft])
     iso.floor(0, cy0, GW, cy1, C["floor1"])
     for i in range(1, GW * 2):
         pyxel.line(*p(i / 2, cy0), *p(i / 2, cy1), C["floor0"])
@@ -292,11 +309,18 @@ def draw_building(iso, game, floor, font):
         for cy in range(*c.ZONES[side]):
             for cx in range(GW):
                 if (cx, cy) not in taken:
-                    pyxel.pset(*p(cx + 0.5, cy + 0.5), C["concrete1"])
+                    yard = outdoor and side == "down"
+                    pyxel.pset(*p(cx + 0.5, cy + 0.5), C[("stone1" if winter else "meadow1") if yard else "concrete1"])
 
     # 奥の壁（奥の壁に接する部屋のうしろは、その部屋の素材）
     iso.wall_y(0, 0, GW, WALL_H, C["wall2"])
-    iso.wall_x(0, 0, GD, WALL_H, C["wall1"])
+    iso.wall_x(0, 0, cy1 if outdoor else GD, WALL_H, C["wall1"])  # 庭には壁がない
+    if outdoor:  # 庭の左の木の柵
+        for k in range(cy1 * 2, GD * 2 + 1):
+            a, b = p(0, k / 2), p(0, k / 2, 10)
+            pyxel.line(*a, *b, C["deck0"])
+        for z in (4, 8):
+            pyxel.line(*p(0, cy1, z), *p(0, GD, z), C["deck1"])
     for r in rooms:
         a, b = _wall_color(r["kind"])
         if r["y"] == 0:
@@ -308,10 +332,10 @@ def draw_building(iso, game, floor, font):
             elif r["kind"] in TILE_WALL:
                 for z in range(0, WALL_H, 7):
                     pyxel.line(*p(tx0, 0, z), *p(tx1, 0, z), C["tile1"])
-        if r["x"] == 0:
+        if r["x"] == 0 and not (outdoor and r["y"] >= cy1):
             iso.wall_x(0, r["y"], r["y"] + r["d"], WALL_H, C[b])
     pyxel.line(*p(0, 0, WALL_H), *p(GW, 0, WALL_H), C["cap"])
-    pyxel.line(*p(0, 0, WALL_H), *p(0, GD, WALL_H), C["cap"])
+    pyxel.line(*p(0, 0, WALL_H), *p(0, cy1 if outdoor else GD, WALL_H), C["cap"])
     # 入口（1 階の左の壁、廊下の高さ）にのれん
     if floor == 0:
         _store_sign(iso, game, p(0, cy0 - 1.2, WALL_H - 2), font)
@@ -322,13 +346,18 @@ def draw_building(iso, game, floor, font):
         a = p(0, cy0 + 1.0, 30)
         pyxel.text(a[0] - 5, a[1] + 4, "ゆ", C["text"], font)
     if game.has_2f:  # 階段（廊下の右端）
-        sx = loc.stairs_x(game.location)
+        sx = loc.stairs_x(game.width)
         for k in range(4):
             iso.pbox(sx + k * 2.5, c.CORRIDOR_Y + 2, sx + k * 2.5 + 2.5, c.CORRIDOR_Y + c.CORRIDOR_H - 2, 0,
                      4 + k * 4, C["deck2"], C["deck0"], C["deck1"])
 
     for r in sorted(rooms, key=lambda r: (r["x"] + r["y"], r["x"])):  # 奥から順に
         _room(iso, game, r, game.world.by_id[r["id"]], font)
+    if outdoor:  # 庭の手前のはしに低い木
+        for k in range(3):
+            gx = GW * (0.2 + 0.3 * k)
+            if not any(r["x"] <= gx < r["x"] + r["w"] and r["y"] + r["d"] >= GD for r in rooms):
+                tree(*p(gx, GD + 0.4), 0.45, winter)
 
 
 def store_name(brand):
@@ -341,18 +370,18 @@ def _store_sign(iso, game, at, font):
     from view import uikit
     name = store_name(game.brand)
     tw = font.text_width(name)
-    x, y = at[0] - tw // 2 - 12, at[1]
+    x, y = at[0] - tw - 16, at[1]  # 左の壁から外へ張り出す（奥の壁の札とかさならないように）
     pyxel.rect(x - 2, y - 2, tw + 22, 16, C["line"])
     pyxel.rectb(x - 2, y - 2, tw + 22, 16, C["cedar1"])
     uikit.logo(x, y, 12, game.brand)
     pyxel.text(x + 15, y + 1, name, C["gold"], font)
 
 
-def _cut_wall(iso, fac, side, door):
+def _cut_wall(iso, fac, side, door, cols=None):
     """部屋のふちの低い壁。side: 'front'（y の大きい側）/'back'/'right'/'left'。door は出入口を開けるか。"""
     x0, y0, x1, y1 = room_rect(fac)
     t = 2.5
-    cols = (C["cap"], C["wall1"], C["wall0"], C["wall0"])
+    cols = cols or (C["cap"], C["wall1"], C["wall0"], C["wall0"])
     if side in ("front", "back"):
         y = y1 if side == "front" else y0 + t
         dx = fac.door_x
@@ -365,15 +394,58 @@ def _cut_wall(iso, fac, side, door):
         iso.pbox(x - t, y0, x, y1, 0, CUT_H, *cols)
 
 
+OPEN_AIR = ("rest", "water", "bath", "open_bath", "soda", "jet")  # 屋外では壁を立てない（外気浴・川の水風呂・露天）
+LOG = (C["cedar4"], C["cedar1"], C["cedar0"], C["cedar0"])      # 屋外の小屋（受付・食堂など）の丸太の壁
+CANVAS = (C["cloth"], C["felt1"], C["felt0"], C["felt0"])       # テントの布
+
+
 def _room(iso, game, room, fac, font):
     x0, y0, x1, y1 = room_rect(room)
     up = fac.side == "up"
-    _cut_wall(iso, fac, "back", not up)  # 下の部屋は廊下側（奥）に出入口
-    if room["x"] > 0:
-        _cut_wall(iso, fac, "left", False)
+    if fac.outdoor and fac.kind in OPEN_AIR:
+        DRAW_OUTDOOR.get(fac.kind, DRAW_ROOM[fac.kind])(iso, game, fac, x0, y0, x1, y1, font)
+        return
+    cols = CANVAS if fac.kind == "tent" else (LOG if fac.outdoor else None)
+    if fac.kind == "tent":
+        _tent_back(iso, x0, y0, x1)
+    _cut_wall(iso, fac, "back", not up, cols)  # 下の部屋は廊下側（奥）に出入口
+    if room["x"] > 0 or fac.outdoor:
+        _cut_wall(iso, fac, "left", False, cols)
     DRAW_ROOM[fac.kind](iso, game, fac, x0, y0, x1, y1, font)
-    _cut_wall(iso, fac, "front", up)
-    _cut_wall(iso, fac, "right", False)
+    _cut_wall(iso, fac, "front", up, cols)
+    _cut_wall(iso, fac, "right", False, cols)
+
+
+def _tent_back(iso, x0, y0, x1):
+    """テントの奥の面（三角）と煙突。"""
+    mid = (x0 + x1) / 2
+    a, b, top = iso.plan(x0, y0 + 1), iso.plan(x1, y0 + 1), iso.plan(mid, y0 + 1, 34)
+    pyxel.tri(*a, *b, *top, C["felt1"])
+    for k in range(1, 4):  # 布の縫い目
+        pyxel.line(*iso.plan(x0 + (mid - x0) * k / 4, y0 + 1, 34 * k / 4), *iso.plan(x1 - (x1 - mid) * k / 4, y0 + 1, 34 * k / 4), C["cloth"])
+    pyxel.line(*a, *top, C["felt0"])
+    pyxel.line(*b, *top, C["felt0"])
+    cx, cy = iso.plan(x1 - 6, y0 + 4, 26)
+    pyxel.rect(cx, cy - 12, 2, 14, C["metal1"])  # 煙突
+    pyxel.pset(cx, cy - 15, C["stone2"])
+    pyxel.pset(cx + 2, cy - 18, C["stone2"])
+
+
+def draw_extension(iso, x0, step, label, font):
+    """建物の右どなりの、増築できる区画: 点線の枠と札。"""
+    col = C["gold"] if (pyxel.frame_count // 20) % 2 else C["cap"]
+    corners = [iso.p(x0, 0), iso.p(x0 + step, 0), iso.p(x0 + step, GD), iso.p(x0, GD)]
+    for k in range(4):
+        (ax, ay), (bx, by) = corners[k], corners[(k + 1) % 4]
+        n = max(1, int(math.hypot(bx - ax, by - ay) // 4))
+        for i in range(0, n, 2):  # 点線
+            pyxel.line(round(ax + (bx - ax) * i / n), round(ay + (by - ay) * i / n),
+                       round(ax + (bx - ax) * (i + 1) / n), round(ay + (by - ay) * (i + 1) / n), col)
+    sx, sy = iso.p(x0 + step / 2, GD / 2)
+    tw = font.text_width(label)
+    pyxel.rect(sx - tw // 2 - 3, sy - 6, tw + 6, 12, C["line"])
+    pyxel.rectb(sx - tw // 2 - 3, sy - 6, tw + 6, 12, col)
+    pyxel.text(sx - tw // 2, sy - 5, label, C["gold"], font)
 
 
 def draw_ghost(iso, x, y, w, d, ok):
@@ -416,8 +488,8 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
         feet_y = sy + c.SPRITE - 1
         iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C["cedar4"], C["cedar2"], C["cedar1"], C["cedar0"])
     _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
-    if fac.side == "up":  # 奥の壁に温度の札。手前の部屋は手前の低い壁に
-        _sign(iso, (x0 + x1) / 2, y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
+    if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
+        _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
     else:
         _sign(iso, (x0 + x1) / 2, y1, 16, f"{fac.temp}℃", font, "fire1", "line")
 
@@ -546,7 +618,40 @@ def _reception(iso, game, fac, x0, y0, x1, y1, font):
     iso.pbox(x0 + 1, y0 + 2, x0 + 4, y1 - 2, 0, 18, C["cedar1"], C["cedar0"], C["cedar1"], C["line"])  # 下駄箱
 
 
-DRAW_ROOM = {"sauna": _warm, "loyly": _warm, "water": _water, "bath": _bath, "open_bath": _bath,
+def _ground_warm(iso, game, fac, x0, y0, x1, y1, font):
+    """テントサウナ: 土の上にすのこ、ベンチ、薪ストーブ。"""
+    iso.pfloor(x0, y0, x1, y1, C["deck0"])
+    _slats(iso, x0 + 2, y0 + 2, x1 - 2, y1 - 2, C["deck1"], 4)
+    bench_x1 = x1 - fa.STOVE_W
+    for sy, h in sorted({(sy, h) for (_, sy), h in zip(fac.spots, fac.heights)}):
+        feet_y = sy + c.SPRITE - 1
+        iso.pbox(x0 + 2, feet_y - 6, bench_x1, feet_y + 2, 0, h, C["deck2"], C["deck0"], C["deck1"], C["line"])
+    _stove(iso, "wood", x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)
+
+
+def _forest_rest(iso, game, fac, x0, y0, x1, y1, font):
+    """森の外気浴: 草地にウッドデッキとチェア、まわりに木。"""
+    iso.pfloor(x0 + 2, y0 + 2, x1 - 2, y1 - 2, C["deck1"])
+    _slats(iso, x0 + 2, y0 + 2, x1 - 2, y1 - 2, C["deck0"], 4)
+    for sx, sy in fac.spots:  # インフィニティチェア
+        iso.pbox(sx - 2, sy + 3, sx + 9, sy + 9, 2, 2, C["towel3"], C["deck0"], C["deck0"])
+    winter = game.season == 3
+    for tx in (x0 + 1, x1 - 2):  # 奥のすみに木
+        tree(*iso.plan(tx, y1 - 1), 0.5, winter)
+
+
+def _river_water(iso, game, fac, x0, y0, x1, y1, font):
+    """川の水の水風呂: 岩で囲んだ澄んだ水。"""
+    iso.pfloor(x0, y0, x1, y1, C["rock0"])
+    _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("rock1", "rock0", "rock0"), "water0", "water2")
+    for k in range(4):
+        pyxel.circ(*iso.plan(x0 + 4 + k * (x1 - x0 - 8) / 3, y1 - 2, 5), 2, C["stone1"])
+    _sign(iso, (x0 + x1) / 2, y1, 16, f"{game.water_temp}℃", font, "water3", "noren0")
+
+
+DRAW_OUTDOOR = {"rest": _forest_rest, "water": _river_water}
+
+DRAW_ROOM = {"sauna": _warm, "loyly": _warm, "tent": _ground_warm, "water": _water, "bath": _bath, "open_bath": _bath,
              "soda": _bath, "jet": _bath, "rest": _rest, "lounge": _lounge, "restaurant": _restaurant,
              "shop": _shop, "reception": _reception}
 
@@ -579,6 +684,13 @@ def feet(cu):
 def steam(iso, game, floor):
     f = pyxel.frame_count
     for fac in game.world.facilities:
+        if fac.kind == "tent" and fac.floor == floor:  # 煙突のけむり
+            x0, y0, x1, y1 = room_rect(fac)
+            cx, cy = iso.plan(x1 - 6, y0 + 4, 26)
+            for i in range(5):
+                h = (i * 6 + f // 3) % 24
+                pyxel.pset(cx + int(2 * math.sin(i + f / 11)) + h // 6, cy - 14 - h, C["stone2" if i % 2 else "cloth"])
+            continue
         if fac.kind != "loyly" or fac.floor != floor:
             continue
         x0, y0, x1, y1 = room_rect(fac)

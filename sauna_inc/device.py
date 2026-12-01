@@ -98,6 +98,71 @@ def save_meta(meta):
     save(meta, META_KEY)
 
 
+# --- 追加パック（有料の追加ステージ）----------------------------------
+# 決済はアプリ側（Capacitor の課金プラグイン → StoreKit）が受け持つ。index.html の window.saunaStore が窓口:
+#   owned: 買ったパックの id の配列 / buy(packId): 購入画面を出す / restore(): 購入を復元する
+# いまはプラグインを入れていないので、窓口はいつも「何も買っていない」を返す。
+
+def owned_packs():
+    """買った追加パックの id（知っているパックだけ）。PC やプラグインがないときは空。"""
+    from sim import location
+    if js is None:
+        return frozenset()
+    try:
+        store = js.window.saunaStore
+        owned = list(store.owned.to_py()) if store and store.owned else []
+    except Exception:
+        return frozenset()
+    return frozenset(p for p in owned if p in location.PACKS)
+
+
+def request_purchase(pack):
+    """そのパックの購入画面を出してもらう。窓口がなければ False。結果は owned_packs で読む。"""
+    from sim import location
+    if js is None or pack not in location.PACKS:
+        return False
+    try:
+        js.window.saunaStore.buy(pack)
+        return True
+    except Exception:
+        return False
+
+
+def restore_purchases():
+    """購入を復元してもらう（機種変更したとき。App Store の審査で必要）。窓口がなければ False。"""
+    if js is None:
+        return False
+    try:
+        js.window.saunaStore.restore()
+        return True
+    except Exception:
+        return False
+
+
+# --- シェア -----------------------------------------------------------------
+def share(png, text):
+    """画像（PNG のバイト列）と文をシェアする。
+
+    アプリでは index.html の window.saunaShare（Capacitor の Share / Filesystem で iOS の共有シート）、
+    PC では画像をセーブと同じフォルダに保存する。結果: "shared" / "saved" / None（できなかった）。
+    """
+    import base64
+    if js is not None:
+        try:
+            js.window.saunaShare(base64.b64encode(png).decode("ascii"), text)
+            return "shared"
+        except Exception:
+            return None
+    try:
+        import os
+        path = os.path.join(_data_dir(), "share.png")
+        with open(path, "wb") as f:
+            f.write(png)
+        return "saved"
+    except Exception:
+        return None
+
+
 def clear_save():
     try:
         if js is not None:

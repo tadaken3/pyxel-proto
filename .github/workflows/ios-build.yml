@@ -1,10 +1,18 @@
 # iOS アプリがビルドできるか、シミュレータで起動するかを macOS のビルド機で確かめる。
 # 署名はしない（配信はしない）。Xcode Cloud に必要な Package.resolved もここで作って成果物に残す。
+# シミュレータでの起動とスクリーンショットは時間がかかる（ビルドの 6 倍ほど）ので、頼まれたときだけ:
+#   手動実行で screenshots にチェック、または PR に ios-screenshot ラベルを付ける
 name: iOS build check
 
 on:
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: "シミュレータで起動してスクリーンショットも撮る（4〜5 分かかる）"
+        type: boolean
+        default: false
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - "ios/**"
       - "sauna_inc/**"
@@ -54,6 +62,19 @@ jobs:
           npm run ios:prepare
           du -sh ios/App/App/public
 
+      - name: Swift のパッケージを取ってくる（GitHub からのダウンロードがときどき失敗するので、待ってやり直す）
+        run: |
+          set -o pipefail
+          for i in 1 2 3 4; do
+            if xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme App -derivedDataPath build 2>&1 | tail -n 20; then
+              exit 0
+            fi
+            echo "::warning::パッケージの取得に失敗しました（${i} 回目）。$(( i * 30 )) 秒待ってやり直します"
+            sleep $(( i * 30 ))
+          done
+          echo "::error::パッケージを 4 回取れませんでした（GitHub の混雑か障害）。しばらくして再実行してください"
+          exit 1
+
       - name: シミュレータ向けにビルドする（署名なし）
         run: |
           set -o pipefail
@@ -75,6 +96,7 @@ jobs:
           echo "----- END Package.resolved -----"
 
       - name: シミュレータで起動してスクリーンショットを撮る
+        if: ${{ inputs.screenshots || contains(github.event.pull_request.labels.*.name, 'ios-screenshot') }}
         run: |
           UDID=$(xcrun simctl list devices available -j \
             | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']))")
@@ -95,6 +117,7 @@ jobs:
           grep -vE '^\s*$' shots/console.txt | cut -c1-300 | tail -n 80 || true
 
       - name: スクリーンショットの中身をログに出す（画像を開かずに確認できるように）
+        if: ${{ inputs.screenshots || contains(github.event.pull_request.labels.*.name, 'ios-screenshot') }}
         run: |
           python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
           python3 - <<'PY'

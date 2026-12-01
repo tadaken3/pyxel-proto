@@ -14,7 +14,7 @@ from view.title import Title
 
 # sim のできごと → 効果音
 _EVENT_SOUNDS = {"pay": "pay", "totonou": "totonou", "goal": "goal", "win": "win", "viral": "goal",
-                 "business": "build", "quit": "error", "breakdown": "error", "stove": "error", "noise": "error", "rival": "error", "ending": "win"}
+                 "business": "build", "quit": "error", "breakdown": "error", "stove": "error", "noise": "error", "rival": "error", "worn": "error", "ending": "win"}
 
 
 class App:
@@ -129,7 +129,7 @@ class App:
             if kind != "judging" or game.location in self.meta["cleared"]:
                 continue
             result = game.judgments[index]
-            if result["hats"] or result["awards"]:
+            if result["hats"] or result["awards"] or result.get("selected"):
                 self.meta["cleared"].append(game.location)
                 plat.save_meta(self.meta)
 

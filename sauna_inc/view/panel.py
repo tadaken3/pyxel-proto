@@ -12,6 +12,7 @@ from view import gfx as pyxel
 import const as c
 import text_ja as t
 from sim import facilities as fa
+from sim import location as loc
 from view import uikit
 from view.layout import hit
 
@@ -115,15 +116,23 @@ class Panel:
     def _cards(self):
         """(種類, 引数) の一覧。種類は build / info / upgrade / expand_w / expand_d / demolish。"""
         if self.empty is not None:
-            return [("build", k) for k in fa.BUILDABLE]
+            floor, _, side = self.empty  # テントサウナは屋外の空きマスでだけ出す
+            outdoor = loc.outdoor(self.game.location, floor, side)
+            return [("build", k) for k in fa.BUILDABLE
+                    if self.game.buildable(k) and (outdoor or not fa.outdoor_only(k))]
         room = self.game.room(self.room_id)
         kind = room["kind"]
         cards = [("info", kind)]
         if room["temp"] is not None:  # サウナ室: 温度とストーブ
-            cards += [("temp_down", kind), ("temp_up", kind), ("stove", kind)]
+            cards += [("temp_down", kind), ("temp_up", kind)]
+            if self.game.next_stove(self.room_id):  # テントは薪ストーブだけ
+                cards += [("stove", kind)]
         cards += [("upgrade", kind)]
         if kind != "reception":
-            cards += [("expand_w", kind), ("expand_d", kind), ("demolish", kind)]
+            cards += [("expand_w", kind), ("expand_d", kind)]
+        cards += [("repair", kind)]
+        if kind != "reception":
+            cards += [("demolish", kind)]
         return cards
 
     def _pages(self):
@@ -140,6 +149,8 @@ class Panel:
             return g.expand_cost(self.room_id, action[-1])
         if action == "stove":
             return g.stove_cost(self.room_id, g.next_stove(self.room_id))
+        if action == "repair":
+            return g.repair_cost(self.room_id)
         return 0
 
     def description(self):
@@ -233,6 +244,8 @@ class Panel:
             self.flash(t.MSG_UPGRADED.format(name=t.FACILITIES[kind][2]))
         elif action in ("expand_w", "expand_d") and game.expand(self.room_id, action[-1]):
             self.flash(t.MSG_EXPANDED.format(name=name))
+        elif action == "repair" and game.repair(self.room_id):
+            self.flash(t.MSG_REPAIRED.format(name=name))
         elif action == "stove":
             stove = game.next_stove(self.room_id)
             if game.set_stove(self.room_id, stove):
@@ -280,7 +293,7 @@ class Panel:
         self._text(x + 8, y + 1, name, c.WHITE)
         cap = fa.capacity(p["kind"], 1, p["w"], p["d"])
         self._text(x, y + 13, t.PLACE_SIZE.format(w=p["w"], d=p["d"], n=cap), c.LBLUE)
-        self._text(x, y + 25, t.CARD_PRICE.format(cost=cost), c.YELLOW if cost <= g.funds else c.PINK)
+        self._text(x, y + 25, t.CARD_PRICE.format(cost=t.yen(cost)), c.YELLOW if cost <= g.funds else c.PINK)
         for axis, label, value in (("w", t.PLACE_W, p["w"]), ("d", t.PLACE_D, p["d"])):
             minus, plus = b[axis + "-"], b[axis + "+"]
             self._center_text((minus[0], 0, plus[0] + plus[2] - minus[0], 0), minus[1] - 15, label, c.GRAY)
@@ -305,15 +318,18 @@ class Panel:
 
         if action == "build":
             dw, dd = fa.default_size(kind)
-            lines = [name, t.CARD_PRICE.format(cost=cost), f"{dw}×{dd}〜"]
+            lines = [name, t.CARD_PRICE.format(cost=t.yen(cost)), f"{dw}×{dd}〜"]
         elif action == "info":
             lines = [name, t.CARD_LEVEL.format(level=room["level"], n=fac.capacity),
-                     f"{room['w']}×{room['d']}マス"]
+                     f"{room['w']}×{room['d']} " + t.CARD_WEAR.format(v=round(room["wear"]))]
+        elif action == "repair":
+            lines = [t.CARD_REPAIR, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
+                     t.CARD_WEAR.format(v=round(room["wear"]))]
         elif action == "upgrade":
-            lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=cost), f"Lv{room['level']}"]
+            lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)), f"Lv{room['level']}"]
         elif action in ("expand_w", "expand_d"):
             label = t.CARD_EXPAND_W if action == "expand_w" else t.CARD_EXPAND_D
-            lines = [label, t.CARD_NO_ROOM if cost is None else t.CARD_PRICE.format(cost=cost), ""]
+            lines = [label, t.CARD_NO_ROOM if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)), ""]
         elif action in ("temp_down", "temp_up"):
             low, high, step = c.SAUNA_RANGE
             now = room["temp"]
@@ -323,7 +339,7 @@ class Panel:
             cost = 0 if new != now else None
         elif action == "stove":
             nxt = game.next_stove(self.room_id)
-            lines = [t.CARD_STOVE, t.CARD_STOVE_NEXT.format(name=t.STOVE_NAMES[nxt]) + f" ¥{cost:,}",
+            lines = [t.CARD_STOVE, t.CARD_STOVE_NEXT.format(name=t.STOVE_NAMES[nxt]) + " " + t.yen(cost),
                      t.CARD_STOVE_NOW.format(name=t.STOVE_NAMES[room["stove"]])]
         else:
             lines = [t.CARD_DEMOLISH, t.CARD_NO_REFUND, ""]

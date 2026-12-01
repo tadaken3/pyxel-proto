@@ -12,6 +12,7 @@ import text_ja as t
 from sim import goals, judging
 from view import gfx as ui
 from view import iso as isov
+from view import share as sharev
 from view import uikit
 from view.layout import Layout, hit
 from view.focus import Focus
@@ -33,6 +34,8 @@ class MainView:
         self.font = font              # 部品用（gfx.UIFont）
         self.small = small_font       # 店の中の札（10px）
         self.lay = Layout(screen_w // c.UI_SCALE)
+        self.screen_w = screen_w
+        self.share_pending = False    # 次に描くときに、シェアの画像を作る
         self.iso = isov.Iso(screen_w, gw=game.width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
@@ -70,7 +73,12 @@ class MainView:
                 return "restart" if kind == "over" else None
             return None
         if self.manage.is_open:
-            return self.manage.tap(px, py)
+            result = self.manage.tap(px, py)
+            if self.manage.share_requested:  # 経営メニューを閉じて、お店の絵でシェアの画像を作る
+                self.manage.share_requested = False
+                self.manage.close()
+                self.share_pending = True
+            return result
         if self.panel.tap(px, py):
             return None
         if hit(lay.btn_speed, px, py):
@@ -84,10 +92,32 @@ class MainView:
             self._tap_floor()
         elif not self.panel.is_open and not self._room_under(hx, hy) and self._pick_customer(hx, hy):
             self.selected = None  # 部屋の中をタップしたときは部屋を優先し、廊下の客だけえらぶ
+        elif self._on_extension(hx, hy):
+            self._tap_extend()
         else:
             self.focus.close()
             self._tap_floor_cell(hx, hy)
         return None
+
+    def _on_extension(self, hx, hy):
+        """建物の右どなりの、増築できる区画をタップしたか（1 階を見ていて、建てる枠を出していないとき）。"""
+        g = self.game
+        if self.floor != 0 or self.panel.place or g.extend_cost() is None:
+            return False
+        if not c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:
+            return False
+        px, py = self.iso.unplan(hx, hy)
+        cx, cy = px / c.CELL, py / c.CELL
+        return g.width <= cx < g.width + c.EXTEND_STEP and 0 <= cy < c.GRID_H
+
+    def _tap_extend(self):
+        g = self.game
+        cost = g.extend_cost()
+        self._close_panels()
+        if g.funds < cost:
+            self.flash(t.MSG_NO_FUNDS)
+        elif self._confirmed("extend", t.MSG_EXTEND_CONFIRM.format(n=c.EXTEND_STEP, cost=t.yen(cost))) and g.extend():
+            self.flash(t.MSG_EXTENDED)
 
     def _confirmed(self, name, prompt):
         """2 タップで確定するボタン。1 回目は確認を出して False、期限内の 2 回目で True。"""
@@ -144,7 +174,7 @@ class MainView:
                 floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1
                                  for cu in self.game.customers) else 0
                 self.popups = [p for p in self.popups if p[3] != c.YELLOW or p[5] != floor]
-                self.popups.append([x - 8, y - 8, t.POP_PAY.format(amount=amount), c.YELLOW, 30, floor])
+                self.popups.append([x - 8, y - 8, t.POP_PAY.format(amount=t.yen(amount)), c.YELLOW, 30, floor])
             elif kind == "totonou":
                 floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1
                                  for cu in self.game.customers) else 0
@@ -156,10 +186,10 @@ class MainView:
             elif kind == "low_morale":
                 self.flash(t.MSG_LOW_MORALE.format(role=t.ROLES[amount]), 120)
             elif kind == "breakdown":
-                self.flash(t.MSG_BREAKDOWN.format(cost=amount), 120)
+                self.flash(t.MSG_BREAKDOWN.format(cost=t.yen(amount)), 120)
             elif kind == "goal":
                 reward = next(r for k, _, r in goals.GOALS if k == amount)
-                self.flash(t.MSG_GOAL_REWARD.format(reward=reward) if reward else t.MSG_GOAL, 120)
+                self.flash(t.MSG_GOAL_REWARD.format(reward=t.yen(reward)) if reward else t.MSG_GOAL, 120)
             elif kind == "rank":
                 old, new = x, y
                 fmt = t.MSG_RANK_UP if new < old else (t.MSG_RANK_DOWN if new > old else t.MSG_RANK_SAME)
@@ -167,9 +197,13 @@ class MainView:
             elif kind == "stove":
                 fac = self.game.world.by_id.get(x)
                 name = t.FACILITIES[fac.kind][0] if fac else ""
-                self.flash(t.MSG_STOVE.format(name=name, cost=amount), 150)
+                self.flash(t.MSG_STOVE.format(name=name, cost=t.yen(amount)), 150)
+            elif kind == "worn":
+                room = self.game.room(x)
+                name = t.FACILITIES[room["kind"]][0] if room else ""
+                self.flash(t.MSG_WORN.format(name=name, cost=t.yen(amount)), 150)
             elif kind == "noise":
-                self.flash(t.MSG_NOISE.format(cost=amount), 150)
+                self.flash(t.MSG_NOISE.format(cost=t.yen(amount)), 150)
             elif kind == "viral":
                 self.flash(t.MSG_VIRAL, 120)
             elif kind == "inspector":
@@ -179,6 +213,8 @@ class MainView:
             elif kind == "judging":
                 result = self.game.judgments[amount]
                 self._show_overlay("ceremony", result)
+                if result.get("panel"):  # 審査員の協議
+                    self._show_overlay("panel", result)
                 if result.get("rivals"):  # 発表のあとに、ライバルとの比べ合い
                     self._show_overlay("rivals", result)
             elif kind == "rival":
@@ -208,7 +244,13 @@ class MainView:
         if self.manage.is_open:
             showing = self.message and ui.frame_count < self.message_until
             return self.manage.draw(self.message if showing else None)
+        if self.share_pending:
+            self.share_pending = False
+            self._share()
         self._draw_scene()
+        if self.floor == 0 and not self.panel.place and self.game.extend_cost() is not None:
+            isov.draw_extension(self.iso, self.game.width, c.EXTEND_STEP,
+                                t.EXTEND_SIGN.format(cost=t.yen(self.game.extend_cost())), self.small)
         isov.steam(self.iso, self.game, self.floor)
         self._draw_guests()
         self._draw_broken()
@@ -228,6 +270,18 @@ class MainView:
         if self.overlay:
             self._draw_overlay()
 
+    def _share(self):
+        """お店の絵（客も）に店名と成績の帯をのせて画像にし、文といっしょにシェアする。描き直しはこのあと。"""
+        import device
+        g = self.game
+        self._draw_scene()
+        isov.steam(self.iso, g, self.floor)
+        self._draw_guests()
+        name = isov.store_name(g.brand)
+        sharev.draw_banner(g, name, self.font, self.screen_w)
+        result = device.share(sharev.capture_png(), sharev.share_text(g, name))
+        self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(result, t.MSG_SHARE_FAILED))
+
     def _text(self, x, y, s, col):
         ui.text(x, y, s, col, self.font)
 
@@ -236,8 +290,12 @@ class MainView:
         g = self.game
         staff = g.staff["front"] is not None
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
+        winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
         key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff,
-               tuple(sorted(g.brand.items())))
+               tuple(sorted(g.brand.items())), winter)
+        if self.iso.gw != g.width:  # 増築したら、建物が画面の真ん中に来るように描き直す
+            self.iso = isov.Iso(self.screen_w, gw=g.width)
+            self.scene_key = None
         if key != self.scene_key or self.scene is None:
             isov.draw_building(self.iso, g, self.floor, self.small)
             self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)
@@ -379,7 +437,7 @@ class MainView:
         uikit.logo((ox + 2) * S, 3, 22, g.brand)  # 自分の店のロゴ
         self._text(ox + 16, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.WHITE)
         uikit.icon("coin", (ox + 66) * S, 7)
-        self._text(ox + 74, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
+        self._text(ox + 74, 2, t.HUD_FUNDS.format(funds=t.yen(g.funds)), c.YELLOW)
         uikit.icon("guest", (ox + 160) * S, 7)
         self._text(ox + 168, 2, t.HUD_GUESTS.format(guests=g.guests), c.WHITE)
         rating = f"{g.rating:.1f}"
@@ -457,7 +515,7 @@ class MainView:
 
     # --- 画面全体に重ねる知らせ（1 位 / 倒産 / ムシュランの発表 / エンディング）------
     def _overlay_rect(self):
-        if self.overlay in ("ceremony", "rivals"):
+        if self.overlay in ("ceremony", "rivals", "panel"):
             return self.lay.ox + 8, 12, 240, 120
         if self.overlay == "ending":
             return self.lay.ox + 12, 30, 232, 84
@@ -465,22 +523,22 @@ class MainView:
 
     def _overlay_button(self):
         x, y, w, h = self._overlay_rect()
-        if self.overlay == "ceremony":
-            return x + 10, y + h - 22, 96, 18
-        if self.overlay == "rivals":
+        if self.overlay in ("rivals", "panel", "ceremony"):
             return x + w - 106, y + h - 22, 96, 18
         return x + (w - 100) // 2, y + h - 24, 100, 18
 
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending", "rivals")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel")
         uikit.panel((x, y, w, h), border="gold" if good else "red")
         label = t.WIN_CONTINUE
         if self.overlay == "ceremony":
             self._draw_ceremony(x, y, w, h, self.overlay_data)
         elif self.overlay == "rivals":
             self._draw_rivals(x, y, w, h, self.overlay_data)
+        elif self.overlay == "panel":
+            self._draw_panel(x, y, w, h, self.overlay_data)
         else:
             if self.overlay == "win":
                 tx, ty = x + 14, y + 12  # トロフィー
@@ -514,9 +572,9 @@ class MainView:
         title = t.RIVALS_TITLE
         self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
         cols = list(judging.ASPECTS) + ["total"]
-        cx0, cw = x + 82, 22
+        cx0, cw = x + 80, 14
         for i, key in enumerate(cols):
-            label = t.ASPECTS.get(key, "計")
+            label = t.ASPECTS_SHORT.get(key, "計")
             self._text(cx0 + i * cw + (cw - self.font.text_width(label)) // 2, y + 20, label, c.GRAY)
         mine = dict(result["scores"], total=result["total"])
         rows = [(t.RIVALS_YOU, mine, None)] + [(t.RIVALS[r["key"]], dict(r["scores"], total=r["total"]), r)
@@ -536,29 +594,59 @@ class MainView:
                 self._text(cx0 + i * cw + (cw - self.font.text_width(s)) // 2, ry, s, col)
             hats = result["hats"] if rival is None else rival["hats"]
             for k in range(hats):
-                uikit._hat((cx0 + len(cols) * cw + 2 + k * 7) * c.UI_SCALE, ry * c.UI_SCALE + 2, "gold")
+                hx = x + 12 + self.font.text_width(name) + k * 7  # 名前のすぐ右
+                uikit._hat(hx * c.UI_SCALE, ry * c.UI_SCALE + 2, "gold")
         self._text(x + 10, y + h - 18, t.RIVALS_NOTE, c.GRAY)
 
     def _draw_ceremony(self, x, y, w, h, result):
         title = t.CEREMONY_TITLE.format(n=result["year"])
         self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
         uikit.logo((x + 8) * c.UI_SCALE, (y + 4) * c.UI_SCALE, 24, self.game.brand)  # 自分の店
-        bar_w = 60
-        for i, key in enumerate(judging.ASPECTS):  # 観点ごとの点（各 20 点満点）
-            ry = y + 22 + i * 12
-            score = result["scores"][key]
+        bar_w = 56
+        scores = result["scores"]
+        for i, key in enumerate(judging.ASPECTS):  # 観点ごとの点（各 20 点満点。古い結果にない観点は出さない）
+            ry = y + 19 + i * 8
+            score = scores.get(key, 0)
             self._text(x + 8, ry, t.ASPECTS[key], c.WHITE)
-            uikit.bar((x + 32, ry + 2, bar_w, 7), score / c.ASPECT_MAX,
+            uikit.bar((x + 32, ry + 2, bar_w, 5), score / c.ASPECT_MAX,
                       "gold" if score >= c.AWARD_ASPECT else "ui3")
             self._text(x + 36 + bar_w, ry, str(score), c.WHITE)
-        self._text(x + 10, y + 84, t.CEREMONY_TOTAL.format(total=result["total"]), c.WHITE)
+        self._text(x + 8, y + 102, t.CEREMONY_TOTAL.format(total=result["total"]), c.WHITE)
 
         rx = x + 116
         for i in range(3):
-            self._hat(rx + i * 20, y + 22, c.YELLOW if i < result["hats"] else c.NAVY)
+            self._hat(rx + i * 20, y + 20, c.YELLOW if i < result["hats"] else c.NAVY)
         hats = t.CEREMONY_HATS.format(n=result["hats"]) if result["hats"] else t.CEREMONY_NO_HAT
-        self._text(rx, y + 40, hats, c.YELLOW if result["hats"] else c.GRAY)
+        self._text(rx, y + 37, hats, c.YELLOW if result["hats"] else c.GRAY)
+        if "rank" in result:  # 全国順位と選出（11 月発表になる前の結果にはない）
+            self._text(rx, y + 48, t.CEREMONY_RANK.format(rank=f"{result['rank']:,}"), c.WHITE)
+            if result["selected"]:
+                self._text(rx, y + 58, t.CEREMONY_SELECTED, c.YELLOW)
+            else:
+                self._text(rx, y + 58, t.CEREMONY_NOT_SELECTED.format(n=f"{result['rank'] - c.SELECT_COUNT:,}"), c.GRAY)
+        top = y + 71 if "rank" in result else y + 50
         awards = result["awards"] or [None]
-        for i, key in enumerate(awards):
+        room = 2 if "rank" in result else 5  # 多いときは入るだけ出して、残りはまとめる
+        shown = awards if len(awards) <= room + 1 else awards[:room]
+        for i, key in enumerate(shown):
             text, col = (t.AWARDS[key], c.LIME) if key else (t.CEREMONY_NO_AWARD, c.GRAY)
-            self._text(rx, y + 56 + i * 11, text, col)
+            self._text(rx, top + i * 9, text, col)
+        if len(awards) > len(shown):
+            self._text(rx, top + len(shown) * 9, t.CEREMONY_MORE.format(n=len(awards) - len(shown)), c.LIME)
+
+    def _draw_panel(self, x, y, w, h, result):
+        """審査員の協議: 5 人それぞれの推すハットの数・点・講評。まん中の審査員の推す数がハットになる。"""
+        title = t.CEREMONY_PANEL
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
+        middle = result["hats"]
+        for row, p in enumerate(result.get("panel", [])):
+            ry = y + 20 + row * 15
+            self._text(x + 8, ry, t.JUDGES[p["judge"]], c.WHITE)
+            for k in range(3):
+                uikit._hat((x + 100 + k * 8) * c.UI_SCALE, ry * c.UI_SCALE + 4,
+                           "gold" if k < p["hats"] else "ui1")
+            kind, key = p["comment"]
+            words = t.JUDGE_COMMENTS[kind] if kind in ("mid", "absent") else t.JUDGE_COMMENTS[kind][key]
+            col = c.LIME if kind == "high" else (c.PINK if kind == "low" else (c.ORANGE if kind == "none" else c.GRAY))
+            self._text(x + 128, ry, words, col)
+        self._text(x + 8, y + h - 18, t.CEREMONY_PANEL_NOTE, c.GRAY)

@@ -14,34 +14,37 @@ QUALITY_PER_LEVEL = 0.05
 # per_cell: 1 マスあたりの定員（サウナと受付は別の決まり方）
 # group: 客の行き先としての分類。ticks: 1 回の利用にかかるティック数
 FACILITIES = {
-    "reception": dict(group="reception", size=((4, 2), (4, 2), (4, 2)), cost=0, up_cost=15_000,
+    "reception": dict(group="reception", size=((4, 2), (4, 2), (4, 2)), cost=0, up_cost=3_750_000,
                       ticks=(20, 16, 12)),
-    "sauna": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=50_000, up_cost=25_000, ticks=150,
+    "sauna": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=12_500_000, up_cost=6_250_000, ticks=150,
                   quality=0.85),
-    "loyly": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=90_000, up_cost=35_000, ticks=150,
+    "loyly": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=22_500_000, up_cost=8_750_000, ticks=150,
                   quality=1.0),
-    "water": dict(group="water", size=((2, 2), (6, 4), (3, 2)), cost=40_000, up_cost=20_000, ticks=40,
+    # テントサウナ: 安くて小さい。屋外（山あいの 1 階の手前）にだけ建てられ、ストーブは薪だけ
+    "tent": dict(group="warm", size=((3, 2), (5, 3), (3, 2)), cost=5_000_000, up_cost=2_500_000, ticks=150,
+                 quality=0.95, outdoor_only=True),
+    "water": dict(group="water", size=((2, 2), (6, 4), (3, 2)), cost=10_000_000, up_cost=5_000_000, ticks=40,
                   per_cell=0.5),
-    "rest": dict(group="rest", size=((2, 2), (8, 5), (3, 2)), cost=30_000, up_cost=20_000, ticks=90,
+    "rest": dict(group="rest", size=((2, 2), (8, 5), (3, 2)), cost=7_500_000, up_cost=5_000_000, ticks=90,
                  quality=0.8, per_cell=0.5),
-    "bath": dict(group="bath", size=((3, 2), (8, 5), (4, 3)), cost=55_000, up_cost=25_000, ticks=120,
+    "bath": dict(group="bath", size=((3, 2), (8, 5), (4, 3)), cost=13_750_000, up_cost=6_250_000, ticks=120,
                  per_cell=0.42),
-    "open_bath": dict(group="bath", size=((3, 2), (8, 5), (4, 3)), cost=80_000, up_cost=30_000, ticks=130,
+    "open_bath": dict(group="bath", size=((3, 2), (8, 5), (4, 3)), cost=20_000_000, up_cost=7_500_000, ticks=130,
                       per_cell=0.3),
-    "soda": dict(group="bath", size=((3, 2), (6, 4), (4, 3)), cost=65_000, up_cost=28_000, ticks=180,
+    "soda": dict(group="bath", size=((3, 2), (6, 4), (4, 3)), cost=16_250_000, up_cost=7_000_000, ticks=180,
                  per_cell=0.3),
-    "jet": dict(group="bath", size=((3, 2), (6, 4), (4, 3)), cost=60_000, up_cost=28_000, ticks=90,
+    "jet": dict(group="bath", size=((3, 2), (6, 4), (4, 3)), cost=15_000_000, up_cost=7_000_000, ticks=90,
                 per_cell=0.3),
-    "lounge": dict(group="lounge", size=((3, 2), (8, 5), (4, 3)), cost=70_000, up_cost=25_000, ticks=150,
+    "lounge": dict(group="lounge", size=((3, 2), (8, 5), (4, 3)), cost=17_500_000, up_cost=6_250_000, ticks=150,
                    per_cell=0.34),
-    "restaurant": dict(group="restaurant", size=((3, 2), (8, 5), (4, 3)), cost=50_000, up_cost=25_000,
-                       ticks=150, price=900, per_cell=0.34),
-    "shop": dict(group="shop", size=((2, 2), (6, 4), (3, 2)), cost=60_000, up_cost=20_000, ticks=40,
+    "restaurant": dict(group="restaurant", size=((3, 2), (8, 5), (4, 3)), cost=12_500_000, up_cost=6_250_000,
+                       ticks=150, price=1_200, per_cell=0.34),
+    "shop": dict(group="shop", size=((2, 2), (6, 4), (3, 2)), cost=6_000_000, up_cost=5_000_000, ticks=40,
                  price=1_500, per_cell=0.34),
 }
 BUILDABLE = [k for k in FACILITIES if k != "reception"]  # 建設メニューに出す順
 BATH_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "bath")
-WARM_KINDS = ("loyly", "sauna")  # 質の高い順
+WARM_KINDS = ("loyly", "tent", "sauna")  # 質の高い順
 SEAT_STEP = 8      # サウナのベンチで 1 人が座る幅（平面図の px）
 STOVE_W = 12       # サウナのストーブが取る幅
 
@@ -62,17 +65,21 @@ def area_ratio(kind, w, d):
 
 def build_cost(kind, w, d):
     cost = FACILITIES[kind]["cost"] * area_ratio(kind, w, d)
-    return int(round(cost / 1000) * 1000)
+    return int(round(cost / 10_000) * 10_000)
 
 
 def expand_cost(kind, w, d, nw, nd):
     """広げる費用 = 広げた後の建設費 − 今の建設費（最低 ¥1,000）。"""
-    return max(1000, build_cost(kind, nw, nd) - build_cost(kind, w, d))
+    return max(250_000, build_cost(kind, nw, nd) - build_cost(kind, w, d))
 
 
 def upgrade_cost(kind, level):
     """いまのグレードから 1 つ上げる費用。上限なら None。"""
     return None if level >= MAX_LEVEL else FACILITIES[kind]["up_cost"] * level
+
+
+def outdoor_only(kind):
+    return FACILITIES[kind].get("outdoor_only", False)
 
 
 def quality(kind, level):

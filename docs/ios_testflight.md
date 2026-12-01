@@ -23,7 +23,7 @@ GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送�
 
 | ブランチ | 役割 | 変更が入ると |
 |---|---|---|
-| 作業ブランチ | 1 つの作業ごとに切る | プルリクエストで iOS のビルド確認（`ios-build.yml`） |
+| 作業ブランチ | 1 つの作業ごとに切る | プルリクエストで iOS のビルド確認（`ios-build.yml`。シミュレータのスクリーンショットは `ios-screenshot` ラベルか手動実行のときだけ） |
 | `develop` | 開発版。作業ブランチのプルリクエストはここに入れる | ビルドを送り、**TestFlight** に届く |
 | `main` | 出す版。`develop` から、出すと決めたときにプルリクエストで入れる | ビルドを送り、**App Store のバージョンに紐付ける**（`tools/asc_prepare_release.py`） |
 

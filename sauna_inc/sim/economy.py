@@ -1,37 +1,73 @@
 """毎月の支出と、銀行からの借入。"""
 
 import const as c
-from sim.facilities import FACILITIES, area_ratio
+from sim.facilities import FACILITIES
 
 
-def _linear(spec, temp, colder_is_costly=False):
-    base, per_degree, origin = spec
-    degrees = origin - temp if colder_is_costly else temp - origin
-    return base + per_degree * max(0, degrees)
+def _hours(game):
+    return c.HOURS_PER_DAY[game.hours] * c.DAYS_PER_MONTH
+
+
+def energy(game):
+    """今月の電気・ガス・水道の使い方: (契約 kW, 使う kWh, ガス ㎥, 薪代)。営業時間が長いほど増える。"""
+    hours = _hours(game)
+    kw, kwh, m3, wood = c.BASE_KW, c.BASE_KW * hours, 0.0, 0
+    for room in game.rooms:
+        cells = room["w"] * room["d"]
+        group = FACILITIES[room["kind"]]["group"]
+        if group == "warm":
+            stove = room["stove"]
+            heater = c.SAUNA_KW_PER_CELL * cells * (1.3 if stove == "stone" else 1.0)
+            duty = max(0.3, min(1.0, 0.5 + 0.025 * (room["temp"] - 80)))  # 熱くするほど長く動く
+            if stove in ("electric", "stone"):
+                kw += heater
+                kwh += heater * duty * hours
+            elif stove == "gas":  # 同じ熱をガスで出す
+                m3 += heater * duty * hours / c.GAS["kwh_per_m3"]
+            else:  # 薪
+                wood += c.WOOD_FUEL_PER_CELL * cells
+        elif group == "water":
+            chiller = c.CHILLER_KW_PER_CELL * cells
+            duty = max(0.3, min(1.0, 0.5 + 0.06 * (20 - game.water_temp)))  # 冷たくするほど長く動く
+            kw += chiller
+            kwh += chiller * duty * hours
+        elif group == "bath":
+            m3 += c.BATH_M3_PER_CELL * cells * (1 + 0.1 * (game.bath_temp - 38)) * hours
+            kw += c.LIGHT_KW_PER_CELL * cells  # ポンプ・照明
+            kwh += c.LIGHT_KW_PER_CELL * cells * hours
+        else:
+            kw += c.LIGHT_KW_PER_CELL * cells
+            kwh += c.LIGHT_KW_PER_CELL * cells * hours
+    return kw, kwh, m3, wood
 
 
 def monthly_costs(game):
     """今月の支出の内訳（返済をのぞく）。"""
-    utility = maintenance = 0
-    for room in game.rooms:  # 広い部屋ほど光熱費がかかる（建てるときの大きさが基準）
-        kind, size = room["kind"], area_ratio(room["kind"], room["w"], room["d"])
-        group = FACILITIES[kind]["group"]
-        if group == "warm":  # 部屋ごとの温度とストーブで変わる。薪は燃料代がかかる
-            stove = c.STOVE[room["stove"]]
-            utility += _linear(c.UTILITY_WARM, room["temp"]) * size * stove["utility"] + stove["fuel"]
-        elif group == "water":
-            utility += _linear(c.UTILITY_WATER, game.water_temp, colder_is_costly=True) * size
-        elif group == "bath":
-            utility += _linear(c.UTILITY_BATH, game.bath_temp) * size
-        else:
-            utility += c.UTILITY_OTHER * size
-        maintenance += c.MAINTENANCE_PER_LEVEL * room["level"]
-    utility = round(utility)
+    kw, kwh, m3, wood = energy(game)
+    electric = round(kw * c.ELECTRIC["base_per_kw"] + kwh * c.ELECTRIC["per_kwh"])
+    gas = round((c.GAS["base"] if m3 else 0) + m3 * c.GAS["per_m3"]) + wood
+    water = round(c.WATER_PER_GUEST * c.GROUP * game.month_served)
+    # 設備の保守: グレードと広さに比例し、傷んでいるほど手間がかかる
+    maintenance = round(sum((c.MAINTENANCE_PER_LEVEL * r["level"] + c.MAINTENANCE_PER_CELL * r["w"] * r["d"])
+                            * (1 + r["wear"] / 100) for r in game.rooms))
+    wages = c.ROLE_CREW * sum(monthly_wage(s["wage"], game.hours) for s in game.staff.values() if s)
+    attendants = c.ATTENDANTS_PER_ROOM * len(game.rooms)  # 部屋の係（ステージの基本の時給）
+    wages += round(monthly_wage(game.stage["wage"], game.hours) * attendants)
+    supplies = c.SUPPLIES_PER_GUEST * c.GROUP * game.month_served + round(c.MISC_RATE * sum(game.sales.values()))
     if "loyly" in game.kinds and game.staff["aufguss"]:
-        utility += c.LOYLY_COST[game.loyly]
-    wages = round(sum(s["wage"] for s in game.staff.values() if s) * c.HOURS_WAGE[game.hours])  # 深夜の割増
+        supplies += c.LOYLY_COST[game.loyly]  # アロマ水・タオル
     storage = c.STORAGE_PER_ITEM * sum(game.stock.values())  # グッズの保管代
-    return {"wages": wages, "utility": utility, "rent": game.rent + maintenance + storage}
+    return {"wages": wages, "electric": electric, "gas": gas, "water": water,
+            "rent": game.rent + storage, "repair": maintenance, "supplies": supplies}
+
+
+def monthly_wage(hourly, hours):
+    """1 つの役職の月の人件費 = 時給 × 店を開けている時間 × 30 日（深夜 22〜5 時は 25% 増し）。
+
+    どの役職も、店が開いている間は交代で 1 人が入っている（12 時間営業なら 1 日 12 時間ぶん）。
+    """
+    day, night = c.HOURS_PER_DAY[hours], c.NIGHT_HOURS[hours]
+    return round(hourly * c.DAYS_PER_MONTH * (day - night + night * (1 + c.NIGHT_PREMIUM)))
 
 
 def loan_limit(game):

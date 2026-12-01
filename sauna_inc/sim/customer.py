@@ -40,6 +40,22 @@ def _plan(rng, ctype, kinds):
     return steps
 
 
+def _judge_route(route, kinds):
+    """審査員の順路。店にない施設は飛ばされ、その観点は 0 点になる。"""
+    steps = ["reception"]
+    baths = [k for k in BATH_KINDS if k in kinds]
+    one = baths[:1] if baths else list(SET_STEPS)  # まずひと風呂（なければサウナ 1 セット）
+    if route == "sauna":
+        steps += list(SET_STEPS) * c.INSPECTOR_SETS
+    elif route == "bath":  # 全部のお風呂を回って、水風呂と外気浴でしめる
+        steps += baths + ["water", "rest"]
+    elif route == "food":
+        steps += one + ["restaurant"]
+    else:  # goods
+        steps += one + ["shop", "lounge"]
+    return steps
+
+
 class Customer:
     def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS):
         self.ctype = ctype
@@ -51,9 +67,11 @@ class Customer:
         self.lane_y = rng.uniform(*c.LANE_Y)
         self.x, self.y = float(c.ENTRANCE_X), self.lane_y
         self.steps = _plan(rng, ctype, kinds)
-        if inspector:  # ガチ勢のサウナーとして、決まったセット数を回る
-            self.skill = 2
-            self.steps = ["reception"] + list(SET_STEPS) * c.INSPECTOR_SETS
+        if inspector:  # ムシュランの審査員: 専門ごとに決まった慣れと順路で回る
+            from sim import judging
+            spec = judging.judge_spec(inspector)
+            self.skill = spec["skill"]
+            self.steps = _judge_route(spec["route"], kinds)
         self.step = 0
         self.state = WALK
         self.path = []
@@ -68,6 +86,10 @@ class Customer:
         self.unhappy = 0.0
         self.q_warm = self.q_water = 0.0
         self.sets_log = []     # 終えたセットごとの (あたため, ひやし, やすみ) の質（審査用）
+        self.bath_log = []     # 入ったお風呂ごとの湯の質（審査用）
+        self.meal_quality = 0.0  # 食べた料理の質（審査用。食べなければ 0）
+        self.shopped = None    # 売店の品ぞろえ（0〜1。寄らなければ None。審査用）
+        self.fun = 0.0         # 楽しかったこと（0〜1。アウフグース・イベント・休憩処。審査用）
         self.bathed = set()    # 入ったお風呂の種類
         self.liked = set()     # 口コミでほめる候補（sim/review.py）
         self.wait_ticks = 0
@@ -146,7 +168,7 @@ class Customer:
         if spot is not None and not fac.queue:
             return self.enter(fac, spot)
         fac.queue.append(self)
-        self.state, self.patience = WAIT, c.PATIENCE_TICKS
+        self.state, self.patience = WAIT, c.PATIENCE_TICKS * (c.JUDGE_PATIENCE if self.inspector else 1)
         self.move_in_queue(len(fac.queue) - 1)
 
     def move_in_queue(self, position):
@@ -172,11 +194,12 @@ class Customer:
     def _finish(self, game):
         fac, prof = self.facility, self.profile
         fac.occupants[self.spot] = None
+        fac.uses += 1
         self.spot = None
         game.admit_next(fac)
         if fac.group == "reception":
             self.paid = True
-            game.pay(game.price, self.x, self.y, "bath")
+            game.pay(game.price * c.GROUP, self.x, self.y, "bath")  # グループの人数ぶん
         elif fac.group == "warm":
             match = game.warm_match(fac, self.skill)
             self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
@@ -189,7 +212,10 @@ class Customer:
                 self.unhappy += max(0.0, limit - game.manners) / per
                 if fac.kind == "loyly" and not game.rules["self_loyly"]:
                     self.unhappy += c.NO_SELF_LOYLY_UNHAPPY
+            if game.boost_value("quality") and game.boost and game.boost["name"] == "aufguss":
+                self.fun = max(self.fun, c.FUN_EVENT)
             if fac.kind == "loyly" and game.loyly_bonus() * c.STOVE[fac.stove]["loyly"] > 0:
+                self.fun = max(self.fun, game.aufguss_show())
                 self.liked.add("loyly")
             elif match >= 0.9:
                 self.liked.add("sauna_hot")
@@ -197,11 +223,13 @@ class Customer:
             repeat = c.BATH_REPEAT if fac.kind in self.bathed else 1
             q = fac.quality * _quality(game.bath_temp, c.PREF_BATH[self.skill], c.TEMP_SPAN_BATH)
             self.satisfaction += prof["bath"] * q * repeat
+            self.bath_log.append(q)
             self.bathed.add(fac.kind)
             self.q_warm = c.BATH_WARM_QUALITY * q
         elif fac.group == "water":
             self.q_water = min(1.0, _quality(game.water_temp, c.PREF_WATER[self.skill], c.TEMP_SPAN_WATER)
-                               + game.stage["water"])  # 山あいの天然水
+                               + game.stage["water"]  # 山あいの天然水
+                               + (c.OUTDOOR_WATER if fac.outdoor else 0.0))  # 川の水
             self.used_water = True
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")
@@ -210,15 +238,18 @@ class Customer:
         elif fac.group == "lounge":
             self.satisfaction += prof["lounge"]
             if game.hours == 2:  # 24 時間営業: 仮眠していく
-                game.pay(c.NIGHT_STAY, self.x, self.y, "bath")
+                game.pay(c.NIGHT_STAY * c.GROUP, self.x, self.y, "bath")
             self.liked.add("lounge")
+            self.fun = max(self.fun, c.FUN_LOUNGE)
             self.unhappy = max(0.0, self.unhappy - c.LOUNGE_RELIEF)
         elif fac.group == "restaurant":
             self.satisfaction += prof["meal"] * game.meal_factor()
+            self.meal_quality = game.meal_factor() * fac.quality
             self.liked.add("meal")
-            game.pay(game.extra_price(fac), self.x, self.y, "meal")
+            game.pay(game.extra_price(fac) * c.GROUP, self.x, self.y, "meal")
         elif fac.group == "shop":  # 在庫のあるグッズを 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
+            self.shopped = sum(game.stock[k] > 0 for k in c.GOODS_ORDER) / len(c.GOODS_ORDER)
             if game.sell_goods(self):
                 self.liked.add("goods")
         self.step += 1
