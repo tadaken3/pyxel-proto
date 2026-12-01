@@ -228,7 +228,8 @@ class Customer:
             self.q_warm = c.BATH_WARM_QUALITY * q
         elif fac.group == "water":
             self.q_water = min(1.0, _quality(game.water_temp, c.PREF_WATER[self.skill], c.TEMP_SPAN_WATER)
-                               + game.stage["water"])  # 山あいの天然水
+                               + game.stage["water"]  # 山あいの天然水
+                               + (c.OUTDOOR_WATER if fac.outdoor else 0.0))  # 川の水
             self.used_water = True
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")

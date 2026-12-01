@@ -83,7 +83,7 @@ class Game:
 
     def _reset_runtime(self):
         """セーブしない部分（店内の客など）を作り直す。"""
-        self.world = World(self.rooms)
+        self.world = World(self.rooms, bool(self.stage.get("outdoor")))
         self.customers = []
         self.events = []         # このティックに起きたこと。画面の演出用（step のたびに消える）
         self.action_events = []  # 建設などの操作で起きたこと。画面側が読んで消す
@@ -294,8 +294,8 @@ class Game:
     def next_stove(self, room_id):
         """入れかえ候補（いまの次の種類）。サウナ室でなければ None。"""
         room = self.room(room_id)
-        if room is None or room["stove"] is None:
-            return None
+        if room is None or room["stove"] is None or room["kind"] == "tent":
+            return None  # テントは薪ストーブだけ
         return const.STOVES[(const.STOVES.index(room["stove"]) + 1) % len(const.STOVES)]
 
     def stove_cost(self, room_id, stove):
@@ -304,7 +304,8 @@ class Game:
 
     def set_stove(self, room_id, stove):
         room = self.room(room_id)
-        if room is None or room["stove"] is None or stove not in const.STOVE or stove == room["stove"]:
+        if (room is None or room["stove"] is None or stove not in const.STOVE or stove == room["stove"]
+                or room["kind"] == "tent"):
             return False
         cost = self.stove_cost(room_id, stove)
         if self.funds < cost:
@@ -431,6 +432,8 @@ class Game:
             return False
         if x < 0 or x + w > self.width or not 0 <= floor < (2 if self.has_2f else 1):
             return False
+        if fa.outdoor_only(kind) and not loc.outdoor(self.location, floor, side):
+            return False  # テントサウナは屋外だけ
         y = self.place_y(side, d)
         for r in self.rooms:
             if r["id"] == ignore or r["floor"] != floor:
@@ -442,11 +445,15 @@ class Game:
     def _add_room(self, kind, floor, x, side, w, d, level=1):
         warm = fa.FACILITIES[kind]["group"] == "warm"  # サウナ室はストーブと温度を部屋ごとに持つ
         room = {"id": self.next_id, "kind": kind, "floor": floor, "x": x, "y": self.place_y(side, d),
-                "w": w, "d": d, "level": level, "stove": "electric" if warm else None,
+                "w": w, "d": d, "level": level, "stove": ("wood" if kind == "tent" else "electric") if warm else None,
                 "temp": self.sauna_temp if warm else None, "wear": 0.0}
         self.next_id += 1
         self.rooms.append(room)
         return room
+
+    def buildable(self, kind):
+        """このステージで建てられる種類か（テントサウナは屋外のあるステージだけ）。"""
+        return kind in fa.BUILDABLE and (not fa.outdoor_only(kind) or bool(self.stage.get("outdoor")))
 
     def build_cost(self, kind, w=None, d=None):
         dw, dd = fa.default_size(kind)
@@ -457,7 +464,7 @@ class Game:
         dw, dd = fa.default_size(kind)
         w, d = w or dw, d or dd
         cost = fa.build_cost(kind, w, d)
-        if kind not in fa.BUILDABLE or self.funds < cost or not self.can_place(kind, floor, x, side, w, d):
+        if not self.buildable(kind) or self.funds < cost or not self.can_place(kind, floor, x, side, w, d):
             return None
         self.funds -= cost
         room = self._add_room(kind, floor, x, side, w, d)

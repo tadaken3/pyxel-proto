@@ -11,6 +11,7 @@ from sim.business import TYPES
 # regulars: 開業時の常連（なければ const.START_REGULARS）。regular_rate: 常連が満足度に近づく速さの倍率（地元の人は評判がすぐ伝わる）
 # staff: 応募者のレベル 1 / 2 / 3 の出やすさ。applicant: 毎月、役職ごとに応募者が来る確率
 # water: 水風呂の質の上乗せ（天然水）。snow: 冬の各月に大雪で客足が止まる確率
+# outdoor: 1 階の手前（ZONES の down）が屋外。森の外気浴・川の水風呂・テントサウナ（アウトドアサウナ）
 STAGES = {
     "tokyo": dict(rent=300_000, rent_cell=25_000, wage=1_300, price=1.3, width=16, mix=(1.2, 0.9, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.05),
                   channels=dict(walk=0.5, word=0.35, sns=0.1, regular=0.05),
@@ -20,7 +21,7 @@ STAGES = {
                  staff=(5, 3, 1), applicant=0.9, water=0.0, snow=0.0),
     "mountain": dict(rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=22, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 1.15),
                      channels=dict(walk=0.0, word=0.5, sns=0.45, regular=0.05),
-                     staff=(6, 2, 1), applicant=0.55, water=0.1, snow=0.25),
+                     staff=(6, 2, 1), applicant=0.55, water=0.1, snow=0.25, outdoor=True),
 }
 ORDER = tuple(STAGES)
 OLD_NAMES = {"lake": "mountain", "station": "tokyo", "town": "city", "roadside": "city"}  # 版 7 より前の立地
@@ -34,6 +35,11 @@ def unlocked(stage, cleared):
     """cleared: 受賞したことのあるステージ。最初のステージはいつでもえらべる。"""
     i = ORDER.index(stage)
     return i == 0 or ORDER[i - 1] in cleared
+
+
+def outdoor(stage, floor, side):
+    """そのステージ・階・側が屋外か。"""
+    return bool(STAGES[stage].get("outdoor")) and floor == 0 and side == "down"
 
 
 def stairs_x(stage):

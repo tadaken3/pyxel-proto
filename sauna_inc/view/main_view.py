@@ -242,8 +242,9 @@ class MainView:
         g = self.game
         staff = g.staff["front"] is not None
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
+        winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
         key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff,
-               tuple(sorted(g.brand.items())))
+               tuple(sorted(g.brand.items())), winter)
         if key != self.scene_key or self.scene is None:
             isov.draw_building(self.iso, g, self.floor, self.small)
             self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)

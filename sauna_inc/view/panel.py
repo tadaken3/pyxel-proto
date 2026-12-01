@@ -12,6 +12,7 @@ from view import gfx as pyxel
 import const as c
 import text_ja as t
 from sim import facilities as fa
+from sim import location as loc
 from view import uikit
 from view.layout import hit
 
@@ -115,12 +116,17 @@ class Panel:
     def _cards(self):
         """(種類, 引数) の一覧。種類は build / info / upgrade / expand_w / expand_d / demolish。"""
         if self.empty is not None:
-            return [("build", k) for k in fa.BUILDABLE]
+            floor, _, side = self.empty  # テントサウナは屋外の空きマスでだけ出す
+            outdoor = loc.outdoor(self.game.location, floor, side)
+            return [("build", k) for k in fa.BUILDABLE
+                    if self.game.buildable(k) and (outdoor or not fa.outdoor_only(k))]
         room = self.game.room(self.room_id)
         kind = room["kind"]
         cards = [("info", kind)]
         if room["temp"] is not None:  # サウナ室: 温度とストーブ
-            cards += [("temp_down", kind), ("temp_up", kind), ("stove", kind)]
+            cards += [("temp_down", kind), ("temp_up", kind)]
+            if self.game.next_stove(self.room_id):  # テントは薪ストーブだけ
+                cards += [("stove", kind)]
         cards += [("upgrade", kind)]
         if kind != "reception":
             cards += [("expand_w", kind), ("expand_d", kind)]

@@ -111,6 +111,10 @@ def character(game):
     points = 0
     if "loyly" in kinds:
         points += 5
+    if "tent" in kinds:  # アウトドアサウナ
+        points += 3
+    if any(f.outdoor and f.kind == "rest" for f in game.world.facilities):  # 森の外気浴
+        points += 2
     warm = [r for r in game.rooms if r["temp"] is not None]
     points += 2 if any(r["temp"] >= 96 for r in warm) else 0
     points += max((c.STOVE[r["stove"]]["character"] for r in warm), default=0)  # 薪・大型ストーン
@@ -133,7 +137,7 @@ def hats(total):
 
 
 # 観点 → それを採点するのに要る施設（店にひとつもなければ、その観点は採点しない）
-NEEDS = {"heat": ("sauna", "loyly"), "cold": ("water",), "rest": ("rest",),
+NEEDS = {"heat": ("sauna", "loyly", "tent"), "cold": ("water",), "rest": ("rest",),
          "bath": ("bath", "open_bath", "soda", "jet"), "food": ("restaurant",), "goods": ("shop",)}
 
 

@@ -1,3 +1,4 @@
+import pytest
 import json
 
 import const
@@ -1326,3 +1327,18 @@ def test_hospitality_and_fun_come_from_the_visit():
     assert judging.visit(guest(0, 0.0), g)["hosp"] > calm["hosp"]  # 受付スタッフがいると上がる
     assert {"hosp", "place"} <= set(calm["seen"]) and "fun" not in calm["seen"]  # 何も楽しまなかった
     assert "fun" in crowded["seen"]
+
+
+def test_mountain_yard_is_outdoor_with_tent_sauna():
+    g = rich()                                  # 山あい
+    assert g.buildable("tent") and not G(1, "tokyo").buildable("tent")
+    assert g.find_space("tent", side="up") is None       # テントは屋外（1 階の手前）だけ
+    tent = add(g, "tent", side="down")
+    assert g.room(tent)["stove"] == "wood" and g.next_stove(tent) is None
+    assert not g.set_stove(tent, "electric")
+    inside, outside = add(g, "rest", side="up"), add(g, "rest", side="down")
+    q_in, q_out = g.world.by_id[inside].quality, g.world.by_id[outside].quality
+    assert q_out == pytest.approx(q_in + const.OUTDOOR_QUALITY["rest"])   # 森の外気浴
+    assert not G(1, "city").world.by_id[G(1, "city").rooms[0]["id"]].outdoor
+    base = judging.character(G(1))
+    assert judging.character(g) >= base + 3 + 2   # テントサウナと森の外気浴は革新

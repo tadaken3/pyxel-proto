@@ -20,6 +20,9 @@ FACILITIES = {
                   quality=0.85),
     "loyly": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=22_500_000, up_cost=8_750_000, ticks=150,
                   quality=1.0),
+    # テントサウナ: 安くて小さい。屋外（山あいの 1 階の手前）にだけ建てられ、ストーブは薪だけ
+    "tent": dict(group="warm", size=((3, 2), (5, 3), (3, 2)), cost=5_000_000, up_cost=2_500_000, ticks=150,
+                 quality=0.95, outdoor_only=True),
     "water": dict(group="water", size=((2, 2), (6, 4), (3, 2)), cost=10_000_000, up_cost=5_000_000, ticks=40,
                   per_cell=0.5),
     "rest": dict(group="rest", size=((2, 2), (8, 5), (3, 2)), cost=7_500_000, up_cost=5_000_000, ticks=90,
@@ -41,7 +44,7 @@ FACILITIES = {
 }
 BUILDABLE = [k for k in FACILITIES if k != "reception"]  # 建設メニューに出す順
 BATH_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "bath")
-WARM_KINDS = ("loyly", "sauna")  # 質の高い順
+WARM_KINDS = ("loyly", "tent", "sauna")  # 質の高い順
 SEAT_STEP = 8      # サウナのベンチで 1 人が座る幅（平面図の px）
 STOVE_W = 12       # サウナのストーブが取る幅
 
@@ -73,6 +76,10 @@ def expand_cost(kind, w, d, nw, nd):
 def upgrade_cost(kind, level):
     """いまのグレードから 1 つ上げる費用。上限なら None。"""
     return None if level >= MAX_LEVEL else FACILITIES[kind]["up_cost"] * level
+
+
+def outdoor_only(kind):
+    return FACILITIES[kind].get("outdoor_only", False)
 
 
 def quality(kind, level):

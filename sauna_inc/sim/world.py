@@ -15,7 +15,8 @@ def room_side(room):
 class Facility:
     """1 つの部屋。room は game.rooms の 1 件（dict）。"""
 
-    def __init__(self, room):
+    def __init__(self, room, outdoor_stage=False):
+        self.outdoor_stage = outdoor_stage  # 1 階の手前が屋外のステージ（山あい）
         self.id = room["id"]
         self.kind = room["kind"]
         self.group = fa.FACILITIES[self.kind]["group"]
@@ -36,6 +37,7 @@ class Facility:
         self.geometry = geometry
         self.x, self.y, self.w, self.d, self.level = geometry
         self.side = room_side(room)
+        self.outdoor = self.outdoor_stage and self.floor == 0 and self.side == "down"
         self.spots, self.heights = fa.layout(self.kind, self.level, self.x, self.y, self.w, self.d, self.side)
         self.occupants += [None] * (len(self.spots) - len(self.occupants))
         for i, cu in enumerate(self.occupants):  # 広げて席の位置が変わったら座り直す
@@ -77,8 +79,9 @@ class Facility:
 
     @property
     def quality(self):
-        """グレードで上がり、傷みで下がる。"""
-        return fa.quality(self.kind, self.level) - c.WEAR_QUALITY * self.wear
+        """グレードで上がり、傷みで下がる。屋外の外気浴は上がる。"""
+        bonus = c.OUTDOOR_QUALITY.get(self.kind, 0.0) if self.outdoor else 0.0
+        return fa.quality(self.kind, self.level) + bonus - c.WEAR_QUALITY * self.wear
 
     @property
     def use_ticks(self):
@@ -108,7 +111,8 @@ def path(from_fac, lane_y, to_fac, dest, floor, to_floor, stairs_x):
 
 
 class World:
-    def __init__(self, rooms):
+    def __init__(self, rooms, outdoor=False):
+        self.outdoor = outdoor
         self.by_id = {}
         self.sync(rooms)
 
@@ -123,7 +127,7 @@ class World:
         for room in rooms:
             fac = self.by_id.get(room["id"])
             if fac is None:
-                self.by_id[room["id"]] = Facility(room)
+                self.by_id[room["id"]] = Facility(room, self.outdoor)
             else:
                 fac.update(room)
         return removed

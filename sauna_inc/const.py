@@ -204,7 +204,7 @@ FAME_PER_HAT, FAME_PER_AWARD = 0.08, 0.03  # 受賞の翌年 1 年間の来店�
 START_BUZZ = 1.0            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
 BUZZ_MAX = 3.0
 BUZZ_DECAY = 0.8            # 毎月、話題がこれだけ残る
-BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03}  # 映える部屋 1 つで毎月増える量
+BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05}  # 映える部屋 1 つで毎月増える量
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）
@@ -252,6 +252,9 @@ NOISE_COMPLAINT = dict(chance=0.2, cost=500_000, stages=("city",))  # 24 時間�
 # breaks: セルフロウリュでの壊れやすさの倍率。beginner: ビギナーがこの部屋を出るときの不満
 # character: 審査の「個性」の点。keeper: 世話をする人（熱波師か清掃）がいないと質が下がる
 STOVES = ("electric", "gas", "wood", "stone")
+# 屋外（山あいの 1 階の手前）: 森の外気浴は質が上がり、川の水の水風呂はよく冷える
+OUTDOOR_QUALITY = {"rest": 0.2}
+OUTDOOR_WATER = 0.1
 STOVE = {
     "electric": dict(cost=500_000, quality=0.0, loyly=0.7, breaks=1.0, beginner=0,
                      character=0, keeper=False),
