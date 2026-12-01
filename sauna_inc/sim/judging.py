@@ -7,7 +7,8 @@
 - 審査員の点 = 自分の重みで観点をまとめた 80 点満点 ＋ 個性（20 点）。そこから推すハットの数を出す
   店にない設備の観点（お風呂のない店の「湯」など）は採点しない（残りの観点で重みをつけ直す）。
   ただし自分の専門（いちばん重い観点）の設備がない店には、ハットを JUDGE_CAP 個までしか推さない
-- 協議: 5 人が推すハットの数の真ん中（3 人目）を、店のハットにする（過半数を納得させる）
+- 協議: 自分で体験しなかった観点は、体験した審査員の点を聞いてつける。
+  5 人が推すハットの数の真ん中（3 人目）を、店のハットにする（過半数を納得させる）
 """
 
 import const as c
@@ -52,26 +53,40 @@ def _scale(value, low, full):
 
 
 def visit(customer, game):
-    """審査員 1 人の体験の点（熱・冷・休・湯・食・物・場、各 0〜ASPECT_MAX）。体験しなかった観点は 0。"""
+    """審査員 1 人の体験の点（熱・冷・休・湯・食・物・場、各 0〜ASPECT_MAX）。
+
+    体験しなかった観点は 0 で、"seen" に体験した観点の一覧を入れる。
+    """
     log = customer.sets_log
     out = dict.fromkeys(VISIT_ASPECTS, 0.0)
+    seen = ["place"]
     if log:  # サウナ → 水風呂 → 外気浴のセット
         for i, key in enumerate(("heat", "cold", "rest")):
             out[key] = _scale(_avg([s[i] for s in log]), *c.ASPECT_RANGE[key])
+        seen += ["heat", "cold", "rest"]
     if customer.bath_log:  # お風呂: 種類の多さと、湯の質（湯温の合い方）
         variety = min(1.0, len(customer.bathed) / c.BATH_VARIETY_FULL)
         quality = _scale(_avg(customer.bath_log), *c.ASPECT_RANGE["bath"]) / c.ASPECT_MAX
         out["bath"] = c.ASPECT_MAX * (0.5 * variety + 0.5 * quality)
+        seen.append("bath")
     if customer.meal_quality:  # 料理: 調理スタッフの腕と、店の質
         out["food"] = _scale(customer.meal_quality, *c.ASPECT_RANGE["food"])
+        seen.append("food")
     if customer.shopped is not None:  # グッズ: 品ぞろえと、自分の店のグッズ
         out["goods"] = c.ASPECT_MAX * (0.7 * customer.shopped + 0.3 * (game.goods_kinds() >= 1))
+        seen.append("goods")
     clean = max(0.0, 1 - game.dirt / 100)
     calm = max(0.0, 1 - customer.unhappy / c.UNHAPPY_LIMIT)
     out["place"] = c.ASPECT_MAX * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm
                                    + c.PLACE_MANNERS * game.manners / 100)
     out["judge"] = customer.inspector
+    out["seen"] = seen
     return out
+
+
+def _seen(v):
+    """その審査員が体験した観点（seen がない古い記録は、点のついた観点）。"""
+    return set(v.get("seen") or (k for k in VISIT_ASPECTS if v.get(k)))
 
 
 def character(game):
@@ -143,22 +158,22 @@ def judge(game, visits):
     char = character(game)
     offer = offered(game.kinds)
     by_judge = {v.get("judge"): v for v in visits}
+    # 観点の点: その観点を体験した審査員の平均（だれも体験しなければ 0）
+    scores = {}
+    for key in VISIT_ASPECTS:
+        values = [v[key] for v in by_judge.values() if key in _seen(v)]
+        scores[key] = round(_avg(values))
     panel = []
     for spec in JUDGES:
         seen = by_judge.get(spec["key"])
-        mine = {k: (seen or {}).get(k, 0.0) for k in VISIT_ASPECTS}
+        own = _seen(seen) if seen else set()  # 体験しなかった観点は、体験した審査員の点を聞く
+        mine = {k: (seen[k] if k in own else scores[k]) for k in VISIT_ASPECTS}
         points = judge_points(spec, mine, offer) if seen else 0.0
         recommend = hats(points + char)
         if specialty(spec) not in offer:
             recommend = min(recommend, JUDGE_CAP)
         panel.append({"judge": spec["key"], "points": round(points), "hats": recommend,
                       "comment": list(_comment(spec, mine, offer)) if seen else ["absent", ""]})
-    # 観点の点: その観点を重く見る審査員（来た人）の体験の平均
-    scores = {}
-    for key in VISIT_ASPECTS:
-        values = [by_judge[j["key"]][key] for j in JUDGES
-                  if j["key"] in by_judge and j["weights"].get(key, 0) >= 0.1]
-        scores[key] = round(_avg(values))
     scores["character"] = char
     total = round(_avg([p["points"] for p in panel]) + char)
     recommended = sorted(p["hats"] for p in panel)

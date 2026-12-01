@@ -948,7 +948,9 @@ class Game:
                 if not set(r["awards"]) <= set(judging.AWARDS):
                     return False
             for v in game.visits:
-                if not set(v) - {"judge"} <= set(judging.VISIT_ASPECTS):
+                if not set(v) - {"judge", "seen"} <= set(judging.VISIT_ASPECTS):
+                    return False
+                if not set(v.get("seen", [])) <= set(judging.VISIT_ASPECTS):
                     return False
             return (all(type(m) is int and 0 <= m < 12 for m in game.inspections)
                     and type(game.inspector_tick) is int and 0.5 <= game.fame <= 3
