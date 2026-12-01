@@ -8,6 +8,7 @@ from sim.business import TYPES
 
 # extra_rooms: 開業時から建っている部屋（地方都市は銭湯を継ぐので内湯がある）。rent: 月の家賃の基本（ロビー・廊下）、rent_cell: 部屋 1 マスあたりの家賃（借りている広さに比例）。wage: Lv1 のスタッフの時給の目安。price: 客が納得する入浴料の倍率（都心は相場が高い）。width: 建物の幅（マス）。mix: 客層ごとの来店の倍率（TYPES の順）。season: 春夏秋冬の来店の倍率
 # channels: 集客の経路の重み（通りすがり / 口コミ / SNS / 常連）。合計 1
+# regulars: 開業時の常連（なければ const.START_REGULARS）。regular_rate: 常連が満足度に近づく速さの倍率（地元の人は評判がすぐ伝わる）
 # staff: 応募者のレベル 1 / 2 / 3 の出やすさ。applicant: 毎月、役職ごとに応募者が来る確率
 # water: 水風呂の質の上乗せ（天然水）。snow: 冬の各月に大雪で客足が止まる確率
 STAGES = {
@@ -15,7 +16,7 @@ STAGES = {
                   channels=dict(walk=0.5, word=0.35, sns=0.1, regular=0.05),
                   staff=(3, 4, 2), applicant=1.0, water=0.0, snow=0.0),
     "city": dict(extra_rooms=(("bath", 0, 7, "down", 5, 3),), rent=100_000, rent_cell=9_000, wage=1_100, price=1.0, width=24, mix=(0.9, 1.4, 1.6, 0.9), season=(1.0, 0.9, 1.0, 1.2),
-                 channels=dict(walk=0.15, word=0.3, sns=0.1, regular=0.45),
+                 channels=dict(walk=0.3, word=0.1, sns=0.05, regular=0.55), regulars=1.0, regular_rate=1.3,
                  staff=(5, 3, 1), applicant=0.9, water=0.0, snow=0.0),
     "mountain": dict(rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=22, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 1.15),
                      channels=dict(walk=0.0, word=0.5, sns=0.45, regular=0.05),

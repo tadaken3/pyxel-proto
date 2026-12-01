@@ -28,7 +28,7 @@ class Game:
         self.location = location   # ステージ（sim/location.STAGES のキー）
         self.has_2f = False
         self.buzz = const.START_BUZZ          # SNS の話題
-        self.regulars = const.START_REGULARS  # 常連
+        self.regulars = loc.STAGES.get(location, {}).get("regulars", const.START_REGULARS)  # 常連
         self.month_served = 0    # 今月に帰った客（常連の計算用）
         self.month_happy = 0     # そのうち ★4 以上
         self.rank = const.START_RANK
@@ -896,7 +896,8 @@ class Game:
         self.buzz = max(0.0, min(const.BUZZ_MAX, self.buzz))
         if self.month_served:
             target = const.REGULARS_MAX * self.month_happy / self.month_served
-            self.regulars += (target - self.regulars) * const.REGULARS_RATE
+            rate = const.REGULARS_RATE * self.stage.get("regular_rate", 1.0)
+            self.regulars += (target - self.regulars) * min(1.0, rate)
         self.month_served = self.month_happy = 0
 
     # --- 口コミのまとめ（経営メニュー用）------------------------------
