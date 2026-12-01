@@ -1395,3 +1395,17 @@ def test_store_window_is_empty_without_a_plugin():
     import device
     assert device.owned_packs() == frozenset()
     assert not device.request_purchase("nothing") and not device.restore_purchases()
+
+
+def test_share_text_and_png():
+    import io
+    from PIL import Image
+    from view import share as sharev
+    g = G(1)
+    text = sharev.share_text(g, "湖畔のサウナ")
+    assert "湖畔のサウナ" in text and "#THESAUNA" in text and "★" in text   # 発表の前は ★評価
+    g.judgments.append({"year": 1, "rank": 7, "selected": True, "hats": 2, "awards": []})
+    assert "全国7位" in sharev.result_text(g) and "ハット2個" in sharev.result_text(g)
+    raw = b"".join(b"\x00" + bytes([255, 0, 0]) * 3 for _ in range(2))  # 3×2 の赤
+    im = Image.open(io.BytesIO(sharev.encode_png(3, 2, raw)))
+    assert im.size == (3, 2) and im.convert("RGB").getpixel((2, 1)) == (255, 0, 0)

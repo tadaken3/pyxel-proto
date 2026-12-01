@@ -861,6 +861,16 @@ M2 で決めたこと:
 - 景色: 追加ステージは、専用の描き方ができるまで scene で既存のステージの景色を借りられる
 - 追加ステージに要るもの: STAGES の 1 件、rivals.RIVALS、text_ja.LOCATIONS / RIVALS、（できれば）景色の描き方
 
+### 7-31. お店を SNS でシェア
+
+- 経営メニュー → その他 →「お店をシェア」。メニューを閉じて、いまのお店の絵（客も）に帯（ロゴ・店名・ステージと年・成績・THE SAUNA・#THESAUNA）をのせた画像を作る
+- 成績: ムシュランの最高の全国順位（選出なら「今行くべき11施設」）とハット。発表の前は ★評価
+- 画像は画面を 3 倍に拡大した PNG（1536×864）。Python で画面を読んで作る（view/share.py）
+- 文: 「サウナ経営ゲーム『THE SAUNA』で「店名」を経営中！ ステージ・○年目 成績 #THESAUNA #サウナ」
+- 送り先: アプリは Capacitor の Filesystem（一時フォルダに書く）と Share（iOS の共有シート）。ブラウザは Web Share API、なければダウンロード。PC はセーブと同じフォルダに share.png
+- iOS の「画像を保存」のために Info.plist に NSPhotoLibraryAddUsageDescription
+- 追加したプラグイン: @capacitor/share 8.0.3、@capacitor/filesystem 8.1.5
+
 ## 8. 開発ステップ
 
 各段階の終わりに、実際に動かして確認できる状態にする。

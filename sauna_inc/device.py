@@ -139,6 +139,30 @@ def restore_purchases():
         return False
 
 
+# --- シェア -----------------------------------------------------------------
+def share(png, text):
+    """画像（PNG のバイト列）と文をシェアする。
+
+    アプリでは index.html の window.saunaShare（Capacitor の Share / Filesystem で iOS の共有シート）、
+    PC では画像をセーブと同じフォルダに保存する。結果: "shared" / "saved" / None（できなかった）。
+    """
+    import base64
+    if js is not None:
+        try:
+            js.window.saunaShare(base64.b64encode(png).decode("ascii"), text)
+            return "shared"
+        except Exception:
+            return None
+    try:
+        import os
+        path = os.path.join(_data_dir(), "share.png")
+        with open(path, "wb") as f:
+            f.write(png)
+        return "saved"
+    except Exception:
+        return None
+
+
 def clear_save():
     try:
         if js is not None:

@@ -12,6 +12,7 @@ import text_ja as t
 from sim import goals, judging
 from view import gfx as ui
 from view import iso as isov
+from view import share as sharev
 from view import uikit
 from view.layout import Layout, hit
 from view.focus import Focus
@@ -34,6 +35,7 @@ class MainView:
         self.small = small_font       # 店の中の札（10px）
         self.lay = Layout(screen_w // c.UI_SCALE)
         self.screen_w = screen_w
+        self.share_pending = False    # 次に描くときに、シェアの画像を作る
         self.iso = isov.Iso(screen_w, gw=game.width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
@@ -71,7 +73,12 @@ class MainView:
                 return "restart" if kind == "over" else None
             return None
         if self.manage.is_open:
-            return self.manage.tap(px, py)
+            result = self.manage.tap(px, py)
+            if self.manage.share_requested:  # 経営メニューを閉じて、お店の絵でシェアの画像を作る
+                self.manage.share_requested = False
+                self.manage.close()
+                self.share_pending = True
+            return result
         if self.panel.tap(px, py):
             return None
         if hit(lay.btn_speed, px, py):
@@ -237,6 +244,9 @@ class MainView:
         if self.manage.is_open:
             showing = self.message and ui.frame_count < self.message_until
             return self.manage.draw(self.message if showing else None)
+        if self.share_pending:
+            self.share_pending = False
+            self._share()
         self._draw_scene()
         if self.floor == 0 and not self.panel.place and self.game.extend_cost() is not None:
             isov.draw_extension(self.iso, self.game.width, c.EXTEND_STEP,
@@ -259,6 +269,18 @@ class MainView:
         self._draw_toast()
         if self.overlay:
             self._draw_overlay()
+
+    def _share(self):
+        """お店の絵（客も）に店名と成績の帯をのせて画像にし、文といっしょにシェアする。描き直しはこのあと。"""
+        import device
+        g = self.game
+        self._draw_scene()
+        isov.steam(self.iso, g, self.floor)
+        self._draw_guests()
+        name = isov.store_name(g.brand)
+        sharev.draw_banner(g, name, self.font, self.screen_w)
+        result = device.share(sharev.capture_png(), sharev.share_text(g, name))
+        self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(result, t.MSG_SHARE_FAILED))
 
     def _text(self, x, y, s, col):
         ui.text(x, y, s, col, self.font)

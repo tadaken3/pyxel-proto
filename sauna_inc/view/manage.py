@@ -31,6 +31,7 @@ class Manage:
         self.tab = 0
         self.armed = None  # 2 タップで確定するボタン（研修・解雇）のうち、1 回押されたもの
         self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
+        self.share_requested = False  # 「お店をシェア」が押された（MainView が見て、閉じてから画像を作る）
         self.sound_changed = False
 
     def open(self):
@@ -47,7 +48,7 @@ class Manage:
     def _other_buttons(self):
         x = self.lay.ox
         return {"bgm": (x + 150, TOP + 2, 60, 18), "se": (x + 150, TOP + 24, 60, 18),
-                "title": (x + 58, TOP + 76, 140, 22)}
+                "share": (x + 58, TOP + 46, 140, 20), "title": (x + 58, TOP + 70, 140, 20)}
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
@@ -205,6 +206,8 @@ class Manage:
         elif hit(b["se"], px, py):
             audio.se_on = not audio.se_on
             self.sound_changed = True
+        elif hit(b["share"], px, py):
+            self.share_requested = True
         elif hit(b["title"], px, py):
             self.to_title = True
 
@@ -297,8 +300,9 @@ class Manage:
         for key, label, on in (("bgm", t.OTHER_BGM, audio.bgm_on), ("se", t.OTHER_SE, audio.se_on)):
             self._text(ox + 46, b[key][1] + 4, label, c.WHITE)
             self._button(b[key], t.ON if on else t.OFF, enabled=on)
-        self._text(ox + 6, TOP + 54, t.OTHER_NOTE, c.GRAY)
+        self._button(b["share"], t.BTN_SHARE)
         self._button(b["title"], t.BTN_TO_TITLE)
+        self._text(ox + 6, TOP + 94, t.OTHER_NOTE, c.GRAY)
 
     def _value_text(self, name):
         g = self.game

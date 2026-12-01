@@ -34,6 +34,30 @@
       buy: function (packId) {},
       restore: function () {}
     };
+    // お店のシェア（device.py の share から呼ぶ）。png は base64。
+    // アプリ: Capacitor の Filesystem で一時フォルダに書き、Share で iOS の共有シートを出す。
+    // ブラウザ: Web Share API（画像つき）、なければ画像をダウンロードする
+    window.saunaShare = function (png, text) {
+      var P = window.Capacitor && window.Capacitor.Plugins;
+      if (P && P.Share && P.Filesystem && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+        P.Filesystem.writeFile({ path: "thesauna-share.png", data: png, directory: "CACHE" })
+          .then(function (r) { return P.Share.share({ text: text, files: [r.uri], dialogTitle: "THE SAUNA" }); })
+          .catch(function (e) { console.log("share failed: " + e); });
+        return;
+      }
+      var bin = atob(png), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var blob = new Blob([bytes], { type: "image/png" });
+      var file = new File([blob], "thesauna-share.png", { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ text: text, files: [file] }).catch(function () {});
+        return;
+      }
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "thesauna-share.png";
+      a.click();
+    };
   </script>
   <script>
     // 画面をくっきり出す。Pyxel は下書きを CSS の単位の大きさで作るので、iPhone（1 単位 = 3px）では
