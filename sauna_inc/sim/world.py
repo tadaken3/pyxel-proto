@@ -22,13 +22,14 @@ class Facility:
         self.floor = room["floor"]
         self.occupants = []
         self.queue = []  # 廊下で空きを待っている客（先着順）
-        self.broken = 0  # 故障して使えない残りのティック数（サウナのストーブ）
+        self.broken = 0  # 故障して使えない残りのティック数
+        self.uses = 0    # 今月使われた回数（傷みの計算用）
         self.geometry = None
         self.update(room)
 
     def update(self, room):
         """大きさやグレードが変わったら、席を作り直す。ストーブと温度はいつでも写す。"""
-        self.stove, self.temp = room["stove"], room["temp"]
+        self.stove, self.temp, self.wear = room["stove"], room["temp"], room["wear"]
         geometry = (room["x"], room["y"], room["w"], room["d"], room["level"])
         if geometry == self.geometry:
             return
@@ -76,7 +77,8 @@ class Facility:
 
     @property
     def quality(self):
-        return fa.quality(self.kind, self.level)
+        """グレードで上がり、傷みで下がる。"""
+        return fa.quality(self.kind, self.level) - c.WEAR_QUALITY * self.wear
 
     @property
     def use_ticks(self):

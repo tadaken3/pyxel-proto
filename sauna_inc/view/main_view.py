@@ -144,7 +144,7 @@ class MainView:
                 floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1
                                  for cu in self.game.customers) else 0
                 self.popups = [p for p in self.popups if p[3] != c.YELLOW or p[5] != floor]
-                self.popups.append([x - 8, y - 8, t.POP_PAY.format(amount=amount), c.YELLOW, 30, floor])
+                self.popups.append([x - 8, y - 8, t.POP_PAY.format(amount=t.yen(amount)), c.YELLOW, 30, floor])
             elif kind == "totonou":
                 floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1
                                  for cu in self.game.customers) else 0
@@ -156,10 +156,10 @@ class MainView:
             elif kind == "low_morale":
                 self.flash(t.MSG_LOW_MORALE.format(role=t.ROLES[amount]), 120)
             elif kind == "breakdown":
-                self.flash(t.MSG_BREAKDOWN.format(cost=amount), 120)
+                self.flash(t.MSG_BREAKDOWN.format(cost=t.yen(amount)), 120)
             elif kind == "goal":
                 reward = next(r for k, _, r in goals.GOALS if k == amount)
-                self.flash(t.MSG_GOAL_REWARD.format(reward=reward) if reward else t.MSG_GOAL, 120)
+                self.flash(t.MSG_GOAL_REWARD.format(reward=t.yen(reward)) if reward else t.MSG_GOAL, 120)
             elif kind == "rank":
                 old, new = x, y
                 fmt = t.MSG_RANK_UP if new < old else (t.MSG_RANK_DOWN if new > old else t.MSG_RANK_SAME)
@@ -167,9 +167,13 @@ class MainView:
             elif kind == "stove":
                 fac = self.game.world.by_id.get(x)
                 name = t.FACILITIES[fac.kind][0] if fac else ""
-                self.flash(t.MSG_STOVE.format(name=name, cost=amount), 150)
+                self.flash(t.MSG_STOVE.format(name=name, cost=t.yen(amount)), 150)
+            elif kind == "worn":
+                room = self.game.room(x)
+                name = t.FACILITIES[room["kind"]][0] if room else ""
+                self.flash(t.MSG_WORN.format(name=name, cost=t.yen(amount)), 150)
             elif kind == "noise":
-                self.flash(t.MSG_NOISE.format(cost=amount), 150)
+                self.flash(t.MSG_NOISE.format(cost=t.yen(amount)), 150)
             elif kind == "viral":
                 self.flash(t.MSG_VIRAL, 120)
             elif kind == "inspector":
@@ -379,7 +383,7 @@ class MainView:
         uikit.logo((ox + 2) * S, 3, 22, g.brand)  # 自分の店のロゴ
         self._text(ox + 16, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.WHITE)
         uikit.icon("coin", (ox + 66) * S, 7)
-        self._text(ox + 74, 2, t.HUD_FUNDS.format(funds=g.funds), c.YELLOW)
+        self._text(ox + 74, 2, t.HUD_FUNDS.format(funds=t.yen(g.funds)), c.YELLOW)
         uikit.icon("guest", (ox + 160) * S, 7)
         self._text(ox + 168, 2, t.HUD_GUESTS.format(guests=g.guests), c.WHITE)
         rating = f"{g.rating:.1f}"

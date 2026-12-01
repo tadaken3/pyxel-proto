@@ -172,11 +172,12 @@ class Customer:
     def _finish(self, game):
         fac, prof = self.facility, self.profile
         fac.occupants[self.spot] = None
+        fac.uses += 1
         self.spot = None
         game.admit_next(fac)
         if fac.group == "reception":
             self.paid = True
-            game.pay(game.price, self.x, self.y, "bath")
+            game.pay(game.price * c.GROUP, self.x, self.y, "bath")  # グループの人数ぶん
         elif fac.group == "warm":
             match = game.warm_match(fac, self.skill)
             self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
@@ -210,13 +211,13 @@ class Customer:
         elif fac.group == "lounge":
             self.satisfaction += prof["lounge"]
             if game.hours == 2:  # 24 時間営業: 仮眠していく
-                game.pay(c.NIGHT_STAY, self.x, self.y, "bath")
+                game.pay(c.NIGHT_STAY * c.GROUP, self.x, self.y, "bath")
             self.liked.add("lounge")
             self.unhappy = max(0.0, self.unhappy - c.LOUNGE_RELIEF)
         elif fac.group == "restaurant":
             self.satisfaction += prof["meal"] * game.meal_factor()
             self.liked.add("meal")
-            game.pay(game.extra_price(fac), self.x, self.y, "meal")
+            game.pay(game.extra_price(fac) * c.GROUP, self.x, self.y, "meal")
         elif fac.group == "shop":  # 在庫のあるグッズを 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
             if game.sell_goods(self):

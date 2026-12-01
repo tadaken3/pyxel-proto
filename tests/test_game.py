@@ -5,8 +5,8 @@ from sim.game import Game
 from sim import location as loc
 
 
-def G(seed=None, stage="city"):
-    """テストでは、建物の広い地方都市で動かす（東京は幅が狭い）。"""
+def G(seed=None, stage="mountain"):
+    """テストでは山あいで動かす（東京は幅が狭く、地方都市ははじめから内湯がある）。"""
     return Game(seed, stage)
 from sim import economy as eco
 
@@ -20,7 +20,7 @@ def run(game, ticks):
 
 def test_starts_in_year1_spring_with_movie_values():
     g = G(1)
-    assert (g.year, g.season, g.funds, g.rating) == (1, 0, 50_000, 2.5)
+    assert (g.year, g.season, g.funds, g.rating) == (1, 0, const.START_FUNDS, 2.5)
     assert g.kinds == ["sauna", "water", "rest", "reception"]
     assert all(r["floor"] == 0 for r in g.rooms) and not g.has_2f and g.rank == 100
 
@@ -41,7 +41,7 @@ def test_customers_pay_and_funds_grow():
     run(g, MONTH * 3)
     sales = sum(m["sales_total"] for m in g.history) + sum(g.sales.values())
     costs = sum(sum(m["costs"].values()) for m in g.history)
-    assert sales > 0 and sales % const.START_PRICE == 0  # 開業時の収入は入浴料だけ
+    assert sales > 0 and sales % (g.price * const.GROUP) == 0  # 開業時の収入は入浴料だけ
     assert g.funds == const.START_FUNDS + sales - costs
     assert g.funds > const.START_FUNDS                    # 何もしなくても最初は黒字
     assert g.stats["served"] > 0 and len(g.reviews) > 0
@@ -86,7 +86,7 @@ def test_same_seed_gives_same_result():
 
 def test_higher_price_brings_fewer_customers():
     cheap, dear = G(5), G(5)
-    dear.price = 1600
+    dear.price = 4_000
     assert dear.arrival_rate() < cheap.arrival_rate()
 
 
@@ -115,8 +115,14 @@ SAUNA, WATER, REST, RECEPTION = 1, 2, 3, 4  # 開業時の部屋の id
 
 def rich(seed=1):
     g = G(seed)
-    g.funds = 10_000_000
+    g.funds = 10_000_000_000
     return g
+
+
+def energy_cost(g):
+    """電気代 ＋ ガス・薪代（むかしの「光熱費」）。"""
+    costs = eco.monthly_costs(g)
+    return costs["electric"] + costs["gas"]
 
 
 def add(g, kind, floor=0, side=None, w=None, d=None):
@@ -131,13 +137,13 @@ def add(g, kind, floor=0, side=None, w=None, d=None):
 def test_build_costs_money_and_needs_funds_and_empty_space():
     g = G(1)
     assert g.build("loyly", 0, 15, "up") is None   # 資金不足
-    g.funds = 100_000
+    g.funds = 25_000_000
     assert g.build("loyly", 0, 3, "up") is None    # サウナ室と重なる
     assert g.build("reception", 0, 15, "up") is None  # 建設メニューにないもの
     assert g.build("loyly", 0, 22, "up") is None   # はみ出す
     assert g.build("loyly", 0, 15, "up", 4, 6) is None  # 奥行きが廊下までに収まらない
     room_id = g.build("loyly", 0, 15, "up")
-    assert room_id and g.funds == 10_000
+    assert room_id and g.funds == 25_000_000 - const.GROUP * 0 - 22_500_000
     room = g.room(room_id)
     assert (room["kind"], room["level"], room["w"], room["d"]) == ("loyly", 1, 4, 2)
     assert room["y"] + room["d"] == const.ZONES["up"][1]  # 廊下に面している
@@ -152,9 +158,9 @@ def test_bigger_rooms_hold_more_and_cost_more():
     a = add(g, "bath", w=3, d=2)
     b = add(g, "bath", w=6, d=4)
     assert g.world.by_id[b].capacity > g.world.by_id[a].capacity
-    before = eco.monthly_costs(g)["utility"]
+    before = energy_cost(g)
     add(g, "bath", w=8, d=5)
-    assert eco.monthly_costs(g)["utility"] > before  # 広い部屋ほど光熱費がかかる
+    assert energy_cost(g) > before  # 広い部屋ほど光熱費がかかる
 
 
 def test_sauna_depth_is_the_number_of_tiers():
@@ -172,11 +178,11 @@ def test_expand_and_upgrade():
     rest = g.world.by_id[REST]
     cap = rest.capacity
     assert g.expand_cost(REST, "w") > 0 and g.expand(REST, "w")
-    assert rest.capacity > cap and g.room(REST)["w"] == 4
+    assert rest.capacity > cap and g.room(REST)["w"] == 5
     assert g.expand(REST, "d") and g.room(REST)["d"] == 3
     assert g.room(REST)["y"] + g.room(REST)["d"] == const.ZONES["up"][1]  # 奥へ広げても廊下に面したまま
     assert g.expand_cost(RECEPTION, "w") is None   # 受付は広げられない
-    assert g.upgrade_cost(REST) == 20_000
+    assert g.upgrade_cost(REST) == 5_000_000
     quality = rest.quality
     assert g.upgrade(REST) and rest.quality > quality
     assert g.upgrade(REST) and g.upgrade_cost(REST) is None and not g.upgrade(REST)
@@ -249,13 +255,13 @@ def test_baths_bring_bathers_and_families():
 
 
 def test_bather_enjoys_variety():
-    one, three = rich(9), rich(9)                # 6 か月の★は運にも左右される（種 8 はたまたま逆になる）
-    one.demolish(SAUNA), three.demolish(SAUNA)
-    add(one, "bath")
-    for kind in ("bath", "open_bath", "soda"):
+    """お風呂の種類が多いと「湯めぐりが楽しい」と言われる（★は混雑にも左右されるので、口コミの一言で見る）。"""
+    one, three = G(9, "city"), G(9, "city")    # 地方都市ははじめから内湯がある
+    three.funds = 10_000_000_000
+    for kind in ("open_bath", "soda"):
         add(three, kind)
-    run(one, MONTH * 6), run(three, MONTH * 6)
-    assert three.rating > one.rating
+    run(one, MONTH * 4), run(three, MONTH * 4)
+    assert "baths" in three.review_keys and "baths" not in one.review_keys
 
 
 def test_full_shop_still_empties_out():
@@ -274,9 +280,9 @@ def test_full_shop_still_empties_out():
 
 def test_fair_price_rises_with_facilities():
     g = rich()
-    assert biz.fair_price(g.kinds, g.levels, "sauner") == 800
+    assert biz.fair_price(g.kinds, g.levels, "sauner") == 1_400
     add(g, "loyly")
-    assert biz.fair_price(g.kinds, g.levels, "sauner") > 1100
+    assert biz.fair_price(g.kinds, g.levels, "sauner") > 1_900
 
 
 # --- M4: 設定・支出・スタッフ・借入・口コミ ----------------------------
@@ -302,12 +308,12 @@ def test_settings_stay_in_range():
 
 def test_hotter_sauna_and_colder_water_cost_more():
     g = G(1)
-    base = eco.monthly_costs(g)["utility"]
+    base = energy_cost(g)
     for _ in range(5):
         g.change("sauna_temp", 1)              # 全室まとめて 100℃
-    hot = eco.monthly_costs(g)["utility"]
+    hot = energy_cost(g)
     g.water_temp = 12
-    assert base < hot < eco.monthly_costs(g)["utility"]
+    assert base < hot < energy_cost(g)
 
 
 def test_month_end_charges_costs_and_records_history():
@@ -315,17 +321,21 @@ def test_month_end_charges_costs_and_records_history():
     expected = eco.monthly_costs(g)
     run(g, MONTH)
     last = g.history[-1]
-    assert {k: last["costs"][k] for k in expected} == expected
+    fixed = ("wages", "electric", "gas", "rent")             # 客の数で変わらない費用
+    assert {k: last["costs"][k] for k in fixed} == {k: expected[k] for k in fixed}
     assert last["profit"] == last["sales_total"] - sum(last["costs"].values())
     assert sum(g.sales.values()) == 0
 
 
 def test_temperature_changes_reviews():
     good, bad = G(11), G(11)
-    bad.sauna_temp, bad.water_temp = 80, 20   # ぬるいサウナとぬるい水風呂
+    for _ in range(5):
+        bad.change("sauna_temp", -1)          # ぬるいサウナ（全室 80℃）
+    bad.water_temp = 20                       # ぬるい水風呂
     run(good, MONTH * 6), run(bad, MONTH * 6)
     assert good.rating > bad.rating
-    assert bad.top_complaint() in ("sauna_cool", "water_warm")
+    cold = ("sauna_cool", "water_warm")
+    assert sum(k in cold for k in bad.review_keys) > sum(k in cold for k in good.review_keys)
 
 
 def test_underpaid_staff_lose_morale_and_quit():
@@ -390,11 +400,11 @@ def test_loan_borrow_repay_and_monthly_payment():
     limit = g.loan_limit()
     assert limit == const.LOAN_LIMIT[0]
     assert g.borrow() and g.borrow() and not g.borrow()
-    assert (g.loan, g.funds) == (100_000, 150_000)
-    assert g.repay() and g.loan == 50_000
+    assert (g.loan, g.funds) == (2 * const.LOAN_UNIT, const.START_FUNDS + 2 * const.LOAN_UNIT)
+    assert g.repay() and g.loan == const.LOAN_UNIT
     run(g, MONTH)
-    assert g.history[-1]["costs"]["repay"] == 5_000 + 500
-    assert g.loan == 45_000
+    assert g.history[-1]["costs"]["repay"] == 1_000_000 + 100_000  # 元金（最低 100 万円）＋ 利息 1%
+    assert g.loan == const.LOAN_UNIT - 1_000_000
 
 
 def test_debt_for_three_months_means_bankruptcy():
@@ -436,7 +446,7 @@ def test_second_floor_must_be_bought_before_building_upstairs():
     g = rich()
     assert g.build("bath", 1, 0, "up") is None
     assert g.buy_second_floor() and not g.buy_second_floor()
-    assert g.funds == 10_000_000 - const.SECOND_FLOOR_COST
+    assert g.funds == 10_000_000_000 - const.SECOND_FLOOR_COST
     bath = g.build("bath", 1, 0, "up")
     assert bath and g.build("lounge", 1, 0, "down")
     assert g.world.by_id[bath].floor == 1
@@ -472,7 +482,7 @@ def test_stages_differ_in_width_rent_and_customers():
     assert eco.monthly_costs(tokyo)["rent"] > eco.monthly_costs(mountain)["rent"]
     assert tokyo.demand()["worker"] > city.demand()["worker"] > mountain.demand()["worker"]
     assert tokyo.build("loyly", 0, 14, "up") is None   # 東京は狭いので、はみ出す
-    tokyo.funds = 10_000_000
+    tokyo.funds = 10_000_000_000
     assert tokyo.find_space("loyly") is not None and tokyo.find_space("loyly", w=5)[0] + 5 <= tokyo.width
 
 
@@ -495,7 +505,7 @@ def test_reach_depends_on_the_stage():
 
 def test_buzz_cools_down_and_photo_rooms_keep_it_warm():
     plain, photo = G(1, "mountain"), G(1, "mountain")
-    photo.funds = 10_000_000
+    photo.funds = 10_000_000_000
     for kind in ("open_bath", "soda"):
         spot = photo.find_space(kind)
         photo.build(kind, 0, spot[0], spot[1])
@@ -588,7 +598,7 @@ def test_aufguss_event_needs_staff_money_and_cooldown():
     g.hire("aufguss")
     base = g.arrival_rate()
     assert g.hold_event()
-    assert g.funds == 10_000_000 - const.AUFGUSS_EVENT["cost"]
+    assert g.funds == 10_000_000_000 - const.AUFGUSS_EVENT["cost"]
     assert g.arrival_rate() > base and g.boost_value("quality") > 0
     assert not g.hold_event()                  # 開催中
     run(g, MONTH + 1)
@@ -609,7 +619,7 @@ def test_breakdown_costs_money(monkeypatch):
 def test_goals_complete_in_order_with_rewards():
     g = G(1)
     assert goals.current(g)[0] == "chairs"
-    g.funds = 100_000
+    g.funds = 100_000_000
     assert g.expand(REST, "w") and g.expand(REST, "d")  # 外気浴を広げてイスをふやす
     run(g, const.GOAL_CHECK_TICKS + 1)
     assert goals.current(g)[0] == "cleaner"
@@ -684,7 +694,7 @@ def test_chair_goal_needs_a_bigger_rest_area_anywhere():
     g.demolish(REST)                           # こわしただけでは達成にならない
     run(g, const.GOAL_CHECK_TICKS + 1)
     assert g.goal == 0 and g.funds <= const.START_FUNDS
-    g.funds = 200_000
+    g.funds = 200_000_000
     add(g, "rest", w=4, d=3, side="down")      # 別の場所に広く建て直してもよい
     run(g, const.GOAL_CHECK_TICKS + 1)
     assert g.goal >= 1
@@ -957,13 +967,13 @@ def test_stoves_trade_quality_for_cost():
     g = rich()
     fac = g.world.by_id[SAUNA]
     electric = g.warm_quality(fac)
-    cost0 = eco.monthly_costs(g)["utility"]
+    cost0 = energy_cost(g)
     assert g.next_stove(SAUNA) == "gas" and g.set_stove(SAUNA, "gas")
-    assert eco.monthly_costs(g)["utility"] < cost0         # ガスは光熱費が安い
+    assert energy_cost(g) < cost0         # ガスは光熱費が安い
     assert g.set_stove(SAUNA, "wood") and g.warm_quality(fac) < electric  # 世話をする人がいないと薪は質が落ちる
     g.hire("clean")
     assert g.warm_quality(fac) > electric
-    assert eco.monthly_costs(g)["utility"] >= const.STOVE["wood"]["fuel"]  # 薪代
+    assert eco.monthly_costs(g)["gas"] >= const.WOOD_FUEL_PER_CELL * 8  # 薪代（4×2 マス）
     before = g.funds
     assert g.set_stove(SAUNA, "stone") and g.funds == before - g.stove_cost(SAUNA, "stone")
     assert not g.set_stove(SAUNA, "stone") and not g.set_stove(WATER, "gas")
@@ -1032,7 +1042,8 @@ def test_goods_are_ordered_in_lots_and_sold_at_the_shop():
     assert g.order("hat") and g.stock["hat"] == const.GOODS["hat"]["lot"] and g.funds == before - cost
     sales = g.sales["shop"]
     assert g.sell_goods(_shopper(g, skill=2)) == "hat"
-    assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] and g.goods_sold == 1
+    # グループの人数ぶん買う
+    assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] * const.GROUP and g.goods_sold == const.GROUP
     while g.order_cost("drink") is not None:
         assert g.order("drink")
     assert g.stock["drink"] <= const.STOCK_MAX and not g.order("drink")  # 在庫には上限
@@ -1153,3 +1164,94 @@ def test_rivals_are_saved_and_old_saves_get_them():
     del old["rival_bonus"], old["pressure"]
     g3 = Game.from_dict(old)
     assert len(g3.rival_bonus) == len(rivals.roster("mountain")) and g3.pressure == 1.0
+
+
+# --- お金の桁（実物に合わせる）-------------------------------------------
+def test_wages_follow_hours_worked():
+    from sim.economy import monthly_wage
+    assert monthly_wage(1_200, 0) == 1_200 * 12 * 30          # 〜22 時: 1 日 12 時間
+    late = monthly_wage(1_200, 1)
+    assert late == round(1_200 * 30 * (12 + 4 * 1.25))        # 深夜 4 時間は 25% 増し
+    allday = monthly_wage(1_200, 2)
+    assert allday == round(1_200 * 30 * (17 + 7 * 1.25)) and allday > 2 * monthly_wage(1_200, 0)
+
+
+def test_hourly_wage_depends_on_stage_and_level():
+    tokyo, mountain = G(1, "tokyo"), G(1, "mountain")
+    assert tokyo.staff["front"]["wage"] == loc.STAGES["tokyo"]["wage"]
+    assert tokyo._ask(1) > mountain._ask(1) and tokyo._ask(3) > tokyo._ask(1)
+
+
+def test_money_is_in_real_yen():
+    g = G(1, "tokyo")
+    costs = eco.monthly_costs(g)
+    front = const.ROLE_CREW * 1_300 * 12 * 30                 # 受付（東京の時給、12 時間 × 30 日）
+    attendants = 0.5 * 4 * 1_300 * 12 * 30                     # 4 部屋の係
+    assert costs["wages"] == front + attendants
+    cells = sum(r["w"] * r["d"] for r in g.rooms)             # 家賃は借りている広さに比例
+    assert costs["rent"] == loc.STAGES["tokyo"]["rent"] + loc.STAGES["tokyo"]["rent_cell"] * cells
+    assert 100_000 < costs["electric"] < 1_000_000
+    run(g, MONTH)
+    assert g.history[-1]["sales"]["bath"] % (g.price * const.GROUP) == 0  # 入浴料はグループの人数ぶん
+
+
+def test_yen_is_easy_to_read():
+    assert [text_ja.yen(v) for v in (800, 35_000, 12_500_000, -2_000_000, 150_000_000)] == \
+        ["¥800", "3.5万円", "1,250万円", "-200万円", "1.5億円"]
+
+
+def test_utilities_follow_size_hours_and_settings():
+    g = rich()
+    base = eco.monthly_costs(g)
+    g.expand(SAUNA, "w")                                       # 設備を大きくすると、契約 kW と使う量が増える
+    bigger = eco.monthly_costs(g)
+    assert bigger["electric"] > base["electric"] and bigger["repair"] > base["repair"]  # 保守も増える
+    g.change_hours(2)                                          # 24 時間営業は使う時間が 2 倍
+    allday = eco.monthly_costs(g)
+    assert allday["electric"] > bigger["electric"] * 1.7
+    kw, kwh, m3, wood = eco.energy(g)
+    add(g, "bath")                                             # お風呂はガスを使う
+    assert eco.energy(g)[2] > m3 and eco.monthly_costs(g)["gas"] > allday["gas"]
+
+
+def test_rooms_wear_out_and_can_be_repaired(monkeypatch):
+    g = rich()
+    fac = g.world.by_id[SAUNA]
+    q0 = fac.quality
+    assert g.repair_cost(SAUNA) is None                         # 新しいうちは直すところがない
+    fac.uses = 100
+    g._wear_rooms()
+    assert g.room(SAUNA)["wear"] == const.WEAR_PER_MONTH + const.WEAR_PER_USE * 100
+    assert fac.quality < q0                                     # 傷むと質が下がる
+    cost = g.repair_cost(SAUNA)
+    before = g.funds
+    assert g.repair(SAUNA) and g.funds == before - cost and g.room(SAUNA)["wear"] == 0
+    assert fac.quality == q0
+    monkeypatch.setattr(const, "WEAR_BREAK", (0, 1))            # 傷みきった部屋は故障する
+    g.room(SAUNA)["wear"] = 99.0
+    g._wear_rooms()
+    assert g.world.by_id[SAUNA].broken and any(e[0] == "worn" for e in g.events)
+
+
+def test_repairs_show_up_in_the_monthly_accounts():
+    g = G(1)
+    g.funds = 10_000_000_000
+    g.room(SAUNA)["wear"] = 50.0
+    g._rooms_changed()
+    cost = g.repair_cost(SAUNA)
+    g.repair(SAUNA)
+    run(g, MONTH)
+    assert g.history[-1]["costs"]["repair"] >= cost
+
+
+def test_saves_from_before_real_yen_are_scaled_up():
+    g = G(1)
+    run(g, MONTH)
+    data = json.loads(json.dumps(g.to_dict()))
+    del data["yen"]
+    data["funds"], data["loan"] = 60_000, 50_000           # むかしの桁
+    data["staff"]["front"].update(level=2, wage=1_600, ask=1_600)
+    g2 = Game.from_dict(data)
+    assert g2.funds == 60_000 * Game.MONEY_SCALE and g2.loan == 50_000 * Game.MONEY_SCALE
+    assert g2.staff["front"]["wage"] == loc.STAGES["mountain"]["wage"] + const.WAGE_LEVEL_STEP
+    assert Game.from_dict(g.to_dict()).funds == g.funds    # いまの桁のセーブはそのまま

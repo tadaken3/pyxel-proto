@@ -30,11 +30,16 @@ MONTHS_PER_SEASON = 3
 SPEEDS = (1, 2, 4, 0)       # 操作バーのボタンで順に切り替え。0 は停止
 
 # --- 開業時 -----------------------------------------------------------
-START_FUNDS = 50_000
+# --- お金の桁（実物に合わせる）-------------------------------------------
+# 店の絵に出る客 1 人は、実際の客 GROUP 人のグループ。入浴料・サ飯・グッズは 1 人あたりの値段で、
+# グループの人数ぶんまとめて払う（浮かぶ金額もグループの合計）。
+GROUP = 200  # 参考: ある銭湯で 1 日 230〜440 人（月 8,000〜9,000 人）
+
+START_FUNDS = 12_500_000    # 開業したときの手元の資金
 START_RATING = 2.5
 FLOORS = 2
 START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。受付はとりこわせない
-    ("sauna", 0, 2, "up", 4, 2), ("water", 0, 7, "up", 3, 2), ("rest", 0, 11, "up", 3, 2),
+    ("sauna", 0, 2, "up", 4, 3), ("water", 0, 7, "up", 3, 2), ("rest", 0, 11, "up", 4, 2),
     ("reception", 0, 2, "down", 4, 2),
 )
 
@@ -55,10 +60,10 @@ SETS_WEIGHTS = (30, 50, 20)   # 希望セット数 1 / 2 / 3 の割合
 SKILL_WEIGHTS = (30, 50, 20)  # ビギナー / ふつう / ガチ勢 の割合
 
 # --- 設定の初期値と客の好み --------------------------------------------
-START_PRICE = 800
+START_PRICE = 1_500         # 入浴料（1 人）の仮の値。開業時はステージの相場に合わせ直す（sim/game）
 START_SAUNA_TEMP = 90
 START_WATER_TEMP = 16
-BASE_FAIR_PRICE = 400       # 何もない店でも払える額。施設がこれを押し上げる（sim/business.py）
+BASE_FAIR_PRICE = 800       # 何もない店でも払える額。施設がこれを押し上げる（sim/business.py）
 PREF_SAUNA = (84, 90, 96)   # 慣れごとの好みの温度
 PREF_WATER = (19, 16, 13)
 TEMP_SPAN_SAUNA = 25        # 好みからこれだけ外れると質が 0 になる幅
@@ -102,7 +107,7 @@ BUSINESS_BONUS = {           # 業態が客層の来店を押し上げる倍率
 }
 
 # --- 経営メニューで変えられる設定: (最小, 最大, きざみ) -------------------
-PRICE_RANGE = (500, 2500, 100)
+PRICE_RANGE = (500, 5_000, 100)
 SAUNA_RANGE = (70, 110, 2)  # サウナ室ごとの温度（経営メニューの「サウナ」は全室まとめて）
 WATER_RANGE = (12, 20, 1)
 BATH_RANGE = (38, 44, 1)
@@ -112,23 +117,25 @@ TEMP_SPAN_BATH = 6
 LOYLY_MINUTES = (0, 60, 30, 15)       # ロウリュの間隔（0 = なし）
 START_LOYLY = 2                       # 30 分ごと
 LOYLY_BONUS = (0.0, 0.10, 0.20, 0.30)  # 熱波師 Lv3 以上のときのサウナの質の上乗せ
-LOYLY_COST = (0, 500, 1_000, 2_000)    # 月あたりのアロマ水・タオル代
+LOYLY_COST = (0, 50_000, 100_000, 200_000)  # 月あたりのアロマ水・タオル代
 LOYLY_NO_STAFF = 0.9        # 熱波師がいないロウリュサウナの質の倍率
 
 # --- 毎月の支出 --------------------------------------------------------
-MAINTENANCE_PER_LEVEL = 100
-UTILITY_OTHER = 100         # 温度に関係しない施設 1 つあたり
-UTILITY_WARM = (300, 30, 80)   # (基本, 1℃ あたり, 基準の温度): サウナは熱いほど高い
-UTILITY_WATER = (200, 40, 20)  # 水風呂は冷たいほど高い
-UTILITY_BATH = (500, 80, 38)   # お風呂は熱いほど高い
+MAINTENANCE_PER_LEVEL = 25_000  # 部屋 1 つ・グレード 1 つあたりの月の維持費
 DEBT_MONTHS_LIMIT = 3       # 資金マイナスがこの月数つづくと倒産
 
 # --- スタッフ ----------------------------------------------------------
 STAFF_ROLES = ("aufguss", "front", "clean", "cook")  # 熱波師 / 受付 / 清掃 / 調理
 STAFF_MAX_LEVEL = 5
-WAGE_PER_LEVEL = 800        # 希望給料の目安（月）
-WAGE_STEP = 100
-TRAIN_COST_PER_LEVEL = 5_000
+WAGE_LEVEL_STEP = 200       # レベルが 1 つ上がると、希望の時給がこれだけ上がる（Lv1 はステージの時給）
+WAGE_STEP = 50              # 時給を変えるきざみ
+TRAIN_COST_PER_LEVEL = 100_000
+DAYS_PER_MONTH = 30
+NIGHT_PREMIUM = 0.25        # 深夜（22〜5 時）の割増
+ROLE_CREW = 1               # 1 つの役職で、営業中に交代で入っている人数（スタッフのレベル・時給はその班の代表）
+ATTENDANTS_PER_ROOM = 0.5   # 役職とは別に、部屋 1 つにつき営業中に入っている係（見回り・清掃・補充）の人数
+SUPPLIES_PER_GUEST = 80     # 消耗品（タオル・アメニティ・水）の 1 人あたりの費用
+MISC_RATE = 0.08            # 雑費（カード手数料・広告・保険・修繕の積み立て）は売上のこの割合
 START_MORALE = 70
 MORALE_CHANGE = (-10, 10)   # 1 か月でやる気が動く幅
 MORALE_PERFORMANCE = (0.8, 0.4)  # 働き = a + b × やる気/100
@@ -140,16 +147,16 @@ DIRT_UNHAPPY = 0.25          # 汚れ 1 あたり、帰る客の不満に足す�
 COOK_GAIN = (0.6, 0.7, 0.15, 1.5)  # 食事の満足の倍率: なし / a + b × 実力（上限）
 
 # --- 銀行 -------------------------------------------------------------
-LOAN_UNIT = 50_000
-LOAN_LIMIT = (100_000, 2_000_000)  # 借りられる上限の幅
+LOAN_UNIT = 10_000_000
+LOAN_LIMIT = (20_000_000, 500_000_000)  # 借りられる上限の幅
 LOAN_SALES_MONTHS = 6       # 上限 = 直近の月平均売上 × これ × ★評価/3
 LOAN_INTEREST = 0.01        # 月利
-LOAN_REPAY = (0.05, 5_000)  # 毎月の返済 = 残高 × a（最低 b）
+LOAN_REPAY = (0.05, 1_000_000)  # 毎月の返済 = 残高 × a（最低 b）
 
 COMMENTS_KEPT = 6
 
 # --- 2 階 -------------------------------------------------------------
-SECOND_FLOOR_COST = 200_000
+SECOND_FLOOR_COST = 50_000_000
 
 # --- ランキング（季節末に更新）------------------------------------------
 START_RANK = 100
@@ -159,10 +166,10 @@ RANK_VOLUME = 130             # 1 季節にこれだけ客をさばくと来店�
 
 # --- イベント ----------------------------------------------------------
 EVENT_TICKS = TICKS_PER_MONTH
-AUFGUSS_EVENT = dict(cost=20_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
+AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
 COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
 TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以上）
-BREAKDOWN = dict(chance=0.06, share=0.05, low=3_000, high=30_000)  # 設備故障の修理費
+BREAKDOWN = dict(chance=0.04, share=0.02, low=300_000, high=3_000_000)  # 設備故障の修理費
 
 GOAL_CHECK_TICKS = 30
 AUTOSAVE_FRAMES = 10 * FPS  # 月末のほかに、この間隔でもセーブする（アプリが急に閉じられても失うのは数秒）
@@ -177,19 +184,19 @@ ASPECT_RANGE = dict(heat=(0.5, 1.25), cold=(0.4, 1.0), rest=(0.6, 0.9))  # (こ�
 PLACE_DIRT, PLACE_UNHAPPY, PLACE_MANNERS = 0.35, 0.35, 0.3  # 「場」の配分: 清潔さ / 待たされなさ / マナー
 HAT_SCORES = (70, 82, 92)       # 合計がこれ以上でハット 1 / 2 / 3 個
 AWARD_ASPECT = 17               # 部門賞（熱・冷・場）に必要な観点の点
-BIB_PRICE, BIB_TOTAL = 900, 50  # ビブ・ロウリュ: 入浴料がこれ以下で、合計がこれ以上
+BIB_PRICE, BIB_TOTAL = 1_700, 50  # ビブ・ロウリュ: 入浴料がこれ以下で、合計がこれ以上
 ROOKIE_YEARS, ROOKIE_TOTAL = 2, 45  # 新人賞: この年までで、合計がこれ以上
 FAME_PER_HAT, FAME_PER_AWARD = 0.08, 0.03  # 受賞の翌年 1 年間の来店の上乗せ
 
 # --- 集客の経路（ステージごとに重みがちがう: sim/location.STAGES の channels）------------
-START_BUZZ = 0.5            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
+START_BUZZ = 1.0            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
 BUZZ_MAX = 3.0
 BUZZ_DECAY = 0.8            # 毎月、話題がこれだけ残る
 BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03}  # 映える部屋 1 つで毎月増える量
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）
-START_REGULARS = 0.3        # 常連（0〜REGULARS_MAX）。満足した客の割合に近づいていく
+START_REGULARS = 0.8        # 常連（0〜REGULARS_MAX）。満足した客の割合に近づいていく
 REGULARS_MAX = 1.5
 REGULARS_RATE = 0.15        # 毎月、目標にこの割合だけ近づく
 SNOW = dict(arrival=0.15)   # 大雪の月の来店の倍率
@@ -212,34 +219,35 @@ CHATTER_UNHAPPY = (60, 6)     # マナーが a 未満だと、ガチ勢がサウ
 NO_SELF_LOYLY_UNHAPPY = 5     # セルフロウリュ禁止で、ガチ勢がロウリュサウナを出るたびに足す不満
 DIRT_MANNERS = (60, 40)       # マナーが a 未満だと、汚れが (a − マナー) / b 倍ぶん多くたまる
 STOVE_BREAK = (0.02, 0.2, 80)  # セルフロウリュのサウナ室 1 つが月に壊れる確率 = a + b × (c − マナー) / c
-STOVE_REPAIR = dict(cost=8_000, ticks=300)  # 修理費（建てるときの大きさで）と、使えない長さ
+STOVE_REPAIR = dict(cost=2_000_000, ticks=300)  # 修理費（建てるときの大きさで）と、使えない長さ
 
 # --- 営業時間（M11）--------------------------------------------------------
 HOURS = ("22", "late", "24h")  # 〜22 時 / 〜深夜 2 時 / 24 時間
 START_HOURS = 0
 HOURS_WORKER = (1.0, 1.4, 1.7)      # 仕事帰りの来店の倍率
 HOURS_OTHERS = (1.0, 1.05, 1.1)     # ほかの客層の来店の倍率
-HOURS_WAGE = (1.0, 1.15, 1.3)       # 人件費の倍率（深夜の割増）
+HOURS_PER_DAY = (12, 16, 24)        # 1 日に店を開けている時間（どの役職も、開いている間は交代で 1 人）
+NIGHT_HOURS = (0, 4, 7)             # そのうち深夜（22〜5 時）の時間
 HOURS_APPLICANT = (1.0, 0.8, 0.6)   # 応募者が来る確率の倍率
 HOURS_MORALE = (0, 3, 6)            # 毎月、やる気が下がる量
 HOURS_CLEANING = (1.0, 1.0, 0.6)    # 清掃の汚れ取りの倍率（24 時間は掃除の時間がない）
-NIGHT_STAY = 600                    # 24 時間営業で、休憩ラウンジを使った客が払う仮眠代
-NOISE_COMPLAINT = dict(chance=0.2, cost=10_000, stages=("city",))  # 24 時間営業で近所から苦情（毎月）
+NIGHT_STAY = 1_500                  # 24 時間営業で、休憩ラウンジを使った客が払う仮眠代（1 人）
+NOISE_COMPLAINT = dict(chance=0.2, cost=500_000, stages=("city",))  # 24 時間営業で近所から苦情（毎月）
 
 # --- サウナ室のつくり込み（M12）: ストーブ ------------------------------------
 # cost: 入れかえの費用（建てたときは電気が付いている）。quality: サウナの質の上乗せ
-# loyly: ロウリュの効き（0 はロウリュできない）。utility: 光熱費の倍率。fuel: 毎月の燃料代（薪）
+# loyly: ロウリュの効き（0 はロウリュできない）。電気・ガス・薪の使い方は sim/economy.energy
 # breaks: セルフロウリュでの壊れやすさの倍率。beginner: ビギナーがこの部屋を出るときの不満
 # character: 審査の「個性」の点。keeper: 世話をする人（熱波師か清掃）がいないと質が下がる
 STOVES = ("electric", "gas", "wood", "stone")
 STOVE = {
-    "electric": dict(cost=5_000, quality=0.0, loyly=0.7, utility=1.0, fuel=0, breaks=1.0, beginner=0,
+    "electric": dict(cost=500_000, quality=0.0, loyly=0.7, breaks=1.0, beginner=0,
                      character=0, keeper=False),
-    "gas": dict(cost=20_000, quality=0.03, loyly=0.0, utility=0.7, fuel=0, breaks=0.0, beginner=4,
+    "gas": dict(cost=2_000_000, quality=0.03, loyly=0.0, breaks=0.0, beginner=4,
                 character=0, keeper=False),
-    "wood": dict(cost=60_000, quality=0.08, loyly=1.2, utility=0.4, fuel=1_500, breaks=1.0, beginner=0,
+    "wood": dict(cost=6_000_000, quality=0.08, loyly=1.2, breaks=1.0, beginner=0,
                  character=3, keeper=True),
-    "stone": dict(cost=120_000, quality=0.05, loyly=1.5, utility=1.3, fuel=0, breaks=2.0, beginner=0,
+    "stone": dict(cost=12_000_000, quality=0.05, loyly=1.5, breaks=2.0, beginner=0,
                   character=2, keeper=False),
 }
 WOOD_NO_KEEPER = 0.1  # 薪ストーブの世話をする人がいないときに下がる質
@@ -252,13 +260,35 @@ LOGO_FRAMES = ("circle", "square", "noren")
 START_BRAND = {"mark": 0, "color": 0, "frame": 0, "name_a": 0, "name_b": 0}
 # グッズ: cost 仕入れ値（1 個）、price 売値、lot 1 回の発注の個数
 GOODS = {
-    "hat": dict(cost=1_200, price=3_000, lot=20),
-    "tshirt": dict(cost=1_000, price=2_500, lot=20),
-    "towel": dict(cost=400, price=1_200, lot=30),
-    "drink": dict(cost=100, price=400, lot=50),
+    "hat": dict(cost=1_200, price=3_000, lot=500),
+    "tshirt": dict(cost=1_000, price=2_500, lot=500),
+    "towel": dict(cost=400, price=1_200, lot=1_000),
+    "drink": dict(cost=100, price=400, lot=3_000),
 }
 GOODS_ORDER = ("hat", "tshirt", "towel", "drink")
-STOCK_MAX = 200                     # 1 種類あたりの在庫の上限
+STOCK_MAX = 20_000                  # 1 種類あたりの在庫の上限
 STORAGE_PER_ITEM = 5                # 在庫 1 個あたり、毎月の保管代
-GOODS_BUZZ = 0.01                   # 売れたグッズ 1 個（ドリンクを除く）で、月末に SNS の話題が増える量
+GOODS_BUZZ = 0.0001                 # 売れたグッズ 1 個（ドリンクを除く）で、月末に SNS の話題が増える量
 GOODS_CHARACTER = (2, 2)            # 在庫のあるグッズが a 種類以上で、審査の個性 ＋b
+
+# --- 電気・ガス・水道（光熱費を使用量 × 単価で出す）------------------------------
+# 電気は「契約 kW × 基本料金」＋「使った kWh × 単価」。設備を大きくすると、使わなくても基本料金が上がる。
+ELECTRIC = dict(base_per_kw=1_800, per_kwh=31)   # 円（業務用の目安）
+GAS = dict(base=25_000, per_m3=180, kwh_per_m3=11)  # 都市ガス 1 ㎥ ≒ 11 kWh
+WATER_PER_GUEST = 120 * 0.5   # 水道: 客 1 人 120 L（シャワーなど）× 上下水道 0.5 円/L
+SAUNA_KW_PER_CELL = 1.5       # サウナのヒーター（1 マスあたり）。温度が高いほど長く動く
+CHILLER_KW_PER_CELL = 0.6     # 水風呂のチラー（1 マスあたり）。冷たいほど長く動く
+LIGHT_KW_PER_CELL = 0.15      # 照明・空調（温めも冷やしもしない部屋の 1 マスあたり）
+BASE_KW = 5.0                 # 建物の共用部（廊下・受付まわり・ポンプ）
+BATH_M3_PER_CELL = 0.2        # お風呂の湯を沸かすガス（1 マス・1 時間あたり、41℃のとき 1.3 倍）
+WOOD_FUEL_PER_CELL = 25_000   # 薪ストーブの薪代（サウナ室 1 マスあたり、月）
+MAINTENANCE_PER_CELL = 3_000  # 設備の保守（部屋の 1 マスあたり、月）
+
+# --- 修繕（部屋は使うほど、年月がたつほど傷む）------------------------------------
+WEAR_PER_MONTH = 1.0          # 毎月の傷み（%）
+WEAR_PER_USE = 0.04           # 客（の絵）1 組が使うごとの傷み（%）
+WEAR_QUALITY = 0.002          # 傷み 1% あたりに下がる質（100% で −0.2）
+WEAR_BREAK = (60, 400)        # 傷みが a% を超えると、月に (傷み − a) / b の確率で故障する
+WEAR_REPAIR_COST = 0.05       # 故障の修理代（建てたときの費用に対する割合）
+REPAIR_RATE = 0.12            # 修繕（傷みを 0 に戻す）の費用（建てたときの費用に対する割合）
+REPAIR_TICKS = 300            # 故障して使えない長さ

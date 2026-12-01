@@ -59,7 +59,7 @@ class Select:
                         bg="ui1" if chosen else "ui0")
             thumb(key, (x + 3) * S, (y + 3) * S, (w - 6) * S, 26 * S, open_)
             self._center(rect, y + 31, name, c.WHITE if open_ else c.GRAY)
-            self._center(rect, y + 42, f"¥{info['rent']:,}/月", c.YELLOW if open_ else c.GRAY)
+            self._center(rect, y + 42, t.SELECT_RENT.format(rent=t.yen(info['rent'])), c.YELLOW if open_ else c.GRAY)
             if open_:
                 for k, part in enumerate(self._wrap(line1) + self._wrap(line2)):
                     self._center(rect, y + 53 + k * 7, part, c.LBLUE)

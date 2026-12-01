@@ -20,16 +20,17 @@ import const  # noqa: E402
 from sim.game import Game  # noqa: E402
 import text_ja  # noqa: E402
 
-RESERVE = 15_000  # これだけは手元に残して買う
+RESERVE = 4_000_000  # これだけは手元に残して買う
 
 # (操作, 引数...) を上から順に、資金が足りたら実行する。部屋は種類で指す（同じ種類が複数あれば最初のもの）
 #   build 種類 [幅 奥行き [階]] / wide 種類（横に広げる）/ deep 種類（奥へ広げる）/ up 種類（グレード）
 #   hire 役職 / train 役職 / floor（2 階）/ demolish 種類
 #   policy 番号（客層の方針）/ hours 番号（営業時間）/ rule 名前 オンか（マナーのルール）
 #   stove 種類 ストーブ / temp 種類 温度（その部屋の温度）/ water 温度（水風呂）/ order グッズ
+#   need 種類（その種類がまだなければ建てる。地方都市ははじめから内湯がある）
 PLANS = {
     # お風呂とサウナを両方そろえる上手な遊び方（家族連れと風呂好きの多い地方都市向け）
-    "mix": [("rule", "sign", True), ("water", 14), ("wide", "rest"), ("hire", "clean"), ("build", "bath"),
+    "mix": [("rule", "sign", True), ("water", 14), ("wide", "rest"), ("hire", "clean"), ("need", "bath"),
             ("temp", "sauna", 86), ("build", "restaurant"), ("hire", "cook"), ("build", "loyly"),
             ("hire", "aufguss"), ("temp", "loyly", 98), ("build", "open_bath"), ("build", "lounge"),
             ("deep", "rest"), ("wide", "water"), ("stove", "loyly", "wood"), ("build", "shop"), ("order", "towel"),
@@ -56,7 +57,7 @@ PLANS = {
              ("floor",), ("build", "rest", 5, 3, 1), ("build", "water", 4, 3, 1), ("build", "loyly", 6, 3, 1),
              ("train", "front"), ("train", "cook"), ("up", "reception"), ("wide", "lounge"), ("up", "loyly"),
              ("up", "sauna"), ("train", "clean"), ("train", "aufguss"), ("train", "front"), ("train", "clean")],
-    "sento": [("wide", "rest"), ("hire", "clean"), ("build", "bath"), ("up", "reception"), ("build", "open_bath"),
+    "sento": [("wide", "rest"), ("hire", "clean"), ("need", "bath"), ("up", "reception"), ("build", "open_bath"),
               ("build", "restaurant"), ("hire", "cook"), ("build", "lounge"), ("wide", "bath"), ("deep", "bath"),
               ("train", "clean"), ("demolish", "sauna"), ("build", "soda"), ("wide", "open_bath"),
               ("wide", "restaurant"), ("up", "bath"), ("up", "open_bath"),
@@ -90,6 +91,10 @@ def cost_of(game, action):
         if kind == "up":
             return game.upgrade_cost(room["id"])
         return game.expand_cost(room["id"], "w" if kind == "wide" else "d")
+    if kind == "need":
+        if action[1] in game.kinds or game.find_space(action[1]) is None:
+            return None
+        return game.build_cost(action[1])
     if kind == "train":
         return game.train_cost(action[1])
     if kind == "floor":
@@ -107,6 +112,8 @@ def cost_of(game, action):
 
 
 def do(game, action):
+    if action[0] == "need":
+        action = ("build", action[1])
     kind = action[0]
     if kind == "build":
         w, d = (action[2], action[3]) if len(action) > 2 else (None, None)

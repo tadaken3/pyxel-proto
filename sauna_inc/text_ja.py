@@ -2,6 +2,18 @@
 
 SEASONS = ("春", "夏", "秋", "冬")
 
+
+def yen(v):
+    """金額を読みやすく: 1 万円未満は「¥8,000」、1 億円未満は「1,250万円」「3.5万円」、それ以上は「1.2億円」。"""
+    sign, a = ("-" if v < 0 else ""), abs(int(v))
+    if a >= 100_000_000:
+        return f"{sign}{a / 100_000_000:.1f}".rstrip("0").rstrip(".") + "億円"
+    if a >= 10_000:
+        man = a / 10_000
+        text = f"{man:,.0f}" if man >= 100 else f"{man:.1f}".rstrip("0").rstrip(".")
+        return f"{sign}{text}万円"
+    return f"{sign}¥{a:,}"
+
 # 施設: (名前, 操作バーに出す一言, 増設の名前)
 FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げるときの名前)
     "reception": ("受付", "入浴料をうけとる", "券売機"),
@@ -39,7 +51,7 @@ BUSINESS = {
 }
 
 HUD_YEAR = "{year}年目 {season}"
-HUD_FUNDS = "資金 ¥{funds:,}"
+HUD_FUNDS = "資金 {funds}"
 HUD_GUESTS = "客{guests}"
 HUD_RATING = "★{rating:.1f}"
 
@@ -47,7 +59,7 @@ BTN_MANAGE = "経営"
 BTN_EVENT = "イベント"
 BTN_PAUSED = "停止"
 
-POP_PAY = "+¥{amount:,}"
+POP_PAY = "+{amount}"
 POP_TOTONOU = "ととのった！"
 
 MSG_NOT_YET = "まだ使えません"
@@ -58,7 +70,7 @@ MSG_DEMOLISHED = "とりこわした"
 MSG_BUSINESS = "業態が{name}に！"
 MSG_CANNOT_DEMOLISH = "受付はこわせません"
 
-CARD_PRICE = "¥{cost:,}"
+CARD_PRICE = "{cost}"
 CARD_CAPACITY = "定員{n}"
 CARD_LEVEL = "Lv{level} 定員{n}"
 CARD_CONFIRM = "もう一度タップ"
@@ -77,11 +89,11 @@ SETTINGS = (  # (設定の名前, 表示名)
     ("bath_temp", "お風呂"),
     ("loyly", "ロウリュ"),
 )
-FMT_PRICE = "¥{v:,}"
+FMT_PRICE = "¥{v:,}"  # 入浴料（1 人）
 FMT_TEMP = "{v}℃"
 FMT_LOYLY = "{v}分ごと"
 LOYLY_OFF = "なし"
-FAIR_HINT = "目安{v:,}"
+FAIR_HINT = "目安¥{v:,}"
 REVIEW_LABEL = "口コミ"
 REVIEW_NONE = "まだ口コミがありません"
 COMPLAINT_LABEL = "多い不満: {text}"
@@ -100,16 +112,22 @@ COMMENTS = {
 PL_TITLE = "先月の損益"
 PL_NONE = "月末に最初の決算が出ます"
 PL_SALES = (("bath", "入浴料"), ("meal", "食事"), ("shop", "売店"))
-PL_COSTS = (("wages", "人件費"), ("utility", "光熱費"), ("rent", "家賃・維持"), ("repay", "返済"))
+PL_COSTS = (("wages", "人件費"), ("electric", "電気代"), ("gas", "ガス・薪代"), ("water", "水道代"),
+            ("rent", "家賃"), ("repair", "修繕費"), ("supplies", "消耗品・雑費"), ("repay", "返済"))
+CARD_REPAIR = "修繕する"
+CARD_WEAR = "傷み {v}%"
+MSG_REPAIRED = "{name}を修繕した！"
+MSG_WORN = "{name}が故障 -{cost}"
+PL_GUESTS = "来店 {n:,}人（1日{d:,}人）"
 PL_PROFIT = "利益"
-PL_THIS_MONTH = "今月 ¥{v:,}"
+PL_THIS_MONTH = "今月 {v}"
 
 ROLES = {"aufguss": "熱波師", "front": "受付", "clean": "清掃", "cook": "調理"}
 STAFF_LEVEL = "Lv{level}"
 STAFF_MORALE = "やる気"
-STAFF_ASK = "希望{v}"
+STAFF_ASK = "希望¥{v:,}"
 STAFF_VACANT = "（空き）"
-STAFF_CANDIDATE = "応募 Lv{level} 希望¥{ask:,}"
+STAFF_CANDIDATE = "応募 Lv{level} 時給¥{ask:,}"
 BTN_HIRE = "やとう"
 BTN_TRAIN = "研修"
 BTN_TRAIN_MAX = "最高"
@@ -124,8 +142,8 @@ BANK_MONTHLY = "毎月の返済"
 BANK_NOTE_1 = "利息は月1%。残高の5%ずつ返します。"
 BANK_NOTE_2 = "資金マイナスが3か月つづくと倒産。"
 BANK_DEBT = "いま{n}か月め！"
-BTN_BORROW = "かりる +¥50,000"
-BTN_REPAY = "かえす -¥50,000"
+BTN_BORROW = "かりる +1,000万円"
+BTN_REPAY = "かえす -1,000万円"
 MSG_LOAN_LIMIT = "上限までかりています"
 MSG_NO_LOAN = "かえせません"
 
@@ -145,16 +163,16 @@ FOCUS_UNHAPPY = "不満"
 BAR_RANK = "{business} {rank}位"
 BTN_FLOOR = ("1F", "2F")
 BTN_ADD_FLOOR = "+2F"
-MSG_FLOOR_CONFIRM = "2階 ¥200,000 もう一度"
+MSG_FLOOR_CONFIRM = "2階 5,000万円 もう一度"
 MSG_FLOOR_BUILT = "2階ができた！"
 
 EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！",
           "snow": "大雪で客足が止まった…", "rival": "ライバルのイベントに客足をとられ中"}
-MSG_EVENT_CONFIRM = "イベント ¥20,000 もう一度"
+MSG_EVENT_CONFIRM = "イベント 100万円 もう一度"
 MSG_EVENT_NO_STAFF = "熱波師がいません"
 MSG_EVENT_WAIT = "あと{n}か月は開けません"
 MSG_EVENT_BUSY = "いまはイベント中です"
-MSG_BREAKDOWN = "設備故障 -¥{cost:,}"
+MSG_BREAKDOWN = "設備故障 -{cost}"
 MSG_RANK_UP = "{old}位 → {new}位！"
 MSG_RANK_DOWN = "{old}位 → {new}位…"
 MSG_RANK_SAME = "ランキング {new}位"
@@ -174,15 +192,15 @@ GOALS = {  # 操作バーに出す。全角 10 字まで
     "rank1": "人気1位をめざそう",
 }
 MSG_GOAL = "目標達成！"
-MSG_GOAL_REWARD = "目標達成！+¥{reward:,}"
+MSG_GOAL_REWARD = "目標達成！+{reward}"
 
 LOCATIONS = {  # ステージ: (名前, 特徴 1, 特徴 2)
     "tokyo": ("東京", "通りすがりが多い", "狭くて家賃が高い"),
-    "city": ("地方都市", "家族と常連の店", "広くて家賃は中くらい"),
+    "city": ("地方都市", "街の銭湯を継ぐ", "家族と常連の店"),
     "mountain": ("山あい", "SNSが頼り", "天然水・人手不足"),
 }
 SELECT_TITLE = "どこに店をひらく？"
-SELECT_RENT = "家賃 ¥{rent:,}"
+SELECT_RENT = "家賃 {rent}/月"
 SELECT_LOCKED = ("前のステージで", "受賞すると解放")
 SELECT_BEST = "最高順位 {rank}位"
 MSG_VIRAL = "SNSでバズった！"
@@ -221,8 +239,8 @@ RULE_HINTS = {  # 右に出す、代わりに失うもの
 POLICY_HINTS = ("客は多い・マナーは悪い", "", "客は少ない・高くても納得")
 HOURS_HINTS = ("", "仕事帰り増・給料割増", "仮眠代・掃除できない")
 MANNERS_LABEL = "マナー {v}"
-MSG_STOVE = "{name}のストーブが故障 -¥{cost:,}"
-MSG_NOISE = "近所から苦情 -¥{cost:,}"
+MSG_STOVE = "{name}のストーブが故障 -{cost}"
+MSG_NOISE = "近所から苦情 -{cost}"
 BROKEN = "故障中"
 
 # --- M12: サウナ室のつくり込み ---------------------------------------------
@@ -245,8 +263,8 @@ LOGO_FRAMES = ("丸", "四角", "のれん")
 BRAND_PARTS = (("mark", "マーク"), ("color", "色"), ("frame", "枠"), ("name_a", "店名 前"), ("name_b", "店名 後"))
 GOODS_NAMES = {"hat": "サウナハット", "tshirt": "Tシャツ", "towel": "タオル", "drink": "ドリンク"}
 GOODS_STOCK = "在庫{n}"
-GOODS_PRICE = "売値¥{v:,}"
-BTN_ORDER = "{n}個 ¥{cost:,}"
+GOODS_PRICE = "売値¥{v:,}"  # 1 個
+BTN_ORDER = "{n:,}個 {cost}"
 GOODS_FULL = "在庫いっぱい"
 GOODS_NOTE = "売店で売れる。在庫には保管代"
 MSG_ORDERED = "{name}を発注した！"
