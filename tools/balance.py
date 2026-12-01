@@ -27,6 +27,7 @@ RESERVE = 4_000_000  # これだけは手元に残して買う
 #   hire 役職 / train 役職 / floor（2 階）/ demolish 種類
 #   policy 番号（客層の方針）/ hours 番号（営業時間）/ rule 名前 オンか（マナーのルール）
 #   stove 種類 ストーブ / temp 種類 温度（その部屋の温度）/ water 温度（水風呂）/ order グッズ
+#   loyly 番号（ロウリュの間隔。const.LOYLY_MINUTES の何番目か）
 #   need 種類（その種類がまだなければ建てる。地方都市ははじめから内湯がある）
 PLANS = {
     # お風呂とサウナを両方そろえる上手な遊び方（家族連れと風呂好きの多い地方都市向け）
@@ -34,7 +35,8 @@ PLANS = {
             ("temp", "sauna", 86), ("build", "restaurant"), ("hire", "cook"), ("build", "loyly"),
             ("hire", "aufguss"), ("temp", "loyly", 98), ("build", "open_bath"), ("build", "lounge"),
             ("deep", "rest"), ("wide", "water"), ("stove", "loyly", "wood"), ("build", "shop"), ("order", "towel"),
-            ("order", "hat"), ("up", "reception"), ("train", "aufguss"), ("deep", "loyly"), ("up", "loyly"),
+            ("order", "hat"), ("hire", "front"), ("up", "reception"), ("train", "aufguss"), ("loyly", 3),
+            ("deep", "loyly"), ("up", "loyly"),
             ("up", "rest"), ("up", "water"), ("water", 13), ("train", "clean"), ("wide", "loyly"),
             ("up", "loyly"), ("up", "bath"), ("up", "open_bath"), ("train", "cook"), ("up", "reception"),
             ("floor",), ("build", "soda", 4, 3, 1), ("build", "rest", 5, 3, 1), ("build", "loyly", 5, 3, 1),
@@ -42,7 +44,8 @@ PLANS = {
     "pro": [("rule", "sign", True), ("water", 14), ("wide", "rest"), ("hire", "clean"), ("temp", "sauna", 86),
             ("build", "loyly"), ("hire", "aufguss"), ("temp", "loyly", 98), ("deep", "rest"), ("wide", "water"),
             ("stove", "loyly", "wood"), ("build", "shop"), ("order", "hat"), ("order", "towel"),
-            ("rule", "silent", True), ("policy", 2), ("train", "aufguss"), ("deep", "loyly"), ("up", "loyly"),
+            ("rule", "silent", True), ("policy", 2), ("hire", "front"), ("train", "aufguss"), ("loyly", 3),
+            ("deep", "loyly"), ("up", "loyly"),
             ("up", "rest"), ("up", "water"), ("water", 13), ("train", "clean"), ("wide", "loyly"), ("up", "loyly"),
             ("build", "lounge"), ("train", "aufguss"), ("up", "sauna"), ("up", "reception"), ("deep", "water"),
             ("floor",), ("build", "rest", 5, 3, 1), ("build", "water", 4, 3, 1), ("build", "loyly", 5, 3, 1),
@@ -95,6 +98,8 @@ def cost_of(game, action):
         if action[1] in game.kinds or game.find_space(action[1]) is None:
             return None
         return game.build_cost(action[1])
+    if kind == "hire" and (game.staff[action[1]] or game.candidates[action[1]] is None):
+        return None  # 応募者がいなければ飛ばす（いつまでも待たない）
     if kind == "train":
         return game.train_cost(action[1])
     if kind == "floor":
@@ -127,6 +132,9 @@ def do(game, action):
         if kind == "demolish":
             return game.demolish(room_id)
         return game.expand(room_id, "w" if kind == "wide" else "d")
+    if kind == "loyly":
+        game.loyly = action[1]
+        return True
     if kind == "policy":
         game.policy = action[1]
         return True

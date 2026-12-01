@@ -520,9 +520,9 @@ class MainView:
         title = t.RIVALS_TITLE
         self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
         cols = list(judging.ASPECTS) + ["total"]
-        cx0, cw = x + 70, 18
+        cx0, cw = x + 80, 14
         for i, key in enumerate(cols):
-            label = t.ASPECTS.get(key, "計")
+            label = t.ASPECTS_SHORT.get(key, "計")
             self._text(cx0 + i * cw + (cw - self.font.text_width(label)) // 2, y + 20, label, c.GRAY)
         mine = dict(result["scores"], total=result["total"])
         rows = [(t.RIVALS_YOU, mine, None)] + [(t.RIVALS[r["key"]], dict(r["scores"], total=r["total"]), r)
@@ -542,7 +542,8 @@ class MainView:
                 self._text(cx0 + i * cw + (cw - self.font.text_width(s)) // 2, ry, s, col)
             hats = result["hats"] if rival is None else rival["hats"]
             for k in range(hats):
-                uikit._hat((cx0 + len(cols) * cw + 2 + k * 7) * c.UI_SCALE, ry * c.UI_SCALE + 2, "gold")
+                hx = x + 12 + self.font.text_width(name) + k * 7  # 名前のすぐ右
+                uikit._hat(hx * c.UI_SCALE, ry * c.UI_SCALE + 2, "gold")
         self._text(x + 10, y + h - 18, t.RIVALS_NOTE, c.GRAY)
 
     def _draw_ceremony(self, x, y, w, h, result):
@@ -552,10 +553,10 @@ class MainView:
         bar_w = 56
         scores = result["scores"]
         for i, key in enumerate(judging.ASPECTS):  # 観点ごとの点（各 20 点満点。古い結果にない観点は出さない）
-            ry = y + 20 + i * 10
+            ry = y + 19 + i * 8
             score = scores.get(key, 0)
             self._text(x + 8, ry, t.ASPECTS[key], c.WHITE)
-            uikit.bar((x + 32, ry + 2, bar_w, 6), score / c.ASPECT_MAX,
+            uikit.bar((x + 32, ry + 2, bar_w, 5), score / c.ASPECT_MAX,
                       "gold" if score >= c.AWARD_ASPECT else "ui3")
             self._text(x + 36 + bar_w, ry, str(score), c.WHITE)
         self._text(x + 8, y + 102, t.CEREMONY_TOTAL.format(total=result["total"]), c.WHITE)

@@ -775,12 +775,12 @@ def test_panel_decides_hats_by_the_middle_judge(monkeypatch):
     full = dict.fromkeys(judging.VISIT_ASPECTS, 20.0)
     visits = [dict(full, judge=k) for k in judging.JUDGE_KEYS]
     r = judging.judge(g, visits)
-    assert {"stove", "cold", "towel", "bath", "food", "goods", "rookie"} <= set(r["awards"])
+    assert {"stove", "cold", "towel", "bath", "food", "goods", "hosp", "fun", "rookie"} <= set(r["awards"])
     assert r["scores"]["character"] == judging.character(g)
     assert all(p["points"] == judging.JUDGE_POINTS for p in r["panel"])
     # サウナだけの店: 湯・食・物の審査員は専門の設備がないので 2 個までしか推さない（3 個には幅が要る）
     monkeypatch.setattr(judging, "character", lambda game: 15)  # 個性の強い店
-    sauna_only = [dict(_visit(heat=20, cold=20, rest=20, place=20), judge=k) for k in judging.JUDGE_KEYS]
+    sauna_only = [dict(_visit(heat=20, cold=20, rest=20, hosp=20, fun=20, place=20), judge=k) for k in judging.JUDGE_KEYS]
     r2 = judging.judge(g, sauna_only)
     panel = {p["judge"]: p for p in r2["panel"]}
     assert panel["hot"]["hats"] == 3 and panel["totonoi"]["hats"] == 3
@@ -799,7 +799,7 @@ def test_judges_comment_on_what_they_care_about():
     g = rich()
     g.month = 12
     add(g, "restaurant")
-    visits = [dict(_visit(food=2, place=20, bath=20, rest=20), judge="meshi")]
+    visits = [dict(_visit(food=2, place=20, bath=20, rest=20, hosp=20), judge="meshi")]
     panel = {p["judge"]: p for p in judging.judge(g, visits)["panel"]}
     assert panel["meshi"]["comment"] == ["low", "food"]   # 料理がもう一歩
     assert panel["hot"]["comment"][0] == "absent"         # 来なかった審査員
@@ -842,10 +842,10 @@ def test_ending_branches():
 
 
 def test_national_rank_picks_eleven():
-    assert judging.national_rank(100) == 1 and judging.national_rank(30) == const.NATION_FACILITIES
-    ranks = [judging.national_rank(t) for t in range(40, 101)]
+    assert judging.national_rank(100) == 1 and judging.national_rank(20) == const.NATION_FACILITIES
+    ranks = [judging.national_rank(t) for t in range(20, 101)]
     assert ranks == sorted(ranks, reverse=True)
-    assert judging.national_rank(80) > const.SELECT_COUNT >= judging.national_rank(86)
+    assert judging.national_rank(78) > const.SELECT_COUNT >= judging.national_rank(81)
 
 
 def test_awards_bring_more_customers_next_year():
@@ -1160,8 +1160,9 @@ def test_rivals_are_judged_with_us_and_grow_each_year():
     g._close_year()
     first = g.judgments[-1]["rivals"]
     assert [r["key"] for r in first] == [s["key"] for s in rivals.roster("tokyo")]
-    g.month = 24
-    g._close_year()
+    for month in (24, 36):  # 2 年たつと、伸びる観点が 2 点上がる
+        g.month = month
+        g._close_year()
     second = g.judgments[-1]["rivals"]
     assert all(b["total"] >= a["total"] for a, b in zip(first, second))
     assert any(b["total"] > a["total"] for a, b in zip(first, second))
@@ -1309,3 +1310,19 @@ def test_saves_from_before_real_yen_are_scaled_up():
     assert g2.funds == 60_000 * Game.MONEY_SCALE and g2.loan == 50_000 * Game.MONEY_SCALE
     assert g2.staff["front"]["wage"] == loc.STAGES["mountain"]["wage"] + const.WAGE_LEVEL_STEP
     assert Game.from_dict(g.to_dict()).funds == g.funds    # いまの桁のセーブはそのまま
+
+
+def test_hospitality_and_fun_come_from_the_visit():
+    from types import SimpleNamespace
+    g = rich()
+
+    def guest(wait, fun):
+        return SimpleNamespace(sets_log=[], bath_log=[], bathed=set(), meal_quality=0.0, shopped=None,
+                               unhappy=0.0, inspector="hot", wait_ticks=wait, fun=fun)
+    calm, crowded = judging.visit(guest(0, 0.0), g), judging.visit(guest(const.HOSP_WAIT, 1.0), g)
+    assert calm["hosp"] > crowded["hosp"]                 # 待たされるほど接客の点が下がる
+    assert calm["fun"] == 0 and crowded["fun"] == const.ASPECT_MAX
+    g.staff["front"] = g._new_staff(3, 1_500)
+    assert judging.visit(guest(0, 0.0), g)["hosp"] > calm["hosp"]  # 受付スタッフがいると上がる
+    assert {"hosp", "place"} <= set(calm["seen"]) and "fun" not in calm["seen"]  # 何も楽しまなかった
+    assert "fun" in crowded["seen"]

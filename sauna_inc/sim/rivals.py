@@ -7,20 +7,20 @@
 import const as c
 from sim import judging
 
-# scores: 1 年目の点（熱 / 冷 / 休 / 湯 / 食 / 物 / 場 / 個性）。grow: 毎年いちばん伸びる観点（＋1）
+# scores: 1 年目の点（熱 / 冷 / 休 / 湯 / 食 / 物 / 接客 / 楽しさ / 場 / 革新）。grow: 毎年いちばん伸びる観点（＋1）
 RIVALS = {
     "tokyo": (
-        dict(key="teito", scores=(17, 12, 13, 6, 12, 10, 15, 12), grow="heat"),     # 都心の大型店、アウフグース専用室
-        dict(key="yorozu", scores=(15, 16, 12, 10, 11, 9, 14, 11), grow="cold"),    # 種類の多いサウナ室、深い水風呂
-        dict(key="kinsei", scores=(11, 12, 12, 15, 9, 6, 18, 8), grow="place"),     # 下町の銭湯サウナ、安くて常連
+        dict(key="teito", scores=(17, 12, 13, 6, 12, 10, 13, 17, 15, 12), grow="heat"),     # 都心の大型店、アウフグース専用室
+        dict(key="yorozu", scores=(15, 16, 12, 10, 11, 9, 12, 12, 14, 11), grow="cold"),    # 種類の多いサウナ室、深い水風呂
+        dict(key="kinsei", scores=(11, 12, 12, 15, 9, 6, 16, 8, 18, 8), grow="place"),      # 下町の銭湯サウナ、安くて常連
     ),
     "city": (
-        dict(key="yuttari", scores=(10, 11, 16, 17, 15, 12, 16, 9), grow="bath"),   # 駐車場の広いスーパー銭湯
-        dict(key="meisui", scores=(12, 18, 13, 14, 10, 8, 14, 10), grow="cold"),    # 天然の地下水の水風呂
+        dict(key="yuttari", scores=(10, 11, 16, 17, 15, 12, 14, 13, 16, 9), grow="bath"),   # 駐車場の広いスーパー銭湯
+        dict(key="meisui", scores=(12, 18, 13, 14, 10, 8, 13, 9, 14, 10), grow="cold"),     # 天然の地下水の水風呂
     ),
     "mountain": (
-        dict(key="tent", scores=(13, 15, 18, 6, 10, 13, 14, 14), grow="rest"),      # 湖畔・森の外気浴、予約制
-        dict(key="akamatsu", scores=(18, 13, 13, 5, 12, 11, 15, 16), grow="heat"),  # 薪ストーブ 1 台の小さな小屋
+        dict(key="tent", scores=(13, 15, 18, 6, 10, 13, 16, 14, 14, 14), grow="rest"),      # 湖畔・森の外気浴、予約制
+        dict(key="akamatsu", scores=(18, 13, 13, 5, 12, 11, 15, 12, 15, 16), grow="heat"),  # 薪ストーブ 1 台の小さな小屋
     ),
 }
 ACTIONS = ("renew", "event", "branch", "poach")

@@ -89,6 +89,7 @@ class Customer:
         self.bath_log = []     # 入ったお風呂ごとの湯の質（審査用）
         self.meal_quality = 0.0  # 食べた料理の質（審査用。食べなければ 0）
         self.shopped = None    # 売店の品ぞろえ（0〜1。寄らなければ None。審査用）
+        self.fun = 0.0         # 楽しかったこと（0〜1。アウフグース・イベント・休憩処。審査用）
         self.bathed = set()    # 入ったお風呂の種類
         self.liked = set()     # 口コミでほめる候補（sim/review.py）
         self.wait_ticks = 0
@@ -211,7 +212,10 @@ class Customer:
                 self.unhappy += max(0.0, limit - game.manners) / per
                 if fac.kind == "loyly" and not game.rules["self_loyly"]:
                     self.unhappy += c.NO_SELF_LOYLY_UNHAPPY
+            if game.boost_value("quality") and game.boost and game.boost["name"] == "aufguss":
+                self.fun = max(self.fun, c.FUN_EVENT)
             if fac.kind == "loyly" and game.loyly_bonus() * c.STOVE[fac.stove]["loyly"] > 0:
+                self.fun = max(self.fun, game.aufguss_show())
                 self.liked.add("loyly")
             elif match >= 0.9:
                 self.liked.add("sauna_hot")
@@ -235,6 +239,7 @@ class Customer:
             if game.hours == 2:  # 24 時間営業: 仮眠していく
                 game.pay(c.NIGHT_STAY * c.GROUP, self.x, self.y, "bath")
             self.liked.add("lounge")
+            self.fun = max(self.fun, c.FUN_LOUNGE)
             self.unhappy = max(0.0, self.unhappy - c.LOUNGE_RELIEF)
         elif fac.group == "restaurant":
             self.satisfaction += prof["meal"] * game.meal_factor()

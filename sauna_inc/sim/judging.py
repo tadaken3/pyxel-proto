@@ -3,7 +3,8 @@
 専門のちがう審査員 5 人が、年に 1 回ずつ覆面で来店し、自分の見る観点で採点する。
 毎年 11 月の「ととのいの日」に協議して、全国の順位（上位 11 施設が選出）、ハット 0〜3 個、部門賞を決める。
 
-- 観点（各 0〜ASPECT_MAX）: 熱 / 冷 / 休 / 湯 / 食 / 物 / 場 は審査員の体験から、個性は店の姿から
+- 観点（各 0〜ASPECT_MAX）: 熱 / 冷 / 休 / 湯 / 食 / 物 / 接客 / 楽しさ / 場 は審査員の体験から、
+  革新（キー character）は店の姿から
 - 審査員の点 = 自分の重みで観点をまとめた 80 点満点 ＋ 個性（20 点）。そこから推すハットの数を出す
   店にない設備の観点（お風呂のない店の「湯」など）は採点しない（残りの観点で重みをつけ直す）。
   ただし自分の専門（いちばん重い観点）の設備がない店には、ハットを JUDGE_CAP 個までしか推さない
@@ -13,23 +14,23 @@
 
 import const as c
 
-ASPECTS = ("heat", "cold", "rest", "bath", "food", "goods", "place", "character")
+ASPECTS = ("heat", "cold", "rest", "bath", "food", "goods", "hosp", "fun", "place", "character")
 VISIT_ASPECTS = ASPECTS[:-1]  # 審査員の体験から出す観点（個性は店の姿から）
-AWARDS = ("bib", "stove", "cold", "towel", "bath", "food", "goods", "rookie")  # 部門賞（text_ja.AWARDS）
+AWARDS = ("bib", "stove", "cold", "towel", "bath", "food", "goods", "hosp", "fun", "rookie")  # 部門賞（text_ja.AWARDS）
 ENDINGS = ("legend", "listed", "local", "struggle")       # text_ja.ENDINGS
 
 # 審査員: 来店するときの客の姿（ctype・慣れ）、回る順路、観点の重み（合計 1）
 JUDGES = (
     dict(key="hot", ctype="sauner", skill=2, route="sauna",
-         weights=dict(heat=0.45, cold=0.25, rest=0.15, place=0.15)),
+         weights=dict(heat=0.4, cold=0.2, rest=0.1, fun=0.15, hosp=0.05, place=0.1)),
     dict(key="totonoi", ctype="sauner", skill=1, route="sauna",
-         weights=dict(rest=0.4, cold=0.25, heat=0.15, place=0.2)),
+         weights=dict(rest=0.35, cold=0.2, heat=0.15, hosp=0.1, place=0.2)),
     dict(key="yu", ctype="bather", skill=1, route="bath",
-         weights=dict(bath=0.55, cold=0.1, rest=0.1, place=0.25)),
+         weights=dict(bath=0.5, cold=0.1, rest=0.1, hosp=0.1, place=0.2)),
     dict(key="meshi", ctype="family", skill=1, route="food",
-         weights=dict(food=0.6, bath=0.1, rest=0.1, place=0.2)),
+         weights=dict(food=0.55, bath=0.1, rest=0.05, hosp=0.15, place=0.15)),
     dict(key="mono", ctype="family", skill=0, route="goods",
-         weights=dict(goods=0.6, food=0.1, rest=0.1, place=0.2)),
+         weights=dict(goods=0.5, fun=0.15, food=0.05, hosp=0.15, place=0.15)),
 )
 JUDGE_KEYS = tuple(j["key"] for j in JUDGES)
 JUDGE_POINTS = 80  # 審査員がつける点の満点（個性を足して 100）
@@ -59,11 +60,17 @@ def visit(customer, game):
     """
     log = customer.sets_log
     out = dict.fromkeys(VISIT_ASPECTS, 0.0)
-    seen = ["place"]
+    seen = ["place", "hosp"]
+    if any(s[0] > 0 for s in log) or getattr(customer, "fun", 0):  # 楽しさは、サウナ室か休憩処にいた審査員が見る
+        seen.append("fun")
     if log:  # サウナ → 水風呂 → 外気浴のセット
-        for i, key in enumerate(("heat", "cold", "rest")):
+        for i, key in enumerate(("cold", "rest"), 1):
             out[key] = _scale(_avg([s[i] for s in log]), *c.ASPECT_RANGE[key])
-        seen += ["heat", "cold", "rest"]
+        seen += ["cold", "rest"]
+        warm = [s[0] for s in log if s[0] > 0]  # サウナ室に入ったセットだけ（お風呂だけの湯めぐりは熱に数えない）
+        if warm:
+            out["heat"] = _scale(_avg(warm), *c.ASPECT_RANGE["heat"])
+            seen.append("heat")
     if customer.bath_log:  # お風呂: 種類の多さと、湯の質（湯温の合い方）
         variety = min(1.0, len(customer.bathed) / c.BATH_VARIETY_FULL)
         quality = _scale(_avg(customer.bath_log), *c.ASPECT_RANGE["bath"]) / c.ASPECT_MAX
@@ -79,6 +86,12 @@ def visit(customer, game):
     calm = max(0.0, 1 - customer.unhappy / c.UNHAPPY_LIMIT)
     out["place"] = c.ASPECT_MAX * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm
                                    + c.PLACE_MANNERS * game.manners / 100)
+    hired = [s for s in game.staff.values() if s]
+    morale = _avg([s["morale"] for s in hired]) / 100
+    staff = 0.6 * min(1.0, game.skill("front") / 3) + 0.4 * morale
+    calm_wait = max(0.0, 1 - customer.wait_ticks / c.HOSP_WAIT)
+    out["hosp"] = c.ASPECT_MAX * (c.HOSP_STAFF * staff + c.HOSP_CALM * calm_wait)
+    out["fun"] = c.ASPECT_MAX * min(1.0, getattr(customer, "fun", 0.0))
     out["judge"] = customer.inspector
     out["seen"] = seen
     return out
@@ -90,13 +103,14 @@ def _seen(v):
 
 
 def character(game):
-    """個性（0〜ASPECT_MAX）: 看板になる設備と、攻めた設定。発表のときの店の姿で決める。"""
+    """革新（0〜ASPECT_MAX。キーは character）: 看板になる設備と、攻めた設定。発表のときの店の姿で決める。
+
+    アウフグースの盛り上がりは「楽しさ」で見る。
+    """
     kinds = set(game.kinds)
     points = 0
     if "loyly" in kinds:
         points += 5
-        aufguss = game.staff["aufguss"]
-        points += 4 if aufguss and aufguss["level"] >= 3 else 0
     warm = [r for r in game.rooms if r["temp"] is not None]
     points += 2 if any(r["temp"] >= 96 for r in warm) else 0
     points += max((c.STOVE[r["stove"]]["character"] for r in warm), default=0)  # 薪・大型ストーン
@@ -124,9 +138,9 @@ NEEDS = {"heat": ("sauna", "loyly"), "cold": ("water",), "rest": ("rest",),
 
 
 def offered(kinds):
-    """その店で採点できる観点（場はいつでも）。"""
+    """その店で採点できる観点（接客・楽しさ・場はいつでも）。"""
     kinds = set(kinds)
-    return {k for k, need in NEEDS.items() if kinds & set(need)} | {"place"}
+    return {k for k, need in NEEDS.items() if kinds & set(need)} | {"hosp", "fun", "place"}
 
 
 def judge_points(spec, scores, offer=None):
@@ -183,7 +197,7 @@ def judge(game, visits):
     if game.price <= fair * c.BIB_RATIO and total >= c.BIB_TOTAL:
         awards.append("bib")
     for key, award in (("heat", "stove"), ("cold", "cold"), ("place", "towel"), ("bath", "bath"),
-                       ("food", "food"), ("goods", "goods")):
+                       ("food", "food"), ("goods", "goods"), ("hosp", "hosp"), ("fun", "fun")):
         if scores[key] >= c.AWARD_ASPECT:
             awards.append(award)
     number = len(game.judgments) + 1

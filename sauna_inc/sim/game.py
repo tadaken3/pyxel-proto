@@ -255,6 +255,13 @@ class Game:
         """ロウリュによるサウナの質の上乗せ（熱波師がいて、間隔が「なし」でないとき）。"""
         return const.LOYLY_BONUS[self.loyly] * min(1.0, self.skill("aufguss") / 3)
 
+    def aufguss_show(self):
+        """アウフグースの盛り上がり（0〜1）: ロウリュの間隔の短さ × 熱波師の腕。熱波師がいなければ 0。"""
+        if not self.staff["aufguss"]:
+            return 0.0
+        often = const.LOYLY_BONUS[self.loyly] / max(const.LOYLY_BONUS)
+        return often * (0.4 + 0.6 * min(1.0, self.skill("aufguss") / 3))
+
     def warm_quality(self, fac):
         stove = const.STOVE[fac.stove]
         base = fac.quality + stove["quality"]
