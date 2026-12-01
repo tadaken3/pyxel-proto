@@ -176,15 +176,19 @@ AUTOSAVE_FRAMES = 10 * FPS  # 月末のほかに、この間隔でもセーブ�
 
 # --- ムシュラン（M9: 5 年の期限と年 1 回の審査）---------------------------
 DEADLINE_YEARS = 5              # この年数の審査が終わるとエンディング（そのあとも続けられる）
-INSPECTOR_VISITS = 3            # 1 年に覆面調査員が来る回数（春〜秋の月から選ぶ）
+INSPECTOR_VISITS = 5            # 1 年に覆面調査員が来る回数（審査員 5 人が 1 回ずつ。春〜秋の月から選ぶ）
 INSPECTOR_MONTHS = 9            # 調査員が来るのは各年の最初のこの月数のうち（冬の発表までに帰れるように）
 INSPECTOR_SETS = 2              # 調査員が回るセット数
+JUDGE_PATIENCE = 10             # 審査員はふつうの客のこれだけ倍、行列に並ぶ（待たされた不満は「場」の点に出る）
 ASPECT_MAX = 20                 # 熱 / 冷 / 休 / 場 / 個性 それぞれの満点（合計 100）
-ASPECT_RANGE = dict(heat=(0.5, 1.25), cold=(0.4, 1.0), rest=(0.6, 0.9))  # (この質で 0 点, この質で満点)
+ASPECT_RANGE = dict(heat=(0.5, 1.2), cold=(0.4, 1.0), rest=(0.6, 0.9),   # (この質で 0 点, この質で満点)
+                    bath=(0.5, 1.0), food=(0.4, 1.2))
+BATH_VARIETY_FULL = 3           # 湯の審査員: お風呂がこの種類あれば、種類の点は満点
+COMMENT_LOW, COMMENT_HIGH = 8, 15  # 講評: 観点がこれ未満なら注文、これ以上ならほめる
 PLACE_DIRT, PLACE_UNHAPPY, PLACE_MANNERS = 0.35, 0.35, 0.3  # 「場」の配分: 清潔さ / 待たされなさ / マナー
 HAT_SCORES = (70, 82, 92)       # 合計がこれ以上でハット 1 / 2 / 3 個
 AWARD_ASPECT = 17               # 部門賞（熱・冷・場）に必要な観点の点
-BIB_PRICE, BIB_TOTAL = 1_700, 50  # ビブ・ロウリュ: 入浴料がこれ以下で、合計がこれ以上
+BIB_RATIO, BIB_TOTAL = 0.9, 50  # ビブ・ロウリュ: 入浴料が「サウナーが納得する額」のこの割合以下で、合計がこれ以上
 ROOKIE_YEARS, ROOKIE_TOTAL = 2, 45  # 新人賞: この年までで、合計がこれ以上
 FAME_PER_HAT, FAME_PER_AWARD = 0.08, 0.03  # 受賞の翌年 1 年間の来店の上乗せ
 

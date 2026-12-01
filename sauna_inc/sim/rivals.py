@@ -7,20 +7,20 @@
 import const as c
 from sim import judging
 
-# scores: 1 年目の点（熱 / 冷 / 休 / 場 / 個性）。grow: 毎年いちばん伸びる観点（＋1）
+# scores: 1 年目の点（熱 / 冷 / 休 / 湯 / 食 / 物 / 場 / 個性）。grow: 毎年いちばん伸びる観点（＋1）
 RIVALS = {
     "tokyo": (
-        dict(key="teito", scores=(17, 12, 13, 15, 12), grow="heat"),      # 都心の大型店、アウフグース専用室
-        dict(key="yorozu", scores=(15, 16, 12, 14, 11), grow="cold"),     # 種類の多いサウナ室、深い水風呂
-        dict(key="kinsei", scores=(11, 12, 12, 18, 8), grow="place"),     # 下町の銭湯サウナ、安くて常連
+        dict(key="teito", scores=(17, 12, 13, 6, 12, 10, 15, 12), grow="heat"),     # 都心の大型店、アウフグース専用室
+        dict(key="yorozu", scores=(15, 16, 12, 10, 11, 9, 14, 11), grow="cold"),    # 種類の多いサウナ室、深い水風呂
+        dict(key="kinsei", scores=(11, 12, 12, 15, 9, 6, 18, 8), grow="place"),     # 下町の銭湯サウナ、安くて常連
     ),
     "city": (
-        dict(key="yuttari", scores=(10, 11, 16, 16, 9), grow="rest"),     # 駐車場の広いスーパー銭湯
-        dict(key="meisui", scores=(12, 18, 13, 14, 10), grow="cold"),     # 天然の地下水の水風呂
+        dict(key="yuttari", scores=(10, 11, 16, 17, 15, 12, 16, 9), grow="bath"),   # 駐車場の広いスーパー銭湯
+        dict(key="meisui", scores=(12, 18, 13, 14, 10, 8, 14, 10), grow="cold"),    # 天然の地下水の水風呂
     ),
     "mountain": (
-        dict(key="tent", scores=(13, 15, 18, 14, 14), grow="rest"),       # 湖畔・森の外気浴、予約制
-        dict(key="akamatsu", scores=(18, 13, 13, 15, 16), grow="heat"),   # 薪ストーブ 1 台の小さな小屋
+        dict(key="tent", scores=(13, 15, 18, 6, 10, 13, 14, 14), grow="rest"),      # 湖畔・森の外気浴、予約制
+        dict(key="akamatsu", scores=(18, 13, 13, 5, 12, 11, 15, 16), grow="heat"),  # 薪ストーブ 1 台の小さな小屋
     ),
 }
 ACTIONS = ("renew", "event", "branch", "poach")
@@ -38,7 +38,7 @@ def roster(stage):
 
 def start_state(stage):
     """ライバルごとの、設備の更新で上がった点（観点ごと）。"""
-    return [dict.fromkeys(judging.ASPECTS[:4], 0) for _ in RIVALS[stage]]
+    return [dict.fromkeys(judging.VISIT_ASPECTS, 0) for _ in RIVALS[stage]]
 
 
 def scores(stage, index, year, bonus):
@@ -52,10 +52,13 @@ def scores(stage, index, year, bonus):
 
 
 def results(stage, year, state):
-    """発表の年のライバルの結果: [{"key", "scores", "total", "hats"}]。"""
+    """発表の年のライバルの結果: [{"key", "scores", "total", "hats"}]。審査員団の採点は店と同じ。"""
     out = []
     for i, spec in enumerate(RIVALS[stage]):
         s = scores(stage, i, year, state[i])
-        total = sum(s.values())
-        out.append({"key": spec["key"], "scores": s, "total": total, "hats": judging.hats(total)})
+        points = [judging.judge_points(j, s) for j in judging.JUDGES]
+        total = round(sum(points) / len(points) + s["character"])
+        recommended = sorted(judging.hats(p + s["character"]) for p in points)  # ライバルは全設備あり
+        out.append({"key": spec["key"], "scores": s, "total": total,
+                    "hats": recommended[len(recommended) // 2]})
     return out

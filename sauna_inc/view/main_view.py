@@ -183,6 +183,8 @@ class MainView:
             elif kind == "judging":
                 result = self.game.judgments[amount]
                 self._show_overlay("ceremony", result)
+                if result.get("panel"):  # 審査員の協議
+                    self._show_overlay("panel", result)
                 if result.get("rivals"):  # 発表のあとに、ライバルとの比べ合い
                     self._show_overlay("rivals", result)
             elif kind == "rival":
@@ -461,7 +463,7 @@ class MainView:
 
     # --- 画面全体に重ねる知らせ（1 位 / 倒産 / ムシュランの発表 / エンディング）------
     def _overlay_rect(self):
-        if self.overlay in ("ceremony", "rivals"):
+        if self.overlay in ("ceremony", "rivals", "panel"):
             return self.lay.ox + 8, 12, 240, 120
         if self.overlay == "ending":
             return self.lay.ox + 12, 30, 232, 84
@@ -469,22 +471,22 @@ class MainView:
 
     def _overlay_button(self):
         x, y, w, h = self._overlay_rect()
-        if self.overlay == "ceremony":
-            return x + 10, y + h - 22, 96, 18
-        if self.overlay == "rivals":
+        if self.overlay in ("rivals", "panel", "ceremony"):
             return x + w - 106, y + h - 22, 96, 18
         return x + (w - 100) // 2, y + h - 24, 100, 18
 
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending", "rivals")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel")
         uikit.panel((x, y, w, h), border="gold" if good else "red")
         label = t.WIN_CONTINUE
         if self.overlay == "ceremony":
             self._draw_ceremony(x, y, w, h, self.overlay_data)
         elif self.overlay == "rivals":
             self._draw_rivals(x, y, w, h, self.overlay_data)
+        elif self.overlay == "panel":
+            self._draw_panel(x, y, w, h, self.overlay_data)
         else:
             if self.overlay == "win":
                 tx, ty = x + 14, y + 12  # トロフィー
@@ -518,7 +520,7 @@ class MainView:
         title = t.RIVALS_TITLE
         self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
         cols = list(judging.ASPECTS) + ["total"]
-        cx0, cw = x + 82, 22
+        cx0, cw = x + 70, 18
         for i, key in enumerate(cols):
             label = t.ASPECTS.get(key, "計")
             self._text(cx0 + i * cw + (cw - self.font.text_width(label)) // 2, y + 20, label, c.GRAY)
@@ -547,22 +549,43 @@ class MainView:
         title = t.CEREMONY_TITLE.format(n=result["year"])
         self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
         uikit.logo((x + 8) * c.UI_SCALE, (y + 4) * c.UI_SCALE, 24, self.game.brand)  # 自分の店
-        bar_w = 60
-        for i, key in enumerate(judging.ASPECTS):  # 観点ごとの点（各 20 点満点）
-            ry = y + 22 + i * 12
-            score = result["scores"][key]
+        bar_w = 56
+        scores = result["scores"]
+        for i, key in enumerate(judging.ASPECTS):  # 観点ごとの点（各 20 点満点。古い結果にない観点は出さない）
+            ry = y + 20 + i * 10
+            score = scores.get(key, 0)
             self._text(x + 8, ry, t.ASPECTS[key], c.WHITE)
-            uikit.bar((x + 32, ry + 2, bar_w, 7), score / c.ASPECT_MAX,
+            uikit.bar((x + 32, ry + 2, bar_w, 6), score / c.ASPECT_MAX,
                       "gold" if score >= c.AWARD_ASPECT else "ui3")
             self._text(x + 36 + bar_w, ry, str(score), c.WHITE)
-        self._text(x + 10, y + 84, t.CEREMONY_TOTAL.format(total=result["total"]), c.WHITE)
+        self._text(x + 8, y + 102, t.CEREMONY_TOTAL.format(total=result["total"]), c.WHITE)
 
         rx = x + 116
         for i in range(3):
-            self._hat(rx + i * 20, y + 22, c.YELLOW if i < result["hats"] else c.NAVY)
+            self._hat(rx + i * 20, y + 20, c.YELLOW if i < result["hats"] else c.NAVY)
         hats = t.CEREMONY_HATS.format(n=result["hats"]) if result["hats"] else t.CEREMONY_NO_HAT
-        self._text(rx, y + 40, hats, c.YELLOW if result["hats"] else c.GRAY)
+        self._text(rx, y + 37, hats, c.YELLOW if result["hats"] else c.GRAY)
         awards = result["awards"] or [None]
-        for i, key in enumerate(awards):
+        shown = awards[:5]  # 多いときは 5 つまで出して、残りはまとめる
+        for i, key in enumerate(shown):
             text, col = (t.AWARDS[key], c.LIME) if key else (t.CEREMONY_NO_AWARD, c.GRAY)
-            self._text(rx, y + 56 + i * 11, text, col)
+            self._text(rx, y + 50 + i * 9, text, col)
+        if len(awards) > len(shown):
+            self._text(rx, y + 50 + len(shown) * 9, t.CEREMONY_MORE.format(n=len(awards) - len(shown)), c.LIME)
+
+    def _draw_panel(self, x, y, w, h, result):
+        """審査員の協議: 5 人それぞれの推すハットの数・点・講評。まん中の審査員の推す数がハットになる。"""
+        title = t.CEREMONY_PANEL
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 6, title, c.YELLOW)
+        middle = result["hats"]
+        for row, p in enumerate(result.get("panel", [])):
+            ry = y + 20 + row * 15
+            self._text(x + 8, ry, t.JUDGES[p["judge"]], c.WHITE)
+            for k in range(3):
+                uikit._hat((x + 100 + k * 8) * c.UI_SCALE, ry * c.UI_SCALE + 4,
+                           "gold" if k < p["hats"] else "ui1")
+            kind, key = p["comment"]
+            words = t.JUDGE_COMMENTS[kind] if kind in ("mid", "absent") else t.JUDGE_COMMENTS[kind][key]
+            col = c.LIME if kind == "high" else (c.PINK if kind == "low" else (c.ORANGE if kind == "none" else c.GRAY))
+            self._text(x + 128, ry, words, col)
+        self._text(x + 8, y + h - 18, t.CEREMONY_PANEL_NOTE, c.GRAY)

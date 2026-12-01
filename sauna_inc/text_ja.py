@@ -296,14 +296,41 @@ GAME_TITLE = "THE SAUNA"
 BAR_DEADLINE = "ムシュラン あと{n}回"
 BAR_DEADLINE_LAST = "最後の審査の年！"
 MSG_INSPECTOR = "…あの客、メモを取っていたような"
-ASPECTS = {"heat": "熱", "cold": "冷", "rest": "休", "place": "場", "character": "個性"}
+ASPECTS = {"heat": "熱", "cold": "冷", "rest": "休", "bath": "湯", "food": "食", "goods": "物",
+           "place": "場", "character": "個性"}
 AWARDS = {  # 部門賞（料理と映画の賞のもじり）
     "bib": "ビブ・ロウリュ",
     "stove": "ゴールデン・ストーブ賞",
     "cold": "金冷し賞",
     "towel": "ブルータオル賞",
+    "bath": "名湯賞",
+    "food": "金のおたま賞",
+    "goods": "ナイス・グッズ賞",
     "rookie": "新人賞",
 }
+JUDGES = {  # ムシュランの審査員（名前は架空）
+    "hot": "熱の審査員 火野",
+    "totonoi": "ととのいの審査員 森",
+    "yu": "湯の審査員 湯川",
+    "meshi": "食の審査員 皿井",
+    "mono": "物の審査員 品田",
+}
+JUDGE_COMMENTS = {  # 講評: (いちばん良い観点をほめる, 悪い観点に注文, ふつう)
+    "high": {"heat": "熱は申し分ない", "cold": "水風呂は文句なし", "rest": "外気浴で深くととのえた",
+             "bath": "湯めぐりが見事", "food": "サ飯が絶品", "goods": "グッズが欲しくなる",
+             "place": "清潔で静か"},
+    "low": {"heat": "熱がもう一歩", "cold": "水風呂がぬるい", "rest": "休める場所が足りない",
+            "bath": "お風呂がさびしい", "food": "料理がもう一歩", "goods": "売店がさびしい",
+            "place": "混雑とマナーが気になる"},
+    "none": {"heat": "サウナがないとは", "cold": "水風呂がほしい", "rest": "休む場所がほしい",
+             "bath": "お風呂があれば推せた", "food": "食事処があれば推せた", "goods": "売店があれば推せた",
+             "place": ""},
+    "mid": "悪くない。次に期待",
+    "absent": "今年は来られなかった",
+}
+CEREMONY_PANEL = "審査員の協議"
+CEREMONY_MORE = "ほか{n}賞"
+CEREMONY_PANEL_NOTE = "まん中の審査員の推す数がハットになる"
 CEREMONY_TITLE = "第{n}回 ムシュラン発表"
 CEREMONY_TOTAL = "合計 {total}点"
 CEREMONY_HATS = "ハット {n}個！"

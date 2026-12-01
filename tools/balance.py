@@ -182,6 +182,11 @@ for _ in range(years * 4):
     for tick in range(season_ticks):
         game.step()
         guests_sum += game.guests
+        if tick % 300 == 0 and plan is not None and len(sys.argv) > 3 and sys.argv[3] != "idle":
+            for room in list(game.rooms):  # 傷みが 40% を超えた部屋は直す
+                cost = game.repair_cost(room["id"])
+                if room["wear"] > 40 and cost is not None and game.funds >= cost + RESERVE:
+                    game.repair(room["id"])
         if plan is not None and tick % 30 == 0 and "shop" in game.kinds:  # 売店があればグッズを切らさない
             for item in ("drink", "hat", "towel"):
                 cost = game.order_cost(item)

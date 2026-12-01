@@ -657,7 +657,11 @@ class Game:
 
     def _schedule_inspections(self):
         """今年、調査員が来る月を決め、今月来るなら時刻も決める。"""
-        self.inspections = sorted(self.rng.sample(range(const.INSPECTOR_MONTHS), const.INSPECTOR_VISITS))
+        months = sorted(self.rng.sample(range(const.INSPECTOR_MONTHS), const.INSPECTOR_VISITS))
+        order = list(judging.JUDGE_KEYS)
+        self.rng.shuffle(order)
+        self.inspections = months
+        self.inspection_order = order  # その月に来る審査員（inspections と同じ順）
         self._plan_inspector()
 
     def _plan_inspector(self):
@@ -690,8 +694,11 @@ class Game:
             self._in_step = False
 
     def _step(self):
-        if self.tick == self.inspector_tick:  # 調査員は満員でも入ってくる
-            self._arrive(inspector=True)
+        if self.tick == self.inspector_tick:  # 審査員は満員でも入ってくる
+            month = self.month % 12
+            order = getattr(self, "inspection_order", list(judging.JUDGE_KEYS))
+            judge = order[self.inspections.index(month) % len(order)] if month in self.inspections else order[0]
+            self._arrive(inspector=judge)
         elif len(self.customers) < const.MAX_GUESTS and self.rng.random() < self.arrival_rate():
             self._arrive()
         for customer in self.customers:
@@ -733,14 +740,18 @@ class Game:
         self._random_event()
         return True
 
-    def _arrive(self, inspector=False):
+    def _arrive(self, inspector=None):
         demand = self.demand()
-        ctype = "sauner" if inspector else self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
+        if inspector:
+            ctype = judging.judge_spec(inspector)["ctype"]
+        else:
+            ctype = self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
         customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.location),
                             const.POLICY_SKILLS[self.policy])
         self.customers.append(customer)
         self.stats["arrived"] += 1
-        self.stats[ctype] += 1
+        if not inspector:  # 客層の数には審査員を入れない
+            self.stats[ctype] += 1
         customer.next_step(self)
 
     def _review(self, customer):
@@ -748,7 +759,7 @@ class Game:
         if self.rules["silent"] and (customer.skill == 0 or customer.ctype == "family"):
             customer.unhappy += const.SILENT_UNHAPPY  # 黙浴ルールは、ビギナーと家族連れには窮屈
         if customer.inspector:
-            self.visits.append(judging.visit(customer, self.dirt, self.manners))
+            self.visits.append(judging.visit(customer, self))
             self.events.append(("inspector", customer.x, customer.y, 0))
         customer.unhappy += self.dirt * const.DIRT_UNHAPPY
         a, b = const.DIRT_MANNERS  # マナーの悪い店ほど汚れる
@@ -904,7 +915,7 @@ class Game:
     _SAVED_V6 = ("judgments", "visits", "fame", "ending", "inspections", "inspector_tick")
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
-                 "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs")
+                 "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -923,14 +934,14 @@ class Game:
     def _valid_judging(game):
         try:
             for r in game.judgments:
-                if set(r) - {"rivals"} != {"year", "scores", "total", "hats", "awards", "visits"}:
+                if set(r) - {"rivals", "panel"} != {"year", "scores", "total", "hats", "awards", "visits"}:
                     return False
-                if set(r["scores"]) != set(judging.ASPECTS) or not 0 <= r["hats"] <= 3:
-                    return False
+                if not set(r["scores"]) <= set(judging.ASPECTS) or not 0 <= r["hats"] <= 3:
+                    return False  # 観点が 5 つだったころの結果も読む
                 if not set(r["awards"]) <= set(judging.AWARDS):
                     return False
             for v in game.visits:
-                if set(v) != set(judging.ASPECTS[:4]):
+                if not set(v) - {"judge"} <= set(judging.VISIT_ASPECTS):
                     return False
             return (all(type(m) is int and 0 <= m < 12 for m in game.inspections)
                     and type(game.inspector_tick) is int and 0.5 <= game.fame <= 3
@@ -1111,8 +1122,13 @@ class Game:
             return None
         if "rival_bonus" not in data or len(game.rival_bonus) != len(rivals.roster(game.location)):
             game.rival_bonus = rivals.start_state(game.location)  # 古いセーブ・ステージの置きかえ
+        for bonus in game.rival_bonus:  # 観点が 4 つだったころのセーブ
+            for key in judging.VISIT_ASPECTS:
+                bonus.setdefault(key, 0)
+        if sorted(game.inspection_order) != sorted(judging.JUDGE_KEYS):
+            return None
         try:
-            rivals_ok = (all(set(b) == set(judging.ASPECTS[:4]) and all(type(v) is int for v in b.values())
+            rivals_ok = (all(set(b) == set(judging.VISIT_ASPECTS) and all(type(v) is int for v in b.values())
                              for b in game.rival_bonus)
                          and rivals.PRESSURE_MIN <= game.pressure <= 1.0)
         except (TypeError, AttributeError):

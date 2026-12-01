@@ -728,39 +728,81 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
 from sim import judging  # noqa: E402
 
 
-def test_inspector_visits_three_times_and_judging_comes_at_year_end():
+def test_five_judges_visit_once_each_and_judging_comes_at_year_end():
     g = G(11)
     seen = []
     for _ in range(MONTH * 12):
         g.step()
         seen += [e for e in g.events if e[0] in ("inspector", "judging")]
     kinds = [e[0] for e in seen]
-    assert kinds.count("inspector") == const.INSPECTOR_VISITS
+    assert kinds.count("inspector") == len(judging.JUDGES) == const.INSPECTOR_VISITS
     assert kinds[-1] == "judging" and kinds.count("judging") == 1
     r = g.judgments[0]
-    assert r["year"] == 1 and r["visits"] == const.INSPECTOR_VISITS
+    assert r["year"] == 1 and r["visits"] == len(judging.JUDGES)
     assert set(r["scores"]) == set(judging.ASPECTS)
-    assert r["total"] == sum(r["scores"].values()) and 0 <= r["hats"] <= 3
-    assert g.visits == [] and len(g.inspections) == const.INSPECTOR_VISITS
+    assert [p["judge"] for p in r["panel"]] == list(judging.JUDGE_KEYS)
+    assert 0 <= r["hats"] <= 3 and g.visits == []
+    assert sorted(g.inspection_order) == sorted(judging.JUDGE_KEYS)
     assert g.years_left == const.DEADLINE_YEARS - 1
 
 
-def test_inspector_is_a_hardcore_sauner_doing_fixed_sets():
+def test_each_judge_follows_their_own_route():
     from sim.customer import Customer
     import random
-    cu = Customer(random.Random(1), "sauner", {"sauna", "water", "rest"}, inspector=True)
-    assert cu.skill == 2 and cu.steps == ["reception"] + ["warm", "water", "rest"] * const.INSPECTOR_SETS
+    kinds = {"sauna", "water", "rest", "bath", "open_bath", "restaurant", "shop", "lounge"}
+    routes = {}
+    for spec in judging.JUDGES:
+        cu = Customer(random.Random(1), spec["ctype"], kinds, inspector=spec["key"])
+        assert cu.skill == spec["skill"] and cu.inspector == spec["key"]
+        routes[spec["key"]] = cu.steps
+    assert routes["hot"] == ["reception"] + ["warm", "water", "rest"] * const.INSPECTOR_SETS
+    assert {"bath", "open_bath"} <= set(routes["yu"])
+    assert "restaurant" in routes["meshi"] and "shop" in routes["mono"]
 
 
-def test_hats_and_awards_follow_scores():
+def _visit(**scores):
+    out = dict.fromkeys(judging.VISIT_ASPECTS, 0.0)
+    out.update(scores)
+    return out
+
+
+def test_panel_decides_hats_by_the_middle_judge(monkeypatch):
     assert [judging.hats(s) for s in (0, 69, 70, 82, 92, 100)] == [0, 0, 1, 2, 3, 3]
-    g = G(1)
+    g = rich()
     g.month = 12  # 1 年目の発表
-    top = {"heat": 20, "cold": 20, "rest": 20, "place": 20}
-    r = judging.judge(g, [top, top])
-    assert {"stove", "cold", "towel", "rookie", "bib"} <= set(r["awards"])
+    full = dict.fromkeys(judging.VISIT_ASPECTS, 20.0)
+    visits = [dict(full, judge=k) for k in judging.JUDGE_KEYS]
+    r = judging.judge(g, visits)
+    assert {"stove", "cold", "towel", "bath", "food", "goods", "rookie"} <= set(r["awards"])
     assert r["scores"]["character"] == judging.character(g)
-    assert judging.judge(g, [])["hats"] == 0  # 調査員が来なかった年は 0 点
+    assert all(p["points"] == judging.JUDGE_POINTS for p in r["panel"])
+    # サウナだけの店: 湯・食・物の審査員は専門の設備がないので 2 個までしか推さない（3 個には幅が要る）
+    monkeypatch.setattr(judging, "character", lambda game: 15)  # 個性の強い店
+    sauna_only = [dict(_visit(heat=20, cold=20, rest=20, place=20), judge=k) for k in judging.JUDGE_KEYS]
+    r2 = judging.judge(g, sauna_only)
+    panel = {p["judge"]: p for p in r2["panel"]}
+    assert panel["hot"]["hats"] == 3 and panel["totonoi"]["hats"] == 3
+    assert all(panel[k]["hats"] == judging.JUDGE_CAP for k in ("yu", "meshi", "mono"))
+    assert panel["meshi"]["comment"] == ["none", "food"]
+    assert r2["hats"] == judging.JUDGE_CAP
+    # 食事処があるのに料理がまずい → 食の審査員は低く推す。真ん中の数がハットになる
+    add(g, "restaurant")
+    r3 = judging.judge(g, [dict(v, food=0) for v in sauna_only])
+    recommended = sorted(p["hats"] for p in r3["panel"])
+    assert r3["hats"] == recommended[2] and min(recommended) < r3["hats"]
+    assert judging.judge(g, [])["hats"] == 0  # 審査員が来なかった年は 0 点
+
+
+def test_judges_comment_on_what_they_care_about():
+    g = rich()
+    g.month = 12
+    add(g, "restaurant")
+    visits = [dict(_visit(food=2, place=20, bath=20, rest=20), judge="meshi")]
+    panel = {p["judge"]: p for p in judging.judge(g, visits)["panel"]}
+    assert panel["meshi"]["comment"] == ["low", "food"]   # 料理がもう一歩
+    assert panel["hot"]["comment"][0] == "absent"         # 来なかった審査員
+    for key in judging.JUDGE_KEYS:
+        assert key in text_ja.JUDGES
 
 
 def test_character_rewards_signature_facilities_and_bold_settings():
@@ -1125,7 +1167,8 @@ def test_rival_renewal_raises_their_score(monkeypatch):
     before = rivals.results("city", 1, g.rival_bonus)
     g._rival_moves()
     after = rivals.results("city", 1, g.rival_bonus)
-    assert sum(r["total"] for r in after) == sum(r["total"] for r in before) + rivals.RENEW_GAIN
+    gained = sum(sum(r["scores"].values()) for r in after) - sum(sum(r["scores"].values()) for r in before)
+    assert gained == rivals.RENEW_GAIN and sum(r["total"] for r in after) >= sum(r["total"] for r in before)
     assert any(e[0] == "rival" and e[3] == "renew" for e in g.events)
 
 

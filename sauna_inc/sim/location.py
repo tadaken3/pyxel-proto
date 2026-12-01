@@ -18,7 +18,7 @@ STAGES = {
                  channels=dict(walk=0.15, word=0.3, sns=0.1, regular=0.45),
                  staff=(5, 3, 1), applicant=0.9, water=0.0, snow=0.0),
     "mountain": dict(rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=22, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 1.15),
-                     channels=dict(walk=0.05, word=0.3, sns=0.55, regular=0.1),
+                     channels=dict(walk=0.0, word=0.5, sns=0.45, regular=0.05),
                      staff=(6, 2, 1), applicant=0.55, water=0.1, snow=0.25),
 }
 ORDER = tuple(STAGES)
