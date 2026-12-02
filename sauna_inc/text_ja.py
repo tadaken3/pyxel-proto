@@ -170,6 +170,9 @@ MSG_FLOOR_BUILT = "2階ができた！"
 EXTEND_SIGN = "＋増築 {cost}"
 MSG_EXTEND_CONFIRM = "右へ{n}マス増築 {cost} もう一度"
 MSG_EXTENDED = "建物を広げた！"
+MSG_MOVE_HINT = "動かす先へなぞって、指をはなす（工事費 {cost}）"
+MSG_MOVE_BLOCKED = "そこには置けない"
+MSG_MOVED = "部屋を動かした！（{cost}）"
 
 EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！",
           "snow": "大雪で客足が止まった…", "rival": "ライバルのイベントに客足をとられ中"}

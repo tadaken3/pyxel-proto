@@ -40,6 +40,8 @@ class App:
         self.press = None     # メイン画面で指を置いた点（離したときにタップ、なぞったら絵を動かす）
         self.last = None
         self.dragging = False
+        self.hold = 0         # 指を置いたまま動かしていないフレーム数（長押しで部屋を持ち上げる）
+        self.moving = False
         self._show_title()
         print(f"[sauna] start screen={self.w}x{h} best_rank={self.meta['best_rank']}")
         pyxel.run(self.update, self.draw)
@@ -150,18 +152,32 @@ class App:
         down = pyxel.btn(pyxel.MOUSE_BUTTON_LEFT)
         if tapped:
             self.press, self.last, self.dragging = (px, py), (px, py), False
+            self.hold, self.moving = 0, False
             return None
         if self.press is None:
             return None
         if down:
             sx, sy = self.press
-            if not self.dragging and (px - sx) ** 2 + (py - sy) ** 2 > const.DRAG_START ** 2 and view.can_pan(sx, sy):
-                self.dragging = True
+            if self.moving:  # 持ち上げた部屋を指の下へ
+                view.drag_move(px, py)
+            elif not self.dragging and (px - sx) ** 2 + (py - sy) ** 2 > const.DRAG_START ** 2:
+                self.dragging = view.can_pan(sx, sy)
+                if not self.dragging:
+                    self.hold = -10 ** 6  # なぞったので長押しにはしない
+            elif not self.dragging:
+                self.hold += 1
+                if self.hold >= const.LONG_PRESS and view.begin_move(sx, sy):
+                    self.moving = True
+                    audio.play("tap")
             if self.dragging:
                 view.pan(px - self.last[0], py - self.last[1])
             self.last = (px, py)
             return None
         press, self.press = self.press, None
+        if self.moving:
+            self.moving = False
+            view.end_move()
+            return None
         return None if self.dragging else view.tap(*press)
 
     def _update_play(self, tapped, px, py):

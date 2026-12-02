@@ -1522,3 +1522,25 @@ def test_archive_keeps_one_entry_per_store_and_rebuilds_its_look():
     for k in range(archive.MAX_ENTRIES + 5):
         many = archive.merge(many, dict(items[0], id=f"x{k}"))
     assert len(many) == archive.MAX_ENTRIES
+
+
+def test_rooms_can_be_moved_for_a_fee():
+    g = rich()
+    run(g, MONTH // 3)                                   # お客さんが入っている
+    room = g.room(SAUNA)
+    w, d, level = room["w"], room["d"], room["level"]
+    x = g.width - w
+    assert not g.can_move(SAUNA, 4, "up")                # 水風呂とかさなる
+    assert g.can_move(SAUNA, x, "up")
+    before, cost = g.funds, g.move_cost(SAUNA)
+    assert g.move_room(SAUNA, x, "up")
+    room = g.room(SAUNA)
+    assert (room["x"], room["w"], room["d"], room["level"]) == (x, w, d, level)
+    assert g.funds == before - cost and cost >= const.MOVE_COST_MIN
+    fac = g.world.by_id[SAUNA]
+    assert fac.x == x and fac.used == 0
+    served = g.stats["served"]
+    run(g, MONTH * 2)                                    # 動かしても、お客さんは回り続ける
+    assert g.stats["served"] > served or g.month_served > 0
+    tent = add(g, "tent", side="down")
+    assert not g.can_move(tent, 0, "up")                 # テントは屋外のまま

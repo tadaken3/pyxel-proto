@@ -41,6 +41,7 @@ class MainView:
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.center = None            # 画面の真ん中に見せる、お店の絵の点（実際の px）。None なら建物の真ん中
         self.world_img = None         # 拡大する前のお店の絵（毎フレーム描いて、拡大して写す）
+        self.moving = None            # 長押しで持ち上げた部屋 {"id", "x", "side", "ok"}
         self.iso = isov.Iso(screen_w, gw=game.width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
@@ -64,6 +65,8 @@ class MainView:
         if self.panel.is_open or self.manage.is_open or self.overlay:
             return 0
         if self.tutorial is not None and self.tutorial.pausing:  # 研修の説明を読んでいるあいだ
+            return 0
+        if self.moving is not None:  # 部屋を動かしているあいだ
             return 0
         return c.SPEEDS[self.speed_index]
 
@@ -285,6 +288,7 @@ class MainView:
         if ghost is not None:
             isov.draw_ghost(self.iso, *ghost)
         self._draw_focus_mark()
+        self._draw_moving()
         self._present_world()  # ここまでがお店の絵。拡大して写す
         self._draw_zoom_buttons()
         self._draw_banner()
@@ -361,6 +365,60 @@ class MainView:
         if self.panel.is_open and hit(self.panel.rect(), sx // S, sy // S):
             return False
         return not (self.focus.is_open and hit(self.focus.rect(), sx // S, sy // S))
+
+    # --- 長押しで部屋を動かす --------------------------------------------
+    def _room_at_screen(self, sx, sy):
+        if not self.can_pan(sx, sy):
+            return None
+        cell = self._cell_at(*self.to_world(sx, sy))
+        return self.game.room_at(self.floor, *cell) if cell else None
+
+    def begin_move(self, sx, sy):
+        """長押し: 指の下の部屋を持ち上げる。持ち上げたら True。"""
+        room = self._room_at_screen(sx, sy)
+        if room is None:
+            return False
+        self._close_panels()
+        side = self._zone_of(room["y"])
+        self.moving = {"id": room["id"], "x": room["x"], "side": side, "ok": False}
+        self.flash(t.MSG_MOVE_HINT.format(cost=t.yen(self.game.move_cost(room["id"]))), 120)
+        return True
+
+    def drag_move(self, sx, sy):
+        """持ち上げた部屋を、指の下へ（大きさはそのまま。左右と、上か下か）。"""
+        m, g = self.moving, self.game
+        room = g.room(m["id"])
+        cell = self._cell_at(*self.to_world(sx, sy))
+        if room is None or cell is None:
+            return
+        side = self._zone_of(cell[1]) or m["side"]
+        m["x"] = max(0, min(g.width - room["w"], cell[0] - room["w"] // 2))
+        m["side"] = side
+        m["ok"] = g.can_move(m["id"], m["x"], side)
+
+    def end_move(self):
+        """指をはなした: 置けるなら動かす。"""
+        m, g, self.moving = self.moving, self.game, None
+        if m is None:
+            return
+        room = g.room(m["id"])
+        if room is None or (room["x"] == m["x"] and self._zone_of(room["y"]) == m["side"]):
+            return  # 動かしていない
+        cost = g.move_cost(m["id"])
+        if not m["ok"]:
+            self.flash(t.MSG_MOVE_BLOCKED)
+        elif g.funds < cost:
+            self.flash(t.MSG_NO_FUNDS)
+        elif g.move_room(m["id"], m["x"], m["side"]):
+            self.flash(t.MSG_MOVED.format(cost=t.yen(cost)))
+
+    def _draw_moving(self):
+        m = self.moving
+        room = self.game.room(m["id"]) if m else None
+        if room is None:
+            return
+        y = self.game.place_y(m["side"], room["d"])
+        isov.draw_ghost(self.iso, m["x"], y, room["w"], room["d"], m["ok"])
 
     def change_zoom(self, step):
         i = self.fit_index() if self.zoom_index is None else self.zoom_index

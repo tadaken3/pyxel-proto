@@ -28,6 +28,9 @@ RED, ORANGE, YELLOW, LIME, CYAN, GRAY, PINK, PEACH = range(8, 16)
 TICKS_PER_MONTH = 30 * FPS  # ×1 で 1 か月 30 秒
 MONTHS_PER_SEASON = 3
 DRAG_START = 8  # 指がこれだけ（実際の px）動いたら、タップではなく、なぞる
+LONG_PRESS = 15  # 部屋をこのフレーム数（0.5 秒）おさえていたら、持ち上げて移動する
+MOVE_COST_RATE = 0.1  # 部屋を動かす工事費: いまの大きさで建てたときの費用のこの割合（最低 10 万円）
+MOVE_COST_MIN = 100_000
 ZOOMS = (1.0, 1.1, 1.2, 1.35, 1.5, 1.75, 2.0, 2.5, 3.0)  # お店の絵の拡大の段階（はじめは建物が画面に収まる最大の段階）
 SPEEDS = (1, 2, 4, 0)       # 操作バーのボタンで順に切り替え。0 は停止
 

@@ -546,6 +546,42 @@ class Game:
         self.admit_next(self.world.by_id[room_id])  # 増えた席に、待っている客を入れる
         return True
 
+    def move_cost(self, room_id):
+        """部屋を動かす工事費。受付は 1 階のまま。"""
+        room = self.room(room_id)
+        if room is None:
+            return None
+        cost = fa.build_cost(room["kind"], room["w"], room["d"]) * const.MOVE_COST_RATE
+        return max(const.MOVE_COST_MIN, int(round(cost / 10_000) * 10_000))
+
+    def can_move(self, room_id, x, side):
+        """その部屋を、同じ階の (x, side) に動かせるか（大きさはそのまま）。"""
+        room = self.room(room_id)
+        if room is None:
+            return False
+        return self.can_place(room["kind"], room["floor"], x, side, room["w"], room["d"], ignore=room_id)
+
+    def move_room(self, room_id, x, side):
+        """部屋を動かす（大きさ・グレード・傷みはそのまま）。使っていた客は、そのまま次へ進む。"""
+        cost = self.move_cost(room_id)
+        room = self.room(room_id)
+        if cost is None or self.funds < cost or not self.can_move(room_id, x, side):
+            return False
+        if room["x"] == x and room["y"] == self.place_y(side, room["d"]):
+            return False  # 動いていない
+        fac = self.world.by_id[room_id]
+        room["x"], room["y"] = x, self.place_y(side, room["d"])
+        self.funds -= cost
+        self._rooms_changed()
+        # 中の客・並んでいた客は、動かした先へ歩き直す（同じ工程をやり直す。受付を飛ばさない）
+        users = [cu for cu in self.customers if cu.facility is fac and cu.state != "leave"]
+        fac.occupants = [None] * len(fac.occupants)
+        fac.queue.clear()
+        for cu in users:
+            cu.facility = cu.spot = None
+            cu.next_step(self)
+        return True
+
     def upgrade_cost(self, room_id):
         room = self.room(room_id)
         return fa.upgrade_cost(room["kind"], room["level"]) if room else None
