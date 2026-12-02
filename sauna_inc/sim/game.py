@@ -424,7 +424,7 @@ class Game:
                 points = sum(self.style_spec(room["id"], p).get("character", 0) for p in parts)
                 group = fa.FACILITIES[room["kind"]]["group"]
                 best[group] = max(best.get(group, 0), points)
-        return sum(best.values()) + (2 if self.star_master() else 0)
+        return min(const.STYLE_CHARACTER_MAX, sum(best.values())) + (2 if self.star_master() else 0)
 
     # --- 熱波師のファン ----------------------------------------------------
     def fans_bonus(self):

@@ -113,6 +113,18 @@ def cost_of(game, action):
         if game.find_space(action[1]) is None:
             return game.extend_cost()
         return game.build_cost(action[1])
+    if kind == "style":  # こだわり: (style, 部屋の種類, 選び方, 選ぶもの)
+        room = first_room(game, action[1])
+        if room is None or game.style(room["id"]).get(action[2]) == action[3] or not game.style_allowed(action[2], action[3]):
+            return None
+        return game.style_cost(room["id"], action[2], action[3])
+    if kind == "theme":
+        return game.theme_cost(action[1])
+    if kind == "facade":
+        return game.facade_cost(action[1])
+    if kind == "decor":
+        spot = next(((x, sd) for sd in ("up", "down") for x in range(game.width) if game.can_decorate(0, x, sd)), None)
+        return None if spot is None else const.DECOR[action[1]]["cost"]
     if kind == "hire" and (game.staff[action[1]] or game.candidates[action[1]] is None):
         return None  # 応募者がいなければ飛ばす（いつまでも待たない）
     if kind == "train":
@@ -153,6 +165,15 @@ def do(game, action):
     if kind == "loyly":
         game.loyly = action[1]
         return True
+    if kind == "style":
+        return game.set_style(first_room(game, action[1])["id"], action[2], action[3])
+    if kind == "theme":
+        return game.set_theme(action[1])
+    if kind == "facade":
+        return game.set_facade(action[1])
+    if kind == "decor":  # 右はしの空いた列から置く（建てる場所をなるべくふさがない）
+        spot = next(((x, sd) for sd in ("up", "down") for x in reversed(range(game.width)) if game.can_decorate(0, x, sd)), None)
+        return spot is not None and game.add_decor(action[1], 0, spot[0], spot[1])
     if kind == "policy":
         game.policy = action[1]
         return True
@@ -188,6 +209,20 @@ years = int(sys.argv[1]) if len(sys.argv) > 1 else 2
 seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 plan = list(PLANS[sys.argv[3] if len(sys.argv) > 3 else "idle"])
 game = Game(seed, os.environ.get("STAGE", "tokyo"))  # ステージは環境変数 STAGE（tokyo / city / mountain）
+# 環境変数 LOOKS（styles,look,moves をカンマで）: こだわりを選ぶ操作を、計画の 8 手目のあとに足す（効き目を測る）
+_STAGE_LOOK = {"tokyo": ("industrial", "glass"), "city": ("retro", "sento"), "mountain": ("cabin", "lattice")}
+EXTRA = {
+    "styles": [("style", "sauna", "wood", "hinoki"), ("style", "water", "depth", "deep"),
+               ("style", "rest", "chair", "infinity"), ("style", "loyly", "aroma", "birch"),
+               ("style", "loyly", "light", "dim"), ("style", "water", "source", "well"),
+               ("style", "water", "flow", "kakenagashi"), ("style", "rest", "view", "garden"),
+               ("style", "loyly", "wood", "kelo")],
+    "look": [("theme", _STAGE_LOOK[game.location][0]), ("facade", _STAGE_LOOK[game.location][1]),
+             ("decor", "lantern"), ("decor", "jar"), ("decor", "plant"), ("decor", "bench")],
+    "moves": [("style", "loyly", "ladle", "heavy"), ("style", "loyly", "move", "fan")],
+}
+for _name in filter(None, os.environ.get("LOOKS", "").split(",")):
+    plan[8:8] = EXTRA[_name]
 if len(sys.argv) > 4:  # 温度を「ガチ勢向け」に寄せる
     game.sauna_temp, game.water_temp = 96, 13
 season_ticks = const.TICKS_PER_MONTH * const.MONTHS_PER_SEASON

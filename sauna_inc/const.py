@@ -190,8 +190,8 @@ EVENT_TICKS = TICKS_PER_MONTH
 #   stages: そのステージでだけ選べる
 STYLES = {
     "wood": {"sugi": dict(cost=0),
-             "hinoki": dict(cost=1_500_000, quality=0.04),
-             "kelo": dict(cost=4_000_000, quality=0.08, character=2)},
+             "hinoki": dict(cost=2_500_000, quality=0.04),
+             "kelo": dict(cost=6_000_000, quality=0.08, character=2)},
     "sound": {"silent": dict(cost=0, like=("skill2",), gain=4),
               "tv": dict(cost=300_000, fun=0.3, like=("skill0", "family", "worker"), gain=5,
                          dislike=("skill2",), pain=6),
@@ -214,18 +214,18 @@ STYLES = {
                           dislike=("skill2",), pain=3, character=2)},
     # 水風呂
     "depth": {"normal": dict(cost=0),
-              "deep": dict(cost=1_500_000, quality=0.05, like=("skill2",), gain=3),
+              "deep": dict(cost=2_500_000, quality=0.05, like=("skill2",), gain=3),
               "shallow": dict(cost=500_000, like=("skill0", "family"), gain=3)},
     "source": {"tap": dict(cost=0),
-               "well": dict(cost=2_000_000, quality=0.05, character=1)},
+               "well": dict(cost=3_000_000, quality=0.05, character=1)},
     "flow": {"still": dict(cost=0),
-             "kakenagashi": dict(cost=1_000_000, quality=0.04, character=1, like=("sauner",), gain=2)},
+             "kakenagashi": dict(cost=2_000_000, quality=0.04, character=1, like=("sauner",), gain=2)},
     # 外気浴
     "chair": {"totonoi": dict(cost=0),
-              "infinity": dict(cost=1_500_000, quality=0.06, like=("sauner",), gain=3),
+              "infinity": dict(cost=2_500_000, quality=0.06, like=("sauner",), gain=3),
               "lounger": dict(cost=600_000, like=("family", "bather"), gain=3)},
     "view": {"none": dict(cost=0),
-             "garden": dict(cost=1_200_000, quality=0.03, character=1),
+             "garden": dict(cost=2_000_000, quality=0.03, character=1),
              "night": dict(cost=800_000, fun=0.3, like=("worker", "skill1"), gain=3, character=1, stages=("tokyo",)),
              "forest": dict(cost=800_000, quality=0.05, character=1, stages=("mountain",))},
 }
@@ -237,6 +237,7 @@ STYLE_SETS = {  # 部屋の種類 → こだわれる選び方
 STYLE_PARTS = tuple(STYLES)
 STYLE_ROOMS = tuple(STYLE_SETS)
 STYLE_AREA = ("wood", "depth", "chair")  # 広さに比例する費用
+STYLE_CHARACTER_MAX = 4  # こだわりで上がる「革新」の上限（革新は合計にそのまま足されるので、全部のせで強くなりすぎない）
 # 見た目のこだわり ----------------------------------------------------------
 # 内装のテーマ: 壁・廊下・床・のれんの色。cost は工事費の基本 + 列あたり。合う店（match）だと場 +3・革新 +1、合わなくても場 +1
 THEMES = {
