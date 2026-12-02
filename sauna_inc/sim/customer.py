@@ -199,7 +199,7 @@ class Customer:
         game.admit_next(fac)
         if fac.group == "reception":
             self.paid = True
-            game.pay(game.price * c.GROUP, self.x, self.y, "bath")  # グループの人数ぶん
+            game.pay(game.price * c.GROUP, self.x, self.y, "bath", game.price)  # 資金にはグループの人数ぶん、画面には 1 人ぶん
         elif fac.group == "warm":
             match = game.warm_match(fac, self.skill)
             self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
@@ -238,7 +238,7 @@ class Customer:
         elif fac.group == "lounge":
             self.satisfaction += prof["lounge"]
             if game.hours == 2:  # 24 時間営業: 仮眠していく
-                game.pay(c.NIGHT_STAY * c.GROUP, self.x, self.y, "bath")
+                game.pay(c.NIGHT_STAY * c.GROUP, self.x, self.y, "bath", c.NIGHT_STAY)
             self.liked.add("lounge")
             self.fun = max(self.fun, c.FUN_LOUNGE)
             self.unhappy = max(0.0, self.unhappy - c.LOUNGE_RELIEF)
@@ -246,7 +246,7 @@ class Customer:
             self.satisfaction += prof["meal"] * game.meal_factor()
             self.meal_quality = game.meal_factor() * fac.quality
             self.liked.add("meal")
-            game.pay(game.extra_price(fac) * c.GROUP, self.x, self.y, "meal")
+            game.pay(game.extra_price(fac) * c.GROUP, self.x, self.y, "meal", game.extra_price(fac))
         elif fac.group == "shop":  # 在庫のあるグッズを 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
             self.shopped = sum(game.stock[k] > 0 for k in c.GOODS_ORDER) / len(c.GOODS_ORDER)

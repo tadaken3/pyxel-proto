@@ -360,15 +360,16 @@ def draw_building(iso, game, floor, font):
                 tree(*p(gx, GD + 0.4), 0.45, winter)
 
 
-def store_name(brand):
+def store_name(game):
+    """お店の名前: 自分で入力した名前、なければ店名の部品（前 ＋ 後）。"""
     import text_ja as t
-    return t.NAME_A[brand["name_a"]] + t.NAME_B[brand["name_b"]]
+    return game.shop_name or t.NAME_A[game.brand["name_a"]] + t.NAME_B[game.brand["name_b"]]
 
 
 def _store_sign(iso, game, at, font):
     """入口の上にかかる看板: 店のロゴと店名。"""
     from view import uikit
-    name = store_name(game.brand)
+    name = store_name(game)
     tw = font.text_width(name)
     x, y = at[0] - tw - 16, at[1]  # 左の壁から外へ張り出す（奥の壁の札とかさならないように）
     pyxel.rect(x - 2, y - 2, tw + 22, 16, C["line"])

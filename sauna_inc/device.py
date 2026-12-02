@@ -139,6 +139,27 @@ def restore_purchases():
         return False
 
 
+# --- お店の名前の入力 -----------------------------------------------------
+def can_type():
+    """文字を入力できるか（アプリとブラウザ。iOS では日本語のキーボードの入った入力欄が出る）。"""
+    return js is not None
+
+
+def ask_name(title, current):
+    """名前を入力してもらう。入力された文字列、やめたら None。
+
+    JavaScript の prompt を使う（iOS のアプリでは Capacitor が入力欄つきの確認画面を出す）。
+    入力している間、ゲームは止まる。
+    """
+    if js is None:
+        return None
+    try:
+        answer = js.window.prompt(title, current)
+    except Exception:
+        return None
+    return None if answer is None else str(answer)
+
+
 # --- シェア -----------------------------------------------------------------
 def share(png, text):
     """画像（PNG のバイト列）と文をシェアする。

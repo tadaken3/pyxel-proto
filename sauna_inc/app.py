@@ -9,6 +9,7 @@ import text_ja as t
 from sim.game import Game
 from view import gfx, palette
 from view.main_view import MainView
+from view.naming import Naming
 from view.select import Select
 from view.title import Title
 
@@ -82,9 +83,13 @@ class App:
                 self._show_select()
         elif isinstance(scene, Select):
             location = scene.tap(ux, uy) if tapped else None
-            if location:
+            if location:  # 開店の前に、お店の名前を決める
                 audio.play("ok")
-                self._play(Game(location=location))
+                self.scene = Naming(self.ui_w, self.font, Game(location=location))
+        elif isinstance(scene, Naming):
+            if tapped and scene.tap(ux, uy):
+                audio.play("ok")
+                self._play(scene.game)
                 plat.save(self.game.to_dict())
         else:
             self._update_play(tapped, px, py)

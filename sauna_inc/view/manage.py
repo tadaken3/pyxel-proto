@@ -4,9 +4,11 @@ from view import gfx as pyxel
 
 import audio
 import const as c
+import device
 import text_ja as t
 from sim import economy as eco
 from view import iso as isov
+from view import naming
 from view import uikit
 from view.layout import hit
 from view.palette import C
@@ -137,8 +139,16 @@ class Manage:
         x, y = self.lay.ox, TOP + 2 + row * GOODS_ROW
         return x + 196, y + 2, 58, GOODS_ROW - 4
 
+    def _name_button(self):
+        return self.lay.ox + 34, TOP + 14, 64, 13
+
     def _tap_brand(self, px, py):
         g = self.game
+        if device.can_type() and hit(self._name_button(), px, py):
+            note = naming.ask_name(g)
+            if note:
+                self.flash(note)
+            return
         for row, (part, _) in enumerate(t.BRAND_PARTS):
             minus, plus = self._brand_buttons(row)
             if hit(minus, px, py):
@@ -169,7 +179,9 @@ class Manage:
     def _draw_brand(self):
         g, ox, S = self.game, self.lay.ox, c.UI_SCALE
         uikit.logo((ox + 6) * S, (TOP + 2) * S, 48, g.brand)  # 見本
-        self._text(ox + 34, TOP + 4, isov.store_name(g.brand), c.YELLOW)
+        self._text(ox + 34, TOP + 4, isov.store_name(g), c.YELLOW)
+        if device.can_type():
+            self._button(self._name_button(), t.NAMING_INPUT)
         for row, (part, label) in enumerate(t.BRAND_PARTS):
             minus, plus = self._brand_buttons(row)
             y = minus[1]

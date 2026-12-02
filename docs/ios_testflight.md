@@ -99,7 +99,7 @@ bash と openssl が動くパソコンで行う（Mac / Linux のターミナル
 
 プルリクエスト（https://github.com/tadaken3/pyxel-proto/pull/4 ）の右側の **Labels** で `testflight` を付ける。付けた時点でワークフロー **iOS TestFlight** が動く。もう一度送りたいときは、ラベルを外して付け直す。
 
-main に入ったあとは、**Actions → iOS TestFlight → Run workflow** でも動かせる。
+**develop にマージせずに TestFlight に送る（手動）**: Actions →「iOS 配信（TestFlight / App Store）」→ **Run workflow** →「Use workflow from」で送りたいブランチ（作業ブランチでもよい）をえらんで実行する。実行の一覧には「iOS 配信（手動） ブランチ名」と出る。ビルド番号は通し番号なので、develop の配信とぶつからない。App Store のバージョンへの紐付けは main のときだけ。
 
 10〜20 分ほどで終わる。成功すると、数分〜十数分後に App Store Connect の **TestFlight** タブにビルドが出る（「処理中」のあと使えるようになる）。ビルド番号は実行のたびに自動で増える。
 

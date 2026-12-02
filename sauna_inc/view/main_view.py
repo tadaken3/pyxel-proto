@@ -277,7 +277,7 @@ class MainView:
         self._draw_scene()
         isov.steam(self.iso, g, self.floor)
         self._draw_guests()
-        name = isov.store_name(g.brand)
+        name = isov.store_name(g)
         sharev.draw_banner(g, name, self.font, self.screen_w)
         result = device.share(sharev.capture_png(), sharev.share_text(g, name))
         self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(result, t.MSG_SHARE_FAILED))
