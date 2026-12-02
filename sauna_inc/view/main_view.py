@@ -1004,8 +1004,8 @@ class MainView:
         if rivals_:  # ライバルの特徴を、順に 1 店ずつ
             r = rivals_[(ui.frame_count // 90) % len(rivals_)]
             tag = f"{t.RIVALS[r['key']]}: {t.RIVAL_TAGS[r['key']]}"
-            self._text(x + 10, y + 36 + len(rows) * 14, tag, c.LBLUE)  # 表のすぐ下（ボタンにかぶらない）
-        self._text(x + 10, y + h - 18, t.RIVALS_NOTE, c.GRAY)
+            self._text(x + 10, min(y + 36 + len(rows) * 14, y + h - 35), tag, c.LBLUE)  # 表の下、ボタンの上
+        self._text(x + 10, y + h - 16, t.RIVALS_NOTE, c.GRAY)
 
     def _draw_ceremony(self, x, y, w, h, result):
         title = t.CEREMONY_TITLE.format(n=result["year"])
