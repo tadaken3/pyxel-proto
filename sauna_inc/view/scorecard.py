@@ -112,8 +112,8 @@ class Scorecard:
         rows = scorecard.numbers(self.game)
         col_w = (w - 16) // 2
         for i, (key, value) in enumerate(rows):
-            cx = x + 6 + (i // 5) * (col_w + 4)
-            cy = y + 21 + (i % 5) * 17
+            cx = x + 6 + (i // 3) * (col_w + 4)
+            cy = y + 24 + (i % 3) * 24
             label, note = t.NUMBERS[key]
             self._text(cx, cy, label, c.GRAY)
             if value is None:

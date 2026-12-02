@@ -140,6 +140,7 @@ LOYLY_OFF = "なし"
 FAIR_HINT = "目安¥{v:,}"
 REVIEW_LABEL = "口コミ"
 REVIEW_NONE = "まだ口コミがありません"
+REVIEW_LATEST = "最新の口コミ「{text}」"
 COMPLAINT_LABEL = "多い不満: {text}"
 COMPLAINT_NONE = "多い不満: とくになし"
 
@@ -349,7 +350,7 @@ MASTER_PROMPT = "熱波師の名前（{n}文字まで）"
 MSG_FANS = "熱波師 {name} のファンが {n} 人に！"
 MSG_FANS_STAR = "熱波師 {name} が名物に！指名客が来る（革新+2）"
 CARD_STYLE = "{part}: {now}"
-CARD_STYLE_NEXT = "→ {name} {cost}"
+CARD_STYLE_NEXT = "→ {name}"
 MSG_STYLE_SET = "{part}を「{name}」にした！"
 
 # --- 小物（備品）。部屋のパネルで買う ---------------------------------------------

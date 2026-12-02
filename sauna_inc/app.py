@@ -211,7 +211,8 @@ class App:
             plat.save(game.to_dict())
             return self._show_title()
 
-        for _ in range(view.speed):
+        steps = 0 if view.menu_open() else view.speed  # メニューを開いている間は時間を止める（落ちついて決められる）
+        for _ in range(steps):
             month_changed = game.step()
             view.on_events(game.events)
             for event in game.events:

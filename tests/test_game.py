@@ -1654,7 +1654,7 @@ def test_todo_and_numbers():
     assert ("crowded", "sauna", 3) in scorecard.todo(g)
     fac.queue.clear()
     nums = dict(scorecard.numbers(g))
-    assert nums["profit"] is None and nums["funds"] == g.funds          # 決算の前
+    assert nums["profit"] is None and "funds" not in nums               # 決算の前。資金は上の帯にある
     run(g, MONTH)
     nums = dict(scorecard.numbers(g))
     assert nums["profit"] == g.history[-1]["profit"] and nums["per_day"] is not None

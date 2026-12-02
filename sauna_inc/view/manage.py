@@ -320,7 +320,7 @@ class Manage:
         uikit.button((x, y + 1, w, h - 1), t.TAB_CLOSE, self.font.font, "primary")
         if message:  # 資金不足などの知らせ
             tw = self.font.text_width(message)
-            mx, my = ox + (c.CORE_W - tw) // 2, c.BAR_Y - 15
+            mx, my = ox + (c.CORE_W - tw) // 2, 1  # 上の帯に出す（ボタンや数字にかぶらない）
             uikit.panel((mx - 5, my - 2, tw + 10, 14), border="pink", shadow=False)
             self._text(mx, my, message, c.PINK)
 
@@ -367,17 +367,11 @@ class Manage:
 
         y = TOP + len(t.SETTINGS) * ROW_H + 4
         pyxel.line(ox + 4, y - 2, ox + c.CORE_W - 5, y - 2, c.DBLUE)
-        latest = g.latest_comment()
+        latest = g.latest_comment()  # 最新の口コミだけ（★と不満のまとめは、上の帯 → 店の評価にある）
         if latest is None:
-            self._text(ox + 6, y, t.REVIEW_NONE, c.GRAY)
+            self._text(ox + 6, y + 4, t.REVIEW_NONE, c.GRAY)
             return
-        rating = g.rating
-        stars = "★" * round(rating) + "☆" * (5 - round(rating))
-        self._text(ox + 6, y, f"{stars} {rating:.1f}", c.YELLOW)
-        self._text(ox + 88, y, f"「{t.COMMENTS[latest[1]]}」", c.WHITE)
-        worst = g.top_complaint()
-        text = t.COMPLAINT_LABEL.format(text=t.COMMENTS[worst]) if worst else t.COMPLAINT_NONE
-        self._text(ox + 6, y + 12, text, c.PINK if worst else c.LIME)
+        self._text(ox + 6, y + 4, t.REVIEW_LATEST.format(text=t.COMMENTS[latest[1]]), c.WHITE)
 
     def _draw_pl(self):
         g, ox = self.game, self.lay.ox

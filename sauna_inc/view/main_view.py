@@ -208,6 +208,10 @@ class MainView:
             self.floor = 1
             self.flash(t.MSG_FLOOR_BUILT)
 
+    def menu_open(self):
+        """画面をおおうメニュー（経営・店の評価・宣伝）を開いているか。開いている間は時間が止まる。"""
+        return self.manage.is_open or self.scorecard.is_open or self.ads.is_open
+
     def open_build(self, cx=None, side=None):
         """建てる一覧を開く。枠は cx（なければいま画面の真ん中に見えている列）の近くに出す。"""
         self._close_panels()
@@ -354,6 +358,10 @@ class MainView:
         self._present_world()  # ここまでがお店の絵。拡大して写す
         for fn, x, y, args in self.scene_labels + frame_labels:  # 字のある札は拡大せずに描く（にじまない）
             sx, sy = self.to_screen(x, y)
+            if fn is isov._draw_extension_sign:  # 増築の札は、画面の外でもはしに見せる（右に続きがあるとわかる）
+                half = self.small.text_width(args[0]) // 2 + 6
+                sx = max(half, min(self.screen_w - half, sx))
+                sy = max(c.HUD_H * c.UI_SCALE + 10, min(c.BAR_Y * c.UI_SCALE - 10, sy))
             fn(round(sx), round(sy), *args)
         self._draw_zoom_buttons()
         self._draw_banner()
@@ -463,7 +471,8 @@ class MainView:
         S = c.UI_SCALE
         self.drag_mode = "pan"
         self._sync_panel_side()
-        if self.panel.picking() and hit(self.panel._pick_area(), sx // S, sy // S):
+        if self.panel.strip_open() and not self.panel.place and not self.panel.look \
+                and hit(self.panel._pick_area(), sx // S, sy // S):
             self.drag_mode = "strip"  # 建てる一覧をすべらせる
             return True
         if self.overlay or self.manage.is_open or not c.HUD_H * S <= sy < c.BAR_Y * S:
@@ -732,12 +741,6 @@ class MainView:
             a, b = corners[k], corners[(k + 1) % 4]
             pyxel.line(*a, *b, col)
             pyxel.line(a[0], a[1] + 1, b[0], b[1] + 1, col)
-        name = t.FACILITIES[room["kind"]][0]
-        tw = self.font.font.text_width(name)
-        cx, cy = iso.plan((x0 + x1) / 2, y0, 40)
-        pyxel.rect(cx - tw // 2 - 4, cy, tw + 8, 16, isov.C["ui0"])
-        pyxel.rectb(cx - tw // 2 - 4, cy, tw + 8, 16, c.WHITE)
-        pyxel.text(cx - tw // 2, cy + 2, name, c.WHITE, self.font.font)
 
     def _draw_hud(self):
         g, ox, S = self.game, self.lay.ox, c.UI_SCALE
@@ -750,7 +753,9 @@ class MainView:
         uikit.icon("guest", (ox + 160) * S, 7)
         self._text(ox + 168, 2, t.HUD_GUESTS.format(guests=g.guests), c.WHITE)
         rating = f"{g.rating:.1f}"
-        rx = ox + c.CORE_W - 3 - self.font.text_width(rating)
+        rx = ox + c.CORE_W - 10 - self.font.text_width(rating)
+        tx = ox + c.CORE_W - 6  # 小さな三角: ここをタップすると店の評価が開く
+        ui.tri(tx - 2, 6, tx + 2, 6, tx, 9, c.LBLUE)
         uikit.icon("star", (rx - 8) * S, 7)
         self._text(rx, 2, rating, c.YELLOW)
         for i in range(3):  # これまでの最高のハット
@@ -820,6 +825,8 @@ class MainView:
         bottom_panel = (self.panel.is_open and self.panel.rect()[1] > c.HUD_H) or \
                        (self.focus.is_open and self.focus.rect()[1] > c.HUD_H)
         y = c.HUD_H + 16 if bottom_panel else c.BAR_Y - 15
+        if self.scorecard.is_open or self.ads.is_open:  # 重ねた画面の中身にかぶらないよう、上の帯に出す
+            y = 1
         uikit.panel((x - 6, y - 1, tw + 12, 13), border="pink")
         self._text(x, y, self.message, c.PINK)
 

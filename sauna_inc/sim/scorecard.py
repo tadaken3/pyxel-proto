@@ -98,15 +98,11 @@ def numbers(game):
     recent = game.history[-3:]
     guests = last.get("guests", 0) if last else 0
     costs = last["costs"] if last else {}
-    fair = game.fair_price(max(game.demand(), key=game.demand().get))
     return [
-        ("funds", game.funds),
         ("profit", last["profit"] if last else None),
         ("profit3", round(sum(m["profit"] for m in recent) / len(recent)) if recent else None),
         ("per_day", guests // 30 if last else None),
         ("per_guest", round(last["sales_total"] / guests) if last and guests else None),
         ("regulars", round(100 * game.regulars / const.REGULARS_MAX)),
-        ("price", (game.price, round(fair / 100) * 100)),
         ("utilities", sum(costs.get(k, 0) for k in ("electric", "gas", "water")) if last else None),
-        ("loan", game.loan),
-    ]
+    ]  # 手元の資金は上の帯、入浴料と目安は経営 → 設定、借入は銀行にあるので、ここには出さない

@@ -186,8 +186,9 @@ class Panel:
         return self.lay.ox, y, c.CORE_W, PANEL_H
 
     def _card_rect(self, slot):
+        """部屋のパネルの slot 番目のカード（すべらせた量をふくむ）。"""
         x, y, _, _ = self.rect()
-        return x + ARROW_W + 3 + slot * (CARD_W + CARD_GAP), y + 6, CARD_W, CARD_H
+        return x + ARROW_W + 3 + slot * (CARD_W + CARD_GAP) - self.scroll, y + 6, CARD_W, CARD_H
 
     def _arrows(self):
         x, y, w, h = self.rect()
@@ -210,9 +211,16 @@ class Panel:
         x, y, w, _ = self.rect()
         return x + ARROW_W + 3, y + 4, w - 2 * ARROW_W - 6, CARD_H + 4
 
+    def _pitch(self):
+        return (PICK_W if self.picking() else CARD_W) + CARD_GAP
+
     def _max_scroll(self):
         n = len(self._cards())
-        return max(0, n * (PICK_W + CARD_GAP) - CARD_GAP - self._pick_area()[2])
+        return max(0, n * self._pitch() - CARD_GAP - self._pick_area()[2])
+
+    def strip_open(self):
+        """カードの帯（建てる一覧・部屋のカード）を出しているか。指で横にすべらせられる。"""
+        return self.picking() or (self.room_id is not None)
 
     def scroll_by(self, dx):
         """建てる一覧を指ですべらせる（部品の px）。"""
@@ -316,18 +324,17 @@ class Panel:
         if self.picking():
             return self._tap_pick(px, py)
         left, right = self._arrows()
-        pages = self._pages()
-        if pages > 1 and (hit(left, px, py) or hit(right, px, py)):
-            self.page = (self.page + (1 if hit(right, px, py) else -1)) % pages
+        if hit(left, px, py) or hit(right, px, py):  # はしの矢印: 3 枚ぶん送る
+            step = PER_PAGE * self._pitch()
+            self.scroll_by(step if hit(left, px, py) else -step)
             self.armed = None
             return True
-        cards = self._cards()[self.page * PER_PAGE:(self.page + 1) * PER_PAGE]
-        for slot, card in enumerate(cards):
-            if hit(self._card_rect(slot), px, py):
-                self._tap_card(card)
-                break
-        else:
-            self.armed = None
+        if hit(self._pick_area(), px, py):
+            for slot, card in enumerate(self._cards()):
+                if hit(self._card_rect(slot), px, py):
+                    self._tap_card(card)
+                    return True
+        self.armed = None
         return True
 
     def _tap_pick(self, px, py):
@@ -521,16 +528,19 @@ class Panel:
             return self._draw_decor()
         if self.picking():
             return self._draw_pick()
-        pages = self._pages()
-        if pages > 1:
-            cy = y + h // 2
+        self.scroll = max(0, min(self._max_scroll(), self.scroll))
+        cy = y + h // 2
+        if self.scroll > 0:
             pyxel.tri(x + 12, cy - 6, x + 12, cy + 6, x + 5, cy, c.LBLUE)
+        if self.scroll < self._max_scroll():
             pyxel.tri(x + w - 13, cy - 6, x + w - 13, cy + 6, x + w - 6, cy, c.LBLUE)
-            for i in range(pages):  # いま何ページ目か
-                pyxel.circ(x + w // 2 - pages * 3 + i * 6, y + 3, 1, c.WHITE if i == self.page else c.NAVY)
-        cards = self._cards()[self.page * PER_PAGE:(self.page + 1) * PER_PAGE]
-        for slot, card in enumerate(cards):
-            self._draw_card(self._card_rect(slot), card)
+        ax, ay, aw, ah = self._pick_area()
+        pyxel.clip(ax, ay, aw, ah)  # はしのカードは切れて見え、続きがあるとわかる
+        for slot, card in enumerate(self._cards()):
+            rect = self._card_rect(slot)
+            if rect[0] + rect[2] >= ax and rect[0] <= ax + aw:
+                self._draw_card(rect, card)
+        pyxel.clip()
 
     def _draw_pick(self):
         """建てるものの一覧（横にすべる）。はしのカードは切れて見え、続きがあるとわかる。"""
@@ -675,7 +685,7 @@ class Panel:
             part = action[6:]
             now, nxt = game.style(self.room_id)[part], game.next_style(self.room_id, part)
             lines = [t.CARD_STYLE.format(part=t.STYLE_PARTS[part], now=t.STYLE_NAMES[part][now]),
-                     t.CARD_STYLE_NEXT.format(name=t.STYLE_NAMES[part][nxt], cost=t.yen(cost) if cost else "¥0"), ""]
+                     t.CARD_STYLE_NEXT.format(name=t.STYLE_NAMES[part][nxt]), t.yen(cost) if cost else "¥0"]
         elif action.startswith("item:"):
             key = action[5:]
             spec = c.ITEMS[key]
