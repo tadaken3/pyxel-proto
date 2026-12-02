@@ -13,6 +13,7 @@ from sim import goals, judging
 from view import gfx as ui
 from view import iso as isov
 from view import share as sharev
+from view.scorecard import Scorecard
 from view import tutorial as tutorialv
 from view import uikit
 from view.layout import Layout, hit
@@ -58,11 +59,12 @@ class MainView:
         self.panel = Panel(game, self.lay, font, self.flash)
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
+        self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
 
     @property
     def speed(self):
         """1 フレームに進めるティック数。パネルや知らせを開いている間は止まる。"""
-        if self.panel.is_open or self.manage.is_open or self.overlay:
+        if self.panel.is_open or self.manage.is_open or self.overlay or self.scorecard.is_open:
             return 0
         if self.tutorial is not None and self.tutorial.pausing:  # 研修の説明を読んでいるあいだ
             return 0
@@ -83,6 +85,12 @@ class MainView:
                 return "restart" if kind == "over" else None
             return None
         if self.tutorial is not None and self.tutorial.tap(self, px, py):
+            return None
+        if self.scorecard.tap(px, py):
+            return None
+        if py < c.HUD_H and not self.manage.is_open:  # 上の帯（資金・客・★）: 店の評価
+            self._close_panels()
+            self.scorecard.open()
             return None
         if self.manage.is_open:
             result = self.manage.tap(px, py)
@@ -296,6 +304,7 @@ class MainView:
         self.focus.draw()
         self._draw_hud()
         self._draw_bar()
+        self.scorecard.draw()
         self._draw_toast()
         if self.overlay:
             self._draw_overlay()

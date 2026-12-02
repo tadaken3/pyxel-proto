@@ -1544,3 +1544,22 @@ def test_rooms_can_be_moved_for_a_fee():
     assert g.stats["served"] > served or g.month_served > 0
     tent = add(g, "tent", side="down")
     assert not g.can_move(tent, 0, "up")                 # テントは屋外のまま
+
+
+def test_scorecard_lists_weak_aspects_and_minus_items():
+    from sim import scorecard, judging
+    g = G(1)
+    assert all(v is None for _, v in scorecard.aspects(g)) and scorecard.weakest(g) is None
+    g.judgments.append({"year": 1, "scores": dict(dict.fromkeys(judging.ASPECTS, 15), food=3), "total": 60,
+                        "hats": 0, "awards": [], "visits": 5})
+    assert scorecard.weakest(g) == "food"
+    g.review_keys = ["crowded"] * 6 + ["pricey"] * 2 + ["totonou"] * 2
+    g.dirt, g.manners = 80, 30
+    g.rooms[0]["wear"] = 70
+    items = [k for k, _, _ in scorecard.minus(g)]
+    assert items[0] == "dirt_now" and "crowded" in items and "worn" in items and "manners" in items
+    assert len(items) <= 5
+    for key in judging.ASPECTS:
+        assert all(len(line) <= 18 for line in text_ja.SCORE_HINTS[key])
+    for key in list(text_ja.MINUS_HINTS):
+        assert key in text_ja.MINUS_LABELS or key in text_ja.COMMENTS
