@@ -1621,3 +1621,19 @@ def test_items_need_their_room_and_add_small_bonuses():
     assert g2.items == g.items and g2.world.by_id[REST].quality == pytest.approx(rest.quality)
     for key in const.ITEMS:
         assert key in text_ja.ITEMS
+
+
+def test_wash_area_comes_after_the_locker_and_keeps_the_shop_cleaner():
+    from sim.customer import Customer
+    import random
+    g = rich()
+    add(g, "wash")
+    cu = Customer(random.Random(1), "sauner", g.world.kinds())
+    assert cu.steps[:3] == ["reception", "locker", "wash"] and cu.steps[-1] == "locker"
+    plain, washed = rich(), rich()
+    a, b = Customer(random.Random(2), "sauner", plain.world.kinds()), Customer(random.Random(2), "sauner", plain.world.kinds())
+    b.washed = True
+    plain.dirt = washed.dirt = 0
+    plain._review(a)
+    washed._review(b)
+    assert washed.dirt < plain.dirt

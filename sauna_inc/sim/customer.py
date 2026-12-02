@@ -49,10 +49,10 @@ def _plan(rng, ctype, kinds):
 
 
 def _with_locker(steps, kinds):
-    """更衣室があれば、受付のあとと帰る前に着替える。"""
-    if "locker" not in kinds:
-        return steps
-    return steps[:1] + ["locker"] + steps[1:] + ["locker"]
+    """更衣室があれば、受付のあとと帰る前に着替える。洗い場があれば、入る前に体を洗う。"""
+    first = (["locker"] if "locker" in kinds else []) + (["wash"] if "wash" in kinds else [])
+    last = ["locker"] if "locker" in kinds else []
+    return steps[:1] + first + steps[1:] + last
 
 
 def _judge_route(route, kinds):
@@ -88,6 +88,7 @@ class Customer:
             self.skill = spec["skill"]
             self.steps = _judge_route(spec["route"], kinds)
         self.changed = "locker" not in self.steps  # 着替えたか（更衣室がない店では、はじめから湯着のまま）
+        self.washed = False    # 洗い場で体を洗ったか
         self.step = 0
         self.state = WALK
         self.path = []
@@ -267,6 +268,8 @@ class Customer:
             game.pay(game.extra_price(fac) * c.GROUP, self.x, self.y, "meal", game.extra_price(fac))
         elif fac.group == "locker":  # 着替える（来たときは湯着に、帰るときは服に）
             self.changed = not self.changed
+        elif fac.group == "wash":  # 体を洗う
+            self.washed = True
         elif fac.group == "shop":  # 在庫のあるグッズを 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
             self.shopped = sum(game.stock[k] > 0 for k in c.GOODS_ORDER) / len(c.GOODS_ORDER)

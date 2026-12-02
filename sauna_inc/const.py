@@ -73,6 +73,7 @@ START_WATER_TEMP = 16
 BASE_FAIR_PRICE = 800       # 何もない店でも払える額。施設がこれを押し上げる（sim/business.py）
 PREF_SAUNA = (84, 90, 96)   # 慣れごとの好みの温度
 PREF_WATER = (19, 16, 13)
+WASH_DIRT = 0.6              # 洗い場で体を洗ったお客さんが店を汚す割合
 SINGLE_TEMP = 9               # シングル水風呂の温度（いつもこれ）
 PREF_SINGLE = (20, 14, 9)     # シングル水風呂を好む温度（ガチ勢はこれが目当て）
 # 評判（★）で解放される施設: これまでの最高の★がここまで上がると建てられる（下がっても解放のまま）
@@ -182,6 +183,7 @@ EVENT_TICKS = TICKS_PER_MONTH
 ITEMS = {
     "flowers": dict(rooms=("reception",), cost=80_000, place=1.0, color="plant1"),
     "dryer": dict(rooms=("locker",), cost=80_000, hosp=1.0, color="metal2"),
+    "shampoo": dict(rooms=("wash",), cost=60_000, hosp=0.5, quality=0.03, color="towel3"),
     "amenity": dict(rooms=("locker",), cost=60_000, hosp=1.0, color="towel2"),
     "mat": dict(rooms=("sauna", "loyly", "tent"), cost=100_000, quality=0.03, color="towel1"),
     "timer": dict(rooms=("sauna", "loyly", "tent"), cost=50_000, fun=1.0, color="red"),

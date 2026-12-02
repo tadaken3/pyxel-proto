@@ -939,7 +939,8 @@ class Game:
             self.events.append(("inspector", customer.x, customer.y, 0))
         customer.unhappy += self.dirt * const.DIRT_UNHAPPY
         a, b = const.DIRT_MANNERS  # マナーの悪い店ほど汚れる
-        self.dirt = min(100.0, self.dirt + const.DIRT_PER_CUSTOMER * (1 + max(0.0, a - self.manners) / b))
+        washed = const.WASH_DIRT if getattr(customer, "washed", False) else 1.0  # 体を洗ったお客さんは汚さない
+        self.dirt = min(100.0, self.dirt + const.DIRT_PER_CUSTOMER * washed * (1 + max(0.0, a - self.manners) / b))
         fair = self.fair_price(customer.ctype)
         stars = customer.stars(self.price, fair)
         if customer.paid:  # 受付に入れずに帰った客は、さばいた数に入れない（口コミは残る）

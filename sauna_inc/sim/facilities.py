@@ -28,6 +28,9 @@ FACILITIES = {
                  quality=0.95, outdoor_only=True),
     "water": dict(group="water", size=((2, 2), (6, 4), (3, 2)), cost=10_000_000, up_cost=5_000_000, ticks=40,
                   per_cell=0.5),
+    # 洗い場（カラン）: 更衣室のあとに体を洗う。洗ったお客さんは店をあまり汚さない
+    "wash": dict(group="wash", size=((2, 2), (6, 4), (3, 2)), cost=4_000_000, up_cost=2_500_000, ticks=20,
+                 per_cell=1.0),
     # シングル水風呂: 9℃ でいつも冷たい（全体の水風呂の温度とは別）。ガチ勢が遠くから来て、ビギナーは避ける
     "single": dict(group="water", size=((2, 2), (4, 3), (2, 2)), cost=14_000_000, up_cost=6_000_000, ticks=30,
                    per_cell=0.5, quality=1.05),

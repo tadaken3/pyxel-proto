@@ -167,6 +167,12 @@ def _locker(x, y):
     pyxel.pset(x + 9, y + 3, C["metal0"])
 
 
+def _wash(x, y):
+    pyxel.rect(x + 1, y + 2, 10, 6, C["tile1"])
+    pyxel.rect(x + 4, y + 1, 4, 2, C["metal2"])
+    pyxel.circ(x + 6, y + 9, 2, C["water2"])
+
+
 def _hat(x, y, col="felt1"):
     pyxel.circ(x + 6, y + 5, 4, C[col])
     pyxel.rect(x + 2, y + 5, 9, 3, C[col])
@@ -214,7 +220,7 @@ def _breaker(x, y):
 
 ICONS = {
     "coin": _coin, "guest": _guest, "star": _star, "warm": _flame, "water": _drop, "bath": _onsen,
-    "rest": _chair, "lounge": _sofa, "restaurant": _bowl, "shop": _bag, "reception": _desk, "locker": _locker, "hat": _hat,
+    "rest": _chair, "lounge": _sofa, "restaurant": _bowl, "shop": _bag, "reception": _desk, "locker": _locker, "wash": _wash, "hat": _hat,
     "thermo": _thermo, "ladle": _ladle, "empty": _empty, "demolish": _breaker,
 }
 

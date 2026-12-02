@@ -267,7 +267,7 @@ def staff(sx, sy):
 # 建物と部屋（変わったときだけ描き直して、絵として取っておく）
 # =========================================================================
 WARM_WALL = {"sauna": "cedar3", "loyly": "cedar3", "tent": "felt1"}
-TILE_WALL = ("water", "single", "bath", "soda", "jet")
+TILE_WALL = ("water", "single", "wash", "bath", "soda", "jet")
 
 
 def room_rect(room):
@@ -651,6 +651,21 @@ def _reception(iso, game, fac, x0, y0, x1, y1, font):
         pyxel.line(*iso.plan(x0 + 4, y0 + 2, z), *iso.plan(x0 + 4, y1 - 2, z), C["metal0"])
 
 
+def _wash(iso, game, fac, x0, y0, x1, y1, font):
+    """洗い場: タイルの床、奥の壁ぞいに鏡とカラン、手前に小さなイス。"""
+    iso.pfloor(x0, y0, x1, y1, C["tile2"])
+    _slats(iso, x0, y0, x1, y1, C["tile1"], 4)
+    fy = _far_edge(fac, y0, y1)
+    ky = fy + 1 if fac.side == "up" else fy - 4
+    iso.pbox(x0 + 2, ky, x1 - 2, ky + 3, 0, 6, C["tile3"], C["tile1"], C["tile2"], C["tile0"])  # 台
+    for k in range(int(x0) + 4, int(x1) - 3, 6):
+        mx, my = iso.plan(k + 2, ky + (0 if fac.side == "up" else 3), 14)
+        pyxel.rect(mx - 2, my - 4, 5, 5, C["water3"])  # 鏡
+        pyxel.pset(*iso.plan(k + 2, ky + 2, 7), C["metal1"])  # カラン
+        sx, sy = iso.plan(k + 2, ky + (6 if fac.side == "up" else -3), 0)
+        pyxel.rect(sx - 1, sy - 3, 3, 3, C["towel1"])  # イス
+
+
 def _locker(iso, game, fac, x0, y0, x1, y1, font):
     """更衣室: ロッカーの列と、まん中にベンチ。"""
     iso.pfloor(x0, y0, x1, y1, C["tile1"])
@@ -708,7 +723,7 @@ def _single(iso, game, fac, x0, y0, x1, y1, font):
 
 DRAW_OUTDOOR = {"rest": _forest_rest, "water": _river_water}
 
-DRAW_ROOM = {"single": _single, "locker": _locker, "sauna": _warm, "loyly": _warm, "tent": _ground_warm, "water": _water, "bath": _bath, "open_bath": _bath,
+DRAW_ROOM = {"wash": _wash, "single": _single, "locker": _locker, "sauna": _warm, "loyly": _warm, "tent": _ground_warm, "water": _water, "bath": _bath, "open_bath": _bath,
              "soda": _bath, "jet": _bath, "rest": _rest, "lounge": _lounge, "restaurant": _restaurant,
              "shop": _shop, "reception": _reception}
 
@@ -716,7 +731,7 @@ DRAW_ROOM = {"single": _single, "locker": _locker, "sauna": _warm, "loyly": _war
 # =========================================================================
 # 動くもの（毎フレーム）
 # =========================================================================
-_POSES = {"warm": "sit", "water": "bath", "bath": "bath", "rest": "lie", "lounge": "sit",
+_POSES = {"wash": "sit", "warm": "sit", "water": "bath", "bath": "bath", "rest": "lie", "lounge": "sit",
           "restaurant": "sit"}
 
 
