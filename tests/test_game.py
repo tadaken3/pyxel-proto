@@ -1409,3 +1409,32 @@ def test_share_text_and_png():
     raw = b"".join(b"\x00" + bytes([255, 0, 0]) * 3 for _ in range(2))  # 3×2 の赤
     im = Image.open(io.BytesIO(sharev.encode_png(3, 2, raw)))
     assert im.size == (3, 2) and im.convert("RGB").getpixel((2, 1)) == (255, 0, 0)
+
+
+def test_shop_name_is_typed_or_built_from_parts():
+    from view import iso as isov
+    g = G(1, "city")
+    assert isov.store_name(g) == "街の湯"                     # 地方都市の開業時の名前
+    assert g.rename("  サウナ\n大好き屋さん！！！！！  ") == "サウナ大好き屋さん！"[:const.NAME_MAX]
+    assert isov.store_name(g) == g.shop_name
+    g.change_brand("name_a", 1)                                # 店名の部品を変えたら、部品の名前にもどる
+    assert g.shop_name == "" and isov.store_name(g) != "街の湯"
+    assert g.rename("森の\u3000ととのい湯") == "森の\u3000ととのい湯"  # 全角の空白は残す
+    g.rename("ととのい湯")
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert g2.shop_name == "ととのい湯"
+    bad = g.to_dict()
+    bad["shop_name"] = "x" * (const.NAME_MAX + 1)
+    assert Game.from_dict(bad) is None
+    old = g.to_dict()
+    del old["shop_name"]                                       # 名前の入力ができる前のセーブ
+    assert Game.from_dict(old).shop_name == ""
+
+
+def test_typed_names_drop_letters_the_font_lacks(monkeypatch):
+    import os
+    from view import naming
+    monkeypatch.chdir(os.path.join(os.path.dirname(__file__), "..", "sauna_inc"))
+    monkeypatch.setattr(naming, "_GLYPHS", None)
+    assert naming.fit_font("湖畔のサウナ") == ("湖畔のサウナ", False)
+    assert naming.fit_font("サウナ🔥") == ("サウナ", True)       # 絵文字はフォントにない

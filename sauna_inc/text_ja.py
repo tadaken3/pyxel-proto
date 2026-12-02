@@ -208,6 +208,17 @@ SELECT_RENT = "家賃 {rent}/月"
 SELECT_LOCKED = ("前のステージで", "受賞すると解放")
 SELECT_PACK = ("追加ステージ", "タップで購入")   # 有料の追加パックで、まだ買っていないステージ
 SELECT_RESTORE = "購入を復元"
+# --- お店の名前 -------------------------------------------------------------
+NAMING_TITLE = "お店の名前を決めよう"
+NAMING_PLACE = "{stage}で開業"
+NAMING_INPUT = "名前を入力"
+NAMING_RANDOM = "おまかせ"
+NAMING_START = "この名前で開店"
+NAMING_PROMPT = "お店の名前（{n}字まで）"
+NAMING_NOTE = "名前はあとで経営 → ブランドでも変えられる"
+NAMING_LOGO = (("mark", "マーク"), ("color", "色"))
+NAMING_DROPPED = "使えない字をのぞいた"
+
 # --- シェア -----------------------------------------------------------------
 BTN_SHARE = "お店をシェア"
 SHARE_NOTE = "お店の絵と成績を SNS に"

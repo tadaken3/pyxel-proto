@@ -67,6 +67,7 @@ class Game:
         self.rules = dict(const.START_RULES)  # マナーのためのルール
         self.manners = const.START_MANNERS    # 店内の客のマナー（0〜100）
         self.brand = dict(const.START_BRAND, **loc.STAGES.get(location, {}).get("brand", {}))  # 店名とロゴ
+        self.shop_name = ""  # 自分で入力したお店の名前（空なら brand の店名の前・後を使う）
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
         self.goods_sold = 0      # 今月売れたグッズ（ドリンクを除く。SNS の話題用）
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
@@ -198,8 +199,21 @@ class Game:
                     "frame": len(const.LOGO_FRAMES), "name_a": 6, "name_b": 6}
 
     def change_brand(self, part, direction):
-        """ロゴ・店名の部品を 1 つ送る（ぐるっと回る）。"""
+        """ロゴ・店名の部品を 1 つ送る（ぐるっと回る）。店名の部品を変えたら、入力した名前はやめる。"""
         self.brand[part] = (self.brand[part] + direction) % self._BRAND_SIZES[part]
+        if part in ("name_a", "name_b"):
+            self.shop_name = ""
+
+    @staticmethod
+    def clean_name(name):
+        """入力された名前を整える: 改行などをのぞき、前後の空白を取り、NAME_MAX 字まで。"""
+        text = "".join(ch for ch in str(name or "") if ch.isprintable() or ch == "\u3000").strip()  # 全角の空白は残す
+        return text[:const.NAME_MAX]
+
+    def rename(self, name):
+        """お店の名前を自分で決める。空なら店名の部品の名前にもどる。整えた名前を返す。"""
+        self.shop_name = self.clean_name(name)
+        return self.shop_name
 
     def order_cost(self, item):
         g = const.GOODS[item]
@@ -955,7 +969,7 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width")
+                 "lot_width", "shop_name")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -1147,6 +1161,8 @@ class Game:
         if "lot_width" not in data or old:  # 増築ができる前のセーブは、建物がステージの幅いっぱい
             game.lot_width = game.stage["width"]
         if not 0 < game.lot_width <= game.stage["width"]:
+            return None
+        if game.clean_name(game.shop_name) != game.shop_name:
             return None
         if not game._valid_rooms():
             return None

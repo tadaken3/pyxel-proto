@@ -275,6 +275,7 @@ LOGO_COLORS = (("gold", "ui0"), ("text", "accent0"), ("water3", "noren0"), ("lim
                ("pink", "night1"), ("fire1", "line"))  # (マークの色, 地の色)。view/palette の名前
 LOGO_FRAMES = ("circle", "square", "noren")
 START_BRAND = {"mark": 0, "color": 0, "frame": 0, "name_a": 0, "name_b": 0}
+NAME_MAX = 10   # 自分で入力するお店の名前の長さ（字）。入口の看板に収まるように
 # グッズ: cost 仕入れ値（1 個）、price 売値、lot 1 回の発注の個数
 GOODS = {
     "hat": dict(cost=1_200, price=3_000, lot=500),
