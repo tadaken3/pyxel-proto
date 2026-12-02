@@ -51,6 +51,8 @@ class MainView:
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
         self.scene_labels = []        # お店の絵にのせる札（温度・看板）。拡大のあとで等倍に描く
+        import device
+        self.zoom_buttons = not device.is_touch()  # ［＋］［－］は PC だけ（指で触る端末はピンチ）
         self.zoom_free = None         # ピンチで決めた拡大（段階の間の値）。None なら段階どおり
         self.pinching = None          # ピンチ中: (何回目か, 始めの拡大, 始めに指の真ん中にあったお店の絵の点)
         self.drag_mode = "pan"        # なぞっているもの: pan（絵）/ strip（建てる一覧）/ ghost（建てる枠）
@@ -124,9 +126,9 @@ class MainView:
         if self.panel.tap(px, py):
             return None
         zb = self._zoom_buttons()
-        if hit(zb["in"], px, py):
+        if self.zoom_buttons and hit(zb["in"], px, py):
             return self.change_zoom(1)
-        if hit(zb["out"], px, py):
+        if self.zoom_buttons and hit(zb["out"], px, py):
             return self.change_zoom(-1)
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
@@ -569,6 +571,8 @@ class MainView:
         pyxel.blt(round(tx), round(ty), self.world_img, 0, 0, W, H, WORLD_KEY, scale=z)
 
     def _draw_zoom_buttons(self):
+        if not self.zoom_buttons:  # 指で触る端末は 2 本指で拡大する
+            return
         b = self._zoom_buttons()
         i = self.fit_index() if self.zoom_index is None else self.zoom_index
         uikit.button(b["in"], "+", self.font.font, "normal" if i < len(c.ZOOMS) - 1 else "disabled")
@@ -747,9 +751,17 @@ class MainView:
         ui.rect(0, 0, self.lay.w, c.HUD_H, c.BLACK)
         ui.line(0, c.HUD_H, self.lay.w, c.HUD_H, c.DBLUE)
         uikit.logo((ox + 2) * S, 3, 22, g.brand)  # 自分の店のロゴ
-        self._text(ox + 16, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.WHITE)
-        uikit.icon("coin", (ox + 66) * S, 7)
-        self._text(ox + 74, 2, t.HUD_FUNDS.format(funds=t.yen(g.funds)), c.YELLOW)
+        date = t.date(g)
+        self._text(ox + 16, 1, date, c.WHITE)
+        dw = self.font.text_width(date)  # 日付の下に、今月の進み具合（4 週の目盛りつき）
+        done = dw * g.tick // c.TICKS_PER_MONTH
+        ui.rect(ox + 16, c.HUD_H - 2, dw, 1, c.NAVY)
+        ui.rect(ox + 16, c.HUD_H - 2, done, 1, c.YELLOW)
+        for k in range(1, t.WEEKS_PER_MONTH):
+            pyxel.pset((ox + 16 + dw * k // t.WEEKS_PER_MONTH) * S, (c.HUD_H - 2) * S, isov.C["ui0"])
+        fx = max(ox + 66, ox + 16 + dw + 5)
+        uikit.icon("coin", fx * S, 7)
+        self._text(fx + 8, 2, t.HUD_FUNDS.format(funds=t.yen(g.funds)), c.YELLOW)
         uikit.icon("guest", (ox + 160) * S, 7)
         self._text(ox + 168, 2, t.HUD_GUESTS.format(guests=g.guests), c.WHITE)
         rating = f"{g.rating:.1f}"

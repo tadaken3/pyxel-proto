@@ -95,6 +95,16 @@ BUSINESS = {
 }
 
 HUD_YEAR = "{year}年目 {season}"
+HUD_DATE = "{year}年目 {month}月 {week}週"
+WEEKS_PER_MONTH = 4
+
+
+def date(game):
+    """上の帯の日付: 「1年目 4月 2週」。開業は 4 月（春）。1 か月は 4 週。"""
+    import const
+    month = (game.month % 12 + 3) % 12 + 1
+    week = min(WEEKS_PER_MONTH, game.tick * WEEKS_PER_MONTH // const.TICKS_PER_MONTH + 1)
+    return HUD_DATE.format(year=game.year, month=month, week=week)
 HUD_FUNDS = "資金 {funds}"
 HUD_GUESTS = "客{guests}"
 HUD_RATING = "★{rating:.1f}"

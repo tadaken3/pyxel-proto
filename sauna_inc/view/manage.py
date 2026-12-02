@@ -309,7 +309,7 @@ class Manage:
         self._text(ox + 3, 2, t.MENU_TITLE, c.WHITE)
         uikit.icon("coin", (ox + 76) * c.UI_SCALE, 6)
         self._text(ox + 84, 2, t.HUD_FUNDS.format(funds=t.yen(g.funds)), c.YELLOW)
-        self._right(ox + c.CORE_W - 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.LBLUE)
+        self._right(ox + c.CORE_W - 3, 2, t.date(g), c.LBLUE)
         (self._draw_settings, self._draw_policy, self._draw_pl, self._draw_staff, self._draw_bank,
          self._draw_brand, self._draw_other)[self.tab]()
         pyxel.rect(0, c.BAR_Y, self.lay.w, c.BAR_H, c.BLACK)
