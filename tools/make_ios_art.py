@@ -18,7 +18,10 @@ ASSETS = Path(__file__).resolve().parent.parent / "ios/App/App/Assets.xcassets"
 THEMES = {  # 線 / 紙（背景と面） / 細い線（板目）
     "black": ("#f2efe8", "#141417", "#3c3c45"),
     "white": ("#1b1b1f", "#ffffff", "#c9c9cf"),
+    "blueprint": ("#e6eef8", "#1d3a6b", "#2f5288"),   # 青焼きの図面
+    "gold": ("#d8b46a", "#121214", "#3a3226"),        # 黒に金の線
 }
+MONO = False  # True: 色はストーブの火だけ（ほかは線と紙の色）
 INK, PAPER, LINE2 = THEMES["black"]
 LEAF = ("#2f6a47", "#4a8f52", "#7cc06a")             # ヴィヒタの葉
 FIRE, GLOW = "#e0522b", "#ff9a3c"                    # 温度計・ストーブの火
@@ -135,13 +138,24 @@ def dot_title(draw, text, y, size=N, step=2):
 
 
 def art(size=N):
+    global WOOD, FELT, FELT2, LEAF, STEAM
+    if MONO:  # 色はストーブの火だけ
+        WOOD = FELT = FELT2 = PAPER
+        LEAF = (LINE2, LINE2, LINE2)
+        STEAM = LINE2
     image = Image.new("RGB", (size, size), PAPER)
     pen = Pen(image, size // 2, size // 2 - 23)
+    if PAPER == THEMES["blueprint"][1]:  # 青焼き: 方眼
+        for k in range(0, size, 8):
+            pen.d.line((k, 0, k, size), fill="#24477d")
+            pen.d.line((0, k, size, k), fill="#24477d")
     room(pen)
     stove(pen)
     benches(pen)
     props(pen)
     dot_title(pen.d, "THE SAUNA", size - 15, size)
+    if MONO:  # 図面の表題欄のような細い線
+        pen.d.line((14, size - 19, size - 15, size - 19), fill=INK)
     return image
 
 
@@ -159,5 +173,6 @@ def splash():
 
 if __name__ == "__main__":
     INK, PAPER, LINE2 = THEMES[sys.argv[1] if len(sys.argv) > 1 else "black"]
+    MONO = len(sys.argv) > 2 and sys.argv[2] == "mono"
     icon()
     splash()
