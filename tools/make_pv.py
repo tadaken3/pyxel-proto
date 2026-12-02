@@ -187,7 +187,7 @@ stage_shot("city", 0, "小江戸の町で、銭湯を継ぐ", 55)
 stage_shot("mountain", 3, "湖畔の森で、丸太小屋のサウナ", 50)
 stage_shot("mountain", 9, "冬は雪。薪ストーブが恋しい", 45)
 # 7) ムシュラン
-CAP7 = "めざせ「今行くべき11施設」"
+CAP7 = "めざせ、ムシュラン「今行くべき11施設」"
 v.speed_index = 2
 for _ in range(6000):
     a.update()
