@@ -13,6 +13,7 @@ from sim import goals, judging
 from view import gfx as ui
 from view import iso as isov
 from view import share as sharev
+from view import tutorial as tutorialv
 from view import uikit
 from view.layout import Layout, hit
 from view.focus import Focus
@@ -36,6 +37,7 @@ class MainView:
         self.lay = Layout(screen_w // c.UI_SCALE)
         self.screen_w = screen_w
         self.share_pending = False    # 次に描くときに、シェアの画像を作る
+        self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.iso = isov.Iso(screen_w, gw=game.width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
@@ -58,6 +60,8 @@ class MainView:
         """1 フレームに進めるティック数。パネルや知らせを開いている間は止まる。"""
         if self.panel.is_open or self.manage.is_open or self.overlay:
             return 0
+        if self.tutorial is not None and self.tutorial.pausing:  # 研修の説明を読んでいるあいだ
+            return 0
         return c.SPEEDS[self.speed_index]
 
     # --- 入力 ---------------------------------------------------------
@@ -72,8 +76,14 @@ class MainView:
                 self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
                 return "restart" if kind == "over" else None
             return None
+        if self.tutorial is not None and self.tutorial.tap(self, px, py):
+            return None
         if self.manage.is_open:
             result = self.manage.tap(px, py)
+            if self.manage.replay_tutorial:  # 経営 → その他 →「研修」: いまのお店のまま、もう一度
+                self.manage.replay_tutorial = False
+                self.manage.close()
+                self.start_tutorial(1)
             if self.manage.share_requested:  # 経営メニューを閉じて、お店の絵でシェアの画像を作る
                 self.manage.share_requested = False
                 self.manage.close()
@@ -241,9 +251,13 @@ class MainView:
 
     # --- 描画 ---------------------------------------------------------
     def draw(self):
+        if self.tutorial is not None:
+            self.tutorial.update(self)
         if self.manage.is_open:
             showing = self.message and ui.frame_count < self.message_until
-            return self.manage.draw(self.message if showing else None)
+            self.manage.draw(self.message if showing else None)
+            self._draw_tutorial()
+            return
         if self.share_pending:
             self.share_pending = False
             self._share()
@@ -269,6 +283,15 @@ class MainView:
         self._draw_toast()
         if self.overlay:
             self._draw_overlay()
+        else:
+            self._draw_tutorial()
+
+    def _draw_tutorial(self):
+        if self.tutorial is not None and not self.overlay:
+            self.tutorial.draw(self)
+
+    def start_tutorial(self, index=0):
+        self.tutorial = tutorialv.Tutorial(self, index)
 
     def _share(self):
         """お店の絵（客も）に店名と成績の帯をのせて画像にし、文といっしょにシェアする。描き直しはこのあと。"""

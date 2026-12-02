@@ -90,8 +90,11 @@ def load_meta():
         best = const.START_RANK
     cleared = meta.get("cleared")
     cleared = [s for s in location.ORDER if isinstance(cleared, list) and s in cleared]
+    tutorial = meta.get("tutorial")  # 研修の進み具合: なし / 章の番号 / "done"
+    if not (tutorial == "done" or (type(tutorial) is int and tutorial >= 0)):
+        tutorial = None
     return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
-            "se": meta.get("se") is not False}
+            "se": meta.get("se") is not False, "tutorial": tutorial}
 
 
 def save_meta(meta):

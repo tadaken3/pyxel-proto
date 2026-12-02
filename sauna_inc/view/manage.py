@@ -35,6 +35,7 @@ class Manage:
         self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
         self.share_requested = False  # 「お店をシェア」が押された（MainView が見て、閉じてから画像を作る）
         self.show_licenses = False    # 「ライセンス」が押された（app が見て、ライセンスの画面を出す）
+        self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
         self.sound_changed = False
 
     def open(self):
@@ -52,7 +53,7 @@ class Manage:
         x = self.lay.ox
         return {"bgm": (x + 150, TOP + 2, 60, 18), "se": (x + 150, TOP + 24, 60, 18),
                 "share": (x + 58, TOP + 46, 140, 20), "title": (x + 58, TOP + 70, 140, 20),
-                "licenses": (x + 202, TOP + 70, 52, 20)}
+                "licenses": (x + 202, TOP + 70, 52, 20), "tutorial": (x + 202, TOP + 46, 52, 20)}
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
@@ -226,6 +227,8 @@ class Manage:
             self.to_title = True
         elif hit(b["licenses"], px, py):
             self.show_licenses = True
+        elif hit(b["tutorial"], px, py):
+            self.replay_tutorial = True
 
     def _tap_settings(self, px, py):
         for row, (name, _) in enumerate(t.SETTINGS):
@@ -319,6 +322,7 @@ class Manage:
         self._button(b["share"], t.BTN_SHARE)
         self._button(b["title"], t.BTN_TO_TITLE)
         self._button(b["licenses"], t.LICENSES_BUTTON)
+        self._button(b["tutorial"], t.TUTORIAL_BUTTON)
         self._text(ox + 6, TOP + 94, t.OTHER_NOTE, c.GRAY)
 
     def _value_text(self, name):

@@ -57,9 +57,26 @@ class App:
         self.game = None
         self.scene = Select(self.ui_w, self.font, self.meta["best_rank"], self.meta["cleared"])
 
-    def _play(self, game):
+    def _play(self, game, new=False):
         self.game = game
         self.scene = MainView(game, self.w, self.font, self.small)
+        progress = self.meta.get("tutorial")
+        if new and progress != "done":  # はじめての開店: 研修を受けるか聞く
+            self.scene.start_tutorial(0)
+        elif type(progress) is int and progress > 0:  # 研修の途中でアプリを閉じた: その章から
+            self.scene.start_tutorial(progress)
+
+    def _note_tutorial(self, view):
+        """研修の進み具合を meta に残す（途中で閉じても、次はその章から）。"""
+        tut = view.tutorial
+        if tut is None:
+            return
+        progress = "done" if tut.done else tut.index
+        if self.meta.get("tutorial") != progress and not (self.meta.get("tutorial") == "done" and not tut.done):
+            self.meta["tutorial"] = progress
+            plat.save_meta(self.meta)
+        if tut.done:
+            view.tutorial = None
 
     # --- 毎フレーム ---------------------------------------------------
     def update(self):
@@ -105,7 +122,7 @@ class App:
         elif isinstance(scene, Naming):
             if tapped and scene.tap(ux, uy):
                 audio.play("ok")
-                self._play(scene.game)
+                self._play(scene.game, new=True)
                 plat.save(self.game.to_dict())
         else:
             self._update_play(tapped, px, py)
@@ -115,6 +132,7 @@ class App:
         if tapped and view.tap(px, py) == "restart":
             plat.clear_save()
             return self._show_select()
+        self._note_tutorial(view)
         if game.action_events:  # 建設などの操作で起きたこと。時間が止まっていても、その場で知らせる
             view.on_events(game.action_events)
             for event in game.action_events:

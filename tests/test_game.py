@@ -727,13 +727,13 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "js", None)
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
-    assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True}
+    assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
     device.save_meta({"best_rank": 12, "cleared": ["tokyo", "nowhere"], "bgm": False, "se": True})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
-    assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True}
+    assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None}
     device.clear_save()
     assert device.load() is None and device.load_meta()["best_rank"] == 12
     (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
@@ -1458,3 +1458,43 @@ def test_licenses_text_has_pyxel_mit_and_wraps():
     assert "Permission is hereby granted, free of charge" in text and "Drifty Co." in text
     lines = licenses.wrap("あいうえお" * 10 + "\nabc", 20)
     assert all(licenses._width(line) <= 20 for line in lines) and lines[-1] == "abc"
+
+
+def test_tutorial_steps_advance_on_the_asked_action():
+    """研修: 頼んだ操作ができたら次の章へ。説明の章は時間を止める。"""
+    from types import SimpleNamespace
+    from view import tutorial as tv
+    g = G(1)
+    view = SimpleNamespace(game=g, focus=SimpleNamespace(is_open=False), speed_index=0,
+                           manage=SimpleNamespace(is_open=False, tab=0))
+    tut = tv.Tutorial(view, tv.KEYS.index("guest"))
+    assert not tut.pausing
+    tut.update(view)
+    assert tut.key == "guest"                      # まだタップしていない
+    view.focus.is_open = True
+    tut.update(view)
+    assert tut.key == "totonou" and tut.pausing    # 説明の章は時間を止める
+    tut.advance(view)
+    view.speed_index = c_speed = const.SPEEDS.index(2)
+    tut.update(view)
+    assert tut.key == "review" and c_speed
+    g.reviews.append(5)
+    tut.update(view)
+    assert tut.key == "expand"
+    g.funds = 10**10
+    g.expand(REST, "w")
+    tut.update(view)
+    assert tut.key == "build"
+    add(g, "shop")
+    tut.update(view)
+    assert tut.key == "money"
+    view.manage.is_open, view.manage.tab = True, tv.PL_TAB
+    tut.update(view)
+    assert tut.key == "costs"
+    g.staff["clean"] = g._new_staff(1, 1_000)       # もうやとっていれば、スタッフの章は飛ばす
+    tut.advance(view)
+    assert tut.key == "mushulin"
+    tut.advance(view); tut.advance(view)
+    assert tut.done and not tut.pausing
+    for key in tv.KEYS:
+        assert len(text_ja.TUTORIAL[key]) == 2
