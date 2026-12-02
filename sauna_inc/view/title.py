@@ -32,12 +32,13 @@ CONFIRM_FRAMES = 90
 
 
 class Title:
-    def __init__(self, screen_w, font, has_save, temps=None):
+    def __init__(self, screen_w, font, has_save, shop=None):
         self.w = screen_w
         self.ox = (screen_w - c.CORE_W) // 2
         self.font = font
         self.has_save = has_save
-        self.temps = temps or (c.START_SAUNA_TEMP, c.START_WATER_TEMP)  # 表題欄の温度（サウナ室, 水風呂）
+        # 表題欄: (お店の名前, サウナ室の温度, 水風呂の温度)。セーブがなければ開業時の温度
+        self.shop = shop or ("THE SAUNA", c.START_SAUNA_TEMP, c.START_WATER_TEMP)
         self.confirm_until = 0  # 「はじめから」でセーブを消す確認の期限
 
     def _buttons(self):
@@ -83,10 +84,11 @@ class Title:
         bp.sauna_room(dr, f)
         bp.dimension(dr, (0, 10, -0.8), (10, 10, -0.8), (-7, 7), "3,600", font)
         bp.dimension(dr, (10, 0, -0.8), (10, 10, -0.8), (7, 7), "3,600", font)
-        # 表題欄（左上）: サウナ室と水風呂の温度
-        sauna, water = self.temps
-        bp.title_block(16, 16, 100, ("THE SAUNA", t.TITLE_SAUNA_TEMP.format(v=sauna),
-                                     t.TITLE_WATER_TEMP.format(v=water)), font)
+        # 表題欄（部屋の絵の左）: お店の名前、サウナ室と水風呂の温度
+        name, sauna, water = self.shop
+        rows = (name, t.TITLE_SAUNA_TEMP.format(v=sauna), t.TITLE_WATER_TEMP.format(v=water))
+        width = max(font.text_width(r) for r in rows) + 12
+        bp.title_block(max(16, ox + 20), 96, width, rows, font)
 
         confirming = px.frame_count < self.confirm_until
         for name, rect in self._buttons().items():
