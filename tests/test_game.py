@@ -1810,6 +1810,8 @@ def test_build_ghost_snaps_and_fits_the_gap():
 # --- 見た目のこだわり（テーマ・外観・飾り）-------------------------------------
 def test_theme_and_facade_cost_and_add_place_points():
     g = G(1, "mountain")
+    assert g.theme == "cabin"                                # 山あいは、はじめから丸太小屋
+    g.theme = "standard"
     g.funds = 10 ** 9
     base = g.look_points()
     assert g.theme_cost("standard") is None                  # いまのテーマ

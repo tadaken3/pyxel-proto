@@ -121,70 +121,162 @@ def tree(x, y, s=1.0, snow=False):
     pyxel.tri(x - 3, top, x + 1, top, x, top - 14, C["snow" if snow else "tree2"])
 
 
+def birch(x, y, s=1.0, snow=False):
+    """白樺: 白い幹に黒い節、明るい葉（冬は枝だけに雪）。"""
+    h = int(34 * s)
+    pyxel.rect(x - 1, y - h, 3, h, C["towel0"])
+    for k in range(4, h, 7):
+        pyxel.line(x - 1, y - k, x, y - k, C["metal0"])
+    if snow:
+        for k, dx in ((h - 4, -6), (h - 10, 6), (h - 16, -5)):
+            pyxel.line(x, y - k, x + dx, y - k - 4, C["stone2"])
+            pyxel.pset(x + dx, y - k - 5, C["snow"])
+        return
+    for dx, dy, r in ((0, h + 2, 7), (-5, h - 4, 5), (5, h - 6, 5), (0, h - 10, 5)):
+        pyxel.circ(x + dx, y - dy, int(r * s), C["meadow1" if dx else "plant1"])
+
+
 def background(iso, stage, height, winter=False):
     W = iso.w
     horizon = 176
     stage = loc.STAGES[stage].get("scene", stage)  # 追加ステージは、どの景色の描き方を使うかを scene で指す
-    if stage == "tokyo":  # 夕暮れのビル街。車道は奥のビルの前だけ
+    if stage == "tokyo":  # 都心（渋谷のイメージ）: 夕暮れのビル街、大型ビジョン、ネオン、スクランブル交差点
         _bands(W, ("night0", "night1", "night2", "night3", "dusk"), 0, horizon)
         x, i = 0, 0
         while x < W:
             bw, bh = 26 + (i * 17) % 28, 70 + (i * 41) % 90
-            if not (iso.ox - 150 < x + bw and x < iso.ox + 120):  # 建物の真うしろは低いビルだけ
-                top = horizon - bh
-            else:
-                top = horizon - 40 - (i * 13) % 20
+            behind = iso.ox - 150 < x + bw and x < iso.ox + 120  # 建物の真うしろは低いビルだけ
+            top = horizon - 40 - (i * 13) % 20 if behind else horizon - bh
             pyxel.rect(x, top, bw, horizon - top, C["bldg1" if i % 2 else "bldg0"])
             pyxel.line(x, top, x + bw - 1, top, C["bldg2"])
             for wy in range(top + 6, horizon - 4, 8):
                 for wx in range(x + 4, x + bw - 4, 7):
                     if (wx * 7 + wy * 13 + i) % 5 < 2:
                         pyxel.rect(wx, wy, 3, 4, C["win0" if (wx + wy) % 3 else "win1"])
+            if not behind and i % 3 == 0 and bh > 90:  # 大型ビジョン（壁いっぱいの画面）
+                sy, sh = top + 10, 30
+                pyxel.rect(x + 3, sy, bw - 6, sh, C["metal0"])
+                pyxel.rect(x + 4, sy + 1, bw - 8, sh - 2, C["win1"])
+                pyxel.rect(x + 4, sy + sh // 2, bw - 8, sh // 2 - 1, C["neon0" if i % 2 else "sofa1"])
+                pyxel.circ(x + bw // 2, sy + sh // 2, 5, C["glow"])
+            elif not behind and i % 3 == 1:  # 縦のネオン看板
+                col = C["neon0" if i % 2 else "neon1"]
+                pyxel.rect(x + bw - 5, top + 8, 4, min(44, horizon - top - 16), C["metal0"])
+                for ny in range(top + 10, top + 6 + min(44, horizon - top - 16), 6):
+                    pyxel.rect(x + bw - 4, ny, 2, 4, col)
             x += bw + 2
             i += 1
+        # 円筒のファッションビル（交差点の角。左のはし）
+        tx, tw_, th_ = max(8, iso.ox - 250), 34, 120
+        if tx + tw_ < iso.ox - 150:
+            pyxel.rect(tx, horizon - th_, tw_, th_, C["stone2"])
+            pyxel.rect(tx, horizon - th_, 5, th_, C["stone1"])
+            pyxel.rect(tx + tw_ - 5, horizon - th_, 5, th_, C["stone1"])
+            pyxel.rect(tx + 2, horizon - th_ - 3, tw_ - 4, 3, C["stone1"])
+            for ny in range(horizon - th_ + 26, horizon - 6, 9):
+                pyxel.line(tx + 6, ny, tx + tw_ - 7, ny, C["stone1"])
+            pyxel.rect(tx + 7, horizon - th_ + 6, tw_ - 14, 14, C["neon0"])  # 上の看板（字はない）
+            pyxel.rect(tx + 9, horizon - th_ + 8, tw_ - 18, 10, C["cap"])
+        # 高架を走る電車（緑の帯）
+        ey = horizon - 16
+        pyxel.rect(0, ey + 9, W, 3, C["asph1"])
+        for px_ in range(10, W, 46):
+            pyxel.rect(px_, ey + 12, 3, 4, C["asph0"])
+        ex = min(W - 150, iso.ox + 130)
+        if ex > iso.ox + 110:
+            for k in range(3):
+                cx_ = ex + k * 46
+                pyxel.rect(cx_, ey, 44, 9, C["metal2"])
+                pyxel.rect(cx_, ey + 5, 44, 2, C["plant1"])
+                for wx in range(cx_ + 4, cx_ + 40, 9):
+                    pyxel.rect(wx, ey + 1, 6, 3, C["win0"])
         pyxel.rect(0, horizon, W, 8, C["asph0"])
-        for x in range(0, W, 24):
-            pyxel.line(x, horizon + 4, x + 10, horizon + 4, C["asph2"])
         _bands(W, ("asph2", "asph1"), horizon + 8, height)
-        for y in range(horizon + 12, height, 8):
-            for x in range((y // 8 % 2) * 8, W, 16):
-                pyxel.line(x, y, x + 6, y, C["asph1"])
+        # スクランブル交差点: 横・ななめの横断歩道
+        for x in range(0, W, 9):  # 奥の横断歩道（横一列のしま）
+            pyxel.rect(x, horizon + 10, 5, 6, C["cap"])
+        for k in range(0, 40):  # ななめの横断歩道（左下から右上へ、2 本）
+            for base in (40, W - 200):
+                sx = base + k * 6
+                sy = height - 6 - k * 2
+                if horizon + 20 < sy < height - 2 and 0 <= sx < W:
+                    pyxel.line(sx, sy, sx + 3, sy - 6, C["cap"])
+                    pyxel.line(sx + 1, sy, sx + 4, sy - 6, C["cap"])
         return "asph0"
-    if stage == "city":  # 昼の住宅地。家と道は店より奥
+    if stage == "city":  # 地方都市（川越のイメージ）: 黒い蔵造りの町並みと鐘つき堂。店より奥
         _bands(W, ("day0", "day1", "day2"), 0, horizon)
-        for i, x in enumerate(range(-10, W, 46)):
+        for i, x in enumerate(range(-14, W, 50)):
             if iso.ox - 190 < x < iso.ox + 150:
                 continue
-            top = horizon - 34 + (i * 7) % 12
-            pyxel.rect(x, top, 38, horizon - top, C["house0" if i % 2 else "house1"])
-            pyxel.tri(x - 4, top, x + 42, top, x + 19, top - 16, C["roof0" if i % 3 else "roof1"])
-            pyxel.rect(x + 8, top + 8, 7, 6, C["win1"])
-            pyxel.rect(x + 22, top + 8, 7, 6, C["win1"])
-        poles = [x for x in (iso.ox + 200, iso.ox + 256) if x < W - 4]
-        for x in poles:
-            pyxel.rect(x, horizon - 66, 3, 70, C["stone0"])
-            pyxel.rect(x - 8, horizon - 60, 19, 2, C["stone0"])
-        if len(poles) == 2:
-            pyxel.line(poles[0] + 1, horizon - 59, poles[1] + 1, horizon - 59, C["line"])
-            pyxel.line(poles[0] + 1, horizon - 55, poles[1] + 1, horizon - 54, C["line"])
+            top = horizon - 36 + (i * 7) % 10
+            bw = 44
+            pyxel.rect(x, top, bw, horizon - top, C["sumi0" if i % 2 else "sumi1"])  # 黒しっくいの壁
+            pyxel.rect(x - 4, top - 4, bw + 8, 5, C["metal0"])                       # 重い瓦の軒
+            pyxel.tri(x - 5, top - 4, x + bw + 5, top - 4, x + bw // 2, top - 20, C["metal1"])  # 大きな瓦屋根
+            pyxel.line(x - 5, top - 4, x + bw // 2, top - 20, C["metal0"])
+            pyxel.rect(x + bw // 2 - 3, top - 23, 6, 4, C["metal0"])                 # 鬼瓦
+            for wx in (x + 6, x + bw - 16):                                          # 観音開きの窓
+                pyxel.rect(wx, top + 6, 10, 9, C["metal0"])
+                pyxel.rect(wx + 2, top + 8, 6, 5, C["win0"])
+            pyxel.rect(x + 2, horizon - 12, bw - 4, 2, C["cedar0"])                  # のれん掛け
+            for k in range(3):
+                pyxel.rect(x + 6 + k * 12, horizon - 10, 9, 7, C["noren0" if (i + k) % 2 else "rred0"])
+        bx = iso.ox + 190 if iso.ox + 220 < W else max(10, iso.ox - 240)  # 鐘つき堂（三層の木の塔）
+        if 0 < bx < W - 30:
+            pyxel.rect(bx + 4, horizon - 78, 16, 78, C["cedar0"])
+            for k, (zy, hw) in enumerate(((78, 15), (56, 14), (34, 13))):
+                pyxel.rect(bx + 12 - hw, horizon - zy - 3, hw * 2, 3, C["metal0"])
+                pyxel.rect(bx + 6, horizon - zy + 2, 12, 8, C["deck0"])
+            pyxel.tri(bx - 4, horizon - 81, bx + 28, horizon - 81, bx + 12, horizon - 96, C["metal1"])
+            pyxel.circ(bx + 12, horizon - 68, 3, C["gold"])  # 鐘
+            for z in range(horizon - 30, horizon, 6):
+                pyxel.line(bx + 4, z, bx + 19, z, C["deck0"])
         pyxel.rect(0, horizon, W, 8, C["road"])
+        for x in range(0, W, 12):  # 石だたみ
+            pyxel.pset(x, horizon + 3, C["stone1"])
+            pyxel.pset(x + 6, horizon + 6, C["stone1"])
         _bands(W, ("field1", "field0"), horizon + 8, height)
         return "field0"
-    # 山あい: かすんだ山。木は手前の草地にだけ
+    # 山あい（長野の湖畔の森のイメージ）: 大きな山、湖、対岸の森、白樺と針葉樹
     _bands(W, ("sky1", "sky2", "sky3"), 0, horizon - 20)
+    shore = horizon - 26  # 湖の対岸の高さ
+    peak = W * 0.62
     for x in range(W):
-        h1 = 46 + 14 * math.sin(x / 53) + 6 * math.sin(x / 17 + 1)
-        h2 = 30 + 10 * math.sin(x / 37 + 2) + 4 * math.sin(x / 11)
-        top1 = horizon - 30 - h1
-        pyxel.line(x, top1, x, horizon, C["haze0"])
-        if h1 > 58:
-            pyxel.line(x, top1, x, top1 + (h1 - 58) // 2, C["snow"])
-        pyxel.line(x, horizon - 5 - h2, x, horizon, C["haze1"])
+        d = abs(x - peak)
+        big = max(0.0, 78 - d * 0.42) + 5 * math.sin(x / 9) * (d < 60) + 6 * math.exp(-((x - peak - 34) / 22) ** 2)  # 二つ頭の火山
+        ridge = 24 + 9 * math.sin(x / 41 + 1) + 4 * math.sin(x / 13)
+        top = shore - max(big, 0)
+        if big > 0:
+            pyxel.line(x, top, x, shore, C["haze0"])
+            snowline = 14 if winter else 62
+            if big > snowline:
+                pyxel.line(x, top, x, top + (big - snowline) * (0.9 if winter else 0.5), C["snow"])
+        pyxel.line(x, shore - ridge, x, shore, C["haze1"])
+    for x in range(0, W, 5):  # 対岸の森（針葉樹のぎざぎざ）
+        h = 7 + (x * 7) % 5
+        pyxel.tri(x - 3, shore, x + 3, shore, x, shore - h, C["tree0" if (x // 5) % 2 else "tree1"])
+        if winter:
+            pyxel.pset(x, shore - h, C["snow"])
+    lake = ("sky3", "tile2") if winter else ("water2", "water1")  # 冬は薄氷
+    _bands(W, lake, shore, horizon)
+    for k in range(40):  # 湖面のきらめき
+        lx, ly = (k * 53) % W, shore + 3 + (k * 7) % max(1, horizon - shore - 5)
+        pyxel.line(lx, ly, lx + 5 + k % 4, ly, C["snow" if winter else "water3"])
+    for x in range(int(peak) - 60, int(peak) + 60, 3):  # 山の映りこみ
+        pyxel.line(x, shore + 1, x, shore + 5 - abs(x - peak) // 14, C["tile1" if winter else "water0"])
     _bands(W, ("snow", "sky3") if winter else ("meadow1", "meadow0"), horizon, height)
     left, right = iso.p(0, GD)[0], iso.p(iso.gw, 0)[0]
-    for x, y, s in ((left - 36, 196, 0.8), (left - 60, 222, 1.0), (right + 24, 196, 0.8), (right + 52, 228, 1.1)):
-        if 10 < x < W - 10:
-            tree(x, y, s, winter)
+    jx = min(W - 70, right + 30)  # 湖へのびる木の桟橋
+    if jx > right:
+        pyxel.rect(jx, horizon - 6, 44, 3, C["deck1"])
+        for k in range(0, 44, 10):
+            pyxel.rect(jx + k, horizon - 3, 2, 5, C["deck0"])
+    spots = ((left - 30, 198, 0.8, 0), (left - 58, 224, 1.0, 1), (left - 96, 206, 0.9, 0), (left - 130, 236, 1.1, 1),
+             (left - 170, 212, 0.9, 0), (right + 20, 200, 0.8, 1), (right + 50, 232, 1.1, 0), (right + 92, 210, 0.9, 1),
+             (right + 130, 240, 1.1, 0), (right + 170, 214, 0.9, 1))
+    for x, y, sc, kind in sorted(spots, key=lambda k: k[1]):
+        if 6 < x < W - 6:
+            (birch if kind else tree)(x, y, sc, winter)
     return "sky3" if winter else "meadow0"
 
 

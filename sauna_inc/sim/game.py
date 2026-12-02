@@ -74,7 +74,7 @@ class Game:
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
-        self.theme = "standard"   # 内装のテーマ（const.THEMES）
+        self.theme = loc.STAGES[location].get("theme", "standard")   # 内装のテーマ（const.THEMES）。山あいは丸太小屋から
         self.facade = "standard"  # 外観（const.FACADES）
         self.decor = []           # 飾り [{"kind", "floor", "x", "side"}]（1 列）
         self.styles = {}    # サウナ室のこだわり: 部屋の id（文字）→ {選び方: 選んだもの}（const.STYLES。ないものは標準）

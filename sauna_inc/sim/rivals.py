@@ -10,9 +10,10 @@ from sim import judging
 # scores: 1 年目の点（熱 / 冷 / 休 / 湯 / 食 / 物 / 接客 / 楽しさ / 場 / 革新）。grow: 毎年いちばん伸びる観点（＋1）
 RIVALS = {
     "tokyo": (
-        dict(key="teito", scores=(17, 12, 13, 6, 12, 10, 13, 17, 15, 12), grow="heat"),     # 都心の大型店、アウフグース専用室
-        dict(key="yorozu", scores=(15, 16, 12, 10, 11, 9, 12, 12, 14, 11), grow="cold"),    # 種類の多いサウナ室、深い水風呂
-        dict(key="kinsei", scores=(11, 12, 12, 15, 9, 6, 16, 8, 18, 8), grow="place"),      # 下町の銭湯サウナ、安くて常連
+        # 都心（渋谷のイメージ）。名前は実在の店のもじり
+        dict(key="saunaz", scores=(16, 13, 13, 5, 12, 12, 13, 17, 15, 12), grow="fun"),     # 個性のちがうサウナ室がずらり。音や光の演出
+        dict(key="shuren", scores=(18, 15, 12, 6, 8, 9, 12, 16, 13, 12), grow="heat"),      # 熱さと熱波で鍛える道場。ストイック
+        dict(key="kaishin", scores=(11, 15, 12, 15, 8, 6, 15, 8, 18, 8), grow="place"),     # 壁画のあるデザイナーズ銭湯。軟水の水風呂、常連
     ),
     "city": (
         dict(key="yuttari", scores=(10, 11, 16, 17, 15, 12, 14, 13, 16, 9), grow="bath"),   # 駐車場の広いスーパー銭湯

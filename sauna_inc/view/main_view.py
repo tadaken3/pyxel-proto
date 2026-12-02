@@ -925,6 +925,11 @@ class MainView:
             for k in range(hats):
                 hx = x + 12 + self.font.text_width(name) + k * 7  # 名前のすぐ右
                 uikit._hat(hx * c.UI_SCALE, ry * c.UI_SCALE + 2, "gold")
+        rivals_ = result["rivals"]
+        if rivals_:  # ライバルの特徴を、順に 1 店ずつ
+            r = rivals_[(ui.frame_count // 90) % len(rivals_)]
+            tag = f"{t.RIVALS[r['key']]}: {t.RIVAL_TAGS[r['key']]}"
+            self._text(x + 10, y + h - 30, tag, c.LBLUE)
         self._text(x + 10, y + h - 18, t.RIVALS_NOTE, c.GRAY)
 
     def _draw_ceremony(self, x, y, w, h, result):
