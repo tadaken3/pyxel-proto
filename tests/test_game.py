@@ -1563,3 +1563,22 @@ def test_scorecard_lists_weak_aspects_and_minus_items():
         assert all(len(line) <= 18 for line in text_ja.SCORE_HINTS[key])
     for key in list(text_ja.MINUS_HINTS):
         assert key in text_ja.MINUS_LABELS or key in text_ja.COMMENTS
+
+
+def test_ads_boost_the_right_channel_for_a_while():
+    tokyo, mountain = rich(1, "tokyo"), rich(1, "mountain")
+    assert tokyo.ad_effect("flyer") > 0 and mountain.ad_effect("flyer") == 0    # 山あいに通りすがりはいない
+    assert mountain.ad_effect("sns") > tokyo.ad_effect("sns")                  # 山あいは SNS が効く
+    g = tokyo
+    base = g.arrival_rate()
+    before, cost = g.funds, g.ad_cost("flyer")
+    assert g.run_ad("flyer") and not g.run_ad("flyer")                          # 実施中は重ねられない
+    assert g.funds == before - cost and g.arrival_rate() > base
+    run(g, MONTH)
+    assert g.history[-1]["costs"]["ads"] == cost                                # 決算に広告費
+    assert "flyer" not in g.ads                                                 # 1 か月で切れる
+    g.staff["clean"] = None
+    g.candidates = dict.fromkeys(const.STAFF_ROLES)
+    assert g.run_ad("jobs")
+    assert g.candidates["clean"] is not None                                    # すぐ応募が来る
+    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).ads == g.ads

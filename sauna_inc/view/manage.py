@@ -381,6 +381,8 @@ class Manage:
                 self._right(ox + 126, y, t.yen(last['sales'][key]), c.WHITE)
                 y += PL_ROW
             for key, label in t.PL_COSTS:
+                if key in ("ads", "repay") and not last['costs'].get(key):  # ない月は行を出さない（画面に収める）
+                    continue
                 self._text(ox + 10, y, label, c.WHITE)
                 self._right(ox + 126, y, t.yen(-last['costs'].get(key, 0)), c.PINK)
                 y += PL_ROW

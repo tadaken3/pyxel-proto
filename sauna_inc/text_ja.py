@@ -58,7 +58,7 @@ HUD_GUESTS = "客{guests}"
 HUD_RATING = "★{rating:.1f}"
 
 BTN_MANAGE = "経営"
-BTN_EVENT = "イベント"
+BTN_EVENT = "宣伝"
 BTN_PAUSED = "停止"
 
 POP_PAY = "+{amount}"
@@ -115,7 +115,7 @@ PL_TITLE = "先月の損益"
 PL_NONE = "月末に最初の決算が出ます"
 PL_SALES = (("bath", "入浴料"), ("meal", "食事"), ("shop", "売店"))
 PL_COSTS = (("wages", "人件費"), ("electric", "電気代"), ("gas", "ガス・薪代"), ("water", "水道代"),
-            ("rent", "家賃"), ("repair", "修繕費"), ("supplies", "消耗品・雑費"), ("repay", "返済"))
+            ("rent", "家賃"), ("repair", "修繕費"), ("supplies", "消耗品・雑費"), ("ads", "広告費"), ("repay", "返済"))
 CARD_REPAIR = "修繕する"
 CARD_WEAR = "傷み {v}%"
 MSG_REPAIRED = "{name}を修繕した！"
@@ -235,6 +235,23 @@ TUTORIAL_NEXT = "次へ"
 TUTORIAL_SKIP = "やめる"
 TUTORIAL_END = "はじめる"
 TUTORIAL_BUTTON = "研修"
+
+# --- 宣伝メニュー（操作バーの「宣伝」）---------------------------------------------
+ADS_TITLE = "宣伝"
+ADS_NOTE = "タップしてえらび、もう一度で決定"
+ADS_NAMES = {"event": "熱波師イベント", "flyer": "チラシ配り", "magazine": "地域情報誌に載せる",
+             "sns": "SNS 広告", "jobs": "求人広告"}
+ADS_EFFECTS = {
+    "event": "1か月、来店とサウナの質が上がる",
+    "flyer": "1か月、通りすがりの客 → 来店 +{p}%",
+    "magazine": "2か月、口コミと常連 → 来店 +{p}%",
+    "sns": "話題がすぐ上がる → 来店 +{p}%",
+    "jobs": "すぐ全役職に応募（腕の良い人が来やすい）",
+}
+ADS_RUNNING = "開催中"
+ADS_RUNNING_FOR = "実施中（あと{n}か月）"
+ADS_AGAIN = "もう一度で決定"
+ADS_DONE = "{name}を出した！"
 
 # --- 店の評価カード（上の帯の★をタップ）-------------------------------------------
 SCORE_TITLE = "店の評価"

@@ -173,6 +173,14 @@ RANK_VOLUME = 130             # 1 季節にこれだけ客をさばくと来店�
 
 # --- イベント ----------------------------------------------------------
 EVENT_TICKS = TICKS_PER_MONTH
+# 宣伝（宣伝メニュー）: 費用はステージの相場（STAGES の price）をかける。months: 効く月数（そのあいだは同じ宣伝を出せない）
+ADS = {
+    "flyer": dict(cost=300_000, months=1, boost={"walk": 1.6}),                    # チラシ配り: 通りすがり
+    "magazine": dict(cost=800_000, months=2, boost={"word": 1.35, "regular": 1.2}),  # 地域情報誌: 口コミと常連
+    "sns": dict(cost=500_000, months=1, buzz=0.8),                                  # SNS 広告: 話題がすぐ上がる
+    "jobs": dict(cost=300_000, months=1, staff=(0, 3, 2)),                          # 求人広告: すぐ全役職に応募（腕の良い人が来やすい）
+}
+ADS_ORDER = ("flyer", "magazine", "sns", "jobs")
 AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
 COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
 TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以上）

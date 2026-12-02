@@ -13,6 +13,7 @@ from sim import goals, judging
 from view import gfx as ui
 from view import iso as isov
 from view import share as sharev
+from view.ads import AdsMenu
 from view.scorecard import Scorecard
 from view import tutorial as tutorialv
 from view import uikit
@@ -60,11 +61,13 @@ class MainView:
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
         self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
+        self.ads = AdsMenu(game, self.lay, font, self.flash)  # 操作バーの「宣伝」
 
     @property
     def speed(self):
         """1 フレームに進めるティック数。パネルや知らせを開いている間は止まる。"""
-        if self.panel.is_open or self.manage.is_open or self.overlay or self.scorecard.is_open:
+        if (self.panel.is_open or self.manage.is_open or self.overlay or self.scorecard.is_open
+                or self.ads.is_open):
             return 0
         if self.tutorial is not None and self.tutorial.pausing:  # 研修の説明を読んでいるあいだ
             return 0
@@ -86,7 +89,7 @@ class MainView:
             return None
         if self.tutorial is not None and self.tutorial.tap(self, px, py):
             return None
-        if self.scorecard.tap(px, py):
+        if self.scorecard.tap(px, py) or self.ads.tap(px, py):
             return None
         if py < c.HUD_H and not self.manage.is_open:  # 上の帯（資金・客・★）: 店の評価
             self._close_panels()
@@ -117,8 +120,9 @@ class MainView:
         elif hit(lay.btn_manage, px, py):
             self._close_panels()
             self.manage.open()
-        elif hit(lay.btn_event, px, py):
-            self._tap_event()
+        elif hit(lay.btn_event, px, py):  # 宣伝メニュー
+            self._close_panels()
+            self.ads.open()
         elif hit(lay.btn_floor, px, py):
             self._tap_floor()
         elif not self.panel.is_open and not self._room_under(hx, hy) and self._pick_customer(hx, hy):
@@ -305,6 +309,7 @@ class MainView:
         self._draw_hud()
         self._draw_bar()
         self.scorecard.draw()
+        self.ads.draw()
         self._draw_toast()
         if self.overlay:
             self._draw_overlay()
@@ -647,7 +652,7 @@ class MainView:
         ui.rect(0, c.BAR_Y, lay.w, c.BAR_H, c.BLACK)
         ui.line(0, c.BAR_Y, lay.w, c.BAR_Y, c.DBLUE)
         self._button(lay.btn_manage, t.BTN_MANAGE)
-        self._button(lay.btn_event, t.BTN_EVENT, "normal" if self.game.can_hold_event() else "disabled")
+        self._button(lay.btn_event, t.BTN_EVENT, "normal")
         if self.game.has_2f:
             self._button(lay.btn_floor, t.BTN_FLOOR[self.floor], "primary" if self.floor else "normal")
         else:

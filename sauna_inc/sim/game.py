@@ -69,6 +69,8 @@ class Game:
         self.brand = dict(const.START_BRAND, **loc.STAGES.get(location, {}).get("brand", {}))  # 店名とロゴ
         self.shop_name = ""  # 自分で入力したお店の名前（空なら brand の店名の前・後を使う）
         # お店ごとの印（思い出の一覧で同じお店をまとめる）。sim の乱数は使わない（同じ種なら同じ印）
+        self.ads = {}  # 出している宣伝: キー → 残りの月数（const.ADS）
+        self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
         self.goods_sold = 0      # 今月売れたグッズ（ドリンクを除く。SNS の話題用）
@@ -161,7 +163,45 @@ class Game:
     def channels(self):
         """集客の経路ごとの強さ（開業時のふつうの店で、どれもおよそ 1）。"""
         a, b = const.RATING_ARRIVAL
-        return {"walk": 1.0, "word": a + b * self.rating, "sns": self.buzz, "regular": self.regulars}
+        power = {"walk": 1.0, "word": a + b * self.rating, "sns": self.buzz, "regular": self.regulars}
+        for key in self.ads:  # 出している宣伝の上乗せ
+            for channel, mult in const.ADS[key].get("boost", {}).items():
+                power[channel] *= mult
+        return power
+
+    # --- 宣伝 ---------------------------------------------------------
+    def ad_cost(self, key):
+        return int(round(const.ADS[key]["cost"] * self.stage["price"] / 10_000) * 10_000)
+
+    def can_run_ad(self, key):
+        return key not in self.ads and self.funds >= self.ad_cost(key)
+
+    def ad_effect(self, key):
+        """その宣伝で、来店がおよそ何 % ふえるか（求人広告は 0）。ステージの集客の経路で効き方がちがう。"""
+        spec, weights, power = const.ADS[key], self.stage["channels"], self.channels()
+        reach = sum(weights[k] * power[k] for k in weights) or 1.0
+        gain = sum(weights[ch] * power[ch] * (m - 1) for ch, m in spec.get("boost", {}).items()
+                   if key not in self.ads)
+        gain += weights["sns"] * spec.get("buzz", 0)
+        return round(100 * gain / reach)
+
+    def run_ad(self, key):
+        """宣伝を出す（お金はすぐ払う）。"""
+        if not self.can_run_ad(key):
+            return False
+        spec, cost = const.ADS[key], self.ad_cost(key)
+        self.funds -= cost
+        self.month_ads += cost
+        self.ads[key] = spec["months"]
+        if "buzz" in spec:
+            self.buzz = min(const.BUZZ_MAX, self.buzz + spec["buzz"])
+        if "staff" in spec:  # 求人広告: すぐ全役職に応募が来る
+            weights = [a + b for a, b in zip(self.stage["staff"], spec["staff"])]
+            for role in const.STAFF_ROLES:
+                if not self.staff[role]:
+                    level = self.rng.choices((1, 2, 3), weights)[0]
+                    self.candidates[role] = {"level": level, "ask": self._ask(level)}
+        return True
 
     def boost_value(self, key):
         """開催中のイベントの効果。arrival は倍率、quality は上乗せ。"""
@@ -877,6 +917,9 @@ class Game:
         self.funds -= sum(costs.values())
         costs["repair"] += self.month_repairs  # 今月の修理・修繕（払ったときに引いてある）も決算に出す
         self.month_repairs = 0
+        costs["ads"] = self.month_ads  # 今月の広告費（払ったときに引いてある）
+        self.month_ads = 0
+        self.ads = {k: m - 1 for k, m in self.ads.items() if m > 1}  # 宣伝は 1 か月ずつ切れていく
         self.history = (self.history + [{
             "sales": dict(self.sales), "costs": costs, "sales_total": sales_total,
             "profit": sales_total - sum(costs.values()),
@@ -1008,7 +1051,7 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width", "shop_name", "store_id")
+                 "lot_width", "shop_name", "store_id", "ads", "month_ads")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -1204,6 +1247,8 @@ class Game:
         if game.clean_name(game.shop_name) != game.shop_name:
             return None
         if not (isinstance(game.store_id, str) and 0 < len(game.store_id) <= 16):
+            return None
+        if not all(k in const.ADS and type(m) is int and 0 < m <= 3 for k, m in game.ads.items()):
             return None
         if not game._valid_rooms():
             return None
