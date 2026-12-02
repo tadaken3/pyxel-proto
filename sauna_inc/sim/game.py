@@ -243,17 +243,18 @@ class Game:
         self.stock[item] -= units
         if item != "drink":
             self.goods_sold += units
-        self.pay(const.GOODS[item]["price"] * units, customer.x, customer.y, "shop")
+        self.pay(const.GOODS[item]["price"] * units, customer.x, customer.y, "shop", const.GOODS[item]["price"])
         return item
 
     def goods_kinds(self):
         """在庫のあるグッズの種類の数（ドリンクを除く）。"""
         return sum(self.stock[k] > 0 for k in const.GOODS_ORDER if k != "drink")
 
-    def pay(self, amount, x, y, category):
+    def pay(self, amount, x, y, category, each=None):
+        """売上を受け取る。amount: グループ（GROUP 人）全体の額。each: 1 人が払う額（画面の「＋¥800」に出す）。"""
         self.funds += amount
         self.sales[category] += amount
-        self.events.append(("pay", x, y, amount))
+        self.events.append(("pay", x, y, amount if each is None else each))
 
     def admit_next(self, fac):
         """空いた席に、行列の先頭を入れる。"""

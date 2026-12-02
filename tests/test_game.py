@@ -1438,3 +1438,12 @@ def test_typed_names_drop_letters_the_font_lacks(monkeypatch):
     monkeypatch.setattr(naming, "_GLYPHS", None)
     assert naming.fit_font("湖畔のサウナ") == ("湖畔のサウナ", False)
     assert naming.fit_font("サウナ🔥") == ("サウナ", True)       # 絵文字はフォントにない
+
+
+def test_pay_popup_shows_one_guest_price():
+    """資金にはグループ（GROUP 人）ぶん入るが、画面の「＋」には 1 人が払う額を出す。"""
+    g = G(1)
+    before = g.funds
+    g.pay(g.price * const.GROUP, 0, 0, "bath", g.price)
+    assert g.funds - before == g.price * const.GROUP
+    assert ("pay", 0, 0, g.price) in g.events
