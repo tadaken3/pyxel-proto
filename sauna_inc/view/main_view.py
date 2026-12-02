@@ -37,6 +37,9 @@ def _draw_popup(sx, sy, text, col, font):
     pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
     pyxel.text(sx - tw // 2, sy + 1, text, col, font)
 
+QUEUE_SHOWN = 2       # 行列で描く人数（残りは「待ち n」の札）
+CROWD_CELL = 12       # 廊下でこの幅（平面図の px）に描く人数をしぼる
+PAY_MERGE_FRAMES = 45  # 倍速のとき、金額の札をまとめる間隔
 WORLD_KEY = 0  # お店の絵のすき間（背景を見せるところ）の色の番号。お店の絵では使わない
 
 class MainView:
@@ -50,6 +53,7 @@ class MainView:
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
+        self.pay_sum, self.pay_next, self.pay_at, self.totonou_next = 0, 0, None, 0  # 倍速のときにまとめる金額の札
         self.scene_labels = []        # お店の絵にのせる札（温度・看板）。拡大のあとで等倍に描く
         import device
         self.zoom_buttons = not device.is_touch()  # ［＋］［－］は PC だけ（指で触る端末はピンチ）
@@ -239,7 +243,19 @@ class MainView:
     def on_events(self, events):
         """sim で起きたことを画面の演出にする。"""
         for kind, x, y, amount in events:
-            if kind == "pay":
+            if kind == "pay" and c.SPEEDS[self.speed_index] >= 2:
+                # 倍速: 金額の札を 1 人ずつ出すとちらつくので、しばらくぶんをまとめて 1 枚にする
+                self.pay_sum += amount
+                self.pay_at = (x, y)
+                if ui.frame_count >= self.pay_next:
+                    self.popups = [p for p in self.popups if p[3] != c.YELLOW]
+                    self.popups.append([x - 8, y - 8, t.POP_PAY.format(amount=t.yen(self.pay_sum)), c.YELLOW, 40, 0])
+                    self.pay_sum, self.pay_next = 0, ui.frame_count + PAY_MERGE_FRAMES
+            elif kind == "totonou" and c.SPEEDS[self.speed_index] >= 2:
+                if ui.frame_count >= self.totonou_next:  # 倍速では「ととのった！」も間をあける
+                    self.popups.append([x - 20, y - 12, t.POP_TOTONOU, c.WHITE, 40, 0])
+                    self.totonou_next = ui.frame_count + PAY_MERGE_FRAMES
+            elif kind == "pay":
                 # 同じ階の金額表示は 1 つだけ。速度を上げても重なって読めなくならないように
                 floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1
                                  for cu in self.game.customers) else 0
@@ -642,9 +658,39 @@ class MainView:
     def _guests_here(self):
         return [cu for cu in self.game.customers if cu.floor == self.floor and cu.x > 0]
 
+    def _visible_guests(self):
+        """描くお客さん。人が重なってごちゃごちゃしないように、見た目だけ間引く（数や動きは変えない）。
+
+        - 行列は先頭の QUEUE_SHOWN 人だけ描き、残りは「待ち n」の札にまとめる
+        - 廊下を歩く人は、同じ場所（CROWD_CELL px ごと）に 1 人まで（等速は 2 人まで）
+        部屋の席にいる人は、席が決まっていて重ならないので、みんな描く。
+        """
+        fast = c.SPEEDS[self.speed_index] >= 2
+        hidden = set()
+        for fac in self.game.world.facilities:
+            if fac.floor != self.floor or len(fac.queue) <= QUEUE_SHOWN:
+                continue
+            hidden.update(id(cu) for cu in fac.queue[QUEUE_SHOWN:])
+            head = fac.queue[0]
+            sx, sy = self.iso.plan(*isov.feet(head))
+            isov.label(isov._draw_sign, sx, sy - 36, t.QUEUE_BADGE.format(n=len(fac.queue)), self.small, "text", "accent0")
+        queued = {id(cu) for fac in self.game.world.facilities for cu in fac.queue}
+        shown, cells = [], {}
+        for cu in self._guests_here():
+            if id(cu) in hidden:
+                continue
+            seated = cu.lot is not None and not cu.path
+            if not seated and id(cu) not in queued and cu is not self.focus.customer:
+                key = (int(cu.x // CROWD_CELL), int(cu.y // 6))
+                cells[key] = cells.get(key, 0) + 1
+                if cells[key] > (1 if fast else 2):
+                    continue
+            shown.append(cu)
+        return shown
+
     def _draw_guests(self):
         iso = self.iso
-        here = self._guests_here()
+        here = self._visible_guests()
         for cu in sorted(here, key=lambda cu: sum(isov.feet(cu))):
             pose, z, hat = isov.customer_pose(cu)
             sx, sy = iso.plan(*isov.feet(cu), z)

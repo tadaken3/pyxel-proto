@@ -115,6 +115,7 @@ BTN_PAUSED = "停止"
 
 POP_PAY = "+{amount}"
 POP_TOTONOU = "ととのった！"
+QUEUE_BADGE = "待ち{n}"
 
 MSG_NOT_YET = "まだ使えません"
 MSG_NO_FUNDS = "資金がたりません"
