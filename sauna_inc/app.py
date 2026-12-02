@@ -37,6 +37,9 @@ class App:
         self.game = None
         self.scene = None  # Title / Select / MainView のどれか
         self.waiting = False  # アプリが裏から戻った。タップされるまで止めておく
+        self.press = None     # メイン画面で指を置いた点（離したときにタップ、なぞったら絵を動かす）
+        self.last = None
+        self.dragging = False
         self._show_title()
         print(f"[sauna] start screen={self.w}x{h} best_rank={self.meta['best_rank']}")
         pyxel.run(self.update, self.draw)
@@ -139,9 +142,31 @@ class App:
         else:
             self._update_play(tapped, px, py)
 
+    def _touch(self, view, tapped, px, py):
+        """メイン画面の指: 置いて離したらタップ、なぞったら（拡大しているとき）絵を動かす。
+
+        タップは離したときに、置いた点で行う。離したことを取りこぼしても、押していなければ離したとみなす。
+        """
+        down = pyxel.btn(pyxel.MOUSE_BUTTON_LEFT)
+        if tapped:
+            self.press, self.last, self.dragging = (px, py), (px, py), False
+            return None
+        if self.press is None:
+            return None
+        if down:
+            sx, sy = self.press
+            if not self.dragging and (px - sx) ** 2 + (py - sy) ** 2 > const.DRAG_START ** 2 and view.can_pan(sx, sy):
+                self.dragging = True
+            if self.dragging:
+                view.pan(px - self.last[0], py - self.last[1])
+            self.last = (px, py)
+            return None
+        press, self.press = self.press, None
+        return None if self.dragging else view.tap(*press)
+
     def _update_play(self, tapped, px, py):
         view, game = self.scene, self.game
-        if tapped and view.tap(px, py) == "restart":
+        if self._touch(view, tapped, px, py) == "restart":
             plat.clear_save()
             return self._show_select()
         self._note_tutorial(view)

@@ -45,9 +45,11 @@ def _focus(view):
 def _bounds(view, px0, py0, px1, py1, z=24):
     """平面図の範囲（px）を、画面の部品の座標の四角に。"""
     pts = [view.iso.plan(x, y, h) for x in (px0, px1) for y in (py0, py1) for h in (0, z)]
+    if hasattr(view, "to_screen"):  # 拡大しているときは画面の点に
+        pts = [view.to_screen(*pt) for pt in pts]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     S = c.UI_SCALE
-    return min(xs) // S, min(ys) // S, (max(xs) - min(xs)) // S + 1, (max(ys) - min(ys)) // S + 1
+    return int(min(xs) // S), int(min(ys) // S), int((max(xs) - min(xs)) // S + 1), int((max(ys) - min(ys)) // S + 1)
 
 
 def _rest_room(view):

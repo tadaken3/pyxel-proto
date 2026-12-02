@@ -38,6 +38,9 @@ class MainView:
         self.screen_w = screen_w
         self.share_pending = False    # 次に描くときに、シェアの画像を作る
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
+        self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
+        self.center = None            # 画面の真ん中に見せる、お店の絵の点（実際の px）。None なら建物の真ん中
+        self.world_img = None         # 拡大する前のお店の絵（毎フレーム描いて、拡大して写す）
         self.iso = isov.Iso(screen_w, gw=game.width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
@@ -91,6 +94,13 @@ class MainView:
             return result
         if self.panel.tap(px, py):
             return None
+        zb = self._zoom_buttons()
+        if hit(zb["in"], px, py):
+            return self.change_zoom(1)
+        if hit(zb["out"], px, py):
+            return self.change_zoom(-1)
+        if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
+            hx, hy = self.to_world(hx, hy)
         if hit(lay.btn_speed, px, py):
             self.speed_index = (self.speed_index + 1) % len(c.SPEEDS)
         elif hit(lay.btn_manage, px, py):
@@ -274,10 +284,12 @@ class MainView:
         ghost = self.panel.ghost()
         if ghost is not None:
             isov.draw_ghost(self.iso, *ghost)
+        self._draw_focus_mark()
+        self._present_world()  # ここまでがお店の絵。拡大して写す
+        self._draw_zoom_buttons()
         self._draw_banner()
         self.panel.draw()
         self.focus.draw()
-        self._draw_focus_mark()
         self._draw_hud()
         self._draw_bar()
         self._draw_toast()
@@ -289,6 +301,95 @@ class MainView:
     def _draw_tutorial(self):
         if self.tutorial is not None and not self.overlay:
             self.tutorial.draw(self)
+
+    # --- 拡大と、画面の点 ⇔ お店の絵の点 ------------------------------
+    def _bounds(self):
+        """建物の範囲（お店の絵の実際の px）: 左・上・右・下。"""
+        iso, gw = self.iso, self.game.width
+        left, right = iso.p(0, isov.GD)[0] - 10, iso.p(gw, 0)[0] + 10
+        top, bottom = iso.p(0, 0, isov.WALL_H)[1] - 4, iso.p(gw, isov.GD)[1] + 8
+        return left, top, right, bottom
+
+    def _view_area(self):
+        """お店の絵を見せる範囲（HUD と操作バーのあいだ）: 左・上・幅・高さ（実際の px）。"""
+        S = c.UI_SCALE
+        return 0, c.HUD_H * S, self.screen_w, (c.BAR_Y - c.HUD_H) * S
+
+    def fit_index(self):
+        """建物が見せる範囲に収まる、いちばん大きな拡大の段階。"""
+        left, top, right, bottom = self._bounds()
+        _, _, w, h = self._view_area()
+        fit = min(w / (right - left), h / (bottom - top))
+        return max(i for i, z in enumerate(c.ZOOMS) if z <= max(1.0, fit))
+
+    @property
+    def zoom(self):
+        return c.ZOOMS[self.fit_index() if self.zoom_index is None else self.zoom_index]
+
+    def _focus_point(self):
+        if self.center is not None:
+            return self.center
+        left, top, right, bottom = self._bounds()
+        return (left + right) / 2, (top + bottom) / 2
+
+    def _anchor(self):
+        x, y, w, h = self._view_area()
+        return x + w / 2, y + h / 2
+
+    def to_world(self, sx, sy):
+        """画面の点 → お店の絵の点（拡大する前の座標）。"""
+        z, (cx, cy), (ax, ay) = self.zoom, self._focus_point(), self._anchor()
+        return cx + (sx - ax) / z, cy + (sy - ay) / z
+
+    def to_screen(self, wx, wy):
+        """お店の絵の点 → 画面の点。"""
+        z, (cx, cy), (ax, ay) = self.zoom, self._focus_point(), self._anchor()
+        return ax + (wx - cx) * z, ay + (wy - cy) * z
+
+    def pan(self, dx, dy):
+        """指でなぞって、見るところを動かす（画面の px）。建物から離れすぎない。"""
+        z = self.zoom
+        cx, cy = self._focus_point()
+        left, top, right, bottom = self._bounds()
+        self.center = (max(left, min(right, cx - dx / z)), max(top, min(bottom, cy - dy / z)))
+
+    def can_pan(self, sx, sy):
+        """そこからなぞって絵を動かせるか: お店の絵の上で、パネルや知らせを開いていないとき。"""
+        S = c.UI_SCALE
+        if self.overlay or self.manage.is_open or not c.HUD_H * S <= sy < c.BAR_Y * S:
+            return False
+        if self.panel.is_open and hit(self.panel.rect(), sx // S, sy // S):
+            return False
+        return not (self.focus.is_open and hit(self.focus.rect(), sx // S, sy // S))
+
+    def change_zoom(self, step):
+        i = self.fit_index() if self.zoom_index is None else self.zoom_index
+        self.zoom_index = max(0, min(len(c.ZOOMS) - 1, i + step))
+        if c.ZOOMS[self.zoom_index] <= 1.0:  # いちばん小さくしたら、建物の真ん中にもどす
+            self.center = None
+
+    def _zoom_buttons(self):
+        """右はしの［＋］［－］（部品の座標）。"""
+        x = self.lay.ox + c.CORE_W - 19
+        return {"in": (x, c.HUD_H + 4, 16, 16), "out": (x, c.HUD_H + 22, 16, 16)}
+
+    def _present_world(self):
+        """描いたお店の絵を、拡大して見せる範囲に写す。"""
+        W, H = self.screen_w, c.SCREEN_H
+        self.world_img = self.world_img or pyxel.Image(W, H)
+        self.world_img.blt(0, 0, pyxel.screen, 0, 0, W, H)
+        z, (cx, cy), (ax, ay) = self.zoom, self._focus_point(), self._anchor()
+        pyxel.cls(isov.C["ui4"])
+        # blt の拡大は写す範囲の真ん中が基準: 画面 = (W/2, H/2) + (絵 - (W/2, H/2)) × z + (tx, ty)
+        tx = ax - W / 2 - (cx - W / 2) * z
+        ty = ay - H / 2 - (cy - H / 2) * z
+        pyxel.blt(round(tx), round(ty), self.world_img, 0, 0, W, H, scale=z)
+
+    def _draw_zoom_buttons(self):
+        b = self._zoom_buttons()
+        i = self.fit_index() if self.zoom_index is None else self.zoom_index
+        uikit.button(b["in"], "+", self.font.font, "normal" if i < len(c.ZOOMS) - 1 else "disabled")
+        uikit.button(b["out"], "-", self.font.font, "normal" if i > 0 else "disabled")
 
     def start_tutorial(self, index=0):
         self.tutorial = tutorialv.Tutorial(self, index)
