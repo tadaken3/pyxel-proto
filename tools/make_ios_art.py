@@ -5,7 +5,8 @@
 3 段のひな壇・石を山盛りにしたストーブ・窓つきのドア・温度計・サウナハット・ヴィヒタ・桶。
 色はストーブの火・木の座面・ハット・ヴィヒタの葉・湯気だけ。128×128 で描いて、ドットのまま 8 倍にする。
 
-使い方: python3 tools/make_ios_art.py [black|white]   （背景の色。省くと black）
+使い方: python3 tools/make_ios_art.py [black|white|blueprint|gold] [mono] [grid]
+  1 つ目: 背景と線の色（省くと black）。mono: 色はストーブの火だけ。grid: 方眼の紙
 """
 
 import sys
@@ -22,6 +23,8 @@ THEMES = {  # 線 / 紙（背景と面） / 細い線（板目）
     "gold": ("#d8b46a", "#121214", "#3a3226"),        # 黒に金の線
 }
 MONO = False  # True: 色はストーブの火だけ（ほかは線と紙の色）
+GRID = False  # True: 方眼（図面の紙）。青焼きはいつも方眼
+GRID_COLORS = {"#1d3a6b": "#24477d", "#141417": "#22222a", "#121214": "#211d18", "#ffffff": "#e6e6ec"}
 INK, PAPER, LINE2 = THEMES["black"]
 LEAF = ("#2f6a47", "#4a8f52", "#7cc06a")             # ヴィヒタの葉
 FIRE, GLOW = "#e0522b", "#ff9a3c"                    # 温度計・ストーブの火
@@ -145,10 +148,10 @@ def art(size=N):
         STEAM = LINE2
     image = Image.new("RGB", (size, size), PAPER)
     pen = Pen(image, size // 2, size // 2 - 23)
-    if PAPER == THEMES["blueprint"][1]:  # 青焼き: 方眼
+    if GRID or PAPER == THEMES["blueprint"][1]:  # 方眼
         for k in range(0, size, 8):
-            pen.d.line((k, 0, k, size), fill="#24477d")
-            pen.d.line((0, k, size, k), fill="#24477d")
+            pen.d.line((k, 0, k, size), fill=GRID_COLORS[PAPER])
+            pen.d.line((0, k, size, k), fill=GRID_COLORS[PAPER])
     room(pen)
     stove(pen)
     benches(pen)
@@ -173,6 +176,7 @@ def splash():
 
 if __name__ == "__main__":
     INK, PAPER, LINE2 = THEMES[sys.argv[1] if len(sys.argv) > 1 else "black"]
-    MONO = len(sys.argv) > 2 and sys.argv[2] == "mono"
+    MONO = "mono" in sys.argv[2:]
+    GRID = "grid" in sys.argv[2:]
     icon()
     splash()
