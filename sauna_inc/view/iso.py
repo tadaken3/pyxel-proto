@@ -194,11 +194,13 @@ def background(iso, stage, height, winter=False):
 SKINS = ("skin0", "skin1", "skin0", "skin2")
 HAIRS = ("hair0", "hair1", "hair2", "hair3", "hair0")
 TOWELS = ("towel0", "towel1", "towel2", "towel3", "towel4")
+SHIRTS = ("noren0", "accent0", "plant0", "sofa0", "metal1", "roof1", "hatred")  # 着替える前の服
+PANTS = ("metal0", "floor0", "noren1", "bldg1")
 HATS = ("felt1", "hatred", "felt0")
 
 
-def person(sx, sy, look, pose="stand", hat=False, face=1):
-    """足もとが (sx, sy)。pose: stand / walk / sit / lie / bath"""
+def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False):
+    """足もとが (sx, sy)。pose: stand / walk / sit / lie / bath。clothed: 着替える前（服を着ている）"""
     sk = C[SKINS[look % len(SKINS)]]
     hr = C[HAIRS[(look >> 3) % len(HAIRS)]]
     tw = C[TOWELS[(look >> 6) % len(TOWELS)]]
@@ -229,6 +231,17 @@ def person(sx, sy, look, pose="stand", hat=False, face=1):
     pyxel.rect(sx - 4, sy - legs - 4, 9, 5, tw)
     pyxel.rect(sx - 6, top + 1, 2, 5, sk)
     pyxel.rect(sx + 5, top + 1, 2, 5, sk)
+    if clothed:  # 服: シャツ（長そで）とズボン
+        shirt, pants = C[SHIRTS[(look >> 4) % len(SHIRTS)]], C[PANTS[(look >> 11) % len(PANTS)]]
+        pyxel.rect(sx - 4, top, 9, 8, shirt)
+        pyxel.rect(sx - 6, top + 1, 2, 5, shirt)
+        pyxel.rect(sx + 5, top + 1, 2, 5, shirt)
+        if pose != "sit":
+            step = (pyxel.frame_count // 6 + look) % 2 if pose == "walk" else 0
+            pyxel.rect(sx - 3, sy - legs + step, 2, legs - step - 1, pants)
+            pyxel.rect(sx + 1, sy - legs + 1 - step, 2, legs - 2 + step, pants)
+        else:
+            pyxel.rect(sx - 3, sy - legs, 7, 2, pants)
     pyxel.circ(sx, top - 4, 4, sk)
     pyxel.pset(sx + 2 * face, top - 4, C["line"])
     if hat_col is not None:
@@ -606,17 +619,36 @@ def _shop(iso, game, fac, x0, y0, x1, y1, font):
 
 
 def _reception(iso, game, fac, x0, y0, x1, y1, font):
-    iso.pfloor(x0, y0, x1, y1, C["floor2"])
-    _slats(iso, x0, y0, x1, y1, C["floor1"], 6)
+    """受付（ロビー）: 石の床、白いカウンター、券売機、靴箱。サウナの木と見分けがつくように。"""
+    iso.pfloor(x0, y0, x1, y1, C["stone1"])
+    for k in range(int(x0) + 10, int(x1), 10):  # 床の目地
+        pyxel.line(*iso.plan(k, y0), *iso.plan(k, y1), C["stone0"])
     fy = _far_edge(fac, y0, y1)
     cy0 = fy + 3 if fac.side == "up" else fy - 9
-    iso.pbox(x0 + 4, cy0, x1 - 6, cy0 + 5, 0, 9, C["cedar3"], C["cedar1"], C["cedar2"], C["cedar0"])
+    iso.pbox(x0 + 8, cy0, x1 - 8, cy0 + 5, 0, 9, C["tile3"], C["tile1"], C["tile2"], C["tile0"])  # カウンター
     if game.staff["front"]:
-        staff(*iso.plan((x0 + x1) / 2 - 3, cy0 + (-1 if fac.side == "up" else 7)))
-    for k in range(fac.level - 1):  # 券売機
-        iso.pbox(x1 - 6, cy0 - 1 + k * 6, x1 - 1, cy0 + 4 + k * 6, 0, 14,
-                 C["tile3"], C["tile1"], C["tile2"], C["tile0"])
-    iso.pbox(x0 + 1, y0 + 2, x0 + 4, y1 - 2, 0, 18, C["cedar1"], C["cedar0"], C["cedar1"], C["line"])  # 下駄箱
+        staff(*iso.plan((x0 + x1) / 2, cy0 + (-1 if fac.side == "up" else 7)))
+    for k in range(fac.level):  # 券売機（グレードで台数がふえる）
+        mx = x1 - 6 - k * 7
+        iso.pbox(mx, cy0 - 1, mx + 5, cy0 + 4, 0, 15, C["red"], C["tile1"], C["tile2"], C["tile0"])
+        pyxel.pset(*iso.plan(mx + 5, cy0 + 2, 10), C["win0"])
+    iso.pbox(x0 + 1, y0 + 2, x0 + 4, y1 - 2, 0, 16, C["metal2"], C["metal1"], C["metal2"], C["metal0"])  # 靴箱
+    for z in (4, 8, 12):
+        pyxel.line(*iso.plan(x0 + 4, y0 + 2, z), *iso.plan(x0 + 4, y1 - 2, z), C["metal0"])
+
+
+def _locker(iso, game, fac, x0, y0, x1, y1, font):
+    """更衣室: ロッカーの列と、まん中にベンチ。"""
+    iso.pfloor(x0, y0, x1, y1, C["tile1"])
+    _slats(iso, x0, y0, x1, y1, C["tile0"], 5)
+    fy = _far_edge(fac, y0, y1)
+    ly = fy + 1 if fac.side == "up" else fy - 6
+    iso.pbox(x0 + 2, ly, x1 - 2, ly + 5, 0, 20, C["tile2"], C["tile0"], C["tile1"], C["metal0"])  # ロッカー
+    for k in range(int(x0) + 6, int(x1) - 2, 5):
+        pyxel.line(*iso.plan(k, ly + 5, 1), *iso.plan(k, ly + 5, 19), C["metal1"])
+    pyxel.line(*iso.plan(x0 + 2, ly + 5, 10), *iso.plan(x1 - 2, ly + 5, 10), C["metal1"])
+    by = (y0 + y1) / 2 + (2 if fac.side == "up" else -2)
+    iso.pbox(x0 + 4, by, x1 - 4, by + 3, 0, 4, C["cedar3"], C["cedar1"], C["cedar2"], C["cedar0"])  # ベンチ
 
 
 def _ground_warm(iso, game, fac, x0, y0, x1, y1, font):
@@ -652,7 +684,7 @@ def _river_water(iso, game, fac, x0, y0, x1, y1, font):
 
 DRAW_OUTDOOR = {"rest": _forest_rest, "water": _river_water}
 
-DRAW_ROOM = {"sauna": _warm, "loyly": _warm, "tent": _ground_warm, "water": _water, "bath": _bath, "open_bath": _bath,
+DRAW_ROOM = {"locker": _locker, "sauna": _warm, "loyly": _warm, "tent": _ground_warm, "water": _water, "bath": _bath, "open_bath": _bath,
              "soda": _bath, "jet": _bath, "rest": _rest, "lounge": _lounge, "restaurant": _restaurant,
              "shop": _shop, "reception": _reception}
 

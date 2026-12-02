@@ -42,7 +42,7 @@ START_RATING = 2.5
 FLOORS = 2
 START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。受付はとりこわせない。左から詰めて置く
     ("sauna", 0, 0, "up", 4, 3), ("water", 0, 4, "up", 3, 2), ("rest", 0, 7, "up", 4, 2),
-    ("reception", 0, 0, "down", 4, 2),
+    ("reception", 0, 0, "down", 4, 2), ("locker", 0, 4, "down", 3, 2),  # 入口 → 受付 → 更衣室 → サウナ
 )
 START_WIDTH = 12   # 開業時の建物の幅（マス）。増築で右へ EXTEND_STEP マスずつ、ステージの幅まで広げられる
 EXTEND_STEP = 2

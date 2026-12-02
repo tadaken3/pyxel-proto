@@ -51,7 +51,8 @@ def monthly_costs(game):
     maintenance = round(sum((c.MAINTENANCE_PER_LEVEL * r["level"] + c.MAINTENANCE_PER_CELL * r["w"] * r["d"])
                             * (1 + r["wear"] / 100) for r in game.rooms))
     wages = c.ROLE_CREW * sum(monthly_wage(s["wage"], game.hours) for s in game.staff.values() if s)
-    attendants = c.ATTENDANTS_PER_ROOM * len(game.rooms)  # 部屋の係（ステージの基本の時給）
+    # 部屋の係（ステージの基本の時給）。更衣室は受付の係が見る
+    attendants = c.ATTENDANTS_PER_ROOM * sum(r["kind"] != "locker" for r in game.rooms)
     wages += round(monthly_wage(game.stage["wage"], game.hours) * attendants)
     supplies = c.SUPPLIES_PER_GUEST * c.GROUP * game.month_served + round(c.MISC_RATE * sum(game.sales.values()))
     if "loyly" in game.kinds and game.staff["aufguss"]:

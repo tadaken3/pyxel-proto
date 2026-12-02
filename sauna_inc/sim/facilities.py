@@ -16,6 +16,9 @@ QUALITY_PER_LEVEL = 0.05
 FACILITIES = {
     "reception": dict(group="reception", size=((4, 2), (4, 2), (4, 2)), cost=0, up_cost=3_750_000,
                       ticks=(20, 16, 12)),
+    # 更衣室: 受付のあとに着替え、帰る前にまた着替える。せまいと入口が混む
+    "locker": dict(group="locker", size=((2, 2), (6, 4), (3, 2)), cost=3_000_000, up_cost=2_000_000, ticks=12,
+                   per_cell=1.5),
     "sauna": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=12_500_000, up_cost=6_250_000, ticks=150,
                   quality=0.85),
     "loyly": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=22_500_000, up_cost=8_750_000, ticks=150,

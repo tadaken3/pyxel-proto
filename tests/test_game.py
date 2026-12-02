@@ -22,7 +22,7 @@ def run(game, ticks):
 def test_starts_in_year1_spring_with_movie_values():
     g = G(1)
     assert (g.year, g.season, g.funds, g.rating) == (1, 0, const.START_FUNDS, 2.5)
-    assert g.kinds == ["sauna", "water", "rest", "reception"]
+    assert g.kinds == ["sauna", "water", "rest", "reception", "locker"]
     assert all(r["floor"] == 0 for r in g.rooms) and not g.has_2f and g.rank == 100
 
 
@@ -144,13 +144,13 @@ def add(g, kind, floor=0, side=None, w=None, d=None):
 
 def test_build_costs_money_and_needs_funds_and_empty_space():
     g = G(1)
-    assert g.build("loyly", 0, 5, "down") is None   # 資金不足
+    assert g.build("loyly", 0, 7, "down") is None   # 資金不足
     g.funds = 25_000_000
     assert g.build("loyly", 0, 2, "down") is None    # 受付と重なる
-    assert g.build("reception", 0, 5, "down") is None  # 建設メニューにないもの
+    assert g.build("reception", 0, 7, "down") is None  # 建設メニューにないもの
     assert g.build("loyly", 0, 10, "down") is None   # 建物からはみ出す（開業時の幅は 12 マス）
-    assert g.build("loyly", 0, 5, "down", 4, 6) is None  # 奥行きが手前の壁までに収まらない
-    room_id = g.build("loyly", 0, 5, "down")
+    assert g.build("loyly", 0, 7, "down", 4, 6) is None  # 奥行きが手前の壁までに収まらない
+    room_id = g.build("loyly", 0, 7, "down")
     assert room_id and g.funds == 25_000_000 - const.GROUP * 0 - 22_500_000
     room = g.room(room_id)
     assert (room["kind"], room["level"], room["w"], room["d"]) == ("loyly", 1, 4, 2)
@@ -199,11 +199,11 @@ def test_expand_and_upgrade():
 
 def test_expand_goes_left_when_the_right_is_taken():
     g = rich()
-    rest = g.build("rest", 0, 6, "down", 3, 2)
-    g.build("shop", 0, 10, "down", 3, 2)
-    # 外気浴（6〜8 列）の右には 1 列空けて売店（10〜）がある。右に 1 マスは広げられる
-    assert g.expand(rest, "w") and g.room(rest)["x"] == 6
-    assert g.expand(rest, "w") and g.room(rest)["x"] == 5  # 右がふさがったので左へ
+    rest = g.build("rest", 0, 8, "down", 3, 2)
+    g.build("shop", 0, 12, "down", 3, 2)
+    # 外気浴（8〜10 列）の右には 1 列空けて売店（12〜）がある。左は 7 列目まで空き。右に 1 マスは広げられる
+    assert g.expand(rest, "w") and g.room(rest)["x"] == 8
+    assert g.expand(rest, "w") and g.room(rest)["x"] == 7  # 右がふさがったので左へ
 
 
 def test_every_room_seats_inside_its_walls():
@@ -518,8 +518,7 @@ def test_reach_depends_on_the_stage():
 
 
 def test_buzz_cools_down_and_photo_rooms_keep_it_warm():
-    plain, photo = G(1, "mountain"), G(1, "mountain")
-    photo.funds = 10_000_000_000
+    plain, photo = G(1, "mountain"), rich(1, "mountain")
     for kind in ("open_bath", "soda"):
         spot = photo.find_space(kind)
         photo.build(kind, 0, spot[0], spot[1])
@@ -1025,7 +1024,7 @@ def test_customers_pick_the_room_that_suits_them():
     picks = {}
     for skill in (0, 2):
         cu = Customer(random.Random(1), "sauner", g.world.kinds())
-        cu.skill, cu.step = skill, 1           # 受付のつぎ = サウナ
+        cu.skill, cu.step = skill, 2           # 受付・更衣室のつぎ = サウナ
         cu.next_step(g)
         picks[skill] = cu.facility.id
     assert picks == {0: cool, 2: SAUNA}

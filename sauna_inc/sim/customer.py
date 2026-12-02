@@ -37,7 +37,14 @@ def _plan(rng, ctype, kinds):
     for kind, p in (("lounge", "p_lounge"), ("restaurant", "p_meal"), ("shop", "p_shop")):
         if kind in kinds and rng.random() < prof[p]:
             steps.append(kind)
-    return steps
+    return _with_locker(steps, kinds)
+
+
+def _with_locker(steps, kinds):
+    """更衣室があれば、受付のあとと帰る前に着替える。"""
+    if "locker" not in kinds:
+        return steps
+    return steps[:1] + ["locker"] + steps[1:] + ["locker"]
 
 
 def _judge_route(route, kinds):
@@ -53,7 +60,7 @@ def _judge_route(route, kinds):
         steps += one + ["restaurant"]
     else:  # goods
         steps += one + ["shop", "lounge"]
-    return steps
+    return _with_locker(steps, kinds)
 
 
 class Customer:
@@ -72,6 +79,7 @@ class Customer:
             spec = judging.judge_spec(inspector)
             self.skill = spec["skill"]
             self.steps = _judge_route(spec["route"], kinds)
+        self.changed = "locker" not in self.steps  # 着替えたか（更衣室がない店では、はじめから湯着のまま）
         self.step = 0
         self.state = WALK
         self.path = []
@@ -247,6 +255,8 @@ class Customer:
             self.meal_quality = game.meal_factor() * fac.quality
             self.liked.add("meal")
             game.pay(game.extra_price(fac) * c.GROUP, self.x, self.y, "meal", game.extra_price(fac))
+        elif fac.group == "locker":  # 着替える（来たときは湯着に、帰るときは服に）
+            self.changed = not self.changed
         elif fac.group == "shop":  # 在庫のあるグッズを 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
             self.shopped = sum(game.stock[k] > 0 for k in c.GOODS_ORDER) / len(c.GOODS_ORDER)
@@ -262,7 +272,10 @@ class Customer:
         if kind == "reception":
             self.unhappy += c.UNHAPPY_PER_SKIP
             return self._leave()          # 受付できなければ帰る
-        if kind in ("lounge", "restaurant", "shop"):
+        if kind == "locker":  # 更衣室がいっぱい: すみで着替える（少し不満）
+            self.changed = not self.changed
+            self.unhappy += c.UNHAPPY_PER_SKIP_EXTRA
+        elif kind in ("lounge", "restaurant", "shop"):
             self.unhappy += c.UNHAPPY_PER_SKIP_EXTRA
         else:
             self.unhappy += c.UNHAPPY_PER_SKIP
