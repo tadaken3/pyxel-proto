@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """iOS のアイコンと起動画面の絵を作る（Pillow が必要）。絵を変えたいときだけ実行する。
 
-絵: サウナハットをかぶったカピバラ（温泉の動物）が、ヴィヒタ（白樺の葉の束）を持ってととのう。
-64×64 のドット絵を描いて、ドットのまま拡大する。
+絵: 白地に黒の線画で描いた、サウナ室の断面図（アイソメトリック）。
+3 段のひな壇・石を山盛りにしたストーブ・窓つきのドア・温度計。色はストーブの火・木の座面・
+サウナハット・湯気だけ。128×128 で描いて、ドットのまま 8 倍にする。
 
 使い方: python3 tools/make_ios_art.py
 """
@@ -12,63 +13,108 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ASSETS = Path(__file__).resolve().parent.parent / "ios/App/App/Assets.xcassets"
-BG, BG2 = "#f1e6cf", "#e2d2b2"                      # 背景（生成りの壁）
-CAPY = ["#5a3d26", "#8f6844", "#b08458", "#c9a27a"]  # カピバラ（濃い → 明るい）
-FELT = ["#8c6d45", "#b89a6c", "#dcc296"]             # フェルトのサウナハット
-LEAF = ["#2f6a47", "#4a8f52", "#7cc06a"]             # ヴィヒタの葉
-STEAM = ["#fffdf6", "#e4dccd"]
-STICK, TOWEL, DARK, CHEEK = "#8a4f26", "#f8f6ef", "#2a1d17", "#e98da6"
+INK, PAPER, LINE2 = "#1b1b1f", "#ffffff", "#c9c9cf"   # 線 / 紙 / 細い線（板目）
+FIRE, GLOW = "#e0522b", "#ff9a3c"                    # 温度計・ストーブの火
+WOOD, FELT, FELT2, STEAM = "#f3c78e", "#dcc296", "#b89a6c", "#9aa3ad"
+N = 128                                              # 描く大きさ
+TW, TH, ZH = 5.9, 2.95, 5.9                          # 1 マスの半分の幅・高さ、高さ 1 の長さ
+W, D, H = 10, 10, 6.0                                # 部屋の幅・奥行き・壁の高さ
 
 
-def _steam(d, ox, oy, pts):
-    for x, y, r in pts:
-        d.ellipse((ox + x - r, oy + y - r, ox + x + r, oy + y + r), STEAM[0])
-        d.ellipse((ox + x - r + 1, oy + y, ox + x + r - 1, oy + y + r), STEAM[1])
+class Pen:
+    def __init__(self, image, ox, oy):
+        self.d = ImageDraw.Draw(image)
+        self.ox, self.oy = ox, oy
+
+    def p(self, x, y, z=0):
+        return (self.ox + (x - y) * TW, self.oy + (x + y) * TH - z * ZH)
+
+    def poly(self, pts, fill=PAPER, w=1):
+        self.d.polygon([self.p(*q) for q in pts], fill=fill, outline=INK, width=w)
+
+    def line(self, a, b, col=INK, w=1):
+        self.d.line([self.p(*a), self.p(*b)], fill=col, width=w)
+
+    def box(self, x0, y0, z0, x1, y1, z1, top=PAPER, w=1):
+        """見える 3 面（手前左・手前右・上）。"""
+        self.poly(((x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)), PAPER, w)
+        self.poly(((x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)), PAPER, w)
+        self.poly(((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)), top, w)
+
+    def ellipse_at(self, x, y, z, rx, ry, fill=PAPER):
+        cx, cy = self.p(x, y, z)
+        self.d.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=fill, outline=INK)
+        return cx, cy
 
 
-def capybara(d, ox, oy):
-    """64×64 のドット絵（左上が ox, oy）。"""
-    d.ellipse((ox + 4, oy + 30, ox + 60, oy + 74), BG2)            # 足もとの影
-    d.ellipse((ox + 12, oy + 32, ox + 54, oy + 68), CAPY[1])       # 体
-    d.ellipse((ox + 16, oy + 36, ox + 50, oy + 64), CAPY[2])
-    d.rectangle((ox + 14, oy + 52, ox + 50, oy + 56), TOWEL)       # 腰のタオル
-    d.line((ox + 14, oy + 56, ox + 50, oy + 56), FELT[2])
-    # 頭: 大きな四角い顔。鼻先は幅の広い濃い色、鼻の穴は斜めの切れ目
-    d.rounded_rectangle((ox + 14, oy + 16, ox + 50, oy + 46), 10, CAPY[1])
-    d.rounded_rectangle((ox + 16, oy + 18, ox + 48, oy + 44), 9, CAPY[2])
-    d.ellipse((ox + 13, oy + 15, ox + 19, oy + 21), CAPY[0])       # 耳
-    d.ellipse((ox + 45, oy + 15, ox + 51, oy + 21), CAPY[0])
-    d.rounded_rectangle((ox + 19, oy + 31, ox + 45, oy + 45), 6, CAPY[1])   # 鼻先
-    d.rounded_rectangle((ox + 21, oy + 32, ox + 43, oy + 38), 4, CAPY[0])
-    d.line((ox + 26, oy + 34, ox + 28, oy + 36), DARK)             # 鼻の穴
-    d.line((ox + 38, oy + 34, ox + 36, oy + 36), DARK)
-    d.line((ox + 30, oy + 41, ox + 34, oy + 41), DARK)             # 口
-    d.line((ox + 21, oy + 26, ox + 26, oy + 26), DARK)             # ととのって細めた目
-    d.line((ox + 38, oy + 26, ox + 43, oy + 26), DARK)
-    d.rectangle((ox + 18, oy + 29, ox + 20, oy + 30), CHEEK)
-    d.rectangle((ox + 44, oy + 29, ox + 46, oy + 30), CHEEK)
-    # フェルトのサウナハット
-    d.ellipse((ox + 18, oy + 5, ox + 46, oy + 19), FELT[1])
-    d.rectangle((ox + 18, oy + 12, ox + 46, oy + 16), FELT[1])
-    d.ellipse((ox + 21, oy + 7, ox + 30, oy + 12), FELT[2])
-    d.ellipse((ox + 12, oy + 14, ox + 52, oy + 22), FELT[0])
-    d.ellipse((ox + 13, oy + 14, ox + 51, oy + 19), FELT[1])
-    # ヴィヒタ
-    d.line((ox + 46, oy + 58, ox + 49, oy + 50), STICK, 2)
-    for i, (dx, dy) in enumerate(((0, 0), (5, 1), (-3, 3), (3, -3), (7, 5), (-1, -4))):
-        d.ellipse((ox + 46 + dx, oy + 44 + dy - 6, ox + 52 + dx, oy + 44 + dy), LEAF[i % 3])
-    _steam(d, ox, oy, ((8, 12, 3), (11, 7, 2), (56, 10, 3), (53, 5, 2)))
+def room(pen):
+    pen.poly(((0, D, 0), (W, D, 0), (W, D, -0.8), (0, D, -0.8)))       # 床の厚み
+    pen.poly(((W, 0, 0), (W, D, 0), (W, D, -0.8), (W, 0, -0.8)))
+    pen.poly(((0, 0, 0), (W, 0, 0), (W, D, 0), (0, D, 0)), w=2)        # 床
+    for k in range(1, W):                                              # 床の板目
+        pen.line((k, 0, 0), (k, D, 0), LINE2)
+    pen.poly(((0, 0, 0), (W, 0, 0), (W, 0, H), (0, 0, H)), w=2)        # 奥の壁（板張り）
+    pen.poly(((0, 0, 0), (0, D, 0), (0, D, H), (0, 0, H)), w=2)
+    for z in (1.5, 3, 4.5):
+        pen.line((0, 0, z), (W, 0, z), LINE2)
+        pen.line((0, 0, z), (0, D, z), LINE2)
+    pen.poly(((-0.5, -0.5, H), (W, -0.5, H), (W, 0, H), (0, 0, H)))    # 壁の厚み
+    pen.poly(((-0.5, -0.5, H), (0, 0, H), (0, D, H), (-0.5, D, H)))
+    pen.poly(((0, 6.2, 0), (0, 8.6, 0), (0, 8.6, 4.6), (0, 6.2, 4.6)), w=2)   # ドア
+    pen.poly(((0, 6.8, 2.4), (0, 8.0, 2.4), (0, 8.0, 3.9), (0, 6.8, 3.9)))     # ドアの窓
+    pen.poly(((2.0, 0, 3.4), (3.0, 0, 3.4), (3.0, 0, 5.4), (2.0, 0, 5.4)))     # 温度計
+    pen.line((2.5, 0, 3.8), (2.5, 0, 5.0), FIRE)
+
+
+def stove(pen):
+    """奥の角のストーブと、山盛りの石と湯気。"""
+    pen.box(0.6, 0.6, 0, 3.0, 3.0, 2.4, w=2)
+    pen.poly(((1.0, 3.0, 0.6), (2.6, 3.0, 0.6), (2.6, 3.0, 1.6), (1.0, 3.0, 1.6)), GLOW)  # 火の窓
+    for x, y, z in ((1.1, 1.1, 2.6), (2.2, 1.0, 2.6), (1.0, 2.2, 2.6), (2.2, 2.2, 2.6),
+                    (1.6, 1.6, 3.4), (1.1, 1.8, 3.2), (2.0, 1.4, 3.3), (1.6, 1.6, 4.1)):
+        cx, cy = pen.ellipse_at(x, y, z, 3, 2.4)
+        pen.d.point((cx - 1, cy - 1), INK)
+    for x, y, z in ((1.3, 1.3, 5.2), (2.0, 1.0, 6.0), (1.2, 1.9, 6.6)):
+        cx, cy = pen.p(x, y, z)
+        pen.d.arc((cx - 3, cy - 3, cx + 3, cy + 3), 180, 360, fill=STEAM)
+
+
+def benches(pen):
+    """右の壁ぞいの 3 段のひな壇（奥の高い段から描く）。"""
+    for y1, z in ((1.9, 4.2), (3.7, 2.8), (5.5, 1.4)):
+        pen.box(3.8, y1 - 1.8, 0, 9.9, y1, z, top=WOOD)
+        for k in range(4, 10):
+            pen.line((k, y1 - 1.8, z), (k, y1, z), LINE2)
+
+
+def props(pen):
+    """いちばん上の段にサウナハット、床に木の桶とひしゃく。"""
+    cx, cy = pen.p(7.4, 1.0, 4.2)
+    pen.d.ellipse((cx - 8, cy - 4, cx + 8, cy + 1), fill=FELT2, outline=INK)   # つば
+    pen.d.ellipse((cx - 5, cy - 9, cx + 5, cy - 1), fill=FELT, outline=INK)    # ハット
+    bx, by = pen.p(3.0, 6.4, 0)
+    pen.d.rectangle((bx - 5, by - 7, bx + 5, by), fill=WOOD, outline=INK)      # 桶
+    pen.d.ellipse((bx - 5, by - 9, bx + 5, by - 5), fill=PAPER, outline=INK)
+    pen.d.line((bx + 2, by - 8, bx + 8, by - 15), fill=INK, width=1)           # ひしゃく
+
+
+def art(size=N):
+    image = Image.new("RGB", (size, size), PAPER)
+    pen = Pen(image, size // 2, size // 2 - 18)
+    room(pen)
+    stove(pen)
+    benches(pen)
+    props(pen)
+    return image
 
 
 def icon():
-    small = Image.new("RGB", (64, 64), BG)
-    capybara(ImageDraw.Draw(small), 0, 0)
-    small.resize((1024, 1024), Image.NEAREST).save(ASSETS / "AppIcon.appiconset/AppIcon-512@2x.png")
+    art().resize((1024, 1024), Image.NEAREST).save(ASSETS / "AppIcon.appiconset/AppIcon-512@2x.png")
 
 
 def splash():
-    small = Image.new("RGB", (342, 342), BG)  # 2732 / 8。中央だけが、どの画面比でも見える
-    capybara(ImageDraw.Draw(small), 139, 139)
+    small = Image.new("RGB", (342, 342), PAPER)  # 2732 / 8。中央だけが、どの画面比でも見える
+    small.paste(art(), ((342 - N) // 2, (342 - N) // 2))
     big = small.resize((2736, 2736), Image.NEAREST).crop((2, 2, 2734, 2734))
     for name in ("splash-2732x2732.png", "splash-2732x2732-1.png", "splash-2732x2732-2.png"):
         big.save(ASSETS / "Splash.imageset" / name)
