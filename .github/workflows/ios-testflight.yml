@@ -8,9 +8,10 @@
 #   （このファイルの名前を変えると番号が 1 に戻り、送ったことのある番号とぶつかるので変えない）。
 #
 # ほかの動かし方:
+#   - 手動（develop にマージしなくても送れる）: Actions タブ →「iOS 配信」→「Run workflow」→
+#     「Use workflow from」で送りたいブランチ（作業ブランチでもよい）をえらんで実行
 #   - プルリクエストに「testflight」ラベルを付ける
 #   - testflight- で始まるタグをプッシュする
-#   - （main に入ったあと）Actions タブの「Run workflow」
 #
 # 先に登録が必要なもの（手順は docs/ios_testflight.md）:
 #   Secrets（App Store Connect に送るための API キー）:
@@ -19,6 +20,7 @@
 #     IOS_DIST_P12_BASE64 / IOS_DIST_P12_PASSWORD / IOS_PROFILE_BASE64
 # アプリの識別子は、プロジェクトに書いてある tadaken3.saunainc を使う。
 name: iOS 配信（TestFlight / App Store）
+run-name: "iOS 配信${{ github.event_name == 'workflow_dispatch' && '（手動）' || '' }} ${{ github.ref_name }}"
 
 on:
   workflow_dispatch:
