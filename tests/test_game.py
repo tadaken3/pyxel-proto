@@ -1637,3 +1637,21 @@ def test_wash_area_comes_after_the_locker_and_keeps_the_shop_cleaner():
     plain._review(a)
     washed._review(b)
     assert washed.dirt < plain.dirt
+
+
+def test_todo_and_numbers():
+    from sim import scorecard
+    g = G(1)
+    items = scorecard.todo(g)
+    assert items and items[0][0] in ("goal", "minus")                  # 発表前は小目標
+    g.dirt = 90
+    assert scorecard.todo(g)[0][:2] == ("minus", "dirt_now")
+    fac = g.world.by_id[SAUNA]
+    fac.queue.extend([object(), object(), object()])
+    assert ("crowded", "sauna", 3) in scorecard.todo(g)
+    fac.queue.clear()
+    nums = dict(scorecard.numbers(g))
+    assert nums["profit"] is None and nums["funds"] == g.funds          # 決算の前
+    run(g, MONTH)
+    nums = dict(scorecard.numbers(g))
+    assert nums["profit"] == g.history[-1]["profit"] and nums["per_day"] is not None

@@ -279,6 +279,24 @@ ADS_DONE = "{name}を出した！"
 
 # --- 店の評価カード（上の帯の★をタップ）-------------------------------------------
 SCORE_TITLE = "店の評価"
+SCORE_TABS = (("todo", "やること"), ("score", "評価"), ("numbers", "数字"))
+TODO_NONE = "いまは とくになし。下の目標をめざそう"
+TODO_TITLES = {
+    "minus": "{name}を直す（{v}）",
+    "aspect": "{name}が{v}点（20点中）",
+    "goal": "目標: {name}",
+    "crowded": "{name}が混んでいる（{v}人待ち）",
+    "want": "お客さんが欲しがっている: {name}",
+}
+TODO_GOAL_NOTE = "達成するとボーナスが出る"
+TODO_CROWDED_NOTE = "広げるか、グレードを上げる"
+NUMBERS = {  # 経営の数字（ラベル, 補足）
+    "funds": ("手元の資金", ""), "profit": ("先月の利益", ""), "profit3": ("3か月の平均利益", ""),
+    "per_day": ("1日の来店", "人"), "per_guest": ("客単価", "1人あたりの売上"),
+    "regulars": ("常連の厚み", "満足した客がまた来る"), "price": ("入浴料 / 目安", ""),
+    "utilities": ("先月の水道光熱費", ""), "loan": ("借入の残高", ""),
+}
+NUMBERS_NONE = "月末に出る"
 SCORE_LAST = "第{n}回の発表の点"
 SCORE_BEFORE = "発表前（11月に出る）"
 SCORE_MINUS = "減点のもと"

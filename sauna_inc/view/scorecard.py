@@ -1,4 +1,9 @@
-"""店の評価カード（上の帯の★をタップ）: 観点ごとの点と上げ方、減点のもと。部品の座標（256×144）で描く。"""
+"""店の評価カード（上の帯の★をタップ）: 3 つのタブ。部品の座標（256×144）で描く。
+
+やること: 今やるべきこと（いちばん重い減点・いちばん低い観点・いちばん待たせている部屋など）
+評価: 観点ごとの点と上げ方、減点のもとと直し方
+数字: 経営の数字（先月の利益・客単価・常連・入浴料と目安など）
+"""
 
 import const as c
 import text_ja as t
@@ -17,9 +22,10 @@ class Scorecard:
         self.game, self.lay, self.font = game, lay, font
         self.is_open = False
         self.selected = None   # ("aspect", キー) / ("minus", キー)
+        self.tab = "todo"
 
     def open(self):
-        self.is_open = True
+        self.is_open, self.tab = True, "todo"
         weak = scorecard.weakest(self.game)
         minus = scorecard.minus(self.game, MINUS_ROWS)
         if minus:
@@ -39,6 +45,10 @@ class Scorecard:
         x, y, w, h = self.rect()
         return x + w - 40, y + 3, 36, 13
 
+    def _tab_button(self, i):
+        x, y, w, h = self.rect()
+        return x + 4 + i * 50, y + 3, 48, 13
+
     def _aspect_row(self, i):
         x, y, w, h = self.rect()
         return x + 4, y + 26 + i * ROW, 118, ROW
@@ -54,6 +64,12 @@ class Scorecard:
         if hit(self._close_button(), px, py) or not hit(self.rect(), px, py):
             self.close()
             return True
+        for i, (key, _) in enumerate(t.SCORE_TABS):
+            if hit(self._tab_button(i), px, py):
+                self.tab = key
+                return True
+        if self.tab != "score":
+            return True
         from sim import judging
         for i, key in enumerate(judging.ASPECTS):
             if hit(self._aspect_row(i), px, py):
@@ -66,14 +82,67 @@ class Scorecard:
     def _text(self, x, y, s, col):
         ui.text(x, y, s, col, self.font)
 
+    def _draw_todo(self, x, y, w, h):
+        from sim import judging  # noqa: F401
+        items = scorecard.todo(self.game)
+        if not items:
+            self._text(x + 8, y + 24, t.TODO_NONE, c.LIME)
+            return
+        for i, (kind, key, value) in enumerate(items):
+            bx, by = x + 6, y + 20 + i * 29
+            ui.rect(bx, by, w - 12, 26, c.BLACK)
+            ui.rectb(bx, by, w - 12, 26, c.DBLUE)
+            if kind == "minus":
+                name = t.MINUS_LABELS.get(key) or t.COMMENTS.get(key, key)
+                title, note = t.TODO_TITLES["minus"].format(name=name, v=value), t.MINUS_HINTS[key][0]
+            elif kind == "aspect":
+                title = t.TODO_TITLES["aspect"].format(name=t.ASPECTS[key], v=value)
+                note = t.SCORE_HINTS[key][0]
+            elif kind == "goal":
+                title, note = t.TODO_TITLES["goal"].format(name=t.GOALS[key]), t.TODO_GOAL_NOTE
+            elif kind == "crowded":
+                title = t.TODO_TITLES["crowded"].format(name=t.FACILITIES[key][0], v=value)
+                note = t.TODO_CROWDED_NOTE
+            else:
+                title, note = t.TODO_TITLES["want"].format(name=t.FACILITIES[key][0]), t.FACILITIES[key][1]
+            self._text(bx + 5, by + 3, title, c.YELLOW if i == 0 else c.WHITE)
+            self._text(bx + 9, by + 14, "> " + note, c.LBLUE)
+
+    def _draw_numbers(self, x, y, w, h):
+        rows = scorecard.numbers(self.game)
+        col_w = (w - 16) // 2
+        for i, (key, value) in enumerate(rows):
+            cx = x + 6 + (i // 5) * (col_w + 4)
+            cy = y + 21 + (i % 5) * 17
+            label, note = t.NUMBERS[key]
+            self._text(cx, cy, label, c.GRAY)
+            if value is None:
+                text, col = t.NUMBERS_NONE, c.GRAY
+            elif key == "price":
+                text, col = f"{t.yen(value[0])} / {t.yen(value[1])}", (c.PINK if value[0] > value[1] * 1.1 else c.WHITE)
+            elif key == "per_day":
+                text, col = f"{value:,}{note}", c.WHITE
+            elif key == "regulars":
+                text, col = f"{value}%", c.WHITE
+            else:
+                text = t.yen(value)
+                col = c.PINK if (key in ("profit", "profit3") and value < 0) else c.WHITE
+            self._text(cx + col_w - 2 - self.font.text_width(text), cy + 8, text, col)
+            ui.line(cx, cy + 16, cx + col_w - 2, cy + 16, c.DBLUE)
+
     def draw(self):
         if not self.is_open:
             return
         g = self.game
         x, y, w, h = self.rect()
         uikit.panel((x, y, w, h), border="gold")
-        self._text(x + 6, y + 4, t.SCORE_TITLE, c.YELLOW)
+        for i, (key, label) in enumerate(t.SCORE_TABS):
+            uikit.button(self._tab_button(i), label, self.font.font, "tab_on" if key == self.tab else "tab")
         uikit.button(self._close_button(), t.SCORE_CLOSE, self.font.font, "primary")
+        if self.tab == "todo":
+            return self._draw_todo(x, y, w, h)
+        if self.tab == "numbers":
+            return self._draw_numbers(x, y, w, h)
         # 左: 観点ごとの点（いちばん新しい発表）
         sub = t.SCORE_LAST.format(n=len(g.judgments)) if g.judgments else t.SCORE_BEFORE
         self._text(x + 6, y + 15, sub, c.GRAY)
