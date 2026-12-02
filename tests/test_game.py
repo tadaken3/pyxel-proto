@@ -1655,3 +1655,23 @@ def test_todo_and_numbers():
     run(g, MONTH)
     nums = dict(scorecard.numbers(g))
     assert nums["profit"] == g.history[-1]["profit"] and nums["per_day"] is not None
+
+
+def test_loan_shark_only_when_the_bank_refuses_and_costs_a_lot():
+    g = G(1)
+    assert not g.bank_refuses() and not g.borrow_shark()
+    while g.borrow():
+        pass
+    assert g.bank_refuses()
+    before = g.funds
+    assert g.borrow_shark() and g.funds == before + const.SHARK["unit"]
+    for _ in range(20):
+        g.borrow_shark()
+    assert g.shark == const.SHARK["limit"]                      # 上限まで
+    p, i = eco.shark_payment(g.shark)
+    bp, bi = eco.loan_payment(g.shark)
+    assert i == 2 * bi                                          # 銀行の 2 倍の利息
+    shark = g.shark
+    run(g, MONTH)
+    assert g.shark == shark - p
+    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).shark == g.shark

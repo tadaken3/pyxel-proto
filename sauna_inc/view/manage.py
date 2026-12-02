@@ -71,7 +71,11 @@ class Manage:
 
     def _bank_buttons(self):
         x = self.lay.ox
-        return (x + 6, TOP + 82, 118, 22), (x + 132, TOP + 82, 118, 22)
+        return (x + 6, TOP + 88, 118, 20), (x + 132, TOP + 88, 118, 20)
+
+    def _shark_buttons(self):
+        x = self.lay.ox
+        return (x + 150, TOP + 66, 48, 16), (x + 202, TOP + 66, 48, 16)
 
     # --- 入力 ---------------------------------------------------------
     def tap(self, px, py):
@@ -269,6 +273,13 @@ class Manage:
                 return
 
     def _tap_bank(self, px, py):
+        g = self.game
+        s_borrow, s_repay = self._shark_buttons()
+        if g.bank_refuses() or g.shark:
+            if hit(s_borrow, px, py):
+                return self.flash(t.MSG_SHARK if g.borrow_shark() else t.MSG_SHARK_LIMIT)
+            if hit(s_repay, px, py):
+                return None if g.repay_shark() else self.flash(t.MSG_NO_LOAN)
         borrow, repay = self._bank_buttons()
         if hit(borrow, px, py) and not self.game.borrow():
             self.flash(t.MSG_LOAN_LIMIT)
@@ -452,10 +463,18 @@ class Manage:
         for i, (label, value, col) in enumerate(rows):
             self._text(ox + 6, TOP + 4 + i * 14, label, c.LBLUE)
             self._right(ox + c.CORE_W - 8, TOP + 4 + i * 14, value, col)
-        self._text(ox + 6, TOP + 50, t.BANK_NOTE_1, c.GRAY)
-        self._text(ox + 6, TOP + 62, t.BANK_NOTE_2, c.GRAY)
+        self._text(ox + 6, TOP + 44, t.BANK_NOTE_2 if g.debt_months else t.BANK_NOTE_1, c.GRAY)
         if g.debt_months:
-            self._text(ox + 186, TOP + 62, t.BANK_DEBT.format(n=g.debt_months), c.RED)
+            self._right(ox + c.CORE_W - 8, TOP + 44, t.BANK_DEBT.format(n=g.debt_months), c.RED)
+        if g.bank_refuses() or g.shark:  # 銀行がもう貸さない: まちかど金融が出てくる
+            pyxel.rectb(ox + 4, TOP + 54, c.CORE_W - 8, 33, c.RED)
+            if g.bank_refuses():
+                self._text(ox + 8, TOP + 56, t.BANK_REFUSE, c.GRAY)
+            self._text(ox + 8, TOP + 66, t.SHARK_NAME + "  " + t.SHARK_DEBT.format(v=t.yen(g.shark)), c.PINK)
+            self._text(ox + 8, TOP + 76, t.SHARK_NOTE, c.GRAY)
+            s_borrow, s_repay = self._shark_buttons()
+            self._button(s_borrow, t.BTN_SHARK_BORROW, g.can_borrow_shark())
+            self._button(s_repay, t.BTN_SHARK_REPAY, 0 < min(c.SHARK["unit"], g.shark) <= g.funds)
         borrow, repay = self._bank_buttons()
         self._button(borrow, t.BTN_BORROW, g.loan + c.LOAN_UNIT <= g.loan_limit())
         self._button(repay, t.BTN_REPAY, 0 < min(c.LOAN_UNIT, g.loan) <= g.funds)

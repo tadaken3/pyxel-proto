@@ -80,6 +80,14 @@ def loan_limit(game):
     return max(c.LOAN_LIMIT[0], min(c.LOAN_LIMIT[1], limit))
 
 
+def shark_payment(debt):
+    """まちかど金融の (元金の返済, 利息)。"""
+    if debt <= 0:
+        return 0, 0
+    s = c.SHARK
+    return min(debt, max(s["unit"] // 2, round(debt * s["repay"]))), round(debt * s["interest"])
+
+
 def loan_payment(loan):
     """(元金の返済, 利息)。"""
     if loan <= 0:

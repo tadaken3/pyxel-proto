@@ -72,6 +72,7 @@ class Game:
         self.ads = {}  # 出している宣伝: キー → 残りの月数（const.ADS）
         self.unlocked = []  # 評判（★）で解放した施設（const.UNLOCK_RATING。下がっても解放のまま）
         self.items = []     # 買った小物（const.ITEMS）
+        self.shark = 0      # まちかど金融（高利）の借金
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
@@ -475,6 +476,29 @@ class Game:
             return False
         self.loan += const.LOAN_UNIT
         self.funds += const.LOAN_UNIT
+        return True
+
+    # --- まちかど金融（高利）------------------------------------------
+    def bank_refuses(self):
+        """銀行がもう貸さない（上限まで借りている）。"""
+        return self.loan + const.LOAN_UNIT > self.loan_limit()
+
+    def can_borrow_shark(self):
+        return self.bank_refuses() and self.shark + const.SHARK["unit"] <= const.SHARK["limit"]
+
+    def borrow_shark(self):
+        if not self.can_borrow_shark():
+            return False
+        self.shark += const.SHARK["unit"]
+        self.funds += const.SHARK["unit"]
+        return True
+
+    def repay_shark(self):
+        amount = min(const.SHARK["unit"], self.shark)
+        if amount <= 0 or amount > self.funds:
+            return False
+        self.shark -= amount
+        self.funds -= amount
         return True
 
     def repay(self):
@@ -959,6 +983,9 @@ class Game:
         principal, interest = eco.loan_payment(self.loan)
         self.loan -= principal
         costs["repay"] = principal + interest
+        s_principal, s_interest = eco.shark_payment(self.shark)  # まちかど金融は利息が重い
+        self.shark -= s_principal
+        costs["repay"] += s_principal + s_interest
         sales_total = sum(self.sales.values())
         self.funds -= sum(costs.values())
         costs["repair"] += self.month_repairs  # 今月の修理・修繕（払ったときに引いてある）も決算に出す
@@ -1098,7 +1125,7 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items")
+                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -1302,6 +1329,8 @@ class Game:
         if not all(k in const.UNLOCK_RATING for k in game.unlocked):
             return None
         if not all(k in const.ITEMS for k in game.items) or len(set(game.items)) != len(game.items):
+            return None
+        if type(game.shark) is not int or not 0 <= game.shark <= const.SHARK["limit"]:
             return None
         if not game._valid_rooms():
             return None
