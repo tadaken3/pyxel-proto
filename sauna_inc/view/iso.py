@@ -263,6 +263,24 @@ def staff(sx, sy):
     pyxel.rect(sx - 5, sy - 21, 11, 2, C["towel0"])
 
 
+def _master(sx, sy, move):
+    """熱波師。得意技でかかげる物が変わる（タオル / うちわ / 演舞の旗）。"""
+    staff(sx, sy)
+    pyxel.rect(sx - 5, sy - 21, 11, 2, C["red"])  # 赤いはちまき
+    if move == "fan":  # 大うちわ
+        pyxel.line(sx + 6, sy - 14, sx + 9, sy - 26, C["cedar0"])
+        pyxel.circ(sx + 10, sy - 29, 5, C["fire1"])
+    elif move == "show":  # 両手に旗
+        for d in (-1, 1):
+            pyxel.line(sx + 6 * d, sy - 14, sx + 8 * d, sy - 30, C["metal1"])
+            pyxel.rect(min(sx + 8 * d, sx + 8 * d + 6 * d), sy - 30, 6, 4, C["fire1" if d > 0 else "water2"])
+    elif move == "calm":  # 胸の前で静かに
+        pyxel.rect(sx - 6, sy - 14, 13, 3, C["towel0"])
+    else:  # タオル回し
+        pyxel.line(sx + 6, sy - 14, sx + 7, sy - 24, C["skin0"])
+        pyxel.rect(sx + 4, sy - 31, 10, 7, C["towel0"])
+
+
 # =========================================================================
 # 建物と部屋（変わったときだけ描き直して、絵として取っておく）
 # =========================================================================
@@ -532,6 +550,8 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
         iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C[top], C[left], C[right], C[edge])
     _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
     _warm_extras(iso, st, fac, x0, y0, x1, y1)
+    if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss"):  # 熱波師（ストーブの前でタオルをかかげる）
+        _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _style(game, fac).get("move", "towel"))
     if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
         _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
     else:

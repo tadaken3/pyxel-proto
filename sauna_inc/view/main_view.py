@@ -218,6 +218,10 @@ class MainView:
                 self.flash(t.MSG_BUSINESS.format(name=t.BUSINESS[amount]), 90)
             elif kind == "quit":
                 self.flash(t.MSG_QUIT.format(role=t.ROLES[amount]), 120)
+            elif kind == "fans":
+                name = t.master_name(self.game.staff["aufguss"])
+                fmt = t.MSG_FANS_STAR if amount == c.FANS["star"] else t.MSG_FANS
+                self.flash(fmt.format(name=name, n=amount), 150)
             elif kind == "low_morale":
                 self.flash(t.MSG_LOW_MORALE.format(role=t.ROLES[amount]), 120)
             elif kind == "breakdown":
@@ -486,7 +490,7 @@ class MainView:
     # --- 店の絵（実際の画面の解像度）------------------------------------
     def _draw_scene(self):
         g = self.game
-        staff = g.staff["front"] is not None
+        staff = (g.staff["front"] is not None, g.staff["aufguss"] is not None)
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
         key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff,

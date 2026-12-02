@@ -437,6 +437,8 @@ class Manage:
                 self._button(b["hire"], t.BTN_HIRE)
                 continue
             self._text(ox + 44, y + 2, t.STAFF_LEVEL.format(level=s["level"]), c.YELLOW)
+            if role == "aufguss":  # 熱波師は呼び名も
+                self._text(ox + 62, y + 2, t.master_name(s)[:6], c.LBLUE)
             self._text(ox + 6, y + 14, t.STAFF_MORALE, c.GRAY)
             m = s["morale"]
             uikit.bar((ox + 40, y + 16, 50, 6), m / 100, "lime" if m >= 50 else ("gold" if m >= 30 else "red"))

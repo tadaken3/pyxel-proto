@@ -251,7 +251,8 @@ TUTORIAL_BUTTON = "研修"
 
 # --- サウナ室のこだわり（部屋のパネル）------------------------------------------
 STYLE_PARTS = {"wood": "木", "sound": "音", "light": "明かり", "aroma": "香り",
-               "depth": "深さ", "source": "水", "flow": "流れ", "chair": "イス", "view": "景色"}
+               "depth": "深さ", "source": "水", "flow": "流れ", "chair": "イス", "view": "景色",
+               "ladle": "水の量", "move": "得意技"}
 STYLE_NAMES = {
     "wood": {"sugi": "杉", "hinoki": "ヒノキ", "kelo": "ケロ"},
     "sound": {"silent": "無音", "tv": "テレビ", "bgm": "BGM"},
@@ -262,6 +263,8 @@ STYLE_NAMES = {
     "flow": {"still": "ため水", "kakenagashi": "かけ流し"},
     "chair": {"totonoi": "ととのい椅子", "infinity": "インフィニティ", "lounger": "寝ころび"},
     "view": {"none": "なし", "garden": "坪庭", "night": "街の夜景", "forest": "森"},
+    "ladle": {"normal": "ふつう", "light": "少なめ", "heavy": "多め"},
+    "move": {"towel": "タオル回し", "calm": "静かなあおぎ", "fan": "大うちわ", "show": "演舞ショー"},
 }
 STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択肢の説明）
     "sugi": "いちばん見慣れた、ふつうのサウナ", "hinoki": "やさしい香り。部屋の質が上がる",
@@ -277,7 +280,34 @@ STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択�
     "garden": "小さな坪庭。質と革新が上がる", "night": "ビルの夜景。仕事帰りが喜ぶ（東京）",
     "forest": "森の中で外気浴（山あい）",
     "depth:normal": "ふつうの深さ", "view:none": "景色なし",
+    "ladle:normal": "ふつうの量のロウリュ", "light": "やさしい蒸気。ビギナー・家族が喜ぶ",
+    "heavy": "熱い蒸気。ガチ勢は喜び、ビギナーはつらい",
+    "towel": "定番のタオル回し", "calm": "静かにあおぐ。慣れた人が喜ぶ（熱波師Lv1〜）",
+    "fan": "大うちわの熱風。サウナーが喜ぶ。革新+1（Lv2〜）",
+    "show": "音楽と演舞。ビギナーは大喜び、ガチ勢は苦手。革新+2（Lv3〜）",
 }
+# 熱波師の呼び名（雇ったときに 1 つ。パネルで変えられる）
+MASTER_NAMES = ("ゆげ丸", "アツシ", "ほむら", "かぜ姉", "しずく", "タオル番長", "ねっぱ太郎", "ミスト",
+                "あおぎ屋", "もくもく", "ひのこ", "ろうりゅ子")
+
+
+def master_name(staff):
+    """熱波師の呼び名（自分でつけた名前がなければ、雇ったときの名前）。"""
+    if not staff:
+        return ""
+    return staff.get("name") or MASTER_NAMES[staff.get("nick", 0) % len(MASTER_NAMES)]
+
+
+CARD_MASTER = "熱波師 {name}"
+CARD_MASTER_FANS = "ファン {n}人"
+CARD_MASTER_STAR = "名物熱波師！"
+CARD_MASTER_RENAME = "タップで名前を変える"
+MASTER_HINT = "盛り上がるロウリュでファン（指名客）がふえ、来店がふえる"
+CARD_MASTER_NONE = "熱波師がいない"
+CARD_MASTER_HIRE = "経営 → スタッフで雇う"
+MASTER_PROMPT = "熱波師の名前（{n}文字まで）"
+MSG_FANS = "熱波師 {name} のファンが {n} 人に！"
+MSG_FANS_STAR = "熱波師 {name} が名物に！指名客が来る（革新+2）"
 CARD_STYLE = "{part}: {now}"
 CARD_STYLE_NEXT = "→ {name} {cost}"
 MSG_STYLE_SET = "{part}を「{name}」にした！"

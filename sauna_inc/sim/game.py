@@ -73,6 +73,7 @@ class Game:
         self.unlocked = []  # 評判（★）で解放した施設（const.UNLOCK_RATING。下がっても解放のまま）
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
+        self.fans = 0.0     # 熱波師のファン（指名客の人数）
         self.styles = {}    # サウナ室のこだわり: 部屋の id（文字）→ {選び方: 選んだもの}（const.STYLES。ないものは標準）
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
@@ -236,7 +237,7 @@ class Game:
         reach = sum(weights[k] * power[k] for k in weights)  # 店を知って来たくなる人の多さ
         rate = const.ARRIVAL_PER_TICK * reach * sum(self.demand().values())
         rate *= self.stage["season"][self.season]
-        return rate * self.boost_value("arrival") * self.fame * self.pressure
+        return rate * self.boost_value("arrival") * self.fame * self.pressure * (1 + self.fans_bonus())
 
     def extra_price(self, fac):
         return fa.FACILITIES[fac.kind]["price"]
@@ -352,12 +353,27 @@ class Game:
         return {part: mine.get(part, next(iter(const.STYLES[part]))) for part in self.style_parts(room_id)}
 
     def style_spec(self, room_id, part):
-        return const.STYLES[part][self.style(room_id)[part]]
+        """選んだもののききめ。熱波師がいない・腕が足りないあいだは、標準のものとして数える。"""
+        spec = const.STYLES[part][self.style(room_id)[part]]
+        if spec.get("level", 0) > self.staff_level("aufguss"):
+            return next(iter(const.STYLES[part].values()))
+        return spec
+
+    def staff_level(self, role):
+        s = self.staff[role]
+        return s["level"] if s else 0
+
+    def style_allowed(self, part, option):
+        spec = const.STYLES[part][option]
+        return (self.location in spec.get("stages", (self.location,))  # そのステージで選べる
+                and spec.get("level", 0) <= self.staff_level("aufguss"))  # 熱波師の腕が足りる
+
+    def style_choices(self, room_id, part):
+        return [o for o in const.STYLES[part] if self.style_allowed(part, o)]
 
     def next_style(self, room_id, part):
         """選び方 part の、次の選択肢（ぐるっと回る）。"""
-        options = [o for o, spec in const.STYLES[part].items()  # そのステージで選べるものだけ
-                   if self.location in spec.get("stages", (self.location,))]
+        options = self.style_choices(room_id, part)
         now = self.style(room_id)[part]
         return options[(options.index(now) + 1) % len(options)] if now in options else options[0]
 
@@ -372,7 +388,7 @@ class Game:
         room = self.room(room_id)
         if room is None or part not in self.style_parts(room_id) or option not in const.STYLES[part]:
             return False
-        if self.location not in const.STYLES[part][option].get("stages", (self.location,)):
+        if not self.style_allowed(part, option):
             return False
         cost = self.style_cost(room_id, part, option)
         if self.funds < cost or self.style(room_id)[part] == option:
@@ -404,7 +420,35 @@ class Game:
                 points = sum(self.style_spec(room["id"], p).get("character", 0) for p in parts)
                 group = fa.FACILITIES[room["kind"]]["group"]
                 best[group] = max(best.get(group, 0), points)
-        return sum(best.values())
+        return sum(best.values()) + (2 if self.star_master() else 0)
+
+    # --- 熱波師のファン ----------------------------------------------------
+    def fans_bonus(self):
+        """ファン（指名客）による来店の上乗せ（割合）。"""
+        if not self.staff["aufguss"]:
+            return 0.0
+        return min(const.FANS["max"], self.fans / 100 * const.FANS["per"])
+
+    def star_master(self):
+        return bool(self.staff["aufguss"]) and self.fans >= const.FANS["star"]
+
+    def _update_fans(self):
+        before = self.fans
+        loyly = next((r for r in self.rooms if r["kind"] == "loyly"), None)
+        if not self.staff["aufguss"] or loyly is None:
+            self.fans = 0.0
+            return
+        move = self.style_spec(loyly["id"], "move").get("fun", 0.0)
+        f = const.FANS
+        self.fans = min(f["cap"], self.fans * (1 - f["decay"]) + f["gain"] * self.aufguss_show() * (1 + move))
+        for mark in const.FANS_MILESTONES:
+            if before < mark <= self.fans:
+                self.events.append(("fans", 0, 0, mark))
+
+    def rename_master(self, name):
+        s = self.staff["aufguss"]
+        if s:
+            s["name"] = self.clean_name(name)
 
     def style_quality(self, fac):
         """こだわり（木・深さ・水・イス・景色など）による部屋の質の上乗せ。"""
@@ -511,6 +555,9 @@ class Game:
         if self.staff[role] or cand is None:
             return False
         self.staff[role] = self._new_staff(cand["level"], cand["ask"])
+        if role == "aufguss":  # 熱波師には呼び名がつく（あとで変えられる）
+            self.staff[role].update(nick=self.rng.randrange(1000), name="")
+            self.fans = 0.0
         return True
 
     def fire(self, role):
@@ -1087,6 +1134,7 @@ class Game:
                 self.events.append(("quit", 0, 0, role))
             elif s["morale"] < 30:
                 self.events.append(("low_morale", 0, 0, role))
+        self._update_fans()
         self._refresh_candidates()
 
     # --- ライバル ------------------------------------------------------
@@ -1198,7 +1246,7 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles")
+                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -1410,8 +1458,9 @@ class Game:
                      for k, v in game.styles.items())
         except AttributeError:
             ok = False
-        if not ok:
+        if not ok or type(game.fans) not in (int, float) or not 0 <= game.fans <= const.FANS["cap"]:
             return None
+        game.fans = float(game.fans)
         if not game._valid_rooms():
             return None
         if set(game.staff) != set(const.STAFF_ROLES) or set(game.sales) != set(SALES_KEYS):

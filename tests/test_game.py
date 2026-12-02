@@ -1732,3 +1732,42 @@ def test_styles_raise_quality_character_and_survive_save():
     assert g.style_quality(fac) == pytest.approx(0.09)
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.style(wid) == {"depth": "normal", "source": "well", "flow": "kakenagashi"}
+
+
+# --- ロウリュの流儀と熱波師のファン -------------------------------------------
+def _with_loyly(level=3):
+    g = G(1)
+    g.funds += 100_000_000
+    built = next(g.build("loyly", 0, x, side, 4, 2) for side in ("up", "down") for x in range(40)
+                 if g.can_place("loyly", 0, x, side, 4, 2))
+    g.candidates["aufguss"] = {"level": level, "ask": 1500}
+    assert g.hire("aufguss")
+    return g, built
+
+
+def test_aufguss_moves_need_master_level():
+    g, lid = _with_loyly(level=1)
+    assert g.style_choices(lid, "move") == ["towel", "calm"]       # Lv1 では大うちわ・ショーはまだ
+    assert not g.set_style(lid, "move", "show")
+    g.staff["aufguss"]["level"] = 3
+    assert g.set_style(lid, "move", "show")
+    gain, pain, fun = g.style_reaction(lid, _Guest(0, "family"))
+    assert gain > 0 and fun >= 0.8
+    g.fire("aufguss")                                               # 熱波師がいなければ効かない
+    assert g.style_spec(lid, "move") == const.STYLES["move"]["towel"]
+
+
+def test_master_fans_grow_and_bring_guests():
+    g, lid = _with_loyly(level=3)
+    base = g.arrival_rate() / (1 + g.fans_bonus())
+    for _ in range(24):
+        g._update_fans()
+    assert g.fans > const.FANS["star"] and g.star_master()
+    assert g.fans_bonus() > 0 and g.arrival_rate() > base
+    assert any(e[0] == "fans" and e[3] == const.FANS["star"] for e in g.events)
+    g.rename_master("ゆげ太郎")
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.fans == g.fans and back.staff["aufguss"]["name"] == "ゆげ太郎"
+    g.fire("aufguss")
+    g._update_fans()
+    assert g.fans == 0 and not g.star_master()

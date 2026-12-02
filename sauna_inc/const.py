@@ -198,6 +198,16 @@ STYLES = {
     "aroma": {"none": dict(cost=0),
               "birch": dict(cost=200_000, fun=0.4, like=("sauner",), gain=2, character=1),
               "mint": dict(cost=200_000, fun=0.3, like=("skill0", "family"), gain=2)},
+    # ロウリュの流儀（熱波師がいるときだけ。level: 熱波師のレベルがこれ以上で選べる）
+    "ladle": {"normal": dict(cost=0),
+              "light": dict(cost=0, level=1, like=("skill0", "family"), gain=3),
+              "heavy": dict(cost=100_000, level=1, quality=0.06, like=("skill2",), gain=4,
+                            dislike=("skill0",), pain=4)},
+    "move": {"towel": dict(cost=0, fun=0.2),
+             "calm": dict(cost=0, level=1, like=("skill2", "skill1"), gain=3),
+             "fan": dict(cost=300_000, level=2, fun=0.5, like=("sauner",), gain=3, character=1),
+             "show": dict(cost=800_000, level=3, fun=0.8, like=("skill0", "family", "bather"), gain=4,
+                          dislike=("skill2",), pain=3, character=2)},
     # 水風呂
     "depth": {"normal": dict(cost=0),
               "deep": dict(cost=1_500_000, quality=0.05, like=("skill2",), gain=3),
@@ -216,13 +226,17 @@ STYLES = {
              "forest": dict(cost=800_000, quality=0.05, character=1, stages=("mountain",))},
 }
 STYLE_SETS = {  # 部屋の種類 → こだわれる選び方
-    "sauna": ("wood", "sound", "light", "aroma"), "loyly": ("wood", "sound", "light", "aroma"),
+    "sauna": ("wood", "sound", "light", "aroma"), "loyly": ("wood", "sound", "light", "aroma", "ladle", "move"),
     "water": ("depth", "source", "flow"), "single": ("depth", "source", "flow"),
     "rest": ("chair", "view"),
 }
 STYLE_PARTS = tuple(STYLES)
 STYLE_ROOMS = tuple(STYLE_SETS)
 STYLE_AREA = ("wood", "depth", "chair")  # 広さに比例する費用
+# 熱波師のファン（指名客）: 毎月 gain × 盛り上がり × (1 + 技の楽しさ) 人ふえ、decay の割合へる。
+# 100 人で来店 +per、上限 max。star 人をこえると「名物熱波師」（審査の革新 +2）。熱波師がやめるとファンもいなくなる
+FANS = dict(gain=60, decay=0.15, per=0.01, max=0.12, star=300, cap=2000)
+FANS_MILESTONES = (100, 300, 1000)
 
 # 小物（備品）: その部屋の種類を建てていると買える。1 つ買えば、同じ種類の部屋ぜんぶに効く
 #   quality: その部屋の質 / hosp・fun・place: 審査の観点に点（20 点満点）/ meal: 料理の質
