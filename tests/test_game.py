@@ -1498,3 +1498,28 @@ def test_tutorial_steps_advance_on_the_asked_action():
     assert tut.done and not tut.pausing
     for key in tv.KEYS:
         assert len(text_ja.TUTORIAL[key]) == 2
+
+
+def test_archive_keeps_one_entry_per_store_and_rebuilds_its_look():
+    from sim import archive
+    g = rich(1, "mountain")
+    tent = add(g, "tent", side="down")
+    g.rename("森の湯")
+    e = archive.entry(g)
+    assert e["name"] == "森の湯" and e["stage"] == "mountain" and not e["closed"]
+    items = archive.merge([], e)
+    g.month = 30
+    items = archive.merge(items, archive.entry(g))          # 同じお店は書き直す
+    assert len(items) == 1 and items[0]["year"] == g.year
+    other = G(2, "tokyo")
+    items = archive.merge(items, archive.entry(other))
+    assert [i["id"] for i in items] == [other.store_id, g.store_id]  # 新しいものが先頭
+    items = archive.close(items, g.store_id)
+    assert items[1]["closed"]
+    back = archive.rebuild(json.loads(json.dumps(items[1])))
+    assert back is not None and back.width == g.width and back.room(tent)["kind"] == "tent"
+    assert archive.rebuild({"stage": "nowhere"}) is None
+    many = items
+    for k in range(archive.MAX_ENTRIES + 5):
+        many = archive.merge(many, dict(items[0], id=f"x{k}"))
+    assert len(many) == archive.MAX_ENTRIES

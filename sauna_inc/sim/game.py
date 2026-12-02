@@ -68,6 +68,8 @@ class Game:
         self.manners = const.START_MANNERS    # 店内の客のマナー（0〜100）
         self.brand = dict(const.START_BRAND, **loc.STAGES.get(location, {}).get("brand", {}))  # 店名とロゴ
         self.shop_name = ""  # 自分で入力したお店の名前（空なら brand の店名の前・後を使う）
+        # お店ごとの印（思い出の一覧で同じお店をまとめる）。sim の乱数は使わない（同じ種なら同じ印）
+        self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
         self.goods_sold = 0      # 今月売れたグッズ（ドリンクを除く。SNS の話題用）
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
@@ -970,7 +972,7 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width", "shop_name")
+                 "lot_width", "shop_name", "store_id")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -1164,6 +1166,8 @@ class Game:
         if not 0 < game.lot_width <= game.stage["width"]:
             return None
         if game.clean_name(game.shop_name) != game.shop_name:
+            return None
+        if not (isinstance(game.store_id, str) and 0 < len(game.store_id) <= 16):
             return None
         if not game._valid_rooms():
             return None

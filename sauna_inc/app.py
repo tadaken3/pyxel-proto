@@ -9,7 +9,9 @@ import text_ja as t
 from sim.game import Game
 from view import gfx, palette
 from view.main_view import MainView
+from sim import archive
 from view.licenses import Licenses
+from view.memories import Memories
 from view.naming import Naming
 from view.select import Select
 from view.title import Title
@@ -30,6 +32,7 @@ class App:
         self.font = gfx.UIFont(pyxel.Font("assets/umplus_j12r.bdf"))
         self.small = pyxel.Font("assets/umplus_j10r.bdf")
         self.meta = plat.load_meta()
+        self.archive = plat.load_archive()  # 思い出: これまでに開いたお店の記録
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
         self.game = None
         self.scene = None  # Title / Select / MainView のどれか
@@ -102,9 +105,14 @@ class App:
             choice = scene.tap(ux, uy) if tapped else None
             if choice == "licenses":
                 self.scene = Licenses(self.ui_w, self.font, self.small)
+            elif choice == "memories":
+                self.scene = Memories(self.ui_w, self.w, self.font, self.small, self.archive)
             elif choice == "continue":
                 self._play(self._saved_game())
-            elif choice == "new":
+            elif choice == "new":  # いまのお店は閉店して、思い出に残す
+                old = self._saved_game()
+                if old is not None:
+                    self._record(old, closed=True)
                 plat.clear_save()
                 self._show_select()
         elif isinstance(scene, Select):
@@ -112,6 +120,9 @@ class App:
             if location:  # 開店の前に、お店の名前を決める
                 audio.play("ok")
                 self.scene = Naming(self.ui_w, self.font, Game(location=location))
+        elif isinstance(scene, Memories):
+            if tapped and scene.tap(ux, uy):
+                self._show_title()
         elif isinstance(scene, Licenses):
             scene.hold(pyxel.btn(pyxel.MOUSE_BUTTON_LEFT), py)
             if tapped and scene.tap(ux, uy):  # 閉じたら、もとの画面へ
@@ -124,6 +135,7 @@ class App:
                 audio.play("ok")
                 self._play(scene.game, new=True)
                 plat.save(self.game.to_dict())
+                self._record(self.game)
         else:
             self._update_play(tapped, px, py)
 
@@ -161,10 +173,19 @@ class App:
             self._note_awards(game)
             if month_changed:
                 plat.save(game.to_dict())
+                self._record(game)  # 思い出も毎月書き直す
                 if game.bankrupt:
                     view.show_game_over()
                     audio.play("over")
                     break
+
+    def _record(self, game, closed=False):
+        """思い出（これまでのお店の記録）に、このお店をいまの姿で残す。"""
+        try:
+            self.archive = archive.merge(self.archive, archive.entry(game, closed))
+        except Exception:  # 記録に失敗しても、遊びは止めない
+            return
+        plat.save_archive(self.archive)
 
     def _note_awards(self, game):
         """ムシュランでハットか部門賞を取ったら、そのステージを「受賞した」として残す（次のステージが開く）。"""

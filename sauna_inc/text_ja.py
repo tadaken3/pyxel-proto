@@ -232,6 +232,22 @@ TUTORIAL_SKIP = "やめる"
 TUTORIAL_END = "はじめる"
 TUTORIAL_BUTTON = "研修"
 
+# --- 思い出（これまでのお店）----------------------------------------------------
+MEMORIES_BUTTON = "思い出"
+MEMORIES_TITLE = "思い出のサウナ"
+MEMORIES_EMPTY = "まだ思い出はありません。お店をひらこう"
+MEMORIES_CLOSE = "とじる"
+MEMORIES_OPEN = "営業中"
+MEMORIES_CLOSED = "閉店"
+MEMORIES_BANKRUPT = "閉店（資金が尽きた）"
+MEMORIES_WHERE = "{stage}・{year}年目 {season}"
+MEMORIES_RANK = "ムシュラン 全国{rank}位"
+MEMORIES_NO_RANK = "ムシュラン 発表まだ"
+MEMORIES_SELECTED = "今行くべき11施設に選出"
+MEMORIES_HATS = "ハット {n}個・部門賞 {a}"
+MEMORIES_FUNDS = "資金 {funds}"
+MEMORIES_PAGE = "{i} / {n}"
+
 # --- ライセンス -------------------------------------------------------------
 LICENSES_TITLE = "ライセンス"
 LICENSES_CLOSE = "とじる"

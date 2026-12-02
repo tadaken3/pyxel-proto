@@ -112,7 +112,7 @@ class Select:
                 self._center(rect, y + 64, lines[1], col)
         if self.pages > 1:
             for name, (ax, ay, aw, ah) in self._arrows().items():
-                uikit.button((ax, ay, aw, ah), "◀" if name == "prev" else "▶", self.font.font, "normal")
+                uikit.button((ax, ay, aw, ah), "<" if name == "prev" else ">", self.font.font, "normal")
         if loc.PACKS:
             uikit.button(self._restore(), t.SELECT_RESTORE, self.font.font, "normal")
         self._center(full, 132, t.SELECT_BEST.format(rank=self.best_rank), c.GRAY)

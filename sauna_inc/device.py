@@ -11,6 +11,7 @@ except ImportError:
 
 SAVE_KEY = "sauna_inc_save"
 META_KEY = "sauna_inc_meta"  # 何度遊んでも残るもの（最高順位）
+ARCHIVE_KEY = "sauna_inc_archive"  # 思い出: これまでに開いたお店の記録（sim/archive.py）
 
 
 def screen_size():
@@ -99,6 +100,15 @@ def load_meta():
 
 def save_meta(meta):
     save(meta, META_KEY)
+
+
+def load_archive():
+    data = load(ARCHIVE_KEY)
+    return [e for e in data if isinstance(e, dict)] if isinstance(data, list) else []
+
+
+def save_archive(archive):
+    save(archive, ARCHIVE_KEY)
 
 
 # --- 追加パック（有料の追加ステージ）----------------------------------
