@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """iOS のアイコンと起動画面の絵を作る（Pillow が必要）。絵を変えたいときだけ実行する。
 
-絵: 白地に黒の線画で描いた、サウナ室の断面図（アイソメトリック）。
-3 段のひな壇・石を山盛りにしたストーブ・窓つきのドア・温度計。色はストーブの火・木の座面・
-サウナハット・湯気だけ。128×128 で描いて、ドットのまま 8 倍にする。
+絵: 線画で描いた、サウナ室の断面図（アイソメトリック）と、点で書いた「THE SAUNA」。
+3 段のひな壇・石を山盛りにしたストーブ・窓つきのドア・温度計・サウナハット・ヴィヒタ・桶。
+色はストーブの火・木の座面・ハット・ヴィヒタの葉・湯気だけ。128×128 で描いて、ドットのまま 8 倍にする。
 
-使い方: python3 tools/make_ios_art.py
+使い方: python3 tools/make_ios_art.py [black|white]   （背景の色。省くと black）
 """
+
+import sys
 
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 ASSETS = Path(__file__).resolve().parent.parent / "ios/App/App/Assets.xcassets"
-INK, PAPER, LINE2 = "#1b1b1f", "#ffffff", "#c9c9cf"   # 線 / 紙 / 細い線（板目）
+THEMES = {  # 線 / 紙（背景と面） / 細い線（板目）
+    "black": ("#f2efe8", "#141417", "#3c3c45"),
+    "white": ("#1b1b1f", "#ffffff", "#c9c9cf"),
+}
+INK, PAPER, LINE2 = THEMES["black"]
+LEAF = ("#2f6a47", "#4a8f52", "#7cc06a")             # ヴィヒタの葉
 FIRE, GLOW = "#e0522b", "#ff9a3c"                    # 温度計・ストーブの火
 WOOD, FELT, FELT2, STEAM = "#f3c78e", "#dcc296", "#b89a6c", "#9aa3ad"
 N = 128                                              # 描く大きさ
@@ -29,21 +36,21 @@ class Pen:
     def p(self, x, y, z=0):
         return (self.ox + (x - y) * TW, self.oy + (x + y) * TH - z * ZH)
 
-    def poly(self, pts, fill=PAPER, w=1):
-        self.d.polygon([self.p(*q) for q in pts], fill=fill, outline=INK, width=w)
+    def poly(self, pts, fill=None, w=1):
+        self.d.polygon([self.p(*q) for q in pts], fill=fill or PAPER, outline=INK, width=w)
 
-    def line(self, a, b, col=INK, w=1):
-        self.d.line([self.p(*a), self.p(*b)], fill=col, width=w)
+    def line(self, a, b, col=None, w=1):
+        self.d.line([self.p(*a), self.p(*b)], fill=col or INK, width=w)
 
-    def box(self, x0, y0, z0, x1, y1, z1, top=PAPER, w=1):
+    def box(self, x0, y0, z0, x1, y1, z1, top=None, w=1):
         """見える 3 面（手前左・手前右・上）。"""
-        self.poly(((x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)), PAPER, w)
-        self.poly(((x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)), PAPER, w)
+        self.poly(((x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)), None, w)
+        self.poly(((x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)), None, w)
         self.poly(((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)), top, w)
 
-    def ellipse_at(self, x, y, z, rx, ry, fill=PAPER):
+    def ellipse_at(self, x, y, z, rx, ry, fill=None):
         cx, cy = self.p(x, y, z)
-        self.d.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=fill, outline=INK)
+        self.d.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=fill or PAPER, outline=INK)
         return cx, cy
 
 
@@ -92,19 +99,49 @@ def props(pen):
     cx, cy = pen.p(7.4, 1.0, 4.2)
     pen.d.ellipse((cx - 8, cy - 4, cx + 8, cy + 1), fill=FELT2, outline=INK)   # つば
     pen.d.ellipse((cx - 5, cy - 9, cx + 5, cy - 1), fill=FELT, outline=INK)    # ハット
+    vx, vy = pen.p(6.6, 2.9, 2.8)                                                  # まん中の段にヴィヒタ
+    pen.d.line((vx + 4, vy - 1, vx + 11, vy + 3), fill="#8a4f26", width=2)        # 柄
+    for i, (dx, dy) in enumerate(((-5, -3), (-1, -5), (-4, 0), (1, -2), (-7, -1), (2, -5), (-2, 1))):
+        pen.d.ellipse((vx + dx - 2, vy + dy - 2, vx + dx + 3, vy + dy + 2), fill=LEAF[i % 3])
     bx, by = pen.p(3.0, 6.4, 0)
     pen.d.rectangle((bx - 5, by - 7, bx + 5, by), fill=WOOD, outline=INK)      # 桶
     pen.d.ellipse((bx - 5, by - 9, bx + 5, by - 5), fill=PAPER, outline=INK)
     pen.d.line((bx + 2, by - 8, bx + 8, by - 15), fill=INK, width=1)           # ひしゃく
 
 
+DOTS = {  # 5×7 のドット文字
+    "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
+    "H": ("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
+    "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
+    "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
+    "A": ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
+    "U": ("10001", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "N": ("10001", "11001", "10101", "10011", "10001", "10001", "10001"),
+    " ": ("000",) * 7,
+}
+
+
+def dot_title(draw, text, y, size=N, step=2):
+    """点で書いた文字（1 点 = 1 ドット、step ドットおき）を、横の真ん中に。"""
+    width = sum((len(DOTS[ch][0]) + 1) * step for ch in text) - step
+    x = (size - width) // 2
+    for ch in text:
+        rows = DOTS[ch]
+        for r, row in enumerate(rows):
+            for k, bit in enumerate(row):
+                if bit == "1":
+                    draw.point((x + k * step, y + r * step), INK)
+        x += (len(rows[0]) + 1) * step
+
+
 def art(size=N):
     image = Image.new("RGB", (size, size), PAPER)
-    pen = Pen(image, size // 2, size // 2 - 18)
+    pen = Pen(image, size // 2, size // 2 - 23)
     room(pen)
     stove(pen)
     benches(pen)
     props(pen)
+    dot_title(pen.d, "THE SAUNA", size - 15, size)
     return image
 
 
@@ -121,5 +158,6 @@ def splash():
 
 
 if __name__ == "__main__":
+    INK, PAPER, LINE2 = THEMES[sys.argv[1] if len(sys.argv) > 1 else "black"]
     icon()
     splash()
