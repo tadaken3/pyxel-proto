@@ -575,7 +575,7 @@ MSG_ORDERED = "{name}を発注した！"
 RIVALS = {
     "saunaz": "渋谷SAUNAZ", "shuren": "サウナ修練場", "kaishin": "改新湯",
     "ozeki": "サウナ大関", "kashiya": "KASHIYA サウナ",
-    "tent": "森のテントサウナ", "akamatsu": "薪小屋 あかまつ",
+    "hotaru": "月野温泉 ホタルの湯", "yujiba": "The YUJIBA 竹川館", "tabijitaku": "タビジタクサウナ",
 }
 RIVAL_TAGS = {  # ライバルの特徴（比べ合いの画面の下に出す）
     "saunaz": "個性のちがうサウナ室がずらり。音と光の演出",
@@ -583,8 +583,9 @@ RIVAL_TAGS = {  # ライバルの特徴（比べ合いの画面の下に出す�
     "kaishin": "壁画のデザイナーズ銭湯。軟水の水風呂",
     "ozeki": "相撲がテーマの大きなサウナ。熱とにぎわい",
     "kashiya": "菓子屋の横丁のそばの、小さなデザインサウナ",
-    "tent": "湖畔の森のテントサウナ。湖に飛びこめる",
-    "akamatsu": "薪ストーブ1台の丸太小屋。予約制",
+    "hotaru": "森の中のかけ流しの温泉。露天と食事",
+    "yujiba": "古い旅館を直した湯治場。泊まってととのう",
+    "tabijitaku": "宿の小さなサウナ。湧き水の水風呂が自慢",
 }
 RIVAL_NEWS = {
     "renew": "{name}が設備を新しくした",

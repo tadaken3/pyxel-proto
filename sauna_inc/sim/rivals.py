@@ -21,8 +21,10 @@ RIVALS = {
         dict(key="kashiya", scores=(13, 13, 15, 6, 10, 11, 14, 11, 16, 12), grow="place"),  # 菓子屋の横丁のそばの、小さなデザインサウナ
     ),
     "mountain": (
-        dict(key="tent", scores=(13, 15, 18, 6, 10, 13, 16, 14, 14, 14), grow="rest"),      # 湖畔・森の外気浴、予約制
-        dict(key="akamatsu", scores=(18, 13, 13, 5, 12, 11, 15, 12, 15, 16), grow="heat"),  # 薪ストーブ 1 台の小さな小屋
+        # 山あい（長野のイメージ）。名前は実在の店のもじり
+        dict(key="hotaru", scores=(11, 13, 16, 18, 13, 11, 15, 9, 17, 9), grow="bath"),     # 森の中のかけ流しの温泉。露天と食事
+        dict(key="yujiba", scores=(15, 14, 15, 13, 12, 10, 14, 11, 15, 13), grow="rest"),   # 古い旅館を直した湯治場。泊まってととのう
+        dict(key="tabijitaku", scores=(15, 17, 13, 5, 9, 10, 15, 12, 13, 12), grow="cold"), # 宿の小さなサウナ。湧き水の水風呂
     ),
 }
 ACTIONS = ("renew", "event", "branch", "poach")
