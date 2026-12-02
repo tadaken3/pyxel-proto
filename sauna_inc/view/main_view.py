@@ -44,6 +44,8 @@ class MainView:
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
+        self.zoom_free = None         # ピンチで決めた拡大（段階の間の値）。None なら段階どおり
+        self.pinching = None          # ピンチ中: (何回目か, 始めの拡大, 始めに指の真ん中にあったお店の絵の点)
         self.drag_mode = "pan"        # なぞっているもの: pan（絵）/ strip（建てる一覧）/ ghost（建てる枠）
         self.drag_ghost = None
         self.center = None            # 画面の真ん中に見せる、お店の絵の点（実際の px）。None なら建物の真ん中
@@ -382,7 +384,29 @@ class MainView:
 
     @property
     def zoom(self):
+        if self.zoom_free is not None:
+            return self.zoom_free
         return c.ZOOMS[self.fit_index() if self.zoom_index is None else self.zoom_index]
+
+    def pinch(self, pid, scale, nx, ny):
+        """2 本指で広げる・つまむ。指の真ん中にあった点が、指の真ん中にあり続けるように拡大する。"""
+        mx, my = nx * self.screen_w, ny * c.SCREEN_H
+        if self.pinching is None or self.pinching[0] != pid:
+            self.pinching = (pid, self.zoom, self.to_world(mx, my))
+        _, z0, (wx, wy) = self.pinching
+        z = max(c.ZOOMS[0], min(c.ZOOMS[-1], z0 * scale))
+        self.zoom_free = z
+        ax, ay = self._anchor()
+        left, top, right, bottom = self._bounds()
+        self.center = (max(left, min(right, wx - (mx - ax) / z)), max(top, min(bottom, wy - (my - ay) / z)))
+
+    def pinch_end(self):
+        """指をはなした: いちばん近い段階を「いまの段階」にする（［＋］［－］がそこから動く）。"""
+        if self.pinching is None:
+            return
+        self.pinching = None
+        z = self.zoom
+        self.zoom_index = min(range(len(c.ZOOMS)), key=lambda i: abs(c.ZOOMS[i] - z))
 
     def _focus_point(self):
         if self.center is not None:
@@ -498,6 +522,7 @@ class MainView:
         isov.draw_ghost(self.iso, m["x"], y, room["w"], room["d"], m["ok"])
 
     def change_zoom(self, step):
+        self.zoom_free = None
         i = self.fit_index() if self.zoom_index is None else self.zoom_index
         self.zoom_index = max(0, min(len(c.ZOOMS) - 1, i + step))
         if c.ZOOMS[self.zoom_index] <= 1.0:  # いちばん小さくしたら、建物の真ん中にもどす

@@ -149,6 +149,14 @@ class App:
 
         タップは離したときに、置いた点で行う。離したことを取りこぼしても、押していなければ離したとみなす。
         """
+        pinch = plat.pinch()
+        if pinch is not None:  # 2 本指: 拡大・縮小（タップ・なぞり・長押しはやめる）
+            if self.moving:
+                view.moving = None
+            self.press, self.moving, self.dragging = None, False, False
+            view.pinch(*pinch)
+            return None
+        view.pinch_end()
         down = pyxel.btn(pyxel.MOUSE_BUTTON_LEFT)
         if tapped:
             self.press, self.last, self.dragging = (px, py), (px, py), False

@@ -26,6 +26,19 @@ def screen_size():
     return max(const.CORE_W, min(const.MAX_W, width)) * k, const.SCREEN_H
 
 
+def pinch():
+    """2 本指のピンチ: (何回目のピンチか, 開き具合, 真ん中の x, y（0〜1）)。していなければ None。"""
+    if js is None:
+        return None
+    try:
+        p = js.window.saunaPinch
+        if not p.active:
+            return None
+        return int(p.id), float(p.scale), float(p.x), float(p.y)
+    except Exception:
+        return None
+
+
 def took_hidden():
     """アプリが裏に回っていたら True（1 度だけ）。index.html が立てた印を読む。"""
     if js is None:
