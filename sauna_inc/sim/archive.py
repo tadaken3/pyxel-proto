@@ -33,6 +33,7 @@ def entry(game, closed=False):
         "lot_width": game.lot_width,
         "has_2f": game.has_2f,
         "depth3": 1,
+        "look": {"theme": game.theme, "facade": game.facade, "decor": [dict(d) for d in game.decor]},
     }
 
 
@@ -66,6 +67,13 @@ def rebuild(item):
         game.has_2f = bool(item["has_2f"])
         game.brand.update({k: int(v) for k, v in item["brand"].items() if k in game.brand})
         game.shop_name = str(item.get("shop_name", ""))
+        import const
+        look = item.get("look") or {}
+        game.theme = look.get("theme", "standard") if look.get("theme") in const.THEMES else "standard"
+        game.facade = look.get("facade", "standard") if look.get("facade") in const.FACADES else "standard"
+        game.decor = [dict(d) for d in look.get("decor", []) if isinstance(d, dict)]
+        if not game._valid_decor():
+            game.decor = []
         if not game._valid_rooms():
             return None
         game._reset_runtime()

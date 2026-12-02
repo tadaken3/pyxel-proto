@@ -48,6 +48,38 @@ PLACE_SIZE = "幅{w}マス 定員{n}"
 BTN_BUILD = "たてる"
 BTN_BACK = "もどる"
 BTN_FIT = "ぴったり"
+BTN_PUT = "おく"
+# 見た目のこだわり（テーマ・外観・飾り）: (名前, 説明)
+THEME_NAMES = {
+    "standard": ("ふつう", "いちばんシンプル"),
+    "wa": ("和モダン", "ヒノキ・坪庭の店に合う"),
+    "nordic": ("北欧", "ケロ材・白樺の店に合う"),
+    "retro": ("昭和レトロ", "内湯のある店に合う"),
+    "industrial": ("インダストリアル", "東京・BGMの店に合う"),
+    "cabin": ("森の小屋", "山あい・テントに合う"),
+}
+FACADE_NAMES = {
+    "standard": ("ふつう", "シンプルな入口"),
+    "sento": ("銭湯の破風", "地方都市に合う"),
+    "glass": ("ガラス張り", "東京に合う"),
+    "lattice": ("木の格子", "山あい・地方都市に合う"),
+    "neon": ("ネオン看板", "東京に合う"),
+}
+DECOR_NAMES = {
+    "plant": ("観葉植物", "場 +0.5"), "bench": ("ベンチ", "場 +0.5"),
+    "lantern": ("ちょうちん", "場 +0.6。夜に灯る"), "jar": ("水がめ", "場 +0.6"),
+    "hats": ("ハットの棚", "場 +0.5"), "nobori": ("のぼり", "場 +0.4"),
+}
+LOOK_LABEL = {"theme": "内装", "facade": "外観"}
+LOOK_CHANGE = "かえる"
+LOOK_NOW = "いまの"
+LOOK_MATCH = "店に合う！ 場+"
+LOOK_PLAIN = "場 +1"
+DECOR_PLACE = "1列に置く飾り"
+DECOR_REMOVE = "片づける"
+MSG_LOOK_SET = "「{name}」にした！"
+MSG_DECOR_REMOVED = "飾りを片づけた"
+MSG_DECOR_HINT = "スキマに置いて「おく」"
 BTN_BUILD_MODE = "建てる"
 MSG_NO_SPACE = "空きがない。建物の右を増築しよう"
 MSG_CANT_PLACE = "ここには置けません"

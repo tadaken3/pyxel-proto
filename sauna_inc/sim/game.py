@@ -74,6 +74,9 @@ class Game:
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
+        self.theme = "standard"   # 内装のテーマ（const.THEMES）
+        self.facade = "standard"  # 外観（const.FACADES）
+        self.decor = []           # 飾り [{"kind", "floor", "x", "side"}]（1 列）
         self.styles = {}    # サウナ室のこだわり: 部屋の id（文字）→ {選び方: 選んだもの}（const.STYLES。ないものは標準）
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
@@ -237,7 +240,8 @@ class Game:
         reach = sum(weights[k] * power[k] for k in weights)  # 店を知って来たくなる人の多さ
         rate = const.ARRIVAL_PER_TICK * reach * sum(self.demand().values())
         rate *= self.stage["season"][self.season]
-        return rate * self.boost_value("arrival") * self.fame * self.pressure * (1 + self.fans_bonus())
+        rate *= self.boost_value("arrival") * self.fame * self.pressure * (1 + self.fans_bonus())
+        return rate * (const.FACADE_POINTS["arrival"] if self.facade_matches() else 1.0)
 
     def extra_price(self, fac):
         return fa.FACILITIES[fac.kind]["price"]
@@ -647,20 +651,24 @@ class Game:
         return bottom - d if side == "up" else top
 
     def can_place(self, kind, floor, x, side, w, d, ignore=None):
-        """その位置・大きさで置けるか（はみ出し・重なり・大きさの決まり・階）。"""
-        (min_w, min_d), (max_w, max_d), _ = fa.size_limits(kind)
+        """その位置・大きさで置けるか（はみ出し・重なり・大きさの決まり・階）。kind が "decor" なら飾り（1 列）。"""
+        (min_w, min_d), (max_w, max_d), _ = ((1, const.ROOM_D), (1, const.ROOM_D), None) if kind == "decor" \
+            else fa.size_limits(kind)
         top, bottom = const.ZONES[side]
         if not (min_w <= w <= max_w and min_d <= d <= max_d and d <= bottom - top):
             return False
         if x < 0 or x + w > self.width or not 0 <= floor < (2 if self.has_2f else 1):
             return False
-        if fa.outdoor_only(kind) and not loc.outdoor(self.location, floor, side):
+        if kind != "decor" and fa.outdoor_only(kind) and not loc.outdoor(self.location, floor, side):
             return False  # テントサウナは屋外だけ
         y = self.place_y(side, d)
         for r in self.rooms:
             if r["id"] == ignore or r["floor"] != floor:
                 continue
             if x < r["x"] + r["w"] and r["x"] < x + w and y < r["y"] + r["d"] and r["y"] < y + d:
+                return False
+        for dec in getattr(self, "decor", ()):  # 飾りのある列
+            if dec["floor"] == floor and dec["side"] == side and x <= dec["x"] < x + w:
                 return False
         return True
 
@@ -692,8 +700,9 @@ class Game:
         return True
 
     def item_points(self, aspect):
-        """買った小物による、審査の観点の点（hosp / fun / place）。"""
-        return sum(const.ITEMS[k].get(aspect, 0.0) for k in self.items if set(const.ITEMS[k]["rooms"]) & set(self.kinds))
+        """買った小物による、審査の観点の点（hosp / fun / place）。場には見た目（テーマ・外観・飾り）も入る。"""
+        look = self.look_points() if aspect == "place" else 0.0
+        return look + sum(const.ITEMS[k].get(aspect, 0.0) for k in self.items if set(const.ITEMS[k]["rooms"]) & set(self.kinds))
 
     def _apply_items(self):
         """小物による部屋の質の上乗せを、施設に写す。"""
@@ -702,6 +711,88 @@ class Game:
         for key in self.items:
             for kind in const.ITEMS[key]["rooms"]:
                 bonus[kind] = bonus.get(kind, 0.0) + const.ITEMS[key].get("quality", 0.0)
+
+    # --- 見た目のこだわり（テーマ・外観・飾り）----------------------------
+    def theme_cost(self, theme):
+        spec = const.THEMES[theme]
+        return spec["cost"] + spec["per_col"] * self.width if theme != self.theme else None
+
+    def set_theme(self, theme):
+        cost = self.theme_cost(theme) if theme in const.THEMES else None
+        if cost is None or self.funds < cost:
+            return False
+        self.funds -= cost
+        self.month_repairs += cost
+        self.theme = theme
+        return True
+
+    def theme_matches(self):
+        return self.theme_matches_option(self.theme)
+
+    def theme_matches_option(self, theme):
+        """そのテーマが店に合っているか（こだわりや施設・ステージとそろっている）。"""
+        styles = [self.style(r["id"]) for r in self.rooms if self.style_parts(r["id"])]
+        picked = {(p, o) for st in styles for p, o in st.items()}
+        return {
+            "wa": bool(picked & {("wood", "hinoki"), ("view", "garden")}),
+            "nordic": bool(picked & {("wood", "kelo"), ("aroma", "birch")}),
+            "retro": "bath" in self.kinds,
+            "industrial": self.location == "tokyo" or ("sound", "bgm") in picked,
+            "cabin": self.location == "mountain" or "tent" in self.kinds,
+        }.get(theme, False)
+
+    def facade_cost(self, facade):
+        return const.FACADES[facade]["cost"] if facade != self.facade else None
+
+    def set_facade(self, facade):
+        cost = self.facade_cost(facade) if facade in const.FACADES else None
+        if cost is None or self.funds < cost:
+            return False
+        self.funds -= cost
+        self.month_repairs += cost
+        self.facade = facade
+        return True
+
+    def facade_matches(self):
+        return self.location in const.FACADES[self.facade]["stages"]
+
+    def look_points(self):
+        """見た目による「場」の点: テーマ・外観・飾り。"""
+        points = 0.0
+        if self.theme != "standard":
+            points += const.THEME_POINTS["match" if self.theme_matches() else "plain"]
+        if self.facade != "standard":
+            points += const.FACADE_POINTS["match" if self.facade_matches() else "plain"]
+        decor = sum(const.DECOR[d["kind"]]["place"] for d in self.decor)
+        return points + min(const.DECOR_MAX, decor)
+
+    def look_character(self):
+        return const.THEME_POINTS["character"] if self.theme != "standard" and self.theme_matches() else 0
+
+    def decor_at(self, floor, cx, cy):
+        for i, d in enumerate(self.decor):
+            top, bottom = const.ZONES[d["side"]]
+            if d["floor"] == floor and d["x"] == cx and top <= cy < bottom:
+                return i
+        return None
+
+    def can_decorate(self, floor, x, side):
+        return self.can_place("decor", floor, x, side, 1, const.ROOM_D)
+
+    def add_decor(self, kind, floor, x, side):
+        spec = const.DECOR.get(kind)
+        if spec is None or self.funds < spec["cost"] or not self.can_decorate(floor, x, side):
+            return False
+        self.funds -= spec["cost"]
+        self.month_repairs += spec["cost"]
+        self.decor.append({"kind": kind, "floor": floor, "x": x, "side": side})
+        return True
+
+    def remove_decor(self, index):
+        if not 0 <= index < len(self.decor):
+            return False
+        self.decor.pop(index)
+        return True
 
     def buildable(self, kind):
         """このステージで建てられる種類か（テントサウナは屋外のあるステージだけ。評判で解放するものは解放後）。"""
@@ -1246,7 +1337,8 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans")
+                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
+                 "theme", "facade", "decor")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -1366,6 +1458,24 @@ class Game:
             r.setdefault("temp", sauna_temp if warm else None)
             r.setdefault("wear", 0.0)
 
+    def _valid_decor(self):
+        try:
+            seen = set()
+            for d in self.decor:
+                if set(d) != {"kind", "floor", "x", "side"} or d["kind"] not in const.DECOR or d["side"] not in const.ZONES:
+                    return False
+                key = (d["floor"], d["x"], d["side"])
+                if key in seen or type(d["x"]) is not int or not 0 <= d["x"] < self.width:
+                    return False
+                seen.add(key)
+                y = self.place_y(d["side"], const.ROOM_D)
+                if any(r["floor"] == d["floor"] and r["x"] <= d["x"] < r["x"] + r["w"] and r["y"] == y
+                       for r in self.rooms):
+                    return False
+        except (TypeError, KeyError):
+            return False
+        return True
+
     def _valid_rooms(self):
         try:
             ids = [r["id"] for r in self.rooms]
@@ -1475,6 +1585,8 @@ class Game:
         if not ok or type(game.fans) not in (int, float) or not 0 <= game.fans <= const.FANS["cap"]:
             return None
         game.fans = float(game.fans)
+        if game.theme not in const.THEMES or game.facade not in const.FACADES or not game._valid_decor():
+            return None
         if not game._valid_rooms():
             return None
         if set(game.staff) != set(const.STAFF_ROLES) or set(game.sales) != set(SALES_KEYS):

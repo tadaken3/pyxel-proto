@@ -31,6 +31,8 @@ TOAST_FRAMES = 75
 GOAL_SWITCH_FRAMES = 90  # 操作バーで「業態と順位」と「いまの目標」を切り替える間隔
 
 
+WORLD_KEY = 0  # お店の絵のすき間（背景を見せるところ）の色の番号。お店の絵では使わない
+
 class MainView:
     def __init__(self, game, screen_w, font, small_font):
         self.game = game
@@ -41,6 +43,7 @@ class MainView:
         self.share_pending = False    # 次に描くときに、シェアの画像を作る
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
+        self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
         self.drag_mode = "pan"        # なぞっているもの: pan（絵）/ strip（建てる一覧）/ ghost（建てる枠）
         self.drag_ghost = None
         self.center = None            # 画面の真ん中に見せる、お店の絵の点（実際の px）。None なら建物の真ん中
@@ -327,6 +330,7 @@ class MainView:
                                 t.EXTEND_SIGN.format(cost=t.yen(self.game.extend_cost())), self.small)
         isov.steam(self.iso, self.game, self.floor)
         self._draw_guests()
+        isov.scenery(self.iso, self.game, self.floor)
         self._draw_broken()
         self._draw_popups()
         if self.selected is not None and self.panel.room_id == self.selected:
@@ -360,7 +364,8 @@ class MainView:
         """建物の範囲（お店の絵の実際の px）: 左・上・右・下。cols を渡すと、左からその列数ぶんだけ。"""
         iso, gw = self.iso, min(self.game.width, cols or self.game.width)
         left, right = iso.p(0, isov.GD)[0] - 10, iso.p(gw, 0)[0] + 10
-        top, bottom = iso.p(0, 0, isov.WALL_H)[1] - 4, iso.p(gw, isov.GD)[1] + 8
+        roof = 24 if self.game.facade == "sento" else 0  # 銭湯の破風の上の看板
+        top, bottom = iso.p(0, 0, isov.WALL_H + roof)[1] - 4, iso.p(gw, isov.GD)[1] + 8
         return left, top, right, bottom
 
     def _view_area(self):
@@ -510,10 +515,12 @@ class MainView:
         self.world_img.blt(0, 0, pyxel.screen, 0, 0, W, H)
         z, (cx, cy), (ax, ay) = self.zoom, self._focus_point(), self._anchor()
         pyxel.cls(isov.C["ui4"])
+        if self.bg_img is not None:  # 背景は拡大しない（横にずらしても切れない）
+            pyxel.blt(0, 0, self.bg_img, 0, 0, W, H)
         # blt の拡大は写す範囲の真ん中が基準: 画面 = (W/2, H/2) + (絵 - (W/2, H/2)) × z + (tx, ty)
         tx = ax - W / 2 - (cx - W / 2) * z
         ty = ay - H / 2 - (cy - H / 2) * z
-        pyxel.blt(round(tx), round(ty), self.world_img, 0, 0, W, H, scale=z)
+        pyxel.blt(round(tx), round(ty), self.world_img, 0, 0, W, H, WORLD_KEY, scale=z)
 
     def _draw_zoom_buttons(self):
         b = self._zoom_buttons()
@@ -547,12 +554,19 @@ class MainView:
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
         key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff,
                tuple(sorted(g.brand.items())), winter, tuple(g.items),
-               tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())))
+               tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())),
+               self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
         if self.iso.gw != g.width:  # 増築したら、建物が画面の真ん中に来るように描き直す
             self.iso = isov.Iso(self.screen_w, gw=g.width)
             self.scene_key = None
+        bg_key = (g.location, bool(winter), self.iso.w, self.iso.ox)
+        if bg_key != self.bg_key or self.bg_img is None:  # 背景は別の絵にして、拡大せずに画面いっぱいに敷く
+            isov.background(self.iso, g.location, c.SCREEN_H, winter)
+            self.bg_img = self.bg_img or pyxel.Image(self.screen_w, c.SCREEN_H)
+            self.bg_img.blt(0, 0, pyxel.screen, 0, 0, self.screen_w, c.SCREEN_H)
+            self.bg_key = bg_key
         if key != self.scene_key or self.scene is None:
-            isov.draw_building(self.iso, g, self.floor, self.small)
+            isov.draw_building(self.iso, g, self.floor, self.small, self.panel.preview(), clear=WORLD_KEY)
             self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)
             self.scene.blt(0, 0, pyxel.screen, 0, 0, self.iso.w, c.SCREEN_H)
             self.scene_key = key
@@ -621,7 +635,11 @@ class MainView:
         cell = self._cell_at(hx, hy)
         room = g.room_at(self.floor, *cell) if cell else None
         side = self._zone_of(cell[1]) if cell else None
-        if room is not None:
+        decor = g.decor_at(self.floor, *cell) if cell else None
+        if decor is not None:  # 飾り: 片づけるパネル
+            self.selected = None
+            self.panel.open_decor(decor)
+        elif room is not None:
             self.selected = room["id"]
             self.panel.open_room(room["id"])
         elif side is not None:

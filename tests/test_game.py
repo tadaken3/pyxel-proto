@@ -1805,3 +1805,42 @@ def test_build_ghost_snaps_and_fits_the_gap():
     assert p["side"] == "down" and g.can_place("shop", 0, p["x"], "down", p["w"], p["d"])
     panel._fit()                                     # 空き（6〜11 列）いっぱいに広げる
     assert (p["x"], p["w"]) == (6, 6)
+
+
+# --- 見た目のこだわり（テーマ・外観・飾り）-------------------------------------
+def test_theme_and_facade_cost_and_add_place_points():
+    g = G(1, "mountain")
+    g.funds = 10 ** 9
+    base = g.look_points()
+    assert g.theme_cost("standard") is None                  # いまのテーマ
+    cost = g.theme_cost("cabin")
+    assert cost == const.THEMES["cabin"]["cost"] + const.THEMES["cabin"]["per_col"] * g.width
+    assert g.set_theme("cabin") and g.theme_matches()        # 山あいには森の小屋が合う
+    assert g.look_points() == base + const.THEME_POINTS["match"] and g.look_character() == 1
+    assert g.set_theme("industrial") and not g.theme_matches()
+    assert g.look_points() == base + const.THEME_POINTS["plain"] and g.look_character() == 0
+    assert g.set_facade("lattice") and g.facade_matches()
+    assert g.arrival_rate() > 0
+
+
+def test_decor_fills_one_column_and_blocks_building():
+    g = G(1, "tokyo")
+    g.funds = 10 ** 9
+    assert g.can_place("shop", 0, 9, "up", 2, const.ROOM_D)
+    assert g.add_decor("lantern", 0, 9, "up")
+    assert not g.add_decor("plant", 0, 9, "up")               # 同じ列には 1 つ
+    assert not g.add_decor("plant", 0, 7, "up")               # 部屋の上には置けない
+    assert not g.can_place("shop", 0, 9, "up", 2, const.ROOM_D)  # 飾りの列には建てられない
+    assert g.can_place("shop", 0, 10, "up", 2, const.ROOM_D)
+    assert g.decor_at(0, 9, 1) == 0 and g.decor_at(0, 9, 6) is None
+    for x in (10, 11):
+        g.add_decor("plant", 0, x, "up")
+    for x in range(6, 12):
+        g.add_decor("jar", 0, x, "down")
+    assert g.look_points() == const.DECOR_MAX                 # 飾りの点には上限
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.decor == g.decor
+    assert g.remove_decor(0) and len(g.decor) == 8
+    bad = json.loads(json.dumps(g.to_dict()))
+    bad["decor"].append({"kind": "plant", "floor": 0, "x": 0, "side": "up"})  # サウナ室の上
+    assert Game.from_dict(bad) is None

@@ -33,12 +33,14 @@ class Panel:
         self.place = None     # 建てる前の枠 {"kind", "x", "w", "d", "side"}
         self.scroll = 0       # 建てる一覧をすべらせた量（部品の px）
         self.prefer_top = None  # 建てる枠の位置からメイン画面が決める、パネルを上に出すか
+        self.look = None      # テーマ・外観をえらんでいる {"what": "theme"/"facade", "option"}（絵はためしに変わる）
+        self.decor_index = None  # タップした飾り（game.decor の何番目か）
         self.page = 0
         self.armed = None     # 1 回目のタップでえらんだカード・ボタン
 
     @property
     def is_open(self):
-        return self.room_id is not None or self.empty is not None
+        return self.room_id is not None or self.empty is not None or self.decor_index is not None
 
     def open_room(self, room_id):
         self.close()
@@ -49,8 +51,20 @@ class Panel:
         self.close()
         self.empty = (floor, cx, side)
 
+    def open_decor(self, index):
+        self.close()
+        self.decor_index = index
+
+    def preview(self):
+        """えらんでいる途中のテーマ・外観（お店の絵をためしに変える）。(theme, facade)、なければ None。"""
+        if not self.look:
+            return None
+        g = self.game
+        return (self.look["option"] if self.look["what"] == "theme" else g.theme,
+                self.look["option"] if self.look["what"] == "facade" else g.facade)
+
     def close(self):
-        self.room_id = self.empty = self.place = self.armed = None
+        self.room_id = self.empty = self.place = self.armed = self.look = self.decor_index = None
         self.page = self.scroll = 0
 
     @property
@@ -73,18 +87,21 @@ class Panel:
 
     def _can(self, p, x=None, side=None, w=None):
         x, side, w = (p["x"] if x is None else x), (side or p["side"]), (w or p["w"])
+        if p["kind"].startswith("decor:"):
+            return self.game.can_decorate(self.empty[0], x, side)
         return self.game.can_place(p["kind"], self.empty[0], x, side, w, p["d"])
 
     def _start_place(self, kind):
         """えらんだものの枠を、目安の場所にいちばん近い空きに出す。空きがなければ False。"""
         floor, cx, want = self.empty
-        w, d = fa.default_size(kind)
+        decor = kind.startswith("decor:")
+        w, d = (1, c.ROOM_D) if decor else fa.default_size(kind)
         g = self.game
         cx = g.width // 2 if cx is None else cx
         best = None
         for side in ("up", "down"):
             for x in range(g.width - w + 1):
-                if g.can_place(kind, floor, x, side, w, d):
+                if g.can_place("decor" if decor else kind, floor, x, side, w, d):
                     score = abs(x + w / 2 - cx) + (0 if side == want or want is None else 3)
                     if best is None or score < best[0]:
                         best = (score, x, side)
@@ -115,7 +132,7 @@ class Panel:
     def _snap(self, p, x):
         """1 列だけのスキマ（何も建てられない）が残るなら、となりの部屋か壁にくっつける。"""
         q = dict(p, x=x)
-        if not self._can(q):
+        if p["kind"].startswith("decor:") or not self._can(q):
             return x
         left, right = self._free_run(q)
         min_w = min(fa.size_limits(k)[0][0] for k in fa.BUILDABLE)
@@ -141,6 +158,8 @@ class Panel:
 
     def _resize(self, axis, step):
         p = self.place
+        if p["kind"].startswith("decor:"):  # 飾りは 1 列
+            return
         (min_w, _), (max_w, _), _ = fa.size_limits(p["kind"])
         nw = max(min_w, min(max_w, p["w"] + step))
         if step > 0 and not self._can(p, w=nw) and self._can(p, p["x"] - 1, w=nw):
@@ -152,6 +171,8 @@ class Panel:
     def _fit(self):
         """枠を、そこの空きいっぱいの幅にする（大きさの上限まで）。"""
         p = self.place
+        if p["kind"].startswith("decor:"):
+            return
         (min_w, _), (max_w, _), _ = fa.size_limits(p["kind"])
         left, right = self._free_run(p)
         w = max(min_w, min(max_w, right - left))
@@ -207,9 +228,10 @@ class Panel:
             floor = self.empty[0]  # テントサウナは屋外のあるところでだけ出す
             outdoor = loc.outdoor(self.game.location, floor, "down")
             g = self.game
-            return [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
+            looks = [("theme", "theme"), ("facade", "facade")] if floor == 0 else [("theme", "theme")]
+            return looks + [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
                     if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
-                    and (outdoor or not fa.outdoor_only(k))]
+                    and (outdoor or not fa.outdoor_only(k))] + [("decor", k) for k in c.DECOR_ORDER]
         room = self.game.room(self.room_id)
         kind = room["kind"]
         cards = [("info", kind)]
@@ -257,7 +279,12 @@ class Panel:
     def description(self):
         """操作バーに出す一言。"""
         if self.place:
-            return t.MSG_PLACE_HINT
+            return t.MSG_DECOR_HINT if self.place["kind"].startswith("decor:") else t.MSG_PLACE_HINT
+        if self.look:
+            names = t.THEME_NAMES if self.look["what"] == "theme" else t.FACADE_NAMES
+            return names[self.look["option"]][1]
+        if self.decor_index is not None:
+            return t.DECOR_NAMES[self.game.decor[self.decor_index]["kind"]][1]
         if self.armed and self.armed[0] in ("build", "info"):
             return t.FACILITIES[self.armed[1]][1]
         if self.armed and self.armed[0].startswith("item:"):
@@ -279,6 +306,12 @@ class Panel:
             return False
         if self.place:
             self._tap_place(px, py)
+            return True
+        if self.look:
+            self._tap_look(px, py)
+            return True
+        if self.decor_index is not None:
+            self._tap_decor(px, py)
             return True
         if self.picking():
             return self._tap_pick(px, py)
@@ -311,6 +344,59 @@ class Panel:
                 break
         return True
 
+    def _look_options(self):
+        table = c.THEMES if self.look["what"] == "theme" else c.FACADES
+        return list(table)
+
+    def _look_cost(self):
+        g, opt = self.game, self.look["option"]
+        return g.theme_cost(opt) if self.look["what"] == "theme" else g.facade_cost(opt)
+
+    def _tap_look(self, px, py):
+        b = self._look_buttons()
+        opts = self._look_options()
+        i = opts.index(self.look["option"])
+        if hit(b["back"], px, py):
+            self.look, self.armed = None, None
+        elif hit(b["prev"], px, py) or hit(b["next"], px, py):
+            self.look["option"] = opts[(i + (1 if hit(b["next"], px, py) else -1)) % len(opts)]
+            self.armed = None
+        elif hit(b["ok"], px, py):
+            cost = self._look_cost()
+            if cost is None:
+                return
+            if cost > self.game.funds:
+                self.armed = None
+                return self.flash(t.MSG_NO_FUNDS)
+            if self.armed != "look":
+                self.armed = "look"
+                return
+            what, opt = self.look["what"], self.look["option"]
+            done = self.game.set_theme(opt) if what == "theme" else self.game.set_facade(opt)
+            if done:
+                names = t.THEME_NAMES if what == "theme" else t.FACADE_NAMES
+                self.flash(t.MSG_LOOK_SET.format(name=names[opt][0]))
+                self.close()
+
+    def _look_buttons(self):
+        x, y, _, _ = self.rect()
+        y += 6
+        return {"back": (x + 4, y, 34, 38), "prev": (x + 42, y + 10, 18, 20), "next": (x + 176, y + 10, 18, 20),
+                "ok": (x + 200, y, 52, 38)}
+
+    def _tap_decor(self, px, py):
+        x, y, _, _ = self.rect()
+        remove = (x + 180, y + 6, 72, 38)
+        if hit(remove, px, py):
+            if self.armed != "remove":
+                self.armed = "remove"
+                return
+            if self.game.remove_decor(self.decor_index):
+                self.flash(t.MSG_DECOR_REMOVED)
+            self.close()
+        else:
+            self.armed = None
+
     def _tap_place(self, px, py):
         b = self._place_buttons()
         if hit(b["back"], px, py):
@@ -324,8 +410,9 @@ class Panel:
         elif hit(b["build"], px, py):
             p, g = self.place, self.game
             floor, side = self.empty[0], p["side"]
-            cost = fa.build_cost(p["kind"], p["w"], p["d"])
-            if not g.can_place(p["kind"], floor, p["x"], side, p["w"], p["d"]):
+            decor = p["kind"][6:] if p["kind"].startswith("decor:") else None
+            cost = c.DECOR[decor]["cost"] if decor else fa.build_cost(p["kind"], p["w"], p["d"])
+            if not self._can(p):
                 self.armed = None
                 return self.flash(t.MSG_CANT_PLACE)
             if cost > g.funds:
@@ -333,6 +420,11 @@ class Panel:
                 return self.flash(t.MSG_NO_FUNDS)
             if self.armed != "build":  # 1 回目: えらぶだけ
                 self.armed = "build"
+                return
+            if decor:
+                if g.add_decor(decor, floor, p["x"], side):
+                    self.flash(t.MSG_BUILT.format(name=t.DECOR_NAMES[decor][0]))
+                    self.place = None  # 続けて置けるよう、一覧にもどる
                 return
             if g.build(p["kind"], floor, p["x"], side, p["w"], p["d"]):
                 self.flash(t.MSG_BUILT.format(name=t.FACILITIES[p["kind"]][0]))
@@ -351,6 +443,18 @@ class Panel:
                 if answer is not None:
                     from view import naming
                     game.rename_master(naming.fit_font(game.clean_name(answer))[0])
+            return
+        if action in ("theme", "facade"):  # テーマ・外観: えらぶ画面へ（お店の絵がためしに変わる）
+            now = game.theme if action == "theme" else game.facade
+            opts = list(c.THEMES if action == "theme" else c.FACADES)
+            self.look = {"what": action, "option": opts[(opts.index(now) + 1) % len(opts)]}
+            self.armed = None
+            return
+        if action == "decor":
+            if c.DECOR[kind]["cost"] > game.funds:
+                return self.flash(t.MSG_NO_FUNDS)
+            if not self._start_place("decor:" + kind):
+                self.flash(t.MSG_NO_SPACE)
             return
         if action == "build":  # 建てるものをえらんだら、枠を出して大きさを決める
             if not game.is_unlocked(kind):
@@ -411,6 +515,10 @@ class Panel:
         uikit.panel((x + 1, y, w - 2, h))
         if self.place:
             return self._draw_place()
+        if self.look:
+            return self._draw_look()
+        if self.decor_index is not None:
+            return self._draw_decor()
         if self.picking():
             return self._draw_pick()
         pages = self._pages()
@@ -435,9 +543,12 @@ class Panel:
             pyxel.tri(x + w - 13, cy - 6, x + w - 13, cy + 6, x + w - 6, cy, c.LBLUE)
         pyxel.clip(ax, ay, aw, ah)
         g = self.game
-        for i, (_, kind) in enumerate(self._cards()):
+        for i, (action, kind) in enumerate(self._cards()):
             rx, ry, rw, rh = self._pick_rect(i)
             if rx + rw < ax or rx > ax + aw:
+                continue
+            if action != "build":
+                self._draw_look_card((rx, ry, rw, rh), action, kind)
                 continue
             locked = not g.is_unlocked(kind)
             cost = g.build_cost(kind)
@@ -452,10 +563,76 @@ class Panel:
                 self._text(rx + 3, ry + 25, t.yen_short(cost), c.YELLOW if cost <= g.funds else c.PINK)
         pyxel.clip()
 
+    def _draw_place_decor(self, p, b, ok):
+        g, f, kind = self.game, self.font.font, p["kind"][6:]
+        cost = c.DECOR[kind]["cost"]
+        uikit.button(b["back"], t.BTN_BACK, f, "tab")
+        x, y = b["back"][0] + 40, b["back"][1]
+        _decor_icon(kind, x + 2, y + 9)
+        self._text(x + 8, y + 1, t.DECOR_NAMES[kind][0], c.WHITE)
+        self._text(x, y + 13, t.DECOR_PLACE, c.LBLUE)
+        self._text(x, y + 25, t.CARD_PRICE.format(cost=t.yen(cost)), c.YELLOW if cost <= g.funds else c.PINK)
+        style = "armed" if self.armed == "build" else ("primary" if ok and cost <= g.funds else "disabled")
+        uikit.button(b["build"], t.BTN_AGAIN if self.armed == "build" else t.BTN_PUT, f, style)
+        if not ok:
+            self._text(b["w-"][0], b["back"][1] + 1, t.MSG_CANT_PLACE, c.PINK)
+
+    def _draw_look_card(self, rect, action, kind):
+        """建てる一覧の、テーマ・外観・飾りのカード。"""
+        rx, ry, rw, rh = rect
+        g = self.game
+        if action == "decor":
+            cost = c.DECOR[kind]["cost"]
+            uikit.button(rect, "", self.font.font, "normal" if cost <= g.funds else "disabled")
+            _decor_icon(kind, rx + 6, ry + 9)
+            self._text(rx + 3, ry + 13, t.DECOR_NAMES[kind][0], c.WHITE)
+            self._text(rx + 3, ry + 25, t.yen_short(cost), c.YELLOW if cost <= g.funds else c.PINK)
+            return
+        uikit.button(rect, "", self.font.font, "tab")
+        names = t.THEME_NAMES if action == "theme" else t.FACADE_NAMES
+        now = g.theme if action == "theme" else g.facade
+        self._text(rx + 3, ry + 1, t.LOOK_LABEL[action], c.LBLUE)
+        self._text(rx + 3, ry + 13, names[now][0][:5], c.WHITE)
+        self._text(rx + 3, ry + 25, t.LOOK_CHANGE, c.YELLOW)
+
+    def _draw_look(self):
+        b, g, f = self._look_buttons(), self.game, self.font.font
+        what, opt = self.look["what"], self.look["option"]
+        names = t.THEME_NAMES if what == "theme" else t.FACADE_NAMES
+        uikit.button(b["back"], t.BTN_BACK, f, "tab")
+        uikit.button(b["prev"], "<", f, "normal")
+        uikit.button(b["next"], ">", f, "normal")
+        mid = (b["prev"][0] + 20, 0, b["next"][0] - b["prev"][0] - 22, 0)
+        self._center_text(mid, b["back"][1], t.LOOK_LABEL[what], c.LBLUE)
+        self._center_text(mid, b["back"][1] + 13, names[opt][0], c.WHITE)
+        match = g.theme_matches_option(opt) if what == "theme" else g.location in c.FACADES[opt]["stages"]
+        if opt != "standard":
+            self._center_text(mid, b["back"][1] + 26, t.LOOK_MATCH if match else t.LOOK_PLAIN,
+                              c.LIME if match else c.GRAY)
+        cost = self._look_cost()
+        if cost is None:
+            uikit.button(b["ok"], t.LOOK_NOW, f, "disabled")
+        else:
+            armed = self.armed == "look"
+            style = "armed" if armed else ("primary" if cost <= g.funds else "disabled")
+            uikit.button(b["ok"], t.BTN_AGAIN if armed else t.yen_short(cost), f, style)
+
+    def _draw_decor(self):
+        x, y, _, _ = self.rect()
+        kind = self.game.decor[self.decor_index]["kind"]
+        _decor_icon(kind, x + 14, y + 22)
+        self._text(x + 26, y + 10, t.DECOR_NAMES[kind][0], c.WHITE)
+        self._text(x + 26, y + 24, t.DECOR_PLACE, c.LBLUE)
+        armed = self.armed == "remove"
+        uikit.button((x + 180, y + 6, 72, 38), t.BTN_AGAIN if armed else t.DECOR_REMOVE, self.font.font,
+                     "armed" if armed else "normal")
+
     def _draw_place(self):
         p, g, f = self.place, self.game, self.font.font
         b = self._place_buttons()
         ok = self._can(p)
+        if p["kind"].startswith("decor:"):
+            return self._draw_place_decor(p, b, ok)
         cost = fa.build_cost(p["kind"], p["w"], p["d"])
         uikit.button(b["back"], t.BTN_BACK, f, "tab")
         x, y = b["back"][0] + 40, b["back"][1]
@@ -560,3 +737,28 @@ class Panel:
                 uikit.icon(icon, lx * c.UI_SCALE - 2, (y + 3) * c.UI_SCALE + 3)
                 lx += 8
             self._text(lx, y + 3 + i * 11, line, cols[i])
+
+
+def _decor_icon(kind, x, y):
+    """飾りの小さな絵（部品の座標）。"""
+    from view.palette import C
+    if kind == "plant":
+        pyxel.rect(x - 2, y, 5, 3, C["pot"])
+        pyxel.circ(x, y - 2, 2, C["plant1"])
+    elif kind == "bench":
+        pyxel.rect(x - 3, y - 1, 7, 2, C["deck2"])
+        pyxel.rect(x - 3, y + 1, 1, 2, C["deck0"])
+        pyxel.rect(x + 3, y + 1, 1, 2, C["deck0"])
+    elif kind == "lantern":
+        pyxel.rect(x - 2, y - 3, 5, 6, C["red"])
+        pyxel.line(x - 2, y, x + 2, y, C["glow"])
+    elif kind == "jar":
+        pyxel.circ(x, y, 3, C["stone1"])
+        pyxel.line(x - 2, y - 2, x + 2, y - 2, C["water2"])
+    elif kind == "hats":
+        pyxel.rect(x - 3, y - 3, 7, 6, C["deck1"])
+        pyxel.rect(x - 2, y - 2, 2, 2, C["felt1"])
+        pyxel.rect(x + 1, y - 2, 2, 2, C["hatred"])
+    else:  # のぼり
+        pyxel.line(x - 2, y - 4, x - 2, y + 3, C["metal1"])
+        pyxel.rect(x - 1, y - 4, 3, 6, C["noren1"])

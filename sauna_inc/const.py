@@ -237,6 +237,35 @@ STYLE_SETS = {  # 部屋の種類 → こだわれる選び方
 STYLE_PARTS = tuple(STYLES)
 STYLE_ROOMS = tuple(STYLE_SETS)
 STYLE_AREA = ("wood", "depth", "chair")  # 広さに比例する費用
+# 見た目のこだわり ----------------------------------------------------------
+# 内装のテーマ: 壁・廊下・床・のれんの色。cost は工事費の基本 + 列あたり。合う店（match）だと場 +3・革新 +1、合わなくても場 +1
+THEMES = {
+    "standard": dict(cost=0, per_col=0),
+    "wa": dict(cost=2_000_000, per_col=150_000),          # 和モダン: 墨色の壁とヒノキ。ヒノキ・坪庭の店に合う
+    "nordic": dict(cost=2_000_000, per_col=150_000),      # 北欧: 白い壁と白木。ケロ材・白樺の香りの店に合う
+    "retro": dict(cost=1_500_000, per_col=100_000),       # 昭和レトロ: 緑のタイルと赤いのれん。内湯のある店に合う
+    "industrial": dict(cost=2_500_000, per_col=150_000),  # インダストリアル: コンクリートと鉄。東京・BGM の店に合う
+    "cabin": dict(cost=1_500_000, per_col=100_000),       # 森の小屋: 丸太の壁。山あい・テントサウナの店に合う
+}
+THEME_POINTS = dict(match=3.0, plain=1.0, character=1)
+# 外観（入口の壁）: match のステージだと 場 +2・来店 ×arrival。ほかのステージでも場 +1
+FACADES = {
+    "standard": dict(cost=0, stages=()),
+    "sento": dict(cost=3_000_000, stages=("city",)),            # 銭湯の破風
+    "glass": dict(cost=4_000_000, stages=("tokyo",)),           # ガラス張り
+    "lattice": dict(cost=2_500_000, stages=("mountain", "city")),  # 木の格子
+    "neon": dict(cost=2_000_000, stages=("tokyo",)),            # ネオン看板
+}
+FACADE_POINTS = dict(match=2.0, plain=1.0, arrival=1.04)
+# 飾り: 1 列（奥行きいっぱい）に置く。1 つ place 点、合わせて DECOR_MAX まで
+DECOR = {
+    "plant": dict(cost=80_000, place=0.5), "bench": dict(cost=100_000, place=0.5),
+    "lantern": dict(cost=120_000, place=0.6), "jar": dict(cost=150_000, place=0.6),
+    "hats": dict(cost=100_000, place=0.5), "nobori": dict(cost=60_000, place=0.4),
+}
+DECOR_ORDER = tuple(DECOR)
+DECOR_MAX = 4.0
+
 # 熱波師のファン（指名客）: 毎月 gain × 盛り上がり × (1 + 技の楽しさ) 人ふえ、decay の割合へる。
 # 100 人で来店 +per、上限 max。star 人をこえると「名物熱波師」（審査の革新 +2）。熱波師がやめるとファンもいなくなる
 FANS = dict(gain=60, decay=0.15, per=0.01, max=0.12, star=300, cap=2000)
