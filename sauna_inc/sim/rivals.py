@@ -16,8 +16,9 @@ RIVALS = {
         dict(key="kaishin", scores=(11, 15, 12, 15, 8, 6, 15, 8, 18, 8), grow="place"),     # 壁画のあるデザイナーズ銭湯。軟水の水風呂、常連
     ),
     "city": (
-        dict(key="yuttari", scores=(10, 11, 16, 17, 15, 12, 14, 13, 16, 9), grow="bath"),   # 駐車場の広いスーパー銭湯
-        dict(key="meisui", scores=(12, 18, 13, 14, 10, 8, 13, 9, 14, 10), grow="cold"),     # 天然の地下水の水風呂
+        # 地方都市（川越のイメージ）。名前は実在の店のもじり
+        dict(key="ozeki", scores=(17, 15, 14, 10, 13, 11, 14, 15, 14, 10), grow="heat"),    # 相撲がテーマの大きなサウナ。熱とにぎわい
+        dict(key="kashiya", scores=(13, 13, 15, 6, 10, 11, 14, 11, 16, 12), grow="place"),  # 菓子屋の横丁のそばの、小さなデザインサウナ
     ),
     "mountain": (
         dict(key="tent", scores=(13, 15, 18, 6, 10, 13, 16, 14, 14, 14), grow="rest"),      # 湖畔・森の外気浴、予約制
