@@ -41,6 +41,8 @@ class MainView:
         self.share_pending = False    # 次に描くときに、シェアの画像を作る
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
+        self.drag_mode = "pan"        # なぞっているもの: pan（絵）/ strip（建てる一覧）/ ghost（建てる枠）
+        self.drag_ghost = None
         self.center = None            # 画面の真ん中に見せる、お店の絵の点（実際の px）。None なら建物の真ん中
         self.world_img = None         # 拡大する前のお店の絵（毎フレーム描いて、拡大して写す）
         self.moving = None            # 長押しで持ち上げた部屋 {"id", "x", "side", "ok"}
@@ -81,6 +83,7 @@ class MainView:
         lay = self.lay
         hx, hy = px, py
         px, py = px // c.UI_SCALE, py // c.UI_SCALE  # 部品の座標
+        self._sync_panel_side()
         if self.overlay:
             if hit(self._overlay_button(), px, py):
                 kind = self.overlay
@@ -120,6 +123,11 @@ class MainView:
         elif hit(lay.btn_manage, px, py):
             self._close_panels()
             self.manage.open()
+        elif hit(lay.btn_build, px, py):  # 建てる: 一覧を開く（もう一度で閉じる）
+            if self.panel.empty is not None:
+                self._close_panels()
+            else:
+                self.open_build()
         elif hit(lay.btn_event, px, py):  # 宣伝メニュー
             self._close_panels()
             self.ads.open()
@@ -187,6 +195,15 @@ class MainView:
             self._close_panels()
             self.floor = 1
             self.flash(t.MSG_FLOOR_BUILT)
+
+    def open_build(self, cx=None, side=None):
+        """建てる一覧を開く。枠は cx（なければいま画面の真ん中に見えている列）の近くに出す。"""
+        self._close_panels()
+        if cx is None:
+            _, top, w, h = self._view_area()
+            cell = self._cell_at(*self.to_world(w / 2, top + h / 2))
+            cx = cell[0] if cell else self.game.width // 2
+        self.panel.open_empty(self.floor, cx, side)
 
     def _close_panels(self):
         self.selected = None
@@ -281,7 +298,19 @@ class MainView:
         self._show_overlay("over")
 
     # --- 描画 ---------------------------------------------------------
+    def _sync_panel_side(self):
+        """建てる枠がパネルに隠れないよう、枠が画面の下半分ならパネルを上に出す。"""
+        p = self.panel.place
+        if not p:
+            self.panel.prefer_top = None
+            return
+        y = self.game.place_y(p["side"], p["d"])
+        sx, sy = self.to_screen(*self.iso.plan((p["x"] + p["w"] / 2) * c.CELL, (y + p["d"] / 2) * c.CELL))
+        _, top, _, h = self._view_area()
+        self.panel.prefer_top = sy > top + h / 2
+
     def draw(self):
+        self._sync_panel_side()
         if self.tutorial is not None:
             self.tutorial.update(self)
         if self.manage.is_open:
@@ -327,9 +356,9 @@ class MainView:
             self.tutorial.draw(self)
 
     # --- 拡大と、画面の点 ⇔ お店の絵の点 ------------------------------
-    def _bounds(self):
-        """建物の範囲（お店の絵の実際の px）: 左・上・右・下。"""
-        iso, gw = self.iso, self.game.width
+    def _bounds(self, cols=None):
+        """建物の範囲（お店の絵の実際の px）: 左・上・右・下。cols を渡すと、左からその列数ぶんだけ。"""
+        iso, gw = self.iso, min(self.game.width, cols or self.game.width)
         left, right = iso.p(0, isov.GD)[0] - 10, iso.p(gw, 0)[0] + 10
         top, bottom = iso.p(0, 0, isov.WALL_H)[1] - 4, iso.p(gw, isov.GD)[1] + 8
         return left, top, right, bottom
@@ -341,7 +370,7 @@ class MainView:
 
     def fit_index(self):
         """建物が見せる範囲に収まる、いちばん大きな拡大の段階。"""
-        left, top, right, bottom = self._bounds()
+        left, top, right, bottom = self._bounds(c.VIEW_COLS)  # 広い建物は、左から VIEW_COLS 列が収まる大きさ。残りは指でなぞって見る
         _, _, w, h = self._view_area()
         fit = min(w / (right - left), h / (bottom - top))
         return max(i for i, z in enumerate(c.ZOOMS) if z <= max(1.0, fit))
@@ -353,7 +382,7 @@ class MainView:
     def _focus_point(self):
         if self.center is not None:
             return self.center
-        left, top, right, bottom = self._bounds()
+        left, top, right, bottom = self._bounds(c.VIEW_COLS if self.zoom_index is None else None)
         return (left + right) / 2, (top + bottom) / 2
 
     def _anchor(self):
@@ -371,7 +400,18 @@ class MainView:
         return ax + (wx - cx) * z, ay + (wy - cy) * z
 
     def pan(self, dx, dy):
-        """指でなぞって、見るところを動かす（画面の px）。建物から離れすぎない。"""
+        """指でなぞって、見るところを動かす（画面の px）。建物から離れすぎない。
+        建てる一覧の上なら一覧をすべらせ、建てる枠の上からなら枠を動かす。"""
+        if self.drag_mode == "strip":
+            return self.panel.scroll_by(dx / c.UI_SCALE)
+        if self.drag_mode == "ghost":
+            gx, gy, grab = self.drag_ghost
+            gx, gy = gx + dx, gy + dy
+            self.drag_ghost = (gx, gy, grab)
+            cell = self._cell_at(*self.to_world(gx, gy))
+            if cell:
+                self.panel.move_place(cell[0], self._zone_of(cell[1]), grab)
+            return
         z = self.zoom
         cx, cy = self._focus_point()
         left, top, right, bottom = self._bounds()
@@ -380,8 +420,20 @@ class MainView:
     def can_pan(self, sx, sy):
         """そこからなぞって絵を動かせるか: お店の絵の上で、パネルや知らせを開いていないとき。"""
         S = c.UI_SCALE
+        self.drag_mode = "pan"
+        self._sync_panel_side()
+        if self.panel.picking() and hit(self.panel._pick_area(), sx // S, sy // S):
+            self.drag_mode = "strip"  # 建てる一覧をすべらせる
+            return True
         if self.overlay or self.manage.is_open or not c.HUD_H * S <= sy < c.BAR_Y * S:
             return False
+        p = self.panel.place
+        if p and not hit(self.panel.rect(), sx // S, sy // S):
+            cell = self._cell_at(*self.to_world(sx, sy))
+            if cell and p["x"] - 1 <= cell[0] <= p["x"] + p["w"] and self._zone_of(cell[1]) == p["side"]:
+                self.drag_mode = "ghost"  # 枠をつまんで動かす
+                self.drag_ghost = (sx, sy, max(0, min(p["w"] - 1, cell[0] - p["x"])))
+                return True
         if self.panel.is_open and hit(self.panel.rect(), sx // S, sy // S):
             return False
         return not (self.focus.is_open and hit(self.focus.rect(), sx // S, sy // S))
@@ -560,13 +612,11 @@ class MainView:
     def _tap_floor_cell(self, hx, hy):
         """部屋をタップ → その部屋のパネル。空いているマス → 建てるもののパネル。廊下や外 → 閉じる。"""
         g = self.game
-        if self.panel.place:  # 建てる枠を出している間は、床のタップで枠を動かす
+        if self.panel.place:  # 建てる枠を出している間は、床のタップで枠をそこへ動かす
             cell = self._cell_at(hx, hy)
-            if cell and self.panel.empty and self._zone_of(cell[1]) == self.panel.empty[2]:
-                p = self.panel.place
-                p["x"] = max(0, min(g.width - p["w"], cell[0] - p["w"] // 2))
-                self.panel.empty = (self.panel.empty[0], cell[0], self.panel.empty[2])
-                self.panel.armed = None
+            side = self._zone_of(cell[1]) if cell else None
+            if side:
+                self.panel.move_place(cell[0], side, self.panel.place["w"] // 2)
                 return
         cell = self._cell_at(hx, hy)
         room = g.room_at(self.floor, *cell) if cell else None
@@ -576,7 +626,7 @@ class MainView:
             self.panel.open_room(room["id"])
         elif side is not None:
             self.selected = None
-            self.panel.open_empty(self.floor, cell[0], side)
+            self.open_build(cell[0], side)
         else:
             self.selected = None
             self.panel.close()
@@ -659,6 +709,7 @@ class MainView:
         ui.rect(0, c.BAR_Y, lay.w, c.BAR_H, c.BLACK)
         ui.line(0, c.BAR_Y, lay.w, c.BAR_Y, c.DBLUE)
         self._button(lay.btn_manage, t.BTN_MANAGE)
+        self._button(lay.btn_build, t.BTN_BUILD_MODE, "armed" if self.panel.empty is not None else "primary")
         self._button(lay.btn_event, t.BTN_EVENT, "normal")
         if self.game.has_2f:
             self._button(lay.btn_floor, t.BTN_FLOOR[self.floor], "primary" if self.floor else "normal")

@@ -57,9 +57,13 @@ def _rest_room(view):
     return None if room is None else _bounds(view, *isov.room_rect(room))
 
 
-def _down_zone(view):
-    top, bottom = c.ZONES["down"]
-    return _bounds(view, 0, top * c.CELL, view.game.width * c.CELL, bottom * c.CELL, 4)
+def _build_target(view):
+    """「建てる」のボタン。一覧を開いたら一覧、枠を出したら空きのあるところ。"""
+    if view.panel.place:
+        return view.panel.rect()
+    if view.panel.empty is not None:
+        return view.panel.rect()
+    return view.lay.btn_build
 
 
 def _manage_or_tab(tab):
@@ -83,7 +87,7 @@ STEPS = (
     ("speed", _speed, lambda v, s: c.SPEEDS[v.speed_index] > 1, False, None),
     ("review", _rating, lambda v, s: len(v.game.reviews) != s, False, lambda v: len(v.game.reviews)),
     ("expand", _rest_room, lambda v, s: _rest_cells(v.game) > s, False, lambda v: _rest_cells(v.game)),
-    ("build", _down_zone, lambda v, s: len(v.game.rooms) > s, False, lambda v: len(v.game.rooms)),
+    ("build", _build_target, lambda v, s: len(v.game.rooms) > s, False, lambda v: len(v.game.rooms)),
     ("money", _manage_or_tab(PL_TAB), lambda v, s: v.manage.is_open and v.manage.tab == PL_TAB, False, None),
     ("costs", None, None, True, None),
     ("staff", _manage_or_tab(STAFF_TAB), lambda v, s: v.game.staff["clean"] is not None, False, None),

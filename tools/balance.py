@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sauna_inc"))
 
 import const  # noqa: E402
 from sim.game import Game  # noqa: E402
+from sim import facilities as fa  # noqa: E402
 import text_ja  # noqa: E402
 
 RESERVE = 4_000_000  # これだけは手元に残して買う
@@ -77,11 +78,20 @@ def first_room(game, kind):
     return next((r for r in reversed(game.rooms) if r["kind"] == kind), None)
 
 
+def _size(action):
+    """計画の (幅, 奥行き) を、奥行きの決まった部屋の (幅, None) に置きかえる（広さはだいたい同じ）。"""
+    if len(action) <= 2:
+        return None, None
+    w, d = action[2], action[3]
+    min_w = fa.size_limits(action[1])[0][0]
+    return max(min_w, round(w * d / const.ROOM_D)), None
+
+
 def cost_of(game, action):
     """必要な資金。もうできない操作なら None。"""
     kind = action[0]
     if kind == "build":
-        w, d = (action[2], action[3]) if len(action) > 2 else (None, None)
+        w, d = _size(action)
         floor = action[4] if len(action) > 4 else 0
         if floor and not game.has_2f:
             return None
@@ -96,7 +106,7 @@ def cost_of(game, action):
             return 0
         if kind == "up":
             return game.upgrade_cost(room["id"])
-        return game.expand_cost(room["id"], "w" if kind == "wide" else "d")
+        return game.expand_cost(room["id"], "w")  # 奥へ広げる（deep）も、いまは横に広げる
     if kind == "need":
         if action[1] in game.kinds:
             return None
@@ -126,7 +136,7 @@ def do(game, action):
         action = ("build", action[1])
     kind = action[0]
     if kind == "build":
-        w, d = (action[2], action[3]) if len(action) > 2 else (None, None)
+        w, d = _size(action)
         floor = action[4] if len(action) > 4 else 0
         spot = game.find_space(action[1], floor, w, d)
         if spot is None:  # 増築して、次の機会に建てる
@@ -139,7 +149,7 @@ def do(game, action):
             return game.upgrade(room_id)
         if kind == "demolish":
             return game.demolish(room_id)
-        return game.expand(room_id, "w" if kind == "wide" else "d")
+        return game.expand(room_id, "w")
     if kind == "loyly":
         game.loyly = action[1]
         return True

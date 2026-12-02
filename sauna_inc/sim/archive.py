@@ -32,6 +32,7 @@ def entry(game, closed=False):
         "rooms": [{k: r[k] for k in ROOM_KEYS} for r in game.rooms],
         "lot_width": game.lot_width,
         "has_2f": game.has_2f,
+        "depth3": 1,
     }
 
 
@@ -58,6 +59,8 @@ def rebuild(item):
             return None
         game = Game(0, item["stage"])
         game.rooms = [dict(r) for r in item["rooms"]]
+        if "depth3" not in item:  # 奥行きを選べたころの記録
+            game.rooms = Game.rooms_to_fixed_depth(game.rooms)
         game.next_id = max((r["id"] for r in game.rooms), default=0) + 1
         game.lot_width = int(item["lot_width"])
         game.has_2f = bool(item["has_2f"])

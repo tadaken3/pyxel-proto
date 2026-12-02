@@ -51,6 +51,16 @@ FACILITIES = {
     "shop": dict(group="shop", size=((2, 2), (6, 4), (3, 2)), cost=6_000_000, up_cost=5_000_000, ticks=40,
                  price=1_500, per_cell=0.34),
 }
+def _fix_depth():
+    """奥行きを c.ROOM_D に決める。建てるときの幅は前の広さに近くし、1 マスあたりの建設費は変えない。"""
+    for spec in FACILITIES.values():
+        (min_w, _), (max_w, _), (dw, dd) = spec["size"]
+        w = dw if spec["group"] == "reception" else max(min_w, round(dw * dd / c.ROOM_D))
+        spec["cost"] = round(spec["cost"] * w * c.ROOM_D / (dw * dd), -4)
+        spec["size"] = ((min_w, c.ROOM_D), (max_w, c.ROOM_D), (w, c.ROOM_D))
+
+
+_fix_depth()
 BUILDABLE = [k for k in FACILITIES if k != "reception"]  # 建設メニューに出す順
 BATH_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "bath")
 WARM_KINDS = ("loyly", "tent", "sauna")  # 質の高い順

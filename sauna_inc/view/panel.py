@@ -1,6 +1,7 @@
 """床をタップしたときに出るパネル。
 
-- 空いているマス: 建てるものをえらぶ → 完成予想の枠を見ながら幅と奥行きを決める → 「たてる」
+- 建てる（操作バーの「建てる」か空いているマス）: 横にすべる一覧から建てるものをえらぶ → 枠が空いている場所に出る
+  → 枠を指で動かし、幅を決める（奥行きは決まっている。「ぴったり」で空きいっぱいに広げる）→ 「たてる」
 - 部屋: 説明 / グレードを上げる / 横に広げる / 奥へ広げる / とりこわす
 
 お金が動くボタンは「1 回目のタップでえらぶ → もう一度タップで確定」。触っただけではお金は減らない。
@@ -21,14 +22,17 @@ PANEL_H = 50
 CARD_W, CARD_H, CARD_GAP = 72, 38, 2
 ARROW_W = 16
 PER_PAGE = 3
+PICK_W = 50  # 建てる一覧のカードの幅（横にすべらせる）
 
 
 class Panel:
     def __init__(self, game, lay, font, flash):
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.room_id = None   # えらんだ部屋
-        self.empty = None     # えらんだ空きマス (階, 列, 上か下か)
-        self.place = None     # 建てる前の枠 {"kind", "x", "w", "d"}
+        self.empty = None     # 建てる一覧を開いている: (階, 目安の列, 上か下か or None)
+        self.place = None     # 建てる前の枠 {"kind", "x", "w", "d", "side"}
+        self.scroll = 0       # 建てる一覧をすべらせた量（部品の px）
+        self.prefer_top = None  # 建てる枠の位置からメイン画面が決める、パネルを上に出すか
         self.page = 0
         self.armed = None     # 1 回目のタップでえらんだカード・ボタン
 
@@ -40,13 +44,14 @@ class Panel:
         self.close()
         self.room_id = room_id
 
-    def open_empty(self, floor, cx, side):
+    def open_empty(self, floor, cx, side=None):
+        """建てる一覧を開く。cx・side は枠を出す目安（タップした空きマス・画面の真ん中）。"""
         self.close()
         self.empty = (floor, cx, side)
 
     def close(self):
         self.room_id = self.empty = self.place = self.armed = None
-        self.page = 0
+        self.page = self.scroll = 0
 
     @property
     def top_side(self):
@@ -54,6 +59,8 @@ class Panel:
         if self.room_id is not None:
             room = self.game.room(self.room_id)
             return room is not None and room["y"] >= c.ZONES["down"][0]
+        if self.place:
+            return self.prefer_top if self.prefer_top is not None else self.place["side"] == "down"
         return self.empty is not None and self.empty[2] == "down"
 
     # --- 建てる前の枠 -------------------------------------------------
@@ -61,35 +68,95 @@ class Panel:
         """(x, y, w, d, 置けるか)。枠がなければ None。メイン画面が描く。"""
         if not self.place:
             return None
-        floor, _, side = self.empty
         p = self.place
-        ok = self.game.can_place(p["kind"], floor, p["x"], side, p["w"], p["d"])
-        return p["x"], self.game.place_y(side, p["d"]), p["w"], p["d"], ok
+        return p["x"], self.game.place_y(p["side"], p["d"]), p["w"], p["d"], self._can(p)
+
+    def _can(self, p, x=None, side=None, w=None):
+        x, side, w = (p["x"] if x is None else x), (side or p["side"]), (w or p["w"])
+        return self.game.can_place(p["kind"], self.empty[0], x, side, w, p["d"])
 
     def _start_place(self, kind):
-        floor, cx, side = self.empty
+        """えらんだものの枠を、目安の場所にいちばん近い空きに出す。空きがなければ False。"""
+        floor, cx, want = self.empty
         w, d = fa.default_size(kind)
-        x = max(0, min(self.game.width - w, cx - w // 2))
-        for dx in (0, 1, -1, 2, -2, 3, -3):  # タップした近くで置ける場所を探す
-            nx = max(0, min(self.game.width - w, x + dx))
-            if self.game.can_place(kind, floor, nx, side, w, d):
+        g = self.game
+        cx = g.width // 2 if cx is None else cx
+        best = None
+        for side in ("up", "down"):
+            for x in range(g.width - w + 1):
+                if g.can_place(kind, floor, x, side, w, d):
+                    score = abs(x + w / 2 - cx) + (0 if side == want or want is None else 3)
+                    if best is None or score < best[0]:
+                        best = (score, x, side)
+        if best is None:
+            return False
+        self.place = {"kind": kind, "x": best[1], "w": w, "d": d, "side": best[2]}
+        self.place["x"] = self._snap(self.place, self.place["x"])
+        self.armed = None
+        return True
+
+    def _free_run(self, p, side=None):
+        """枠のある列をふくむ、空いている列の範囲 [左, 右)（枠そのものはないものとして数える）。"""
+        side = side or p["side"]
+        g, floor = self.game, self.empty[0]
+        y = g.place_y(side, p["d"])
+
+        def free(col):
+            return 0 <= col < g.width and not any(
+                r["floor"] == floor and r["x"] <= col < r["x"] + r["w"] and r["y"] <= y < r["y"] + r["d"]
+                for r in g.rooms)
+        left = right = p["x"]
+        while free(left - 1):
+            left -= 1
+        while free(right):
+            right += 1
+        return left, right
+
+    def _snap(self, p, x):
+        """1 列だけのスキマ（何も建てられない）が残るなら、となりの部屋か壁にくっつける。"""
+        q = dict(p, x=x)
+        if not self._can(q):
+            return x
+        left, right = self._free_run(q)
+        min_w = min(fa.size_limits(k)[0][0] for k in fa.BUILDABLE)
+        if 0 < x - left < min_w:
+            return left
+        moved = right - p["w"]  # 右にくっつける。ただし、そのせいで左に使えないスキマができるならやめる
+        if 0 < right - (x + p["w"]) < min_w and not 0 < moved - left < min_w:
+            return moved
+        return x
+
+    def move_place(self, cx, side=None, grab=0):
+        """枠を指の下へ（左右と、上か下か）。置けない場所なら、近くの置ける列にずらす。"""
+        p, g = self.place, self.game
+        side = side or p["side"]
+        x = max(0, min(g.width - p["w"], cx - grab))
+        for dx in (0, -1, 1, -2, 2):
+            nx = max(0, min(g.width - p["w"], x + dx))
+            if self._can(p, nx, side):
                 x = nx
                 break
-        self.place = {"kind": kind, "x": x, "w": w, "d": d}
+        p["x"], p["side"] = self._snap(dict(p, side=side), x), side
         self.armed = None
 
     def _resize(self, axis, step):
         p = self.place
-        (min_w, min_d), (max_w, max_d), _ = fa.size_limits(p["kind"])
-        top, bottom = c.ZONES[self.empty[2]]
-        if axis == "w":
-            p["w"] = max(min_w, min(max_w, p["w"] + step))
-            cx = self.empty[1]
-            if not p["x"] <= cx < p["x"] + p["w"]:  # タップしたマスが枠に入るように
-                p["x"] = cx - p["w"] + 1 if cx >= p["x"] + p["w"] else cx
-            p["x"] = max(0, min(self.game.width - p["w"], p["x"]))
-        else:
-            p["d"] = max(min_d, min(max_d, bottom - top, p["d"] + step))
+        (min_w, _), (max_w, _), _ = fa.size_limits(p["kind"])
+        nw = max(min_w, min(max_w, p["w"] + step))
+        if step > 0 and not self._can(p, w=nw) and self._can(p, p["x"] - 1, w=nw):
+            p["x"] -= 1  # 右がふさがっていたら左へ広げる
+        p["w"] = nw
+        p["x"] = max(0, min(self.game.width - p["w"], p["x"]))
+        self.armed = None
+
+    def _fit(self):
+        """枠を、そこの空きいっぱいの幅にする（大きさの上限まで）。"""
+        p = self.place
+        (min_w, _), (max_w, _), _ = fa.size_limits(p["kind"])
+        left, right = self._free_run(p)
+        w = max(min_w, min(max_w, right - left))
+        x = left if right - left <= max_w else max(left, min(p["x"], right - w))
+        p["x"], p["w"] = x, w
         self.armed = None
 
     # --- 位置 ---------------------------------------------------------
@@ -109,16 +176,36 @@ class Panel:
         x, y, _, _ = self.rect()
         y += 6
         return {"back": (x + 4, y, 34, 38),
-                "w-": (x + 108, y + 20, 18, 18), "w+": (x + 140, y + 20, 18, 18),
-                "d-": (x + 164, y + 20, 18, 18), "d+": (x + 196, y + 20, 18, 18),
-                "build": (x + 218, y, 34, 38)}
+                "w-": (x + 116, y + 20, 18, 18), "w+": (x + 148, y + 20, 18, 18),
+                "fit": (x + 170, y + 20, 42, 18),
+                "build": (x + 216, y, 36, 38)}
+
+    def _pick_rect(self, i):
+        """建てる一覧の i 番目のカード（すべらせた量をふくむ）。"""
+        x, y, _, _ = self.rect()
+        return x + ARROW_W + 3 + i * (PICK_W + CARD_GAP) - self.scroll, y + 6, PICK_W, CARD_H
+
+    def _pick_area(self):
+        x, y, w, _ = self.rect()
+        return x + ARROW_W + 3, y + 4, w - 2 * ARROW_W - 6, CARD_H + 4
+
+    def _max_scroll(self):
+        n = len(self._cards())
+        return max(0, n * (PICK_W + CARD_GAP) - CARD_GAP - self._pick_area()[2])
+
+    def scroll_by(self, dx):
+        """建てる一覧を指ですべらせる（部品の px）。"""
+        self.scroll = max(0, min(self._max_scroll(), self.scroll - dx))
+
+    def picking(self):
+        return self.empty is not None and not self.place
 
     # --- カードの中身 -------------------------------------------------
     def _cards(self):
         """(種類, 引数) の一覧。種類は build / info / upgrade / expand_w / expand_d / demolish。"""
         if self.empty is not None:
-            floor, _, side = self.empty  # テントサウナは屋外の空きマスでだけ出す
-            outdoor = loc.outdoor(self.game.location, floor, side)
+            floor = self.empty[0]  # テントサウナは屋外のあるところでだけ出す
+            outdoor = loc.outdoor(self.game.location, floor, "down")
             g = self.game
             return [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
                     if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
@@ -132,7 +219,7 @@ class Panel:
                 cards += [("stove", kind)]
         cards += [("upgrade", kind)]
         if kind != "reception":
-            cards += [("expand_w", kind), ("expand_d", kind)]
+            cards += [("expand_w", kind)]  # 奥行きは決まっている
         cards += [("repair", kind)]
         if kind in c.STYLE_ROOMS:  # 部屋ごとのこだわり（サウナ: 木・音… / 水風呂: 深さ… / 休憩: イス・景色）
             if kind == "loyly":  # ロウリュサウナ: 熱波師（名前・ファン）
@@ -193,6 +280,8 @@ class Panel:
         if self.place:
             self._tap_place(px, py)
             return True
+        if self.picking():
+            return self._tap_pick(px, py)
         left, right = self._arrows()
         pages = self._pages()
         if pages > 1 and (hit(left, px, py) or hit(right, px, py)):
@@ -208,6 +297,20 @@ class Panel:
             self.armed = None
         return True
 
+    def _tap_pick(self, px, py):
+        left, right = self._arrows()
+        step = 3 * (PICK_W + CARD_GAP)
+        if hit(left, px, py) or hit(right, px, py):
+            self.scroll_by(step if hit(left, px, py) else -step)
+            return True
+        if not hit(self._pick_area(), px, py):
+            return True
+        for i, card in enumerate(self._cards()):
+            if hit(self._pick_rect(i), px, py):
+                self._tap_card(card)
+                break
+        return True
+
     def _tap_place(self, px, py):
         b = self._place_buttons()
         if hit(b["back"], px, py):
@@ -216,13 +319,11 @@ class Panel:
             self._resize("w", -1)
         elif hit(b["w+"], px, py):
             self._resize("w", 1)
-        elif hit(b["d-"], px, py):
-            self._resize("d", -1)
-        elif hit(b["d+"], px, py):
-            self._resize("d", 1)
+        elif hit(b["fit"], px, py):
+            self._fit()
         elif hit(b["build"], px, py):
             p, g = self.place, self.game
-            floor, _, side = self.empty
+            floor, side = self.empty[0], p["side"]
             cost = fa.build_cost(p["kind"], p["w"], p["d"])
             if not g.can_place(p["kind"], floor, p["x"], side, p["w"], p["d"]):
                 self.armed = None
@@ -256,7 +357,9 @@ class Panel:
                 return self.flash(t.MSG_LOCKED.format(v=c.UNLOCK_RATING[kind]))
             if game.build_cost(kind) > game.funds:
                 return self.flash(t.MSG_NO_FUNDS)
-            return self._start_place(kind)
+            if not self._start_place(kind):
+                self.flash(t.MSG_NO_SPACE)
+            return
         if action in ("temp_down", "temp_up"):  # 温度はお金がかからないので 1 回で変える
             self.armed = None
             game.change_room_temp(self.room_id, 1 if action == "temp_up" else -1)
@@ -308,6 +411,8 @@ class Panel:
         uikit.panel((x + 1, y, w - 2, h))
         if self.place:
             return self._draw_place()
+        if self.picking():
+            return self._draw_pick()
         pages = self._pages()
         if pages > 1:
             cy = y + h // 2
@@ -319,11 +424,38 @@ class Panel:
         for slot, card in enumerate(cards):
             self._draw_card(self._card_rect(slot), card)
 
+    def _draw_pick(self):
+        """建てるものの一覧（横にすべる）。はしのカードは切れて見え、続きがあるとわかる。"""
+        x, y, w, h = self.rect()
+        ax, ay, aw, ah = self._pick_area()
+        cy = y + h // 2
+        if self.scroll > 0:
+            pyxel.tri(x + 12, cy - 6, x + 12, cy + 6, x + 5, cy, c.LBLUE)
+        if self.scroll < self._max_scroll():
+            pyxel.tri(x + w - 13, cy - 6, x + w - 13, cy + 6, x + w - 6, cy, c.LBLUE)
+        pyxel.clip(ax, ay, aw, ah)
+        g = self.game
+        for i, (_, kind) in enumerate(self._cards()):
+            rx, ry, rw, rh = self._pick_rect(i)
+            if rx + rw < ax or rx > ax + aw:
+                continue
+            locked = not g.is_unlocked(kind)
+            cost = g.build_cost(kind)
+            style = "disabled" if locked or cost > g.funds else "normal"
+            uikit.button((rx, ry, rw, rh), "", self.font.font, style)
+            uikit.icon(uikit.facility_icon(kind), (rx + 3) * c.UI_SCALE, (ry + 3) * c.UI_SCALE)
+            name = t.FACILITIES[kind][0]
+            self._text(rx + 3, ry + 13, name if self.font.text_width(name) <= rw - 4 else name[:4], c.WHITE)
+            if locked:
+                self._text(rx + 3, ry + 25, t.CARD_LOCKED.format(v=c.UNLOCK_RATING[kind]), c.GRAY)
+            else:
+                self._text(rx + 3, ry + 25, t.yen_short(cost), c.YELLOW if cost <= g.funds else c.PINK)
+        pyxel.clip()
+
     def _draw_place(self):
         p, g, f = self.place, self.game, self.font.font
-        floor, _, side = self.empty
         b = self._place_buttons()
-        ok = g.can_place(p["kind"], floor, p["x"], side, p["w"], p["d"])
+        ok = self._can(p)
         cost = fa.build_cost(p["kind"], p["w"], p["d"])
         uikit.button(b["back"], t.BTN_BACK, f, "tab")
         x, y = b["back"][0] + 40, b["back"][1]
@@ -331,9 +463,10 @@ class Panel:
         uikit.icon(uikit.facility_icon(p["kind"]), x * c.UI_SCALE, y * c.UI_SCALE + 5)
         self._text(x + 8, y + 1, name, c.WHITE)
         cap = fa.capacity(p["kind"], 1, p["w"], p["d"])
-        self._text(x, y + 13, t.PLACE_SIZE.format(w=p["w"], d=p["d"], n=cap), c.LBLUE)
+        self._text(x, y + 13, t.PLACE_SIZE.format(w=p["w"], n=cap), c.LBLUE)
         self._text(x, y + 25, t.CARD_PRICE.format(cost=t.yen(cost)), c.YELLOW if cost <= g.funds else c.PINK)
-        for axis, label, value in (("w", t.PLACE_W, p["w"]), ("d", t.PLACE_D, p["d"])):
+        uikit.button(b["fit"], t.BTN_FIT, f, "normal")
+        for axis, label, value in (("w", t.PLACE_W, p["w"]),):
             minus, plus = b[axis + "-"], b[axis + "+"]
             self._center_text((minus[0], 0, plus[0] + plus[2] - minus[0], 0), minus[1] - 15, label, c.GRAY)
             uikit.button(minus, "-", f)

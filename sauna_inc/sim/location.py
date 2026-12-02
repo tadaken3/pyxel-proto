@@ -19,7 +19,7 @@ STAGES = {
     "tokyo": dict(rent=300_000, rent_cell=25_000, wage=1_300, price=1.3, width=16, extend=5_000_000, brand=dict(name_a=4, name_b=0, mark=5), mix=(1.2, 0.9, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.05),
                   channels=dict(walk=0.5, word=0.35, sns=0.1, regular=0.05),
                   staff=(3, 4, 2), applicant=1.0, water=0.0, snow=0.0),
-    "city": dict(extra_rooms=(("bath", 0, 7, "down", 5, 3),), rent=100_000, rent_cell=9_000, wage=1_100, price=1.0, width=24, extend=2_500_000, brand=dict(name_a=1, name_b=2, mark=4, frame=2), mix=(0.9, 1.4, 1.6, 0.9), season=(1.0, 0.9, 1.0, 1.2),
+    "city": dict(extra_rooms=(("bath", 0, 6, "down", 5, 3),), rent=100_000, rent_cell=9_000, wage=1_100, price=1.0, width=24, extend=2_500_000, brand=dict(name_a=1, name_b=2, mark=4, frame=2), mix=(0.9, 1.4, 1.6, 0.9), season=(1.0, 0.9, 1.0, 1.2),
                  channels=dict(walk=0.3, word=0.1, sns=0.05, regular=0.55), regulars=1.0, regular_rate=1.3,
                  staff=(5, 3, 1), applicant=0.9, water=0.0, snow=0.0),
     "mountain": dict(rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=22, extend=2_000_000, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 1.15),

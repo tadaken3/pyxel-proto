@@ -746,8 +746,8 @@ class Game:
     def _expanded(self, room, axis):
         """広げた後の (x, w, d)。広げられなければ None。axis: "w"（横）/ "d"（奥）"""
         side = "up" if room["y"] < const.ZONES["down"][0] else "down"
-        if axis == "d":
-            options = [(room["x"], room["w"], room["d"] + 1)]
+        if axis == "d":  # 奥行きは決まっている（廊下から壁まで）
+            return None
         else:  # まず右、だめなら左に 1 マス
             options = [(room["x"], room["w"] + 1, room["d"]), (room["x"] - 1, room["w"] + 1, room["d"])]
         for x, w, d in options:
@@ -1318,7 +1318,7 @@ class Game:
                 return None
             floor, col, row = i // 8, i % 4, (i % 8) // 4
             side = "up" if row == 0 else "down"
-            kw, kd = (4, 2) if kind == "reception" else (w, d)
+            kw, kd = (4, const.ROOM_D) if kind == "reception" else (w, const.ROOM_D)
             rooms.append({"id": len(rooms) + 1, "kind": kind, "floor": floor, "x": 1 + col * step,
                           "y": cls.place_y(side, kd), "w": kw, "d": kd, "level": level})
         cls._add_room_options(rooms, data.get("sauna_temp", const.START_SAUNA_TEMP))
@@ -1343,6 +1343,17 @@ class Game:
         self._refresh_candidates()
         self.stock = {key: min(const.STOCK_MAX, v * 25) for key, v in self.stock.items()}
         self.price = max(const.PRICE_RANGE[0], round(self.fair_price("sauner") / 100) * 100)
+
+    @classmethod
+    def rooms_to_fixed_depth(cls, rooms):
+        """奥行きを選べたころの部屋を、決まった奥行き（ROOM_D）に置き直す。左右の位置と幅はそのまま。"""
+        out = []
+        for r in rooms:
+            if isinstance(r, dict) and type(r.get("y")) is int:
+                side = "up" if r["y"] < const.OLD_DOWN_TOP else "down"
+                r = dict(r, d=const.ROOM_D, y=cls.place_y(side, const.ROOM_D))
+            out.append(r)
+        return out
 
     @staticmethod
     def _add_room_options(rooms, sauna_temp):
@@ -1392,6 +1403,7 @@ class Game:
         data["version"] = const.SAVE_VERSION
         data["yen"] = 1  # お金が実物の桁（この印がないセーブは、読むときに置きかえる）
         data["autumn"] = 1  # 発表が 11 月（この印がないセーブは、調査の月を決め直す）
+        data["depth3"] = 1  # 部屋の奥行きが決まっている（この印がないセーブは、部屋を置き直す）
         return data
 
     @classmethod
@@ -1405,6 +1417,8 @@ class Game:
             data = cls._rooms_from_lots(data)
             if data is None:
                 return None
+        elif "depth3" not in data and isinstance(data.get("rooms"), list):  # 奥行きを選べたころのセーブ
+            data = dict(data, rooms=cls.rooms_to_fixed_depth(data["rooms"]))
         data = cls._stage_from_location(data)
         money_old = "yen" not in data  # お金が実物の桁になる前のセーブ
         if isinstance(data.get("rooms"), list):  # 版 7 のはじめのセーブには、ストーブと温度がない
