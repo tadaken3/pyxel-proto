@@ -889,6 +889,16 @@ M2 で決めたこと:
 - 客 1 人の絵は GROUP（200）人ぶんなので、資金には 200 人ぶん入る。画面にうかぶ「＋」は 1 人が払う額（入浴料・食事・グッズ・仮眠）にする（「＋80万円」ではなく「＋¥4,000」）
 - game.pay(amount, x, y, category, each): amount は資金に入る額、each は画面に出す 1 人ぶんの額
 
+### 7-34. ライセンスの表示
+
+- タイトル画面の右上と、経営 → その他 に「ライセンス」ボタン。同梱しているものの著作権表示とライセンスの全文を、指でなぞるか ▲ ▼ で読む（view/licenses.py）
+- 文は sauna_inc/assets/licenses.txt。`python3 tools/make_licenses.py` で作る（同梱するものの版を変えたら作り直す）
+  - Pyxel（MIT。著作権表示と全文。アプリに入れる wheel の中の LICENSE から）
+  - Capacitor・Capacitor iOS・@capacitor/share・@capacitor/filesystem（MIT。全文）
+  - Pyodide（MPL-2.0。ソースの場所と全文の場所）、Python の標準ライブラリ（PSF）
+  - Umplus フォント（M+ BITMAP FONTS の使用許諾）
+  - Pyxel に組み込まれている部品の一覧（wheel の SBOM から。名前・版・ライセンス）
+
 ## 8. 開発ステップ
 
 各段階の終わりに、実際に動かして確認できる状態にする。

@@ -1447,3 +1447,14 @@ def test_pay_popup_shows_one_guest_price():
     g.pay(g.price * const.GROUP, 0, 0, "bath", g.price)
     assert g.funds - before == g.price * const.GROUP
     assert ("pay", 0, 0, g.price) in g.events
+
+
+def test_licenses_text_has_pyxel_mit_and_wraps():
+    import os
+    from view import licenses
+    path = os.path.join(os.path.dirname(__file__), "..", "sauna_inc", "assets", "licenses.txt")
+    text = licenses.load(path)
+    assert "Copyright (c) 2018-2026 Takashi Kitao" in text and "MIT License" in text
+    assert "Permission is hereby granted, free of charge" in text and "Drifty Co." in text
+    lines = licenses.wrap("あいうえお" * 10 + "\nabc", 20)
+    assert all(licenses._width(line) <= 20 for line in lines) and lines[-1] == "abc"

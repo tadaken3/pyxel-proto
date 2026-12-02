@@ -42,12 +42,13 @@ class Title:
         self.confirm_until = 0  # 「はじめから」でセーブを消す確認の期限
 
     def _buttons(self):
+        lic = {"licenses": (self.ox + c.CORE_W - 56, 2, 52, 14)}  # 右上の小さいボタン
         if self.has_save:
-            return {"continue": (self.ox + 46, 118, 78, 20), "new": (self.ox + 132, 118, 78, 20)}
-        return {"new": (self.ox + 89, 118, 78, 20)}
+            return {"continue": (self.ox + 46, 118, 78, 20), "new": (self.ox + 132, 118, 78, 20), **lic}
+        return {"new": (self.ox + 89, 118, 78, 20), **lic}
 
     def tap(self, tx, ty):
-        """"continue" / "new" を返す。セーブがあるときの「はじめから」は 2 タップで確定。
+        """"continue" / "new" / "licenses" を返す。セーブがあるときの「はじめから」は 2 タップで確定。
 
         px はこのファイルでは pyxel のことなので、タップの位置は tx, ty で受け取る。
         """
@@ -150,6 +151,9 @@ class Title:
         confirming = px.frame_count < self.confirm_until
         for name, rect in self._buttons().items():
             armed = name == "new" and confirming
+            if name == "licenses":
+                uikit.button(rect, t.LICENSES_BUTTON, self.font.font, "normal")
+                continue
             label = t.TITLE_CONTINUE if name == "continue" else (t.TITLE_NEW if self.has_save else t.TITLE_START)
             if armed:
                 label = t.BTN_AGAIN

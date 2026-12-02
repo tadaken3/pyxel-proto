@@ -9,6 +9,7 @@ import text_ja as t
 from sim.game import Game
 from view import gfx, palette
 from view.main_view import MainView
+from view.licenses import Licenses
 from view.naming import Naming
 from view.select import Select
 from view.title import Title
@@ -76,7 +77,9 @@ class App:
 
         if isinstance(scene, Title):
             choice = scene.tap(ux, uy) if tapped else None
-            if choice == "continue":
+            if choice == "licenses":
+                self.scene = Licenses(self.ui_w, self.font, self.small)
+            elif choice == "continue":
                 self._play(self._saved_game())
             elif choice == "new":
                 plat.clear_save()
@@ -86,6 +89,13 @@ class App:
             if location:  # 開店の前に、お店の名前を決める
                 audio.play("ok")
                 self.scene = Naming(self.ui_w, self.font, Game(location=location))
+        elif isinstance(scene, Licenses):
+            scene.hold(pyxel.btn(pyxel.MOUSE_BUTTON_LEFT), py)
+            if tapped and scene.tap(ux, uy):  # 閉じたら、もとの画面へ
+                if scene.back is not None:
+                    self.scene = scene.back
+                else:
+                    self._show_title()
         elif isinstance(scene, Naming):
             if tapped and scene.tap(ux, uy):
                 audio.play("ok")
@@ -108,6 +118,10 @@ class App:
             view.manage.sound_changed = False
             self.meta["bgm"], self.meta["se"] = audio.bgm_on, audio.se_on
             plat.save_meta(self.meta)
+        if view.manage.show_licenses:  # 経営 → その他 → ライセンス。閉じたらお店にもどる
+            view.manage.show_licenses = False
+            self.scene = Licenses(self.ui_w, self.font, self.small, back=view)
+            return
         if view.manage.to_title:
             plat.save(game.to_dict())
             return self._show_title()
