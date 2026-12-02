@@ -32,11 +32,12 @@ CONFIRM_FRAMES = 90
 
 
 class Title:
-    def __init__(self, screen_w, font, has_save):
+    def __init__(self, screen_w, font, has_save, temps=None):
         self.w = screen_w
         self.ox = (screen_w - c.CORE_W) // 2
         self.font = font
         self.has_save = has_save
+        self.temps = temps or (c.START_SAUNA_TEMP, c.START_WATER_TEMP)  # 表題欄の温度（サウナ室, 水風呂）
         self.confirm_until = 0  # 「はじめから」でセーブを消す確認の期限
 
     def _buttons(self):
@@ -82,8 +83,10 @@ class Title:
         bp.sauna_room(dr, f)
         bp.dimension(dr, (0, 10, -0.8), (10, 10, -0.8), (-7, 7), "3,600", font)
         bp.dimension(dr, (10, 0, -0.8), (10, 10, -0.8), (7, 7), "3,600", font)
-        # 表題欄（左上）
-        bp.title_block(16, 16, 84, ("THE SAUNA", "SCALE 1:50", "DWG. 001"), font)
+        # 表題欄（左上）: サウナ室と水風呂の温度
+        sauna, water = self.temps
+        bp.title_block(16, 16, 100, ("THE SAUNA", t.TITLE_SAUNA_TEMP.format(v=sauna),
+                                     t.TITLE_WATER_TEMP.format(v=water)), font)
 
         confirming = px.frame_count < self.confirm_until
         for name, rect in self._buttons().items():

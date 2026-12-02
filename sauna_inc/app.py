@@ -45,7 +45,12 @@ class App:
 
     def _show_title(self):
         self.game = None
-        self.scene = Title(self.ui_w, self.font, self._saved_game() is not None)
+        saved = self._saved_game()
+        temps = None
+        if saved is not None:  # 表題欄に、自分のお店のいちばん熱いサウナ室と水風呂の温度
+            warm = [r["temp"] for r in saved.rooms if r["temp"] is not None]
+            temps = (max(warm, default=saved.sauna_temp), saved.water_temp)
+        self.scene = Title(self.ui_w, self.font, saved is not None, temps)
 
     def _show_select(self):
         self.game = None
