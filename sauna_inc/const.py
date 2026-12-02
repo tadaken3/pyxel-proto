@@ -177,6 +177,23 @@ RANK_VOLUME = 130             # 1 季節にこれだけ客をさばくと来店�
 
 # --- イベント ----------------------------------------------------------
 EVENT_TICKS = TICKS_PER_MONTH
+# 小物（備品）: その部屋の種類を建てていると買える。1 つ買えば、同じ種類の部屋ぜんぶに効く
+#   quality: その部屋の質 / hosp・fun・place: 審査の観点に点（20 点満点）/ meal: 料理の質
+ITEMS = {
+    "flowers": dict(rooms=("reception",), cost=80_000, place=1.0, color="plant1"),
+    "dryer": dict(rooms=("locker",), cost=80_000, hosp=1.0, color="metal2"),
+    "amenity": dict(rooms=("locker",), cost=60_000, hosp=1.0, color="towel2"),
+    "mat": dict(rooms=("sauna", "loyly", "tent"), cost=100_000, quality=0.03, color="towel1"),
+    "timer": dict(rooms=("sauna", "loyly", "tent"), cost=50_000, fun=1.0, color="red"),
+    "pail": dict(rooms=("water", "single"), cost=50_000, quality=0.03, color="cedar3"),
+    "server": dict(rooms=("rest",), cost=120_000, quality=0.03, hosp=0.5, color="water2"),
+    "awning": dict(rooms=("rest",), cost=200_000, quality=0.05, color="noren1"),
+    "hinoki": dict(rooms=("bath", "open_bath", "soda", "jet"), cost=80_000, quality=0.03, color="cedar4"),
+    "manga": dict(rooms=("lounge",), cost=150_000, fun=1.0, color="towel4"),
+    "drink": dict(rooms=("restaurant",), cost=100_000, meal=0.05, color="bottle0"),
+}
+ITEMS_ORDER = tuple(ITEMS)
+
 # 宣伝（宣伝メニュー）: 費用はステージの相場（STAGES の price）をかける。months: 効く月数（そのあいだは同じ宣伝を出せない）
 ADS = {
     "flyer": dict(cost=300_000, months=1, boost={"walk": 1.6}),                    # チラシ配り: 通りすがり

@@ -1605,3 +1605,19 @@ def test_premium_rooms_unlock_with_rating_and_single_bath_suits_gachi(monkeypatc
     assert gachi[0] > gachi[1] and beginner[0] < beginner[1]             # ガチ勢はシングル、ビギナーはふつう
     old = g.to_dict(); del old["unlocked"]
     assert set(Game.from_dict(old).unlocked) == set(const.UNLOCK_RATING)  # 古いセーブはぜんぶ解放
+
+
+def test_items_need_their_room_and_add_small_bonuses():
+    g = rich()
+    assert g.item_cost("manga") is None                                   # 休憩ラウンジがない
+    rest = g.world.by_id[REST]
+    q = rest.quality
+    before, cost = g.funds, g.item_cost("awning")
+    assert g.buy_item("awning") and not g.buy_item("awning")              # 1 つだけ
+    assert g.funds == before - cost
+    assert rest.quality == pytest.approx(q + const.ITEMS["awning"]["quality"])
+    assert g.buy_item("dryer") and g.item_points("hosp") == const.ITEMS["dryer"]["hosp"]
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert g2.items == g.items and g2.world.by_id[REST].quality == pytest.approx(rest.quality)
+    for key in const.ITEMS:
+        assert key in text_ja.ITEMS

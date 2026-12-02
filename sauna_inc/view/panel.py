@@ -133,6 +133,7 @@ class Panel:
         if kind != "reception":
             cards += [("expand_w", kind), ("expand_d", kind)]
         cards += [("repair", kind)]
+        cards += [("item:" + key, kind) for key in c.ITEMS_ORDER if kind in c.ITEMS[key]["rooms"]]  # 小物
         if kind != "reception":
             cards += [("demolish", kind)]
         return cards
@@ -153,6 +154,8 @@ class Panel:
             return g.stove_cost(self.room_id, g.next_stove(self.room_id))
         if action == "repair":
             return g.repair_cost(self.room_id)
+        if action.startswith("item:"):
+            return g.item_cost(action[5:])
         return 0
 
     def description(self):
@@ -161,6 +164,8 @@ class Panel:
             return t.MSG_PLACE_HINT
         if self.armed and self.armed[0] in ("build", "info"):
             return t.FACILITIES[self.armed[1]][1]
+        if self.armed and self.armed[0].startswith("item:"):
+            return t.ITEMS[self.armed[0][5:]][1]
         if self.room_id is not None:
             return t.FACILITIES[self.game.room(self.room_id)["kind"]][1]
         return t.EMPTY_LOT[1]
@@ -248,6 +253,8 @@ class Panel:
             self.flash(t.MSG_UPGRADED.format(name=t.FACILITIES[kind][2]))
         elif action in ("expand_w", "expand_d") and game.expand(self.room_id, action[-1]):
             self.flash(t.MSG_EXPANDED.format(name=name))
+        elif action.startswith("item:") and game.buy_item(action[5:]):
+            self.flash(t.MSG_ITEM_BOUGHT.format(name=t.ITEMS[action[5:]][0]))
         elif action == "repair" and game.repair(self.room_id):
             self.flash(t.MSG_REPAIRED.format(name=name))
         elif action == "stove":
@@ -326,6 +333,13 @@ class Panel:
                 lines = [name, t.CARD_PRICE.format(cost=t.yen(cost)), f"{dw}×{dd}〜"]
             else:
                 lines = [name, t.CARD_LOCKED.format(v=c.UNLOCK_RATING[kind]), f"{dw}×{dd}〜"]
+        elif action.startswith("item:"):
+            key = action[5:]
+            spec = c.ITEMS[key]
+            effects = " ".join(t.ITEM_EFFECTS[k].format(v=round(spec[k] * (100 if k in ("quality", "meal") else 1)))
+                               for k in ("quality", "hosp", "fun", "place", "meal") if spec.get(k))
+            price = t.CARD_ITEM_OWNED if key in game.items else t.CARD_PRICE.format(cost=t.yen(spec["cost"]))
+            lines = [t.ITEMS[key][0], price, effects]
         elif action == "info":
             lines = [name, t.CARD_LEVEL.format(level=room["level"], n=fac.capacity),
                      f"{room['w']}×{room['d']} " + t.CARD_WEAR.format(v=round(room["wear"]))]

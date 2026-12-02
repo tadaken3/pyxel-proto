@@ -84,14 +84,16 @@ def visit(customer, game):
         seen.append("goods")
     clean = max(0.0, 1 - game.dirt / 100)
     calm = max(0.0, 1 - customer.unhappy / c.UNHAPPY_LIMIT)
-    out["place"] = c.ASPECT_MAX * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm
-                                   + c.PLACE_MANNERS * game.manners / 100)
+    out["place"] = min(c.ASPECT_MAX, c.ASPECT_MAX * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm
+                                                     + c.PLACE_MANNERS * game.manners / 100)
+                       + game.item_points("place"))
     hired = [s for s in game.staff.values() if s]
     morale = _avg([s["morale"] for s in hired]) / 100
     staff = 0.6 * min(1.0, game.skill("front") / 3) + 0.4 * morale
     calm_wait = max(0.0, 1 - customer.wait_ticks / c.HOSP_WAIT)
-    out["hosp"] = c.ASPECT_MAX * (c.HOSP_STAFF * staff + c.HOSP_CALM * calm_wait)
-    out["fun"] = c.ASPECT_MAX * min(1.0, getattr(customer, "fun", 0.0))
+    out["hosp"] = min(c.ASPECT_MAX, c.ASPECT_MAX * (c.HOSP_STAFF * staff + c.HOSP_CALM * calm_wait)
+                      + game.item_points("hosp"))  # 小物（ドライヤーなど）
+    out["fun"] = min(c.ASPECT_MAX, c.ASPECT_MAX * min(1.0, getattr(customer, "fun", 0.0)) + game.item_points("fun"))
     out["judge"] = customer.inspector
     out["seen"] = seen
     return out

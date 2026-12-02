@@ -418,6 +418,7 @@ def _room(iso, game, room, fac, font):
     up = fac.side == "up"
     if fac.outdoor and fac.kind in OPEN_AIR:
         DRAW_OUTDOOR.get(fac.kind, DRAW_ROOM[fac.kind])(iso, game, fac, x0, y0, x1, y1, font)
+        _items(iso, game, fac, x0, y0, x1, y1)
         return
     cols = CANVAS if fac.kind == "tent" else (LOG if fac.outdoor else None)
     if fac.kind == "tent":
@@ -426,8 +427,21 @@ def _room(iso, game, room, fac, font):
     if room["x"] > 0 or fac.outdoor:
         _cut_wall(iso, fac, "left", False, cols)
     DRAW_ROOM[fac.kind](iso, game, fac, x0, y0, x1, y1, font)
+    _items(iso, game, fac, x0, y0, x1, y1)
     _cut_wall(iso, fac, "front", up, cols)
     _cut_wall(iso, fac, "right", False, cols)
+
+
+def _items(iso, game, fac, x0, y0, x1, y1):
+    """買った小物を、部屋の左のすみに小さく置く（色の小箱）。"""
+    owned = [k for k in getattr(game, "items", []) if fac.kind in c.ITEMS[k]["rooms"]]
+    near = y0 + 3 if fac.side == "up" else y1 - 7  # 出入口から遠い側
+    for i, key in enumerate(owned):
+        px0 = x0 + 3 + i * 6
+        if px0 + 4 > x1 - 2:
+            break
+        col = C[c.ITEMS[key]["color"]]
+        iso.pbox(px0, near, px0 + 4, near + 4, 0, 5, col, C["line"], col, C["line"])
 
 
 def _tent_back(iso, x0, y0, x1):

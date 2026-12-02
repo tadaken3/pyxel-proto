@@ -71,6 +71,7 @@ class Game:
         # お店ごとの印（思い出の一覧で同じお店をまとめる）。sim の乱数は使わない（同じ種なら同じ印）
         self.ads = {}  # 出している宣伝: キー → 残りの月数（const.ADS）
         self.unlocked = []  # 評判（★）で解放した施設（const.UNLOCK_RATING。下がっても解放のまま）
+        self.items = []     # 買った小物（const.ITEMS）
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
@@ -91,6 +92,7 @@ class Game:
     def _reset_runtime(self):
         """セーブしない部分（店内の客など）を作り直す。"""
         self.world = World(self.rooms, bool(self.stage.get("outdoor")))
+        self._apply_items()
         self.customers = []
         self.events = []         # このティックに起きたこと。画面の演出用（step のたびに消える）
         self.action_events = []  # 建設などの操作で起きたこと。画面側が読んで消す
@@ -393,7 +395,8 @@ class Game:
     def meal_factor(self):
         none, a, b, top = const.COOK_GAIN
         skill = self.skill("cook")
-        return min(top, a + b * skill) if skill else none
+        extra = sum(const.ITEMS[k].get("meal", 0.0) for k in self.items)  # サ飯のドリンクなど
+        return (min(top, a + b * skill) if skill else none) + extra
 
     # --- 設定 ---------------------------------------------------------
     def change(self, name, direction):
@@ -525,6 +528,36 @@ class Game:
         self.next_id += 1
         self.rooms.append(room)
         return room
+
+    # --- 小物 ---------------------------------------------------------
+    def item_cost(self, key):
+        """その小物の値段。買えない（もう買った・その部屋がない）なら None。"""
+        spec = const.ITEMS.get(key)
+        if spec is None or key in self.items or not set(spec["rooms"]) & set(self.kinds):
+            return None
+        return spec["cost"]
+
+    def buy_item(self, key):
+        cost = self.item_cost(key)
+        if cost is None or self.funds < cost:
+            return False
+        self.funds -= cost
+        self.month_repairs += cost  # 決算では修繕費（設備）に入れる
+        self.items.append(key)
+        self._apply_items()
+        return True
+
+    def item_points(self, aspect):
+        """買った小物による、審査の観点の点（hosp / fun / place）。"""
+        return sum(const.ITEMS[k].get(aspect, 0.0) for k in self.items if set(const.ITEMS[k]["rooms"]) & set(self.kinds))
+
+    def _apply_items(self):
+        """小物による部屋の質の上乗せを、施設に写す。"""
+        bonus = self.world.item_bonus
+        bonus.clear()
+        for key in self.items:
+            for kind in const.ITEMS[key]["rooms"]:
+                bonus[kind] = bonus.get(kind, 0.0) + const.ITEMS[key].get("quality", 0.0)
 
     def buildable(self, kind):
         """このステージで建てられる種類か（テントサウナは屋外のあるステージだけ。評判で解放するものは解放後）。"""
@@ -1064,7 +1097,7 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked")
+                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -1266,6 +1299,8 @@ class Game:
         if "unlocked" not in data:  # 評判の解放ができる前のセーブは、ぜんぶ解放しておく（建てられなくならないように）
             game.unlocked = list(const.UNLOCK_RATING)
         if not all(k in const.UNLOCK_RATING for k in game.unlocked):
+            return None
+        if not all(k in const.ITEMS for k in game.items) or len(set(game.items)) != len(game.items):
             return None
         if not game._valid_rooms():
             return None
