@@ -43,6 +43,8 @@ PALETTE = {
     "line": 0x2a1d17, "ui0": 0x1d2027, "ui1": 0x2c3340, "ui2": 0x3d5079, "ui3": 0x5674ad,
     "text": 0xf6f4ee, "gold": 0xffd25a, "pink": 0xff8fa3, "lime": 0x9be564, "red": 0xd9473c,
     "dark0": 0x1e1c1f, "accent0": 0xa8502e, "accent1": 0xd9773f, "muted": 0x8f96a3, "ui4": 0x252a33,
+    # 図面（青焼き）: 紙 / 方眼 / 太い方眼・細い線 / 線
+    "bp0": 0x1d3a6b, "bp1": 0x24477d, "bp2": 0x2f5288, "bpline": 0xe6eef8, "bpdim": 0x9fb6d6,
 }
 C = {name: 16 + i for i, name in enumerate(PALETTE)}
 
