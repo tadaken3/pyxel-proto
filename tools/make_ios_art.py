@@ -5,8 +5,17 @@
 3 段のひな壇・石を山盛りにしたストーブ・窓つきのドア・温度計・サウナハット・ヴィヒタ・桶。
 色はストーブの火・木の座面・ハット・ヴィヒタの葉・湯気だけ。128×128 で描いて、ドットのまま 8 倍にする。
 
-使い方: python3 tools/make_ios_art.py [black|white|blueprint|gold] [mono] [grid]
-  1 つ目: 背景と線の色（省くと black）。mono: 色はストーブの火だけ。grid: 方眼の紙
+アイコンは 3 種類（iOS 18 から、ホーム画面の見た目に合わせて切りかわる）:
+  通常   = 青焼きの図面（紺に白い線と方眼）。App Store にもこれが出る
+  ダーク = 黒地に方眼（ダークモードのホーム画面）
+  色合い = ダークの絵を灰色にしたもの（ホーム画面を 1 色に染める設定）
+起動画面も通常 / ダークの 2 種類。
+
+使い方:
+  python3 tools/make_ios_art.py
+      アイコンと起動画面を作り直す
+  python3 tools/make_ios_art.py --preview [black|white|blueprint|gold] [mono] [grid] 出力.png
+      案を 1 枚だけ描く（mono: 色はストーブの火だけ。grid: 方眼の紙）
 """
 
 import sys
@@ -29,6 +38,7 @@ INK, PAPER, LINE2 = THEMES["black"]
 LEAF = ("#2f6a47", "#4a8f52", "#7cc06a")             # ヴィヒタの葉
 FIRE, GLOW = "#e0522b", "#ff9a3c"                    # 温度計・ストーブの火
 WOOD, FELT, FELT2, STEAM = "#f3c78e", "#dcc296", "#b89a6c", "#9aa3ad"
+COLORS = (WOOD, FELT, FELT2, STEAM, LEAF)  # mono で消す色（もとの値）
 N = 128                                              # 描く大きさ
 TW, TH, ZH = 5.9, 2.95, 5.9                          # 1 マスの半分の幅・高さ、高さ 1 の長さ
 W, D, H = 10, 10, 6.0                                # 部屋の幅・奥行き・壁の高さ
@@ -140,18 +150,32 @@ def dot_title(draw, text, y, size=N, step=2):
         x += (len(rows[0]) + 1) * step
 
 
-def art(size=N):
-    global WOOD, FELT, FELT2, LEAF, STEAM
+def set_theme(theme, mono=False, grid=False):
+    """背景と線の色・色の数・方眼をえらぶ。"""
+    global INK, PAPER, LINE2, MONO, GRID, WOOD, FELT, FELT2, STEAM, LEAF
+    INK, PAPER, LINE2 = THEMES[theme]
+    MONO, GRID = mono, grid or theme == "blueprint"  # 青焼きはいつも方眼
+    WOOD, FELT, FELT2, STEAM, LEAF = COLORS
     if MONO:  # 色はストーブの火だけ
         WOOD = FELT = FELT2 = PAPER
         LEAF = (LINE2, LINE2, LINE2)
         STEAM = LINE2
+
+
+def paper(size):
+    """背景（方眼なら方眼を引く）。"""
     image = Image.new("RGB", (size, size), PAPER)
+    if GRID:
+        d = ImageDraw.Draw(image)
+        for k in range(size % 8 // 2, size, 8):
+            d.line((k, 0, k, size), fill=GRID_COLORS[PAPER])
+            d.line((0, k, size, k), fill=GRID_COLORS[PAPER])
+    return image
+
+
+def art(size=N):
+    image = paper(size)
     pen = Pen(image, size // 2, size // 2 - 23)
-    if GRID or PAPER == THEMES["blueprint"][1]:  # 方眼
-        for k in range(0, size, 8):
-            pen.d.line((k, 0, k, size), fill=GRID_COLORS[PAPER])
-            pen.d.line((0, k, size, k), fill=GRID_COLORS[PAPER])
     room(pen)
     stove(pen)
     benches(pen)
@@ -162,21 +186,34 @@ def art(size=N):
     return image
 
 
-def icon():
-    art().resize((1024, 1024), Image.NEAREST).save(ASSETS / "AppIcon.appiconset/AppIcon-512@2x.png")
+def icon_image():
+    return art().resize((1024, 1024), Image.NEAREST)
 
 
-def splash():
-    small = Image.new("RGB", (342, 342), PAPER)  # 2732 / 8。中央だけが、どの画面比でも見える
+def splash_image():
+    small = paper(342)  # 2732 / 8。中央だけが、どの画面比でも見える
     small.paste(art(), ((342 - N) // 2, (342 - N) // 2))
-    big = small.resize((2736, 2736), Image.NEAREST).crop((2, 2, 2734, 2734))
+    return small.resize((2736, 2736), Image.NEAREST).crop((2, 2, 2734, 2734))
+
+
+def build():
+    icons, splashes = ASSETS / "AppIcon.appiconset", ASSETS / "Splash.imageset"
+    set_theme("blueprint")  # 通常: 青焼き
+    icon_image().save(icons / "AppIcon-512@2x.png")
+    light = splash_image()
+    set_theme("black", grid=True)  # ダーク: 黒地に方眼
+    dark = icon_image()
+    dark.save(icons / "AppIcon-dark.png")
+    dark.convert("L").convert("RGB").save(icons / "AppIcon-tinted.png")  # 色合い: 灰色（iOS が色をつける）
+    dark_splash = splash_image()
     for name in ("splash-2732x2732.png", "splash-2732x2732-1.png", "splash-2732x2732-2.png"):
-        big.save(ASSETS / "Splash.imageset" / name)
+        light.save(splashes / name)
+        dark_splash.save(splashes / name.replace(".png", "-dark.png"))
 
 
 if __name__ == "__main__":
-    INK, PAPER, LINE2 = THEMES[sys.argv[1] if len(sys.argv) > 1 else "black"]
-    MONO = "mono" in sys.argv[2:]
-    GRID = "grid" in sys.argv[2:]
-    icon()
-    splash()
+    if sys.argv[1:2] == ["--preview"]:
+        set_theme(sys.argv[2], "mono" in sys.argv[3:], "grid" in sys.argv[3:])
+        icon_image().save(sys.argv[-1])
+    else:
+        build()
