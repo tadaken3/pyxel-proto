@@ -73,6 +73,7 @@ class Game:
         self.unlocked = []  # 評判（★）で解放した施設（const.UNLOCK_RATING。下がっても解放のまま）
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
+        self.styles = {}    # サウナ室のこだわり: 部屋の id（文字）→ {選び方: 選んだもの}（const.STYLES。ないものは標準）
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
@@ -340,9 +341,81 @@ class Game:
         often = const.LOYLY_BONUS[self.loyly] / max(const.LOYLY_BONUS)
         return often * (0.4 + 0.6 * min(1.0, self.skill("aufguss") / 3))
 
+    # --- サウナ室のこだわり ----------------------------------------------
+    def style_parts(self, room_id):
+        room = self.room(room_id)
+        return const.STYLE_SETS.get(room["kind"], ()) if room else ()
+
+    def style(self, room_id):
+        """その部屋のこだわり {選び方: 選んだもの}（選んでいないところは標準）。"""
+        mine = self.styles.get(str(room_id), {})
+        return {part: mine.get(part, next(iter(const.STYLES[part]))) for part in self.style_parts(room_id)}
+
+    def style_spec(self, room_id, part):
+        return const.STYLES[part][self.style(room_id)[part]]
+
+    def next_style(self, room_id, part):
+        """選び方 part の、次の選択肢（ぐるっと回る）。"""
+        options = [o for o, spec in const.STYLES[part].items()  # そのステージで選べるものだけ
+                   if self.location in spec.get("stages", (self.location,))]
+        now = self.style(room_id)[part]
+        return options[(options.index(now) + 1) % len(options)] if now in options else options[0]
+
+    def style_cost(self, room_id, part, option):
+        cost = const.STYLES[part][option]["cost"]
+        room = self.room(room_id)
+        if part in const.STYLE_AREA and room:  # 木・深さ・イスは広さに比例
+            cost = cost * fa.area_ratio(room["kind"], room["w"], room["d"])
+        return int(round(cost / 10_000) * 10_000)
+
+    def set_style(self, room_id, part, option):
+        room = self.room(room_id)
+        if room is None or part not in self.style_parts(room_id) or option not in const.STYLES[part]:
+            return False
+        if self.location not in const.STYLES[part][option].get("stages", (self.location,)):
+            return False
+        cost = self.style_cost(room_id, part, option)
+        if self.funds < cost or self.style(room_id)[part] == option:
+            return False
+        self.funds -= cost
+        self.month_repairs += cost  # 決算では修繕費（設備）に入れる
+        self.styles.setdefault(str(room_id), {})[part] = option
+        return True
+
+    def style_reaction(self, room_id, customer):
+        """そのサウナ室のこだわりで、そのお客さんが受ける (満足, 不満, 楽しさ)。"""
+        tags = {f"skill{customer.skill}", customer.ctype}
+        gain = pain = fun = 0.0
+        for part in self.style_parts(room_id):
+            spec = self.style_spec(room_id, part)
+            if tags & set(spec.get("like", ())):
+                gain += spec.get("gain", 0)
+            if tags & set(spec.get("dislike", ())):
+                pain += spec.get("pain", 0)
+            fun = max(fun, spec.get("fun", 0.0))
+        return gain, pain, fun
+
+    def style_character(self):
+        """こだわりの革新の点（部屋の種類ごとに、いちばん凝った部屋で数えて足す）。"""
+        best = {}
+        for room in self.rooms:
+            parts = self.style_parts(room["id"])
+            if parts:
+                points = sum(self.style_spec(room["id"], p).get("character", 0) for p in parts)
+                group = fa.FACILITIES[room["kind"]]["group"]
+                best[group] = max(best.get(group, 0), points)
+        return sum(best.values())
+
+    def style_quality(self, fac):
+        """こだわり（木・深さ・水・イス・景色など）による部屋の質の上乗せ。"""
+        if fac.kind not in const.STYLE_SETS:
+            return 0.0
+        return sum(self.style_spec(fac.id, p).get("quality", 0.0) for p in self.style_parts(fac.id))
+
     def warm_quality(self, fac):
         stove = const.STOVE[fac.stove]
         base = fac.quality + stove["quality"]
+        base += self.style_quality(fac)  # 木のこだわり
         if stove["keeper"] and not (self.staff["aufguss"] or self.staff["clean"]):
             base -= const.WOOD_NO_KEEPER  # 薪の世話をする人がいない
         if fac.kind != "loyly":
@@ -1125,7 +1198,7 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark")
+                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -1331,6 +1404,13 @@ class Game:
         if not all(k in const.ITEMS for k in game.items) or len(set(game.items)) != len(game.items):
             return None
         if type(game.shark) is not int or not 0 <= game.shark <= const.SHARK["limit"]:
+            return None
+        try:
+            ok = all(type(k) is str and all(p in const.STYLES and o in const.STYLES[p] for p, o in v.items())
+                     for k, v in game.styles.items())
+        except AttributeError:
+            ok = False
+        if not ok:
             return None
         if not game._valid_rooms():
             return None

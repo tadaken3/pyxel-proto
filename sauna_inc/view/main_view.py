@@ -490,7 +490,8 @@ class MainView:
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
         key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff,
-               tuple(sorted(g.brand.items())), winter, tuple(g.items))
+               tuple(sorted(g.brand.items())), winter, tuple(g.items),
+               tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())))
         if self.iso.gw != g.width:  # 増築したら、建物が画面の真ん中に来るように描き直す
             self.iso = isov.Iso(self.screen_w, gw=g.width)
             self.scene_key = None

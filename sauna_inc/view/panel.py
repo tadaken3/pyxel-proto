@@ -133,6 +133,8 @@ class Panel:
         if kind != "reception":
             cards += [("expand_w", kind), ("expand_d", kind)]
         cards += [("repair", kind)]
+        if kind in c.STYLE_ROOMS:  # 部屋ごとのこだわり（サウナ: 木・音… / 水風呂: 深さ… / 休憩: イス・景色）
+            cards += [("style:" + part, kind) for part in self.game.style_parts(self.room_id)]
         cards += [("item:" + key, kind) for key in c.ITEMS_ORDER if kind in c.ITEMS[key]["rooms"]]  # 小物
         if kind != "reception":
             cards += [("demolish", kind)]
@@ -156,6 +158,9 @@ class Panel:
             return g.repair_cost(self.room_id)
         if action.startswith("item:"):
             return g.item_cost(action[5:])
+        if action.startswith("style:"):
+            part = action[6:]
+            return g.style_cost(self.room_id, part, g.next_style(self.room_id, part))
         return 0
 
     def description(self):
@@ -166,6 +171,10 @@ class Panel:
             return t.FACILITIES[self.armed[1]][1]
         if self.armed and self.armed[0].startswith("item:"):
             return t.ITEMS[self.armed[0][5:]][1]
+        if self.armed and self.armed[0].startswith("style:") and self.room_id is not None:
+            part = self.armed[0][6:]
+            option = self.game.next_style(self.room_id, part)
+            return t.STYLE_HINTS.get(f"{part}:{option}", t.STYLE_HINTS.get(option, ""))
         if self.room_id is not None:
             return t.FACILITIES[self.game.room(self.room_id)["kind"]][1]
         return t.EMPTY_LOT[1]
@@ -255,6 +264,11 @@ class Panel:
             self.flash(t.MSG_EXPANDED.format(name=name))
         elif action.startswith("item:") and game.buy_item(action[5:]):
             self.flash(t.MSG_ITEM_BOUGHT.format(name=t.ITEMS[action[5:]][0]))
+        elif action.startswith("style:"):
+            part = action[6:]
+            option = game.next_style(self.room_id, part)
+            if game.set_style(self.room_id, part, option):
+                self.flash(t.MSG_STYLE_SET.format(part=t.STYLE_PARTS[part], name=t.STYLE_NAMES[part][option]))
         elif action == "repair" and game.repair(self.room_id):
             self.flash(t.MSG_REPAIRED.format(name=name))
         elif action == "stove":
@@ -333,6 +347,11 @@ class Panel:
                 lines = [name, t.CARD_PRICE.format(cost=t.yen(cost)), f"{dw}×{dd}〜"]
             else:
                 lines = [name, t.CARD_LOCKED.format(v=c.UNLOCK_RATING[kind]), f"{dw}×{dd}〜"]
+        elif action.startswith("style:"):
+            part = action[6:]
+            now, nxt = game.style(self.room_id)[part], game.next_style(self.room_id, part)
+            lines = [t.CARD_STYLE.format(part=t.STYLE_PARTS[part], now=t.STYLE_NAMES[part][now]),
+                     t.CARD_STYLE_NEXT.format(name=t.STYLE_NAMES[part][nxt], cost=t.yen(cost) if cost else "¥0"), ""]
         elif action.startswith("item:"):
             key = action[5:]
             spec = c.ITEMS[key]

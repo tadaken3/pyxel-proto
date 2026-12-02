@@ -117,6 +117,7 @@ def character(game):
         points += 3
     if "single" in kinds:  # シングル水風呂
         points += 2
+    points += game.style_character()  # サウナ室のこだわり（ケロ材・暗め・白樺の香りなど）
     if any(f.outdoor and f.kind == "rest" for f in game.world.facilities):  # 森の外気浴
         points += 2
     warm = [r for r in game.rooms if r["temp"] is not None]

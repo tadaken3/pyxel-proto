@@ -507,19 +507,61 @@ def _far_edge(fac, y0, y1):
     return y0 if fac.side == "up" else y1
 
 
+WOODS = {  # 木のこだわり: (床, 床の目地, ベンチの上, 左, 右, ふち)
+    "sugi": ("cedar1", "cedar0", "cedar4", "cedar2", "cedar1", "cedar0"),
+    "hinoki": ("cedar3", "cedar2", "cap", "wall1", "wall0", "cedar2"),
+    "kelo": ("stone1", "stone0", "stone2", "stone1", "stone0", "metal1"),
+}
+
+
+def _style(game, fac):
+    return game.style(fac.id) if hasattr(game, "style") and fac.kind in c.STYLE_SETS else {}
+
+
 def _warm(iso, game, fac, x0, y0, x1, y1, font):
-    iso.pfloor(x0, y0, x1, y1, C["cedar1"])
-    _slats(iso, x0, y0, x1, y1, C["cedar0"])
+    st = _style(game, fac)
+    floor, joint, top, left, right, edge = WOODS[st.get("wood", "sugi")]
+    if st.get("light") == "dim":  # 暗め: 床もベンチも一段暗く
+        floor, top, left = "cedar0", left, right
+    iso.pfloor(x0, y0, x1, y1, C[floor])
+    _slats(iso, x0, y0, x1, y1, C[joint])
     bench_x1 = x1 - fa.STOVE_W
     rows = sorted({(sy, h) for (_, sy), h in zip(fac.spots, fac.heights)})
     for sy, h in rows:  # 段ごとのベンチ（奥から順に描く）
         feet_y = sy + c.SPRITE - 1
-        iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C["cedar4"], C["cedar2"], C["cedar1"], C["cedar0"])
+        iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C[top], C[left], C[right], C[edge])
     _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
+    _warm_extras(iso, st, fac, x0, y0, x1, y1)
     if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
         _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
     else:
         _sign(iso, (x0 + x1) / 2, y1, 16, f"{fac.temp}℃", font, "fire1", "line")
+
+
+def _wall_spot(fac, x0, y0, x1, y1, high=26):
+    """壁かけの小物を置く (y, 高さ)。奥の部屋は奥の壁、手前の部屋は手前の低い壁の上。"""
+    return (y0 + 1, high) if fac.side == "up" else (y1 - 1, CUT_H + 9)
+
+
+def _warm_extras(iso, st, fac, x0, y0, x1, y1):
+    """サウナ室のこだわりの小物: テレビ・スピーカー・窓・香りのびん。"""
+    fy, z = _wall_spot(fac, x0, y0, x1, y1)
+    tx = x0 + 4  # テレビ・スピーカーは左（右は温度の札）
+    if st.get("sound") == "tv":  # 壁かけのテレビ
+        ax, ay = iso.plan(tx, fy, z)
+        pyxel.rect(ax, ay - 8, 14, 9, C["metal0"])
+        pyxel.rect(ax + 1, ay - 7, 12, 7, C["water2"] if (pyxel.frame_count // 30) % 2 else C["water1"])
+    elif st.get("sound") == "bgm":  # スピーカー
+        ax, ay = iso.plan(tx, fy, z - 2)
+        pyxel.rect(ax, ay - 7, 6, 8, C["metal0"])
+        pyxel.circ(ax + 3, ay - 2, 1, C["metal2"])
+    if st.get("light") == "window":  # 窓（外が見える）
+        ax, ay = iso.plan(x0 + 6, fy, z + (9 if fac.side == "up" else 2))  # テレビの上
+        pyxel.rect(ax - 6, ay - 9, 13, 9, C["sky2"])
+        pyxel.line(ax, ay - 9, ax, ay - 1, C["cedar0"])
+    if st.get("aroma") in ("birch", "mint"):  # 香りのびん（ストーブのそば）
+        bx, by = iso.plan(x1 - fa.STOVE_W - 3, (y0 + y1) / 2, 0)
+        pyxel.rect(bx - 1, by - 6, 3, 6, C["plant1" if st["aroma"] == "birch" else "soda1"])
 
 
 def _stones(iso, sx0, sy0, z, n=6):
@@ -558,10 +600,22 @@ def _pool(iso, x0, y0, x1, y1, edge, water, light):
         pyxel.line(*a, a[0] + 5, a[1], C[light])
 
 
+WATER_DEPTH = {"normal": "water1", "deep": "water0", "shallow": "water2"}
+
+
 def _water(iso, game, fac, x0, y0, x1, y1, font):
+    st = _style(game, fac)
     iso.pfloor(x0, y0, x1, y1, C["tile1"])
     _slats(iso, x0, y0, x1, y1, C["tile0"], 6)
-    _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("tile3", "tile1", "tile0"), "water1", "water3")
+    rim = ("rock1", "rock0", "rock0") if st.get("source") == "well" else ("tile3", "tile1", "tile0")
+    _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, rim, WATER_DEPTH[st.get("depth", "normal")], "water3")
+    if st.get("flow") == "kakenagashi":  # かけ流し: 湯口から水がざあざあ落ちる
+        ax, ay = iso.plan(x0 + 4, y0 + 4, 14)
+        pyxel.rect(ax - 1, ay - 2, 6, 3, C["metal1"])  # 湯口
+        step = (pyxel.frame_count // 3) % 3
+        for k in range(1, 11):
+            pyxel.line(ax + 1, ay + k, ax + 2, ay + k, C["water3" if (k + step) % 3 else "water2"])
+        pyxel.circb(ax + 2, ay + 12, 2 + step % 2, C["water3"])  # しぶき
     if fac.side == "up":
         _sign(iso, (x0 + x1) / 2, y0, 22, f"{game.water_temp}℃", font, "water3", "noren0")
 
@@ -590,11 +644,30 @@ def _bath(iso, game, fac, x0, y0, x1, y1, font):
         _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("cedar4", "cedar2", "cedar1"), "water2", "water3")
 
 
+CHAIRS = {"totonoi": ("towel0", "metal2", "metal1"), "infinity": ("metal1", "metal0", "metal0"),
+          "lounger": ("towel3", "deck0", "deck0")}
+
+
 def _rest(iso, game, fac, x0, y0, x1, y1, font):
+    st = _style(game, fac)
     iso.pfloor(x0, y0, x1, y1, C["deck1"])
     _slats(iso, x0, y0, x1, y1, C["deck0"], 4)
+    view = st.get("view")
+    fy = y0 + 1 if fac.side == "up" else y1 - 1
+    if view == "night":  # 夜景の見える大きなガラス窓（床から立つ）
+        wy = y0 + 0.5 if fac.side == "up" else y1 - 2.5
+        iso.pbox(x0 + 6, wy, x0 + 26, wy + 2, 0, 20, C["metal1"], C["night1"], C["night0"])
+        for k in range(16):  # 遠くのビルの灯り（ガラスの面の上に散らす）
+            px, py = iso.plan(x0 + 7 + (k * 7) % 18, wy + 2, 3 + (k * 5) % 14)
+            pyxel.pset(px, py, C["win0" if k % 3 else "win1"])
+    chair = CHAIRS[st.get("chair", "totonoi")]
     for sx, sy in fac.spots:  # ととのいイス
-        iso.pbox(sx - 2, sy + 3, sx + 9, sy + 9, 2, 2, C["towel0"], C["metal2"], C["metal1"])
+        height = 1 if st.get("chair") == "lounger" else 2
+        iso.pbox(sx - 2, sy + 3, sx + 9, sy + 9, height, 2, C[chair[0]], C[chair[1]], C[chair[2]])
+    if view in ("garden", "forest"):  # 坪庭（石と植木）/ 森（木）
+        gx, gy = x0 + 3, (fy + 3 if fac.side == "up" else fy - 9)
+        pyxel.circ(*iso.plan(gx + 2, gy + 3, 1), 2, C["stone1"])
+        tree(*iso.plan(gx + 6, gy + 4), 0.35 if view == "forest" else 0.25)
     fy = _far_edge(fac, y0, y1)
     py = fy + 1 if fac.side == "up" else fy - 6
     iso.pbox(x1 - 6, py, x1 - 1, py + 5, 0, 6, C["pot"], C["cedar0"], C["pot"])

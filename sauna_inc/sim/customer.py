@@ -231,6 +231,7 @@ class Customer:
                 self.unhappy += max(0.0, limit - game.manners) / per
                 if fac.kind == "loyly" and not game.rules["self_loyly"]:
                     self.unhappy += c.NO_SELF_LOYLY_UNHAPPY
+            self._react_to_style(game, fac)  # サウナ室のこだわり（テレビ・暗め・香りなど）が合うか
             if game.boost_value("quality") and game.boost and game.boost["name"] == "aufguss":
                 self.fun = max(self.fun, c.FUN_EVENT)
             if fac.kind == "loyly" and game.loyly_bonus() * c.STOVE[fac.stove]["loyly"] > 0:
@@ -246,14 +247,16 @@ class Customer:
             self.bathed.add(fac.kind)
             self.q_warm = c.BATH_WARM_QUALITY * q
         elif fac.group == "water":
-            self.q_water = min(1.0, _quality(*_water_pref(game, fac, self.skill))
+            self.q_water = min(1.0, _quality(*_water_pref(game, fac, self.skill)) + game.style_quality(fac)
                                + game.stage["water"]  # 山あいの天然水
                                + (c.OUTDOOR_WATER if fac.outdoor else 0.0))  # 川の水
             self.used_water = True
+            self._react_to_style(game, fac)
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")
         elif fac.group == "rest":
-            self._end_set(game, fac.quality)
+            self._react_to_style(game, fac)
+            self._end_set(game, fac.quality + game.style_quality(fac))
         elif fac.group == "lounge":
             self.satisfaction += prof["lounge"]
             if game.hours == 2:  # 24 時間営業: 仮眠していく
@@ -277,6 +280,15 @@ class Customer:
                 self.liked.add("goods")
         self.step += 1
         self.next_step(game)
+
+    def _react_to_style(self, game, fac):
+        """部屋のこだわりが、このお客さんに合うか（満足・不満・楽しさ）。"""
+        if fac.kind not in c.STYLE_ROOMS:
+            return
+        gain, pain, fun = game.style_reaction(fac.id, self)
+        self.satisfaction += gain
+        self.unhappy += pain
+        self.fun = max(self.fun, fun)
 
     def _skip(self, game):
         """いまの工程に入れなかった（満員であきらめた / その施設がない）。"""

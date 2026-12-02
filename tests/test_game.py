@@ -1675,3 +1675,60 @@ def test_loan_shark_only_when_the_bank_refuses_and_costs_a_lot():
     run(g, MONTH)
     assert g.shark == shark - p
     assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).shark == g.shark
+
+
+# --- 部屋ごとのこだわり（サウナ室・水風呂・休憩） ---------------------------------
+class _Guest:
+    def __init__(self, skill, ctype):
+        self.skill, self.ctype = skill, ctype
+
+
+def _room_of(g, kind):
+    return next(r["id"] for r in g.rooms if r["kind"] == kind)
+
+
+def test_each_room_kind_has_its_own_style_parts():
+    g = G(1)
+    assert g.style_parts(_room_of(g, "sauna")) == ("wood", "sound", "light", "aroma")
+    assert g.style_parts(_room_of(g, "water")) == ("depth", "source", "flow")
+    assert g.style_parts(_room_of(g, "rest")) == ("chair", "view")
+    assert g.style_parts(_room_of(g, "reception")) == ()
+    assert g.style(_room_of(g, "sauna")) == {"wood": "sugi", "sound": "silent", "light": "normal", "aroma": "none"}
+    assert not g.set_style(_room_of(g, "water"), "sound", "tv")  # 水風呂にテレビは置けない
+
+
+def test_tv_pleases_beginners_and_annoys_experts():
+    g = G(1)
+    sid = _room_of(g, "sauna")
+    funds = g.funds
+    assert g.set_style(sid, "sound", "tv") and g.funds == funds - const.STYLES["sound"]["tv"]["cost"]
+    assert not g.set_style(sid, "sound", "tv")                   # 同じものは二度買わない
+    gain, pain, fun = g.style_reaction(sid, _Guest(0, "bather"))
+    assert gain > 0 and pain == 0 and fun > 0
+    gain, pain, _ = g.style_reaction(sid, _Guest(2, "sauner"))
+    assert pain > 0 and gain == 0
+
+
+def test_view_options_depend_on_stage():
+    rest = lambda g: _room_of(g, "rest")
+    mountain, tokyo = G(1, "mountain"), G(1, "tokyo")
+    assert not mountain.set_style(rest(mountain), "view", "night")   # 夜景は東京だけ
+    assert mountain.set_style(rest(mountain), "view", "forest")
+    assert not tokyo.set_style(rest(tokyo), "view", "forest")         # 森は山あいだけ
+    options = set()
+    for _ in range(5):
+        options.add(tokyo.next_style(rest(tokyo), "view"))
+        tokyo.styles.setdefault(str(rest(tokyo)), {})["view"] = tokyo.next_style(rest(tokyo), "view")
+    assert "forest" not in options and "night" in options
+
+
+def test_styles_raise_quality_character_and_survive_save():
+    g = G(1)
+    wid = _room_of(g, "water")
+    fac = type("Fac", (), {"id": wid, "kind": "water"})()
+    base = g.style_character()
+    assert g.set_style(wid, "source", "well") and g.set_style(wid, "flow", "kakenagashi")
+    assert g.style_character() == base + 2
+    assert g.style_quality(fac) == pytest.approx(0.09)
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.style(wid) == {"depth": "normal", "source": "well", "flow": "kakenagashi"}

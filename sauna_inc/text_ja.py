@@ -249,6 +249,39 @@ TUTORIAL_SKIP = "やめる"
 TUTORIAL_END = "はじめる"
 TUTORIAL_BUTTON = "研修"
 
+# --- サウナ室のこだわり（部屋のパネル）------------------------------------------
+STYLE_PARTS = {"wood": "木", "sound": "音", "light": "明かり", "aroma": "香り",
+               "depth": "深さ", "source": "水", "flow": "流れ", "chair": "イス", "view": "景色"}
+STYLE_NAMES = {
+    "wood": {"sugi": "杉", "hinoki": "ヒノキ", "kelo": "ケロ"},
+    "sound": {"silent": "無音", "tv": "テレビ", "bgm": "BGM"},
+    "light": {"normal": "ふつう", "dim": "暗め", "window": "窓あり"},
+    "aroma": {"none": "なし", "birch": "白樺", "mint": "ミント"},
+    "depth": {"normal": "ふつう", "deep": "深い", "shallow": "浅め"},
+    "source": {"tap": "水道水", "well": "井戸水"},
+    "flow": {"still": "ため水", "kakenagashi": "かけ流し"},
+    "chair": {"totonoi": "ととのい椅子", "infinity": "インフィニティ", "lounger": "寝ころび"},
+    "view": {"none": "なし", "garden": "坪庭", "night": "街の夜景", "forest": "森"},
+}
+STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択肢の説明）
+    "sugi": "いちばん見慣れた、ふつうのサウナ", "hinoki": "やさしい香り。部屋の質が上がる",
+    "kelo": "立ち枯れの松。高いが質も革新も上がる", "silent": "ガチ勢が喜ぶ。会話も控えめに",
+    "tv": "ビギナー・家族・仕事帰りは喜ぶ。ガチ勢は嫌う", "bgm": "風呂好き・家族が少し喜ぶ",
+    "normal": "明るく、だれでも入りやすい", "dim": "慣れた人が集中できる。革新+1",
+    "window": "外が見える。家族・風呂好きが喜ぶ", "none": "香りなし",
+    "birch": "サウナーが喜ぶ森の香り。革新+1", "mint": "すっとする。ビギナー・家族が喜ぶ",
+    "deep": "肩までしずむ。ガチ勢が喜ぶ", "shallow": "こわくない。ビギナー・家族が喜ぶ",
+    "tap": "ふつうの水", "well": "やわらかい井戸水。質と革新が上がる", "still": "ためた水",
+    "kakenagashi": "いつも新しい水。サウナーが喜ぶ", "totonoi": "定番のととのい椅子",
+    "infinity": "足まで伸ばせる。サウナーが喜ぶ", "lounger": "寝ころがれる。家族・風呂好きが喜ぶ",
+    "garden": "小さな坪庭。質と革新が上がる", "night": "ビルの夜景。仕事帰りが喜ぶ（東京）",
+    "forest": "森の中で外気浴（山あい）",
+    "depth:normal": "ふつうの深さ", "view:none": "景色なし",
+}
+CARD_STYLE = "{part}: {now}"
+CARD_STYLE_NEXT = "→ {name} {cost}"
+MSG_STYLE_SET = "{part}を「{name}」にした！"
+
 # --- 小物（備品）。部屋のパネルで買う ---------------------------------------------
 ITEMS = {  # (名前, 一言)
     "flowers": ("季節の生け花", "受付の空気が、すっと変わる"),
