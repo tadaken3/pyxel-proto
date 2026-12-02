@@ -1846,3 +1846,14 @@ def test_decor_fills_one_column_and_blocks_building():
     bad = json.loads(json.dumps(g.to_dict()))
     bad["decor"].append({"kind": "plant", "floor": 0, "x": 0, "side": "up"})  # サウナ室の上
     assert Game.from_dict(bad) is None
+
+
+def test_debt_warns_before_bankruptcy():
+    g = G(1)
+    g.funds = -50_000_000
+    run(g, MONTH)
+    assert ("debt", 0, 0, const.DEBT_MONTHS_LIMIT - 1) in g.events and not g.bankrupt   # あと 2 か月
+    run(g, MONTH)
+    assert ("debt", 0, 0, const.DEBT_MONTHS_LIMIT - 2) in g.events and not g.bankrupt   # あと 1 か月
+    run(g, MONTH)
+    assert g.bankrupt

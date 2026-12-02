@@ -1211,6 +1211,10 @@ class Game:
         }])[-const.SALES_HISTORY:]
         self.sales = dict.fromkeys(SALES_KEYS, 0)
         self.debt_months = self.debt_months + 1 if self.funds < 0 else 0
+        if 0 < self.debt_months < const.DEBT_MONTHS_LIMIT:  # 倒産の前に知らせる（あと何か月か）
+            self.events.append(("debt", 0, 0, const.DEBT_MONTHS_LIMIT - self.debt_months))
+        elif self.funds >= 0 and self.funds < sum(costs.values()):  # 来月の支払いに足りないかもしれない
+            self.events.append(("cash_low", 0, 0, sum(costs.values())))
         self._update_reach()
         self._check_unlocks()
 

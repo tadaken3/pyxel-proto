@@ -106,6 +106,9 @@ class MainView:
             if hit(self._overlay_button(), px, py):
                 kind = self.overlay
                 self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
+                if kind == "debt":  # 「銀行へ」: 経営メニューの銀行を開く
+                    self.manage.open()
+                    self.manage.tab = t.TABS.index("銀行")
                 return "restart" if kind == "over" else None
             return None
         if self.tutorial is not None and self.tutorial.tap(self, px, py):
@@ -273,6 +276,10 @@ class MainView:
                 name = t.master_name(self.game.staff["aufguss"])
                 fmt = t.MSG_FANS_STAR if amount == c.FANS["star"] else t.MSG_FANS
                 self.flash(fmt.format(name=name, n=amount), 150)
+            elif kind == "debt":
+                self._show_overlay("debt", amount)
+            elif kind == "cash_low":
+                self.flash(t.MSG_CASH_LOW.format(cost=t.yen(amount)), 180)
             elif kind == "low_morale":
                 self.flash(t.MSG_LOW_MORALE.format(role=t.ROLES[amount]), 120)
             elif kind == "breakdown":
@@ -383,6 +390,7 @@ class MainView:
             fn(round(sx), round(sy), *args)
         self._draw_zoom_buttons()
         self._draw_banner()
+        self._draw_debt_badge()
         self.panel.draw()
         self.focus.draw()
         self._draw_hud()
@@ -807,7 +815,7 @@ class MainView:
             pyxel.pset((ox + 16 + dw * k // t.WEEKS_PER_MONTH) * S, (c.HUD_H - 2) * S, isov.C["ui0"])
         fx = max(ox + 66, ox + 16 + dw + 5)
         uikit.icon("coin", fx * S, 7)
-        self._text(fx + 8, 2, t.HUD_FUNDS.format(funds=t.yen(g.funds)), c.YELLOW)
+        self._text(fx + 8, 2, t.HUD_FUNDS.format(funds=t.yen(g.funds)), c.PINK if g.funds < 0 else c.YELLOW)
         uikit.icon("guest", (ox + 160) * S, 7)
         self._text(ox + 168, 2, t.HUD_GUESTS.format(guests=g.guests), c.WHITE)
         rating = f"{g.rating:.1f}"
@@ -862,6 +870,20 @@ class MainView:
         else:
             text, col = shown[(ui.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
         self._text(mx + (mw - self.font.text_width(text)) // 2, my + 3, text, col)
+
+    def _draw_debt_badge(self):
+        """資金がマイナスの間、上の帯のすぐ下に赤い札: 倒産まであと何か月か（点滅）。"""
+        g = self.game
+        if g.funds >= 0 and g.debt_months == 0:
+            return
+        left = c.DEBT_MONTHS_LIMIT - g.debt_months
+        text = t.DEBT_BADGE.format(n=left) if g.debt_months else t.DEBT_BADGE_NOW
+        if g.funds >= 0:  # 先月はマイナスだったが、いまは戻している
+            return
+        tw = self.font.text_width(text)
+        x, y = self.lay.ox + 4, c.HUD_H + 3
+        uikit.panel((x, y, tw + 10, 13), border="red" if (ui.frame_count // 15) % 2 else "pink", shadow=False)
+        self._text(x + 5, y + 1, text, c.PINK)
 
     def _draw_banner(self):
         """開催中のイベントを上に出す（ムービーの「熱波師イベント開催中！」）。"""
@@ -929,9 +951,16 @@ class MainView:
                 for i in range(3):
                     self._hat(x + 8 + i * 18, y + 6, c.YELLOW if i < g.best_hats else c.NAVY)
                 self._text(x + (w - self.font.text_width(t.ENDING_NOTE)) // 2, y + 44, t.ENDING_NOTE, c.GRAY)
+            elif self.overlay == "debt":
+                title, label = t.DEBT_TITLE, t.DEBT_BANK
+                sub = t.DEBT_SUB.format(n=self.overlay_data)
+                for i, line in enumerate(t.DEBT_ADVICE):
+                    self._text(x + (w - self.font.text_width(line)) // 2, y + 40 + i * 10, line, c.GRAY)
             else:
                 title, label = t.OVER_TITLE, t.OVER_RETRY
                 sub = t.OVER_SUB.format(year=g.year, season=t.SEASONS[g.season], rank=g.rank)
+                reason = t.OVER_REASON.format(n=c.DEBT_MONTHS_LIMIT)
+                self._text(x + (w - self.font.text_width(reason)) // 2, y + 42, reason, c.GRAY)
             cx = x + w // 2 + (12 if self.overlay == "win" else 0)
             self._text(cx - self.font.text_width(title) // 2, y + 12, title, c.YELLOW if good else c.PINK)
             self._text(cx - self.font.text_width(sub) // 2, y + 28, sub, c.WHITE)
