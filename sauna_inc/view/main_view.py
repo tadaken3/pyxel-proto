@@ -31,6 +31,12 @@ TOAST_FRAMES = 75
 GOAL_SWITCH_FRAMES = 90  # 操作バーで「業態と順位」と「いまの目標」を切り替える間隔
 
 
+
+def _draw_popup(sx, sy, text, col, font):
+    tw = font.text_width(text)
+    pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
+    pyxel.text(sx - tw // 2, sy + 1, text, col, font)
+
 WORLD_KEY = 0  # お店の絵のすき間（背景を見せるところ）の色の番号。お店の絵では使わない
 
 class MainView:
@@ -44,6 +50,7 @@ class MainView:
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
+        self.scene_labels = []        # お店の絵にのせる札（温度・看板）。拡大のあとで等倍に描く
         self.zoom_free = None         # ピンチで決めた拡大（段階の間の値）。None なら段階どおり
         self.pinching = None          # ピンチ中: (何回目か, 始めの拡大, 始めに指の真ん中にあったお店の絵の点)
         self.drag_mode = "pan"        # なぞっているもの: pan（絵）/ strip（建てる一覧）/ ghost（建てる枠）
@@ -327,6 +334,7 @@ class MainView:
             self.share_pending = False
             self._share()
         self._draw_scene()
+        isov.LABELS = []  # このフレームの札（増築・金額）。拡大のあとで等倍に描く
         if self.floor == 0 and not self.panel.place and self.game.extend_cost() is not None:
             isov.draw_extension(self.iso, self.game.width, c.EXTEND_STEP,
                                 t.EXTEND_SIGN.format(cost=t.yen(self.game.extend_cost())), self.small)
@@ -342,7 +350,11 @@ class MainView:
             isov.draw_ghost(self.iso, *ghost)
         self._draw_focus_mark()
         self._draw_moving()
+        frame_labels, isov.LABELS = isov.LABELS, None
         self._present_world()  # ここまでがお店の絵。拡大して写す
+        for fn, x, y, args in self.scene_labels + frame_labels:  # 字のある札は拡大せずに描く（にじまない）
+            sx, sy = self.to_screen(x, y)
+            fn(round(sx), round(sy), *args)
         self._draw_zoom_buttons()
         self._draw_banner()
         self.panel.draw()
@@ -563,6 +575,8 @@ class MainView:
         self._draw_scene()
         isov.steam(self.iso, g, self.floor)
         self._draw_guests()
+        for fn, x, y, args in self.scene_labels:  # シェアの絵は拡大しないので、そのままの位置に
+            fn(round(x), round(y), *args)
         name = isov.store_name(g)
         sharev.draw_banner(g, name, self.font, self.screen_w)
         result = device.share(sharev.capture_png(), sharev.share_text(g, name))
@@ -591,7 +605,9 @@ class MainView:
             self.bg_img.blt(0, 0, pyxel.screen, 0, 0, self.screen_w, c.SCREEN_H)
             self.bg_key = bg_key
         if key != self.scene_key or self.scene is None:
+            isov.LABELS = []
             isov.draw_building(self.iso, g, self.floor, self.small, self.panel.preview(), clear=WORLD_KEY)
+            self.scene_labels, isov.LABELS = isov.LABELS, None
             self.scene = self.scene or pyxel.Image(self.iso.w, c.SCREEN_H)
             self.scene.blt(0, 0, pyxel.screen, 0, 0, self.iso.w, c.SCREEN_H)
             self.scene_key = key
@@ -699,10 +715,7 @@ class MainView:
             x, y, text, col, left, floor = p
             if floor == self.floor:
                 sx, sy = self.iso.plan(x + 4, y + 8)
-                sy -= 34
-                tw = self.small.text_width(text)
-                pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
-                pyxel.text(sx - tw // 2, sy + 1, text, col, self.small)
+                isov.label(_draw_popup, sx, sy - 34, text, col, self.small)
             p[1] -= 0.3
             p[4] = left - 1
         self.popups = [p for p in self.popups if p[4] > 0]

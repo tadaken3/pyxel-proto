@@ -416,7 +416,7 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
             iso.quad(a, (a[0] - 5, a[1] + 3), (a[0] - 5, a[1] + 19), (a[0], a[1] + 16),
                      T("noren1" if k % 2 else "noren0"))
         a = p(0, cy0 + 1.0, 30)
-        pyxel.text(a[0] - 5, a[1] + 4, "ゆ", C["text"], font)
+        label(_draw_text, a[0] - 5, a[1] + 4, "ゆ", "text", font)
     if game.has_2f:  # 階段（廊下の右端）
         sx = loc.stairs_x(game.width)
         for k in range(4):
@@ -466,7 +466,7 @@ def _facade(iso, facade, cy0, cy1, wall_end):
             pyxel.line(*p(0, 0.3, z), *p(0, wall_end - 0.3, z), C[col])
         a = p(0, cy1 + 0.8, 10)
         pyxel.rectb(a[0] - 14, a[1] - 10, 22, 12, C["neon0"])
-        pyxel.text(a[0] - 11, a[1] - 7, "SAUNA", C["neon1"])
+        label(_draw_text, a[0] - 11, a[1] - 7, "SAUNA", "neon1", None)
 
 
 def _sento_roof(iso, cy0, cy1):
@@ -526,13 +526,16 @@ def store_name(game):
 
 def _store_sign(iso, game, at, font):
     """入口の上にかかる看板: 店のロゴと店名。"""
+    label(_draw_store_sign, at[0], at[1], store_name(game), dict(game.brand), font)
+
+
+def _draw_store_sign(ax, ay, name, brand, font):
     from view import uikit
-    name = store_name(game)
     tw = font.text_width(name)
-    x, y = at[0] - tw - 16, at[1]  # 左の壁から外へ張り出す（奥の壁の札とかさならないように）
+    x, y = ax - tw - 16, ay  # 左の壁から外へ張り出す（奥の壁の札とかさならないように）
     pyxel.rect(x - 2, y - 2, tw + 22, 16, C["line"])
     pyxel.rectb(x - 2, y - 2, tw + 22, 16, C["cedar1"])
-    uikit.logo(x, y, 12, game.brand)
+    uikit.logo(x, y, 12, brand)
     pyxel.text(x + 15, y + 1, name, C["gold"], font)
 
 
@@ -604,7 +607,7 @@ def _tent_back(iso, x0, y0, x1):
     pyxel.pset(cx + 2, cy - 18, C["stone2"])
 
 
-def draw_extension(iso, x0, step, label, font):
+def draw_extension(iso, x0, step, text, font):
     """建物の右どなりの、増築できる区画: 点線の枠と札。"""
     col = C["gold"] if (pyxel.frame_count // 20) % 2 else C["cap"]
     corners = [iso.p(x0, 0), iso.p(x0 + step, 0), iso.p(x0 + step, GD), iso.p(x0, GD)]
@@ -615,10 +618,14 @@ def draw_extension(iso, x0, step, label, font):
             pyxel.line(round(ax + (bx - ax) * i / n), round(ay + (by - ay) * i / n),
                        round(ax + (bx - ax) * (i + 1) / n), round(ay + (by - ay) * (i + 1) / n), col)
     sx, sy = iso.p(x0 + step / 2, GD / 2)
-    tw = font.text_width(label)
+    label(_draw_extension_sign, sx, sy, text, font, col)
+
+
+def _draw_extension_sign(sx, sy, text, font, col):
+    tw = font.text_width(text)
     pyxel.rect(sx - tw // 2 - 3, sy - 6, tw + 6, 12, C["line"])
     pyxel.rectb(sx - tw // 2 - 3, sy - 6, tw + 6, 12, col)
-    pyxel.text(sx - tw // 2, sy - 5, label, C["gold"], font)
+    pyxel.text(sx - tw // 2, sy - 5, text, C["gold"], font)
 
 
 def draw_ghost(iso, x, y, w, d, ok):
@@ -640,11 +647,34 @@ def _slats(iso, x0, y0, x1, y1, col, step=5):
         pyxel.line(*iso.plan(x, y0), *iso.plan(x, y1), col)
 
 
-def _sign(iso, px, py, z, text, font, fg, bg):
-    sx, sy = iso.plan(px, py, z)
+# 字のある札は、拡大した絵に焼きこむとにじむので、あとから画面に等倍で描く。
+# LABELS が list のあいだは、札を描かずに (描く関数, x, y, 引数) をためる（メイン画面が拡大のあとで描く）
+LABELS = None
+
+
+def label(fn, x, y, *args):
+    if LABELS is None:
+        fn(round(x), round(y), *args)
+    else:
+        LABELS.append((fn, x, y, args))
+
+
+def _draw_text(sx, sy, text, col, font):
+    if font is None:
+        pyxel.text(sx, sy, text, C[col])
+    else:
+        pyxel.text(sx, sy, text, C[col], font)
+
+
+def _draw_sign(sx, sy, text, font, fg, bg):
     tw = font.text_width(text)
     pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, C[bg])
     pyxel.text(sx - tw // 2, sy + 1, text, C[fg], font)
+
+
+def _sign(iso, px, py, z, text, font, fg, bg):
+    sx, sy = iso.plan(px, py, z)
+    label(_draw_sign, sx, sy, text, font, fg, bg)
 
 
 def _far_edge(fac, y0, y1):
