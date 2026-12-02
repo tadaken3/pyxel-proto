@@ -208,6 +208,12 @@ SELECT_RENT = "家賃 {rent}/月"
 SELECT_LOCKED = ("前のステージで", "受賞すると解放")
 SELECT_PACK = ("追加ステージ", "タップで購入")   # 有料の追加パックで、まだ買っていないステージ
 SELECT_RESTORE = "購入を復元"
+# --- ライセンス -------------------------------------------------------------
+LICENSES_TITLE = "ライセンス"
+LICENSES_CLOSE = "とじる"
+LICENSES_BUTTON = "ライセンス"
+LICENSES_MISSING = "ライセンスの文が見つかりません（assets/licenses.txt）"
+
 # --- お店の名前 -------------------------------------------------------------
 NAMING_TITLE = "お店の名前を決めよう"
 NAMING_PLACE = "{stage}で開業"
