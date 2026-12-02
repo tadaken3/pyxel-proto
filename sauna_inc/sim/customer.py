@@ -9,11 +9,18 @@ from sim.facilities import BATH_KINDS, WARM_KINDS
 
 APPROACH, WALK, USE, WAIT, LEAVE = "approach", "walk", "use", "wait", "leave"
 SET_STEPS = ("warm", "water", "rest")
-_STEP_KINDS = {"warm": WARM_KINDS}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
+_STEP_KINDS = {"warm": WARM_KINDS, "water": ("water", "single")}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
 
 
 def _quality(temp, pref, span):
     return max(c.MIN_QUALITY, 1 - abs(temp - pref) / span)
+
+
+def _water_pref(game, fac, skill):
+    """(その水風呂の温度, 好む温度, 幅)。シングル水風呂はいつも 9℃ で、好みもちがう。"""
+    if fac.kind == "single":
+        return c.SINGLE_TEMP, c.PREF_SINGLE[skill], c.TEMP_SPAN_WATER
+    return game.water_temp, c.PREF_WATER[skill], c.TEMP_SPAN_WATER
 
 
 def _plan(rng, ctype, kinds):
@@ -26,7 +33,8 @@ def _plan(rng, ctype, kinds):
         steps += list(SET_STEPS) * rng.choices((1, 2, 3), c.SETS_WEIGHTS)[0]
     elif ctype == "bather":
         steps += baths[:c.MAX_BATHS[ctype]]
-        steps += [k for k in ("water", "rest") if k in kinds]  # 最後に水風呂と外気浴でしめる
+        steps += [k for k, need in (("water", ("water", "single")), ("rest", ("rest",)))
+                  if set(need) & set(kinds)]  # 最後に水風呂と外気浴でしめる
     elif ctype == "family":
         baths.sort(key=lambda k: k not in ("jet", "bath"))     # ジェットバスと内湯が好き
         steps += baths[:rng.randint(1, c.MAX_BATHS[ctype])]
@@ -163,6 +171,8 @@ class Customer:
         score = None
         if self.kind == "warm":  # サウナは、好みの温度に近くて質の良い部屋をえらぶ
             score = lambda f: game.warm_quality(f) * game.warm_match(f, self.skill)  # noqa: E731
+        elif self.kind == "water":  # 水風呂も、好みの冷たさに近いほう（ガチ勢はシングルへ）
+            score = lambda f: f.quality * _quality(*_water_pref(game, f, self.skill))  # noqa: E731
         fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score)
         if fac is None:
             return self._skip(game)
@@ -235,7 +245,7 @@ class Customer:
             self.bathed.add(fac.kind)
             self.q_warm = c.BATH_WARM_QUALITY * q
         elif fac.group == "water":
-            self.q_water = min(1.0, _quality(game.water_temp, c.PREF_WATER[self.skill], c.TEMP_SPAN_WATER)
+            self.q_water = min(1.0, _quality(*_water_pref(game, fac, self.skill))
                                + game.stage["water"]  # 山あいの天然水
                                + (c.OUTDOOR_WATER if fac.outdoor else 0.0))  # 川の水
             self.used_water = True

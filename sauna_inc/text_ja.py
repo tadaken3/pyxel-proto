@@ -22,6 +22,7 @@ FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げる
     "loyly": ("ロウリュサウナ", "熱波でととのう", "ストーブ強化"),
     "tent": ("テントサウナ", "屋外だけ・薪", "テント新調"),
     "water": ("水風呂", "ひやす", "チラー強化"),
+    "single": ("シングル水風呂", "9℃。ガチ勢が来る", "チラー強化"),
     "rest": ("外気浴", "やすませる", "イス新調"),
     "bath": ("内湯", "お風呂の基本", "湯質改善"),
     "open_bath": ("露天風呂", "風呂好きに人気", "湯質改善"),
@@ -170,6 +171,9 @@ MSG_FLOOR_BUILT = "2階ができた！"
 EXTEND_SIGN = "＋増築 {cost}"
 MSG_EXTEND_CONFIRM = "右へ{n}マス増築 {cost} もう一度"
 MSG_EXTENDED = "建物を広げた！"
+MSG_UNLOCKED = "★{v}達成！ {name}が建てられるようになった"
+CARD_LOCKED = "★{v}で解放"
+MSG_LOCKED = "★{v}になると建てられる"
 MSG_MOVE_HINT = "動かす先へなぞって、指をはなす（工事費 {cost}）"
 MSG_MOVE_BLOCKED = "そこには置けない"
 MSG_MOVED = "部屋を動かした！（{cost}）"

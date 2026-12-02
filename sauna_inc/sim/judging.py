@@ -113,6 +113,8 @@ def character(game):
         points += 5
     if "tent" in kinds:  # アウトドアサウナ
         points += 3
+    if "single" in kinds:  # シングル水風呂
+        points += 2
     if any(f.outdoor and f.kind == "rest" for f in game.world.facilities):  # 森の外気浴
         points += 2
     warm = [r for r in game.rooms if r["temp"] is not None]
@@ -137,7 +139,7 @@ def hats(total):
 
 
 # 観点 → それを採点するのに要る施設（店にひとつもなければ、その観点は採点しない）
-NEEDS = {"heat": ("sauna", "loyly", "tent"), "cold": ("water",), "rest": ("rest",),
+NEEDS = {"heat": ("sauna", "loyly", "tent"), "cold": ("water", "single"), "rest": ("rest",),
          "bath": ("bath", "open_bath", "soda", "jet"), "food": ("restaurant",), "goods": ("shop",)}
 
 

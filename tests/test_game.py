@@ -1582,3 +1582,26 @@ def test_ads_boost_the_right_channel_for_a_while():
     assert g.run_ad("jobs")
     assert g.candidates["clean"] is not None                                    # すぐ応募が来る
     assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).ads == g.ads
+
+
+def test_premium_rooms_unlock_with_rating_and_single_bath_suits_gachi(monkeypatch):
+    monkeypatch.setattr(const, "UNLOCK_RATING", {"loyly": 3.0, "single": 3.8})
+    g = rich()
+    assert not g.buildable("loyly") and g.find_space("loyly") is not None
+    assert g.build("loyly", 0, *g.find_space("loyly")) is None          # まだ建てられない
+    g.reviews, g.review_keys = [5] * 40, ["good"] * 40
+    g._check_unlocks()
+    assert g.buildable("loyly") and g.buildable("single") and "loyly" in g.unlocked
+    assert ("unlock", 0, 0, "loyly") in g.events
+    g.reviews = [1] * 40                                                 # 下がっても解放のまま
+    assert g.buildable("loyly")
+    single = add(g, "single")
+    from sim.customer import Customer, _water_pref, _quality
+    import random
+    fac = g.world.by_id[single]
+    water = g.world.by_id[WATER]
+    gachi = _quality(*_water_pref(g, fac, 2)), _quality(*_water_pref(g, water, 2))
+    beginner = _quality(*_water_pref(g, fac, 0)), _quality(*_water_pref(g, water, 0))
+    assert gachi[0] > gachi[1] and beginner[0] < beginner[1]             # ガチ勢はシングル、ビギナーはふつう
+    old = g.to_dict(); del old["unlocked"]
+    assert set(Game.from_dict(old).unlocked) == set(const.UNLOCK_RATING)  # 古いセーブはぜんぶ解放

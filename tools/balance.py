@@ -208,7 +208,9 @@ for _ in range(years * 4):
                 cost = game.order_cost(item)
                 if game.stock[item] < 5 and cost is not None and game.funds >= cost + RESERVE:
                     game.order(item)
-        if plan and tick % 30 == 0:
+        if plan and tick % 30 == 0 and plan[0][0] in ("build", "need") and not game.is_unlocked(plan[0][1]):
+            plan.append(plan.pop(0))  # 評判でまだ解放していない: あとまわし
+        elif plan and tick % 30 == 0:
             cost = cost_of(game, plan[0])
             if cost is None:
                 plan.pop(0)

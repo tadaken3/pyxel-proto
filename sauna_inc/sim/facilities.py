@@ -28,6 +28,9 @@ FACILITIES = {
                  quality=0.95, outdoor_only=True),
     "water": dict(group="water", size=((2, 2), (6, 4), (3, 2)), cost=10_000_000, up_cost=5_000_000, ticks=40,
                   per_cell=0.5),
+    # シングル水風呂: 9℃ でいつも冷たい（全体の水風呂の温度とは別）。ガチ勢が遠くから来て、ビギナーは避ける
+    "single": dict(group="water", size=((2, 2), (4, 3), (2, 2)), cost=14_000_000, up_cost=6_000_000, ticks=30,
+                   per_cell=0.5, quality=1.05),
     "rest": dict(group="rest", size=((2, 2), (8, 5), (3, 2)), cost=7_500_000, up_cost=5_000_000, ticks=90,
                  quality=0.8, per_cell=0.5),
     "bath": dict(group="bath", size=((3, 2), (8, 5), (4, 3)), cost=13_750_000, up_cost=6_250_000, ticks=120,

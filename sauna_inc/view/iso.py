@@ -267,7 +267,7 @@ def staff(sx, sy):
 # 建物と部屋（変わったときだけ描き直して、絵として取っておく）
 # =========================================================================
 WARM_WALL = {"sauna": "cedar3", "loyly": "cedar3", "tent": "felt1"}
-TILE_WALL = ("water", "bath", "soda", "jet")
+TILE_WALL = ("water", "single", "bath", "soda", "jet")
 
 
 def room_rect(room):
@@ -682,9 +682,19 @@ def _river_water(iso, game, fac, x0, y0, x1, y1, font):
     _sign(iso, (x0 + x1) / 2, y1, 16, f"{game.water_temp}℃", font, "water3", "noren0")
 
 
+def _single(iso, game, fac, x0, y0, x1, y1, font):
+    """シングル水風呂: 深い青の小さな水槽と、9℃ の札。"""
+    iso.pfloor(x0, y0, x1, y1, C["tile0"])
+    _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("tile3", "tile1", "tile0"), "water0", "water2")
+    if fac.side == "up":
+        _sign(iso, (x0 + x1) / 2, y0, 22, f"{c.SINGLE_TEMP}℃", font, "water3", "noren0")
+    else:
+        _sign(iso, (x0 + x1) / 2, y1, 14, f"{c.SINGLE_TEMP}℃", font, "water3", "noren0")
+
+
 DRAW_OUTDOOR = {"rest": _forest_rest, "water": _river_water}
 
-DRAW_ROOM = {"locker": _locker, "sauna": _warm, "loyly": _warm, "tent": _ground_warm, "water": _water, "bath": _bath, "open_bath": _bath,
+DRAW_ROOM = {"single": _single, "locker": _locker, "sauna": _warm, "loyly": _warm, "tent": _ground_warm, "water": _water, "bath": _bath, "open_bath": _bath,
              "soda": _bath, "jet": _bath, "rest": _rest, "lounge": _lounge, "restaurant": _restaurant,
              "shop": _shop, "reception": _reception}
 

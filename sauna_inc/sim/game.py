@@ -70,6 +70,7 @@ class Game:
         self.shop_name = ""  # 自分で入力したお店の名前（空なら brand の店名の前・後を使う）
         # お店ごとの印（思い出の一覧で同じお店をまとめる）。sim の乱数は使わない（同じ種なら同じ印）
         self.ads = {}  # 出している宣伝: キー → 残りの月数（const.ADS）
+        self.unlocked = []  # 評判（★）で解放した施設（const.UNLOCK_RATING。下がっても解放のまま）
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
@@ -526,8 +527,19 @@ class Game:
         return room
 
     def buildable(self, kind):
-        """このステージで建てられる種類か（テントサウナは屋外のあるステージだけ）。"""
-        return kind in fa.BUILDABLE and (not fa.outdoor_only(kind) or bool(self.stage.get("outdoor")))
+        """このステージで建てられる種類か（テントサウナは屋外のあるステージだけ。評判で解放するものは解放後）。"""
+        return (kind in fa.BUILDABLE and (not fa.outdoor_only(kind) or bool(self.stage.get("outdoor")))
+                and self.is_unlocked(kind))
+
+    def is_unlocked(self, kind):
+        return kind not in const.UNLOCK_RATING or kind in self.unlocked or kind in self.kinds
+
+    def _check_unlocks(self):
+        """★が上がったら、評判で解放する施設を解放する（月末）。"""
+        for kind, need in const.UNLOCK_RATING.items():
+            if kind not in self.unlocked and self.rating >= need:
+                self.unlocked.append(kind)
+                self.events.append(("unlock", 0, 0, kind))
 
     def build_cost(self, kind, w=None, d=None):
         dw, dd = fa.default_size(kind)
@@ -928,6 +940,7 @@ class Game:
         self.sales = dict.fromkeys(SALES_KEYS, 0)
         self.debt_months = self.debt_months + 1 if self.funds < 0 else 0
         self._update_reach()
+        self._check_unlocks()
 
         low, high = const.MORALE_CHANGE
         for role, s in self.staff.items():
@@ -1051,7 +1064,7 @@ class Game:
     # 版 7（ステージ）で足したもの。なければ初期値
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
-                 "lot_width", "shop_name", "store_id", "ads", "month_ads")
+                 "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
 
     @classmethod
@@ -1249,6 +1262,10 @@ class Game:
         if not (isinstance(game.store_id, str) and 0 < len(game.store_id) <= 16):
             return None
         if not all(k in const.ADS and type(m) is int and 0 < m <= 3 for k, m in game.ads.items()):
+            return None
+        if "unlocked" not in data:  # 評判の解放ができる前のセーブは、ぜんぶ解放しておく（建てられなくならないように）
+            game.unlocked = list(const.UNLOCK_RATING)
+        if not all(k in const.UNLOCK_RATING for k in game.unlocked):
             return None
         if not game._valid_rooms():
             return None

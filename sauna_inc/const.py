@@ -73,6 +73,10 @@ START_WATER_TEMP = 16
 BASE_FAIR_PRICE = 800       # 何もない店でも払える額。施設がこれを押し上げる（sim/business.py）
 PREF_SAUNA = (84, 90, 96)   # 慣れごとの好みの温度
 PREF_WATER = (19, 16, 13)
+SINGLE_TEMP = 9               # シングル水風呂の温度（いつもこれ）
+PREF_SINGLE = (20, 14, 9)     # シングル水風呂を好む温度（ガチ勢はこれが目当て）
+# 評判（★）で解放される施設: これまでの最高の★がここまで上がると建てられる（下がっても解放のまま）
+UNLOCK_RATING = {"open_bath": 3.0, "jet": 3.0, "soda": 3.3, "single": 3.6}
 TEMP_SPAN_SAUNA = 25        # 好みからこれだけ外れると質が 0 になる幅
 TEMP_SPAN_WATER = 12
 MIN_QUALITY = 0.3
@@ -219,7 +223,7 @@ FAME_PER_HAT, FAME_PER_AWARD = 0.08, 0.03  # 受賞の翌年 1 年間の来店�
 START_BUZZ = 1.0            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
 BUZZ_MAX = 3.0
 BUZZ_DECAY = 0.8            # 毎月、話題がこれだけ残る
-BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05}  # 映える部屋 1 つで毎月増える量
+BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05, "single": 0.03}  # 映える部屋 1 つで毎月増える量
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）

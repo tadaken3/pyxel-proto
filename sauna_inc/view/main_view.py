@@ -260,6 +260,8 @@ class MainView:
                 self.flash(t.RIVAL_NEWS[amount].format(name=name, role=role), 150)
             elif kind == "ending":
                 self._show_overlay("ending", amount)
+            elif kind == "unlock":
+                self.flash(t.MSG_UNLOCKED.format(v=c.UNLOCK_RATING[amount], name=t.FACILITIES[amount][0]), 150)
 
     def _show_overlay(self, kind, data=None):
         self._close_panels()

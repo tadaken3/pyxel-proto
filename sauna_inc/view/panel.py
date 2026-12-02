@@ -118,8 +118,10 @@ class Panel:
         if self.empty is not None:
             floor, _, side = self.empty  # テントサウナは屋外の空きマスでだけ出す
             outdoor = loc.outdoor(self.game.location, floor, side)
-            return [("build", k) for k in fa.BUILDABLE
-                    if self.game.buildable(k) and (outdoor or not fa.outdoor_only(k))]
+            g = self.game
+            return [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
+                    if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
+                    and (outdoor or not fa.outdoor_only(k))]
         room = self.game.room(self.room_id)
         kind = room["kind"]
         cards = [("info", kind)]
@@ -222,6 +224,8 @@ class Panel:
             self.armed = card
             return
         if action == "build":  # 建てるものをえらんだら、枠を出して大きさを決める
+            if not game.is_unlocked(kind):
+                return self.flash(t.MSG_LOCKED.format(v=c.UNLOCK_RATING[kind]))
             if game.build_cost(kind) > game.funds:
                 return self.flash(t.MSG_NO_FUNDS)
             return self._start_place(kind)
@@ -318,7 +322,10 @@ class Panel:
 
         if action == "build":
             dw, dd = fa.default_size(kind)
-            lines = [name, t.CARD_PRICE.format(cost=t.yen(cost)), f"{dw}×{dd}〜"]
+            if game.is_unlocked(kind):
+                lines = [name, t.CARD_PRICE.format(cost=t.yen(cost)), f"{dw}×{dd}〜"]
+            else:
+                lines = [name, t.CARD_LOCKED.format(v=c.UNLOCK_RATING[kind]), f"{dw}×{dd}〜"]
         elif action == "info":
             lines = [name, t.CARD_LEVEL.format(level=room["level"], n=fac.capacity),
                      f"{room['w']}×{room['d']} " + t.CARD_WEAR.format(v=round(room["wear"]))]
@@ -347,6 +354,8 @@ class Panel:
         enabled = action == "info" or (cost is not None and cost <= game.funds)
         if action == "demolish":
             enabled = kind != "reception"
+        if action == "build" and not game.is_unlocked(kind):
+            enabled = False
         if armed and action not in ("info", "build"):
             lines[2] = t.CARD_CONFIRM
         style = "armed" if armed and action != "info" else ("normal" if enabled else "disabled")
