@@ -542,8 +542,29 @@ SHARE_SELECTED = "（今行くべき11施設）"
 SHARE_HATS = " ハット{n}個"
 SHARE_RATING = "★{rating}"
 SHARE_LINE = "{stage} {year}年目  {result}"
+# 店の称号（sim/titles.py）: (称号, どうすると付くか)
+TITLES = {
+    "legend": ("今行くべき伝説の一軒", "ムシュランの11施設に選ばれた"),
+    "survivor": ("なぜか潰れない店", "高利の借金を抱えて2年目"),
+    "heat_hall": ("熱波の殿堂", "名物熱波師がいる"),
+    "cold_demon": ("水風呂の鬼", "シングルか、深い井戸水の水風呂"),
+    "silent": ("黙浴の聖地", "黙浴ルール・無音・マナー70以上"),
+    "lone_cabin": ("孤高の薪小屋", "6部屋以下で薪ストーブ"),
+    "yumeguri": ("湯めぐりの里", "お風呂が3種類"),
+    "family": ("家族の楽園", "お風呂・食事処・休憩ラウンジ"),
+    "gourmet": ("サ飯の名店", "ムシュランの食が16点以上"),
+    "merch": ("グッズ御殿", "ムシュランの物が16点以上"),
+    "stylish": ("世界観の館", "店に合うテーマと飾り3つ"),
+    "craftsman": ("こだわりの職人", "こだわりを5つ以上"),
+    "queue": ("行列のできる店", "★4.0以上で話題"),
+    "tv_room": ("テレビのあるサウナ", "サウナ室にテレビ"),
+    "regulars": ("常連の集う湯", "常連が厚い"),
+    "newcomer": ("街のサウナ小屋", "これからの店"),
+}
+TITLE_LABEL = "称号"
+SHARE_TITLE = "【{title}】"
 SHARE_TAG = "#THESAUNA"
-SHARE_TEXT = "サウナ経営ゲーム『THE SAUNA』で「{name}」を経営中！ {stage}・{year}年目 {result} #THESAUNA #サウナ"
+SHARE_TEXT = "サウナ経営ゲーム『THE SAUNA』で「{name}」を経営中！ 称号は【{title}】 {stage}・{year}年目 {result} #THESAUNA #サウナ"
 PACKS = {}  # 追加パックの名前（sim/location.PACKS と同じ id）
 SELECT_BEST = "最高順位 {rank}位"
 MSG_VIRAL = "SNSでバズった！"

@@ -1909,3 +1909,22 @@ def test_every_text_can_be_drawn_with_the_font():
     source = "\n".join(line.split("#")[0] for line in (root / "text_ja.py").read_text("utf-8").splitlines())
     missing = {ch for s in re.findall(r'"([^"\n]*)"', source) for ch in s if ord(ch) > 127 and ord(ch) not in known}
     assert not missing, missing
+
+
+def test_shop_title_follows_play_style():
+    from sim import titles
+    import text_ja as t
+    assert set(t.TITLES) == set(titles.KEYS)
+    g = G(1)
+    assert titles.title(g) == "newcomer"
+    g.funds = 10 ** 9
+    sid = _room_of(g, "sauna")
+    g.set_style(sid, "sound", "tv")
+    assert titles.title(g) == "tv_room"
+    wid = _room_of(g, "water")
+    assert g.set_style(wid, "depth", "deep") and g.set_style(wid, "source", "well")
+    assert titles.title(g) == "cold_demon"
+    g.shark, g.month = 1_000_000, 13
+    assert titles.title(g) == "survivor"
+    g.judgments.append({"selected": True})
+    assert titles.title(g) == "legend"

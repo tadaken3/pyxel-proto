@@ -631,8 +631,14 @@ class MainView:
         self._draw_scene()
         isov.steam(self.iso, g, self.floor)
         self._draw_guests()
-        for fn, x, y, args in self.scene_labels:  # シェアの絵は拡大しないので、そのままの位置に
-            fn(round(x), round(y), *args)
+        isov.scenery(self.iso, g, self.floor)
+        keep = (self.zoom_free, self.center)
+        self.zoom_free, self.center = 1.0, None  # シェアの絵は等倍・建物を真ん中に。背景も敷く
+        self._present_world()
+        for fn, x, y, args in self.scene_labels:
+            sx, sy = self.to_screen(x, y)
+            fn(round(sx), round(sy), *args)
+        self.zoom_free, self.center = keep
         name = isov.store_name(g)
         sharev.draw_banner(g, name, self.font, self.screen_w)
         result = device.share(sharev.capture_png(), sharev.share_text(g, name))

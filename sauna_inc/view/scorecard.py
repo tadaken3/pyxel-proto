@@ -82,6 +82,14 @@ class Scorecard:
     def _text(self, x, y, s, col):
         ui.text(x, y, s, col, self.font)
 
+    def _draw_title(self, x, y, w, h):
+        """いまの店の称号と、その理由（パネルの下のはし）。"""
+        from sim import titles
+        name, why = t.TITLES[titles.title(self.game)]
+        label = t.SHARE_TITLE.format(title=name)
+        self._text(x + 8, y + h - 13, label, c.LIME)
+        self._text(x + 12 + self.font.text_width(label), y + h - 13, why, c.GRAY)
+
     def _draw_todo(self, x, y, w, h):
         from sim import judging  # noqa: F401
         items = scorecard.todo(self.game)
@@ -89,9 +97,9 @@ class Scorecard:
             self._text(x + 8, y + 24, t.TODO_NONE, c.LIME)
             return
         for i, (kind, key, value) in enumerate(items):
-            bx, by = x + 6, y + 20 + i * 29
-            ui.rect(bx, by, w - 12, 26, c.BLACK)
-            ui.rectb(bx, by, w - 12, 26, c.DBLUE)
+            bx, by = x + 6, y + 19 + i * 25
+            ui.rect(bx, by, w - 12, 23, c.BLACK)
+            ui.rectb(bx, by, w - 12, 23, c.DBLUE)
             if kind == "minus":
                 name = t.MINUS_LABELS.get(key) or t.COMMENTS.get(key, key)
                 title, note = t.TODO_TITLES["minus"].format(name=name, v=value), t.MINUS_HINTS[key][0]
@@ -105,8 +113,8 @@ class Scorecard:
                 note = t.TODO_CROWDED_NOTE
             else:
                 title, note = t.TODO_TITLES["want"].format(name=t.FACILITIES[key][0]), t.FACILITIES[key][1]
-            self._text(bx + 5, by + 3, title, c.YELLOW if i == 0 else c.WHITE)
-            self._text(bx + 9, by + 14, "> " + note, c.LBLUE)
+            self._text(bx + 5, by + 1, title, c.YELLOW if i == 0 else c.WHITE)
+            self._text(bx + 9, by + 12, "> " + note, c.LBLUE)
 
     def _draw_numbers(self, x, y, w, h):
         rows = scorecard.numbers(self.game)
@@ -140,6 +148,7 @@ class Scorecard:
             uikit.button(self._tab_button(i), label, self.font.font, "tab_on" if key == self.tab else "tab")
         uikit.button(self._close_button(), t.SCORE_CLOSE, self.font.font, "primary")
         if self.tab == "todo":
+            self._draw_title(x, y, w, h)
             return self._draw_todo(x, y, w, h)
         if self.tab == "numbers":
             return self._draw_numbers(x, y, w, h)
