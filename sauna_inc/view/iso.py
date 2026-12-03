@@ -373,6 +373,10 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=No
         pyxel.rect(sx - 4 if face > 0 else sx + 3, top - 7, 2, 3, hr)
         if child:  # 子ども: 前髪をそろえる
             pyxel.rect(sx - 3, top - 7, 7, 1, hr)
+        elif kind == "worker":  # 仕事帰り: 七三分け（分け目のすき間と、流した前髪）
+            px = sx - 2 if face > 0 else sx + 2
+            pyxel.pset(px, top - 7, sk)
+            pyxel.rect(px + 1 if face > 0 else px - 4, top - 6, 4, 1, hr)
     _face(sx, top - 4, face, mood)
 
 
