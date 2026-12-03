@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sauna_inc"))
 
 import const  # noqa: E402
 from sim.game import Game  # noqa: E402
+from sim import facilities as fa  # noqa: E402
 import text_ja  # noqa: E402
 
 RESERVE = 4_000_000  # これだけは手元に残して買う
@@ -77,11 +78,20 @@ def first_room(game, kind):
     return next((r for r in reversed(game.rooms) if r["kind"] == kind), None)
 
 
+def _size(action):
+    """計画の (幅, 奥行き) を、奥行きの決まった部屋の (幅, None) に置きかえる（広さはだいたい同じ）。"""
+    if len(action) <= 2:
+        return None, None
+    w, d = action[2], action[3]
+    min_w = fa.size_limits(action[1])[0][0]
+    return max(min_w, round(w * d / const.ROOM_D)), None
+
+
 def cost_of(game, action):
     """必要な資金。もうできない操作なら None。"""
     kind = action[0]
     if kind == "build":
-        w, d = (action[2], action[3]) if len(action) > 2 else (None, None)
+        w, d = _size(action)
         floor = action[4] if len(action) > 4 else 0
         if floor and not game.has_2f:
             return None
@@ -96,13 +106,25 @@ def cost_of(game, action):
             return 0
         if kind == "up":
             return game.upgrade_cost(room["id"])
-        return game.expand_cost(room["id"], "w" if kind == "wide" else "d")
+        return game.expand_cost(room["id"], "w")  # 奥へ広げる（deep）も、いまは横に広げる
     if kind == "need":
         if action[1] in game.kinds:
             return None
         if game.find_space(action[1]) is None:
             return game.extend_cost()
         return game.build_cost(action[1])
+    if kind == "style":  # こだわり: (style, 部屋の種類, 選び方, 選ぶもの)
+        room = first_room(game, action[1])
+        if room is None or game.style(room["id"]).get(action[2]) == action[3] or not game.style_allowed(action[2], action[3]):
+            return None
+        return game.style_cost(room["id"], action[2], action[3])
+    if kind == "theme":
+        return game.theme_cost(action[1])
+    if kind == "facade":
+        return game.facade_cost(action[1])
+    if kind == "decor":
+        spot = next(((x, sd) for sd in ("up", "down") for x in range(game.width) if game.can_decorate(0, x, sd)), None)
+        return None if spot is None else const.DECOR[action[1]]["cost"]
     if kind == "hire" and (game.staff[action[1]] or game.candidates[action[1]] is None):
         return None  # 応募者がいなければ飛ばす（いつまでも待たない）
     if kind == "train":
@@ -126,7 +148,7 @@ def do(game, action):
         action = ("build", action[1])
     kind = action[0]
     if kind == "build":
-        w, d = (action[2], action[3]) if len(action) > 2 else (None, None)
+        w, d = _size(action)
         floor = action[4] if len(action) > 4 else 0
         spot = game.find_space(action[1], floor, w, d)
         if spot is None:  # 増築して、次の機会に建てる
@@ -139,10 +161,19 @@ def do(game, action):
             return game.upgrade(room_id)
         if kind == "demolish":
             return game.demolish(room_id)
-        return game.expand(room_id, "w" if kind == "wide" else "d")
+        return game.expand(room_id, "w")
     if kind == "loyly":
         game.loyly = action[1]
         return True
+    if kind == "style":
+        return game.set_style(first_room(game, action[1])["id"], action[2], action[3])
+    if kind == "theme":
+        return game.set_theme(action[1])
+    if kind == "facade":
+        return game.set_facade(action[1])
+    if kind == "decor":  # 右はしの空いた列から置く（建てる場所をなるべくふさがない）
+        spot = next(((x, sd) for sd in ("up", "down") for x in reversed(range(game.width)) if game.can_decorate(0, x, sd)), None)
+        return spot is not None and game.add_decor(action[1], 0, spot[0], spot[1])
     if kind == "policy":
         game.policy = action[1]
         return True
@@ -178,6 +209,20 @@ years = int(sys.argv[1]) if len(sys.argv) > 1 else 2
 seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 plan = list(PLANS[sys.argv[3] if len(sys.argv) > 3 else "idle"])
 game = Game(seed, os.environ.get("STAGE", "tokyo"))  # ステージは環境変数 STAGE（tokyo / city / mountain）
+# 環境変数 LOOKS（styles,look,moves をカンマで）: こだわりを選ぶ操作を、計画の 8 手目のあとに足す（効き目を測る）
+_STAGE_LOOK = {"tokyo": ("industrial", "glass"), "city": ("retro", "sento"), "mountain": ("cabin", "lattice")}
+EXTRA = {
+    "styles": [("style", "sauna", "wood", "hinoki"), ("style", "water", "depth", "deep"),
+               ("style", "rest", "chair", "infinity"), ("style", "loyly", "aroma", "birch"),
+               ("style", "loyly", "light", "dim"), ("style", "water", "source", "well"),
+               ("style", "water", "flow", "kakenagashi"), ("style", "rest", "view", "garden"),
+               ("style", "loyly", "wood", "kelo")],
+    "look": [("theme", _STAGE_LOOK[game.location][0]), ("facade", _STAGE_LOOK[game.location][1]),
+             ("decor", "lantern"), ("decor", "jar"), ("decor", "plant"), ("decor", "bench")],
+    "moves": [("style", "loyly", "ladle", "heavy"), ("style", "loyly", "move", "fan")],
+}
+for _name in filter(None, os.environ.get("LOOKS", "").split(",")):
+    plan[8:8] = EXTRA[_name]
 if len(sys.argv) > 4:  # 温度を「ガチ勢向け」に寄せる
     game.sauna_temp, game.water_temp = 96, 13
 season_ticks = const.TICKS_PER_MONTH * const.MONTHS_PER_SEASON
@@ -208,7 +253,9 @@ for _ in range(years * 4):
                 cost = game.order_cost(item)
                 if game.stock[item] < 5 and cost is not None and game.funds >= cost + RESERVE:
                     game.order(item)
-        if plan and tick % 30 == 0:
+        if plan and tick % 30 == 0 and plan[0][0] in ("build", "need") and not game.is_unlocked(plan[0][1]):
+            plan.append(plan.pop(0))  # 評判でまだ解放していない: あとまわし
+        elif plan and tick % 30 == 0:
             cost = cost_of(game, plan[0])
             if cost is None:
                 plan.pop(0)

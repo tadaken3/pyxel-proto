@@ -14,11 +14,14 @@ MIN_TAP = 16               # 指で押せる最小寸法（設計書 3-3）
 
 # --- 床のマス目（部屋を好きな大きさで置く）-------------------------------
 # 1 フロアは GRID_W × GRID_H マス。真ん中の 2 行が廊下で、その上下に部屋を置く。どの部屋も廊下に面する。
+# 部屋の奥行きは ROOM_D マスで決まっていて（廊下から壁まで）、幅だけ選ぶ。だからスキマができない。
 # 客の座標（平面図）は 1 マス = CELL px。
-GRID_W, GRID_H = 24, 12
+ROOM_D = 3
+GRID_W, GRID_H = 24, 2 * ROOM_D + 2
 CELL = 10
-ZONES = {"up": (0, 5), "down": (7, 12)}  # 部屋を置ける行の範囲 [始め, 終わり)。上の部屋は廊下側（下）に、下の部屋は上に出入口
-CORRIDOR_Y, CORRIDOR_H = 5 * CELL, 2 * CELL
+ZONES = {"up": (0, ROOM_D), "down": (ROOM_D + 2, GRID_H)}  # 部屋を置ける行 [始め, 終わり)。上の部屋は下に、下の部屋は上に出入口
+CORRIDOR_Y, CORRIDOR_H = ROOM_D * CELL, 2 * CELL
+OLD_DOWN_TOP = 7  # 奥行きを選べたころ（12 行）のセーブで、下の部屋が始まる行
 
 # --- Pyxel の 16 色 ----------------------------------------------------
 BLACK, NAVY, PURPLE, TEAL, BROWN, DBLUE, LBLUE, WHITE = range(8)
@@ -27,6 +30,12 @@ RED, ORANGE, YELLOW, LIME, CYAN, GRAY, PINK, PEACH = range(8, 16)
 # --- 時間 -------------------------------------------------------------
 TICKS_PER_MONTH = 30 * FPS  # ×1 で 1 か月 30 秒
 MONTHS_PER_SEASON = 3
+DRAG_START = 8  # 指がこれだけ（実際の px）動いたら、タップではなく、なぞる
+LONG_PRESS = 15  # 部屋をこのフレーム数（0.5 秒）おさえていたら、持ち上げて移動する
+MOVE_COST_RATE = 0.1  # 部屋を動かす工事費: いまの大きさで建てたときの費用のこの割合（最低 10 万円）
+MOVE_COST_MIN = 100_000
+VIEW_COLS = 8  # はじめに画面に収める列数（入口の側から）。広い建物は指でなぞって横に動かす
+ZOOMS = (1.0, 1.1, 1.2, 1.35, 1.5, 1.75, 2.0, 2.5, 3.0)  # お店の絵の拡大の段階（はじめは建物が画面に収まる最大の段階）
 SPEEDS = (1, 2, 4, 0)       # 操作バーのボタンで順に切り替え。0 は停止
 
 # --- 開業時 -----------------------------------------------------------
@@ -39,8 +48,8 @@ START_FUNDS = 12_500_000    # 開業したときの手元の資金
 START_RATING = 2.5
 FLOORS = 2
 START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。受付はとりこわせない。左から詰めて置く
-    ("sauna", 0, 0, "up", 4, 3), ("water", 0, 4, "up", 3, 2), ("rest", 0, 7, "up", 4, 2),
-    ("reception", 0, 0, "down", 4, 2),
+    ("sauna", 0, 0, "up", 4, 3), ("water", 0, 4, "up", 2, 3), ("rest", 0, 6, "up", 3, 3),
+    ("reception", 0, 0, "down", 4, 3), ("locker", 0, 4, "down", 2, 3),  # 入口 → 受付 → 更衣室 → サウナ
 )
 START_WIDTH = 12   # 開業時の建物の幅（マス）。増築で右へ EXTEND_STEP マスずつ、ステージの幅まで広げられる
 EXTEND_STEP = 2
@@ -68,6 +77,11 @@ START_WATER_TEMP = 16
 BASE_FAIR_PRICE = 800       # 何もない店でも払える額。施設がこれを押し上げる（sim/business.py）
 PREF_SAUNA = (84, 90, 96)   # 慣れごとの好みの温度
 PREF_WATER = (19, 16, 13)
+WASH_DIRT = 0.6              # 洗い場で体を洗ったお客さんが店を汚す割合
+SINGLE_TEMP = 9               # シングル水風呂の温度（いつもこれ）
+PREF_SINGLE = (20, 14, 9)     # シングル水風呂を好む温度（ガチ勢はこれが目当て）
+# 評判（★）で解放される施設: これまでの最高の★がここまで上がると建てられる（下がっても解放のまま）
+UNLOCK_RATING = {"open_bath": 3.0, "jet": 3.0, "soda": 3.3, "single": 3.6}
 TEMP_SPAN_SAUNA = 25        # 好みからこれだけ外れると質が 0 になる幅
 TEMP_SPAN_WATER = 12
 MIN_QUALITY = 0.3
@@ -154,6 +168,8 @@ LOAN_LIMIT = (20_000_000, 500_000_000)  # 借りられる上限の幅
 LOAN_SALES_MONTHS = 6       # 上限 = 直近の月平均売上 × これ × ★評価/3
 LOAN_INTEREST = 0.01        # 月利
 LOAN_REPAY = (0.05, 1_000_000)  # 毎月の返済 = 残高 × a（最低 b）
+# まちかど金融（高利）: 銀行がもう貸さないときだけ借りられる。審査なし・すぐ・上限あり、利息が重い
+SHARK = dict(unit=1_000_000, limit=10_000_000, interest=0.02, repay=0.10)
 
 COMMENTS_KEPT = 6
 
@@ -168,6 +184,120 @@ RANK_VOLUME = 130             # 1 季節にこれだけ客をさばくと来店�
 
 # --- イベント ----------------------------------------------------------
 EVENT_TICKS = TICKS_PER_MONTH
+# 部屋のこだわり（部屋ごと）: 選び方 → 選べるもの（最初が標準）
+#   cost: 変える費用（wood・depth・chair は広さに比例）/ quality: 部屋の質 / character: 革新の点 / fun: 楽しさ（0〜1）
+#   like / dislike: 喜ぶ・嫌がる客（"skill0" ビギナー・"skill2" ガチ勢・客層名）と、満足・不満の量
+#   stages: そのステージでだけ選べる
+STYLES = {
+    "wood": {"sugi": dict(cost=0),
+             "hinoki": dict(cost=2_500_000, quality=0.04),
+             "kelo": dict(cost=6_000_000, quality=0.08, character=2)},
+    "sound": {"silent": dict(cost=0, like=("skill2",), gain=4),
+              "tv": dict(cost=300_000, fun=0.3, like=("skill0", "family", "worker"), gain=5,
+                         dislike=("skill2",), pain=6),
+              "bgm": dict(cost=100_000, fun=0.2, like=("bather", "family"), gain=2)},
+    "light": {"normal": dict(cost=0),
+              "dim": dict(cost=200_000, like=("skill1", "skill2"), gain=3, character=1),
+              "window": dict(cost=800_000, like=("family", "bather"), gain=3, fun=0.2)},
+    "aroma": {"none": dict(cost=0),
+              "birch": dict(cost=200_000, fun=0.4, like=("sauner",), gain=2, character=1),
+              "mint": dict(cost=200_000, fun=0.3, like=("skill0", "family"), gain=2)},
+    # ロウリュの流儀（熱波師がいるときだけ。level: 熱波師のレベルがこれ以上で選べる）
+    "ladle": {"normal": dict(cost=0),
+              "light": dict(cost=0, level=1, like=("skill0", "family"), gain=3),
+              "heavy": dict(cost=100_000, level=1, quality=0.06, like=("skill2",), gain=4,
+                            dislike=("skill0",), pain=4)},
+    "move": {"towel": dict(cost=0, fun=0.2),
+             "calm": dict(cost=0, level=1, like=("skill2", "skill1"), gain=3),
+             "fan": dict(cost=300_000, level=2, fun=0.5, like=("sauner",), gain=3, character=1),
+             "show": dict(cost=800_000, level=3, fun=0.8, like=("skill0", "family", "bather"), gain=4,
+                          dislike=("skill2",), pain=3, character=2)},
+    # 水風呂
+    "depth": {"normal": dict(cost=0),
+              "deep": dict(cost=2_500_000, quality=0.05, like=("skill2",), gain=3),
+              "shallow": dict(cost=500_000, like=("skill0", "family"), gain=3)},
+    "source": {"tap": dict(cost=0),
+               "well": dict(cost=3_000_000, quality=0.05, character=1)},
+    "flow": {"still": dict(cost=0),
+             "kakenagashi": dict(cost=2_000_000, quality=0.04, character=1, like=("sauner",), gain=2)},
+    # 外気浴
+    "chair": {"totonoi": dict(cost=0),
+              "infinity": dict(cost=2_500_000, quality=0.06, like=("sauner",), gain=3),
+              "lounger": dict(cost=600_000, like=("family", "bather"), gain=3)},
+    "view": {"none": dict(cost=0),
+             "garden": dict(cost=2_000_000, quality=0.03, character=1),
+             "night": dict(cost=800_000, fun=0.3, like=("worker", "skill1"), gain=3, character=1, stages=("tokyo",)),
+             "forest": dict(cost=800_000, quality=0.05, character=1, stages=("mountain",))},
+}
+STYLE_SETS = {  # 部屋の種類 → こだわれる選び方
+    "sauna": ("wood", "sound", "light", "aroma"), "loyly": ("wood", "sound", "light", "aroma", "ladle", "move"),
+    "water": ("depth", "source", "flow"), "single": ("depth", "source", "flow"),
+    "rest": ("chair", "view"),
+}
+STYLE_PARTS = tuple(STYLES)
+STYLE_ROOMS = tuple(STYLE_SETS)
+STYLE_AREA = ("wood", "depth", "chair")  # 広さに比例する費用
+STYLE_CHARACTER_MAX = 4  # こだわりで上がる「革新」の上限（革新は合計にそのまま足されるので、全部のせで強くなりすぎない）
+# 見た目のこだわり ----------------------------------------------------------
+# 内装のテーマ: 壁・廊下・床・のれんの色。cost は工事費の基本 + 列あたり。合う店（match）だと場 +3・革新 +1、合わなくても場 +1
+THEMES = {
+    "standard": dict(cost=0, per_col=0),
+    "wa": dict(cost=2_000_000, per_col=150_000),          # 和モダン: 墨色の壁とヒノキ。ヒノキ・坪庭の店に合う
+    "nordic": dict(cost=2_000_000, per_col=150_000),      # 北欧: 白い壁と白木。ケロ材・白樺の香りの店に合う
+    "retro": dict(cost=1_500_000, per_col=100_000),       # 昭和レトロ: 緑のタイルと赤いのれん。内湯のある店に合う
+    "industrial": dict(cost=2_500_000, per_col=150_000),  # インダストリアル: コンクリートと鉄。東京・BGM の店に合う
+    "cabin": dict(cost=1_500_000, per_col=100_000),       # 森の小屋: 丸太の壁。山あい・テントサウナの店に合う
+}
+THEME_POINTS = dict(match=3.0, plain=1.0, character=1)
+# 外観（入口の壁）: match のステージだと 場 +2・来店 ×arrival。ほかのステージでも場 +1
+FACADES = {
+    "standard": dict(cost=0, stages=()),
+    "sento": dict(cost=3_000_000, stages=("city",)),            # 銭湯の破風
+    "glass": dict(cost=4_000_000, stages=("tokyo",)),           # ガラス張り
+    "lattice": dict(cost=2_500_000, stages=("mountain", "city")),  # 木の格子
+    "neon": dict(cost=2_000_000, stages=("tokyo",)),            # ネオン看板
+}
+FACADE_POINTS = dict(match=2.0, plain=1.0, arrival=1.04)
+# 飾り: 1 列（奥行きいっぱい）に置く。1 つ place 点、合わせて DECOR_MAX まで
+DECOR = {
+    "plant": dict(cost=80_000, place=0.5), "bench": dict(cost=100_000, place=0.5),
+    "lantern": dict(cost=120_000, place=0.6), "jar": dict(cost=150_000, place=0.6),
+    "hats": dict(cost=100_000, place=0.5), "nobori": dict(cost=60_000, place=0.4),
+}
+DECOR_ORDER = tuple(DECOR)
+DECOR_MAX = 4.0
+
+# 熱波師のファン（指名客）: 毎月 gain × 盛り上がり × (1 + 技の楽しさ) 人ふえ、decay の割合へる。
+# 100 人で来店 +per、上限 max。star 人をこえると「名物熱波師」（審査の革新 +2）。熱波師がやめるとファンもいなくなる
+FANS = dict(gain=60, decay=0.15, per=0.01, max=0.12, star=300, cap=2000)
+FANS_MILESTONES = (100, 300, 1000)
+
+# 小物（備品）: その部屋の種類を建てていると買える。1 つ買えば、同じ種類の部屋ぜんぶに効く
+#   quality: その部屋の質 / hosp・fun・place: 審査の観点に点（20 点満点）/ meal: 料理の質
+ITEMS = {
+    "flowers": dict(rooms=("reception",), cost=80_000, place=1.0, color="plant1"),
+    "dryer": dict(rooms=("locker",), cost=80_000, hosp=1.0, color="metal2"),
+    "shampoo": dict(rooms=("wash",), cost=60_000, hosp=0.5, quality=0.03, color="towel3"),
+    "amenity": dict(rooms=("locker",), cost=60_000, hosp=1.0, color="towel2"),
+    "mat": dict(rooms=("sauna", "loyly", "tent"), cost=100_000, quality=0.03, color="towel1"),
+    "timer": dict(rooms=("sauna", "loyly", "tent"), cost=50_000, fun=1.0, color="red"),
+    "pail": dict(rooms=("water", "single"), cost=50_000, quality=0.03, color="cedar3"),
+    "server": dict(rooms=("rest",), cost=120_000, quality=0.03, hosp=0.5, color="water2"),
+    "awning": dict(rooms=("rest",), cost=200_000, quality=0.05, color="noren1"),
+    "hinoki": dict(rooms=("bath", "open_bath", "soda", "jet"), cost=80_000, quality=0.03, color="cedar4"),
+    "manga": dict(rooms=("lounge",), cost=150_000, fun=1.0, color="towel4"),
+    "drink": dict(rooms=("restaurant",), cost=100_000, meal=0.05, color="bottle0"),
+}
+ITEMS_ORDER = tuple(ITEMS)
+
+# 宣伝（宣伝メニュー）: 費用はステージの相場（STAGES の price）をかける。months: 効く月数（そのあいだは同じ宣伝を出せない）
+ADS = {
+    "flyer": dict(cost=300_000, months=1, boost={"walk": 1.6}),                    # チラシ配り: 通りすがり
+    "magazine": dict(cost=800_000, months=2, boost={"word": 1.35, "regular": 1.2}),  # 地域情報誌: 口コミと常連
+    "sns": dict(cost=500_000, months=1, buzz=0.8),                                  # SNS 広告: 話題がすぐ上がる
+    "jobs": dict(cost=300_000, months=1, staff=(0, 3, 2)),                          # 求人広告: すぐ全役職に応募（腕の良い人が来やすい）
+}
+ADS_ORDER = ("flyer", "magazine", "sns", "jobs")
 AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
 COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
 TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以上）
@@ -206,7 +336,7 @@ FAME_PER_HAT, FAME_PER_AWARD = 0.08, 0.03  # 受賞の翌年 1 年間の来店�
 START_BUZZ = 1.0            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
 BUZZ_MAX = 3.0
 BUZZ_DECAY = 0.8            # 毎月、話題がこれだけ残る
-BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05}  # 映える部屋 1 つで毎月増える量
+BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05, "single": 0.03}  # 映える部屋 1 つで毎月増える量
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）

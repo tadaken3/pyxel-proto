@@ -9,7 +9,9 @@ import text_ja as t
 from sim.game import Game
 from view import gfx, palette
 from view.main_view import MainView
+from sim import archive
 from view.licenses import Licenses
+from view.memories import Memories
 from view.naming import Naming
 from view.select import Select
 from view.title import Title
@@ -30,10 +32,16 @@ class App:
         self.font = gfx.UIFont(pyxel.Font("assets/umplus_j12r.bdf"))
         self.small = pyxel.Font("assets/umplus_j10r.bdf")
         self.meta = plat.load_meta()
+        self.archive = plat.load_archive()  # 思い出: これまでに開いたお店の記録
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
         self.game = None
         self.scene = None  # Title / Select / MainView のどれか
         self.waiting = False  # アプリが裏から戻った。タップされるまで止めておく
+        self.press = None     # メイン画面で指を置いた点（離したときにタップ、なぞったら絵を動かす）
+        self.last = None
+        self.dragging = False
+        self.hold = 0         # 指を置いたまま動かしていないフレーム数（長押しで部屋を持ち上げる）
+        self.moving = False
         self._show_title()
         print(f"[sauna] start screen={self.w}x{h} best_rank={self.meta['best_rank']}")
         pyxel.run(self.update, self.draw)
@@ -45,15 +53,38 @@ class App:
 
     def _show_title(self):
         self.game = None
-        self.scene = Title(self.ui_w, self.font, self._saved_game() is not None)
+        saved = self._saved_game()
+        shop = None
+        if saved is not None:  # 表題欄に、自分のお店の名前と、いちばん熱いサウナ室と水風呂の温度
+            from view.iso import store_name
+            warm = [r["temp"] for r in saved.rooms if r["temp"] is not None]
+            shop = (store_name(saved), max(warm, default=saved.sauna_temp), saved.water_temp)
+        self.scene = Title(self.ui_w, self.font, saved is not None, shop)
 
     def _show_select(self):
         self.game = None
         self.scene = Select(self.ui_w, self.font, self.meta["best_rank"], self.meta["cleared"])
 
-    def _play(self, game):
+    def _play(self, game, new=False):
         self.game = game
         self.scene = MainView(game, self.w, self.font, self.small)
+        progress = self.meta.get("tutorial")
+        if new and progress != "done":  # はじめての開店: 研修を受けるか聞く
+            self.scene.start_tutorial(0)
+        elif type(progress) is int and progress > 0:  # 研修の途中でアプリを閉じた: その章から
+            self.scene.start_tutorial(progress)
+
+    def _note_tutorial(self, view):
+        """研修の進み具合を meta に残す（途中で閉じても、次はその章から）。"""
+        tut = view.tutorial
+        if tut is None:
+            return
+        progress = "done" if tut.done else tut.index
+        if self.meta.get("tutorial") != progress and not (self.meta.get("tutorial") == "done" and not tut.done):
+            self.meta["tutorial"] = progress
+            plat.save_meta(self.meta)
+        if tut.done:
+            view.tutorial = None
 
     # --- 毎フレーム ---------------------------------------------------
     def update(self):
@@ -79,9 +110,14 @@ class App:
             choice = scene.tap(ux, uy) if tapped else None
             if choice == "licenses":
                 self.scene = Licenses(self.ui_w, self.font, self.small)
+            elif choice == "memories":
+                self.scene = Memories(self.ui_w, self.w, self.font, self.small, self.archive)
             elif choice == "continue":
                 self._play(self._saved_game())
-            elif choice == "new":
+            elif choice == "new":  # いまのお店は閉店して、思い出に残す
+                old = self._saved_game()
+                if old is not None:
+                    self._record(old, closed=True)
                 plat.clear_save()
                 self._show_select()
         elif isinstance(scene, Select):
@@ -89,6 +125,9 @@ class App:
             if location:  # 開店の前に、お店の名前を決める
                 audio.play("ok")
                 self.scene = Naming(self.ui_w, self.font, Game(location=location))
+        elif isinstance(scene, Memories):
+            if tapped and scene.tap(ux, uy):
+                self._show_title()
         elif isinstance(scene, Licenses):
             scene.hold(pyxel.btn(pyxel.MOUSE_BUTTON_LEFT), py)
             if tapped and scene.tap(ux, uy):  # 閉じたら、もとの画面へ
@@ -99,16 +138,62 @@ class App:
         elif isinstance(scene, Naming):
             if tapped and scene.tap(ux, uy):
                 audio.play("ok")
-                self._play(scene.game)
+                self._play(scene.game, new=True)
                 plat.save(self.game.to_dict())
+                self._record(self.game)
         else:
             self._update_play(tapped, px, py)
 
+    def _touch(self, view, tapped, px, py):
+        """メイン画面の指: 置いて離したらタップ、なぞったら（拡大しているとき）絵を動かす。
+
+        タップは離したときに、置いた点で行う。離したことを取りこぼしても、押していなければ離したとみなす。
+        """
+        pinch = plat.pinch()
+        if pinch is not None:  # 2 本指: 拡大・縮小（タップ・なぞり・長押しはやめる）
+            if self.moving:
+                view.moving = None
+            self.press, self.moving, self.dragging = None, False, False
+            view.pinch(*pinch)
+            return None
+        view.pinch_end()
+        down = pyxel.btn(pyxel.MOUSE_BUTTON_LEFT)
+        if tapped:
+            self.press, self.last, self.dragging = (px, py), (px, py), False
+            self.hold, self.moving = 0, False
+            return None
+        if self.press is None:
+            return None
+        if down:
+            sx, sy = self.press
+            if self.moving:  # 持ち上げた部屋を指の下へ
+                view.drag_move(px, py)
+            elif not self.dragging and (px - sx) ** 2 + (py - sy) ** 2 > const.DRAG_START ** 2:
+                self.dragging = view.can_pan(sx, sy)
+                if not self.dragging:
+                    self.hold = -10 ** 6  # なぞったので長押しにはしない
+            elif not self.dragging:
+                self.hold += 1
+                if self.hold >= const.LONG_PRESS and view.begin_move(sx, sy):
+                    self.moving = True
+                    audio.play("tap")
+            if self.dragging:
+                view.pan(px - self.last[0], py - self.last[1])
+            self.last = (px, py)
+            return None
+        press, self.press = self.press, None
+        if self.moving:
+            self.moving = False
+            view.end_move()
+            return None
+        return None if self.dragging else view.tap(*press)
+
     def _update_play(self, tapped, px, py):
         view, game = self.scene, self.game
-        if tapped and view.tap(px, py) == "restart":
+        if self._touch(view, tapped, px, py) == "restart":
             plat.clear_save()
             return self._show_select()
+        self._note_tutorial(view)
         if game.action_events:  # 建設などの操作で起きたこと。時間が止まっていても、その場で知らせる
             view.on_events(game.action_events)
             for event in game.action_events:
@@ -126,7 +211,8 @@ class App:
             plat.save(game.to_dict())
             return self._show_title()
 
-        for _ in range(view.speed):
+        steps = 0 if view.menu_open() else view.speed  # メニューを開いている間は時間を止める（落ちついて決められる）
+        for _ in range(steps):
             month_changed = game.step()
             view.on_events(game.events)
             for event in game.events:
@@ -137,10 +223,19 @@ class App:
             self._note_awards(game)
             if month_changed:
                 plat.save(game.to_dict())
+                self._record(game)  # 思い出も毎月書き直す
                 if game.bankrupt:
                     view.show_game_over()
                     audio.play("over")
                     break
+
+    def _record(self, game, closed=False):
+        """思い出（これまでのお店の記録）に、このお店をいまの姿で残す。"""
+        try:
+            self.archive = archive.merge(self.archive, archive.entry(game, closed))
+        except Exception:  # 記録に失敗しても、遊びは止めない
+            return
+        plat.save_archive(self.archive)
 
     def _note_awards(self, game):
         """ムシュランでハットか部門賞を取ったら、そのステージを「受賞した」として残す（次のステージが開く）。"""

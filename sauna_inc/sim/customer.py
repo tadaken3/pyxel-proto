@@ -9,11 +9,18 @@ from sim.facilities import BATH_KINDS, WARM_KINDS
 
 APPROACH, WALK, USE, WAIT, LEAVE = "approach", "walk", "use", "wait", "leave"
 SET_STEPS = ("warm", "water", "rest")
-_STEP_KINDS = {"warm": WARM_KINDS}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
+_STEP_KINDS = {"warm": WARM_KINDS, "water": ("water", "single")}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
 
 
 def _quality(temp, pref, span):
     return max(c.MIN_QUALITY, 1 - abs(temp - pref) / span)
+
+
+def _water_pref(game, fac, skill):
+    """(その水風呂の温度, 好む温度, 幅)。シングル水風呂はいつも 9℃ で、好みもちがう。"""
+    if fac.kind == "single":
+        return c.SINGLE_TEMP, c.PREF_SINGLE[skill], c.TEMP_SPAN_WATER
+    return game.water_temp, c.PREF_WATER[skill], c.TEMP_SPAN_WATER
 
 
 def _plan(rng, ctype, kinds):
@@ -26,7 +33,8 @@ def _plan(rng, ctype, kinds):
         steps += list(SET_STEPS) * rng.choices((1, 2, 3), c.SETS_WEIGHTS)[0]
     elif ctype == "bather":
         steps += baths[:c.MAX_BATHS[ctype]]
-        steps += [k for k in ("water", "rest") if k in kinds]  # 最後に水風呂と外気浴でしめる
+        steps += [k for k, need in (("water", ("water", "single")), ("rest", ("rest",)))
+                  if set(need) & set(kinds)]  # 最後に水風呂と外気浴でしめる
     elif ctype == "family":
         baths.sort(key=lambda k: k not in ("jet", "bath"))     # ジェットバスと内湯が好き
         steps += baths[:rng.randint(1, c.MAX_BATHS[ctype])]
@@ -37,7 +45,14 @@ def _plan(rng, ctype, kinds):
     for kind, p in (("lounge", "p_lounge"), ("restaurant", "p_meal"), ("shop", "p_shop")):
         if kind in kinds and rng.random() < prof[p]:
             steps.append(kind)
-    return steps
+    return _with_locker(steps, kinds)
+
+
+def _with_locker(steps, kinds):
+    """更衣室があれば、受付のあとと帰る前に着替える。洗い場があれば、入る前に体を洗う。"""
+    first = (["locker"] if "locker" in kinds else []) + (["wash"] if "wash" in kinds else [])
+    last = ["locker"] if "locker" in kinds else []
+    return steps[:1] + first + steps[1:] + last
 
 
 def _judge_route(route, kinds):
@@ -53,7 +68,7 @@ def _judge_route(route, kinds):
         steps += one + ["restaurant"]
     else:  # goods
         steps += one + ["shop", "lounge"]
-    return steps
+    return _with_locker(steps, kinds)
 
 
 class Customer:
@@ -72,6 +87,8 @@ class Customer:
             spec = judging.judge_spec(inspector)
             self.skill = spec["skill"]
             self.steps = _judge_route(spec["route"], kinds)
+        self.changed = "locker" not in self.steps  # 着替えたか（更衣室がない店では、はじめから湯着のまま）
+        self.washed = False    # 洗い場で体を洗ったか
         self.step = 0
         self.state = WALK
         self.path = []
@@ -155,6 +172,8 @@ class Customer:
         score = None
         if self.kind == "warm":  # サウナは、好みの温度に近くて質の良い部屋をえらぶ
             score = lambda f: game.warm_quality(f) * game.warm_match(f, self.skill)  # noqa: E731
+        elif self.kind == "water":  # 水風呂も、好みの冷たさに近いほう（ガチ勢はシングルへ）
+            score = lambda f: f.quality * _quality(*_water_pref(game, f, self.skill))  # noqa: E731
         fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score)
         if fac is None:
             return self._skip(game)
@@ -212,6 +231,7 @@ class Customer:
                 self.unhappy += max(0.0, limit - game.manners) / per
                 if fac.kind == "loyly" and not game.rules["self_loyly"]:
                     self.unhappy += c.NO_SELF_LOYLY_UNHAPPY
+            self._react_to_style(game, fac)  # サウナ室のこだわり（テレビ・暗め・香りなど）が合うか
             if game.boost_value("quality") and game.boost and game.boost["name"] == "aufguss":
                 self.fun = max(self.fun, c.FUN_EVENT)
             if fac.kind == "loyly" and game.loyly_bonus() * c.STOVE[fac.stove]["loyly"] > 0:
@@ -227,14 +247,16 @@ class Customer:
             self.bathed.add(fac.kind)
             self.q_warm = c.BATH_WARM_QUALITY * q
         elif fac.group == "water":
-            self.q_water = min(1.0, _quality(game.water_temp, c.PREF_WATER[self.skill], c.TEMP_SPAN_WATER)
+            self.q_water = min(1.0, _quality(*_water_pref(game, fac, self.skill)) + game.style_quality(fac)
                                + game.stage["water"]  # 山あいの天然水
                                + (c.OUTDOOR_WATER if fac.outdoor else 0.0))  # 川の水
             self.used_water = True
+            self._react_to_style(game, fac)
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")
         elif fac.group == "rest":
-            self._end_set(game, fac.quality)
+            self._react_to_style(game, fac)
+            self._end_set(game, fac.quality + game.style_quality(fac))
         elif fac.group == "lounge":
             self.satisfaction += prof["lounge"]
             if game.hours == 2:  # 24 時間営業: 仮眠していく
@@ -247,6 +269,10 @@ class Customer:
             self.meal_quality = game.meal_factor() * fac.quality
             self.liked.add("meal")
             game.pay(game.extra_price(fac) * c.GROUP, self.x, self.y, "meal", game.extra_price(fac))
+        elif fac.group == "locker":  # 着替える（来たときは湯着に、帰るときは服に）
+            self.changed = not self.changed
+        elif fac.group == "wash":  # 体を洗う
+            self.washed = True
         elif fac.group == "shop":  # 在庫のあるグッズを 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
             self.shopped = sum(game.stock[k] > 0 for k in c.GOODS_ORDER) / len(c.GOODS_ORDER)
@@ -255,6 +281,15 @@ class Customer:
         self.step += 1
         self.next_step(game)
 
+    def _react_to_style(self, game, fac):
+        """部屋のこだわりが、このお客さんに合うか（満足・不満・楽しさ）。"""
+        if fac.kind not in c.STYLE_ROOMS:
+            return
+        gain, pain, fun = game.style_reaction(fac.id, self)
+        self.satisfaction += gain
+        self.unhappy += pain
+        self.fun = max(self.fun, fun)
+
     def _skip(self, game):
         """いまの工程に入れなかった（満員であきらめた / その施設がない）。"""
         kind = self.kind
@@ -262,7 +297,10 @@ class Customer:
         if kind == "reception":
             self.unhappy += c.UNHAPPY_PER_SKIP
             return self._leave()          # 受付できなければ帰る
-        if kind in ("lounge", "restaurant", "shop"):
+        if kind == "locker":  # 更衣室がいっぱい: すみで着替える（少し不満）
+            self.changed = not self.changed
+            self.unhappy += c.UNHAPPY_PER_SKIP_EXTRA
+        elif kind in ("lounge", "restaurant", "shop"):
             self.unhappy += c.UNHAPPY_PER_SKIP_EXTRA
         else:
             self.unhappy += c.UNHAPPY_PER_SKIP

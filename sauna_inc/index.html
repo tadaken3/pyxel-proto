@@ -58,6 +58,36 @@
       a.download = "thesauna-share.png";
       a.click();
     };
+    // 2 本指のピンチ: ゲーム（device.pinch）が毎フレーム読む。scale は指を置いたときからの開き具合、
+    // x・y は 2 本の指の真ん中（画面の左上 0 〜 右下 1）
+    window.saunaPinch = { active: false, scale: 1, x: 0.5, y: 0.5, id: 0 };
+    (function () {
+      var start = 0;
+      function measure(e) {
+        var a = e.touches[0], b = e.touches[1];
+        var canvas = document.querySelector("canvas") || document.body;
+        var r = canvas.getBoundingClientRect();
+        var dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        var mx = ((a.clientX + b.clientX) / 2 - r.left) / Math.max(1, r.width);
+        var my = ((a.clientY + b.clientY) / 2 - r.top) / Math.max(1, r.height);
+        return { dist: dist, x: mx, y: my };
+      }
+      function update(e) {
+        var p = window.saunaPinch;
+        if (e.touches.length >= 2) {
+          var m = measure(e);
+          if (!p.active) { start = Math.max(1, m.dist); p.id += 1; }
+          p.active = true;
+          p.scale = m.dist / start;
+          p.x = m.x; p.y = m.y;
+        } else {
+          p.active = false;
+        }
+      }
+      ["touchstart", "touchmove", "touchend", "touchcancel"].forEach(function (name) {
+        document.addEventListener(name, update, { capture: true, passive: true });
+      });
+    })();
   </script>
   <script>
     // 画面をくっきり出す。Pyxel は下書きを CSS の単位の大きさで作るので、iPhone（1 単位 = 3px）では

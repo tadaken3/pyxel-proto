@@ -15,8 +15,9 @@ def room_side(room):
 class Facility:
     """1 つの部屋。room は game.rooms の 1 件（dict）。"""
 
-    def __init__(self, room, outdoor_stage=False):
+    def __init__(self, room, outdoor_stage=False, item_bonus=None):
         self.outdoor_stage = outdoor_stage  # 1 階の手前が屋外のステージ（山あい）
+        self.item_bonus = item_bonus if item_bonus is not None else {}  # 小物による質の上乗せ（種類 → 値。World と共有）
         self.id = room["id"]
         self.kind = room["kind"]
         self.group = fa.FACILITIES[self.kind]["group"]
@@ -81,6 +82,7 @@ class Facility:
     def quality(self):
         """グレードで上がり、傷みで下がる。屋外の外気浴は上がる。"""
         bonus = c.OUTDOOR_QUALITY.get(self.kind, 0.0) if self.outdoor else 0.0
+        bonus += self.item_bonus.get(self.kind, 0.0)
         return fa.quality(self.kind, self.level) + bonus - c.WEAR_QUALITY * self.wear
 
     @property
@@ -113,6 +115,7 @@ def path(from_fac, lane_y, to_fac, dest, floor, to_floor, stairs_x):
 class World:
     def __init__(self, rooms, outdoor=False):
         self.outdoor = outdoor
+        self.item_bonus = {}  # 小物による質の上乗せ（game が書きかえる。施設と共有）
         self.by_id = {}
         self.sync(rooms)
 
@@ -127,7 +130,7 @@ class World:
         for room in rooms:
             fac = self.by_id.get(room["id"])
             if fac is None:
-                self.by_id[room["id"]] = Facility(room, self.outdoor)
+                self.by_id[room["id"]] = Facility(room, self.outdoor, self.item_bonus)
             else:
                 fac.update(room)
         return removed

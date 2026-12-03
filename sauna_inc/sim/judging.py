@@ -84,14 +84,16 @@ def visit(customer, game):
         seen.append("goods")
     clean = max(0.0, 1 - game.dirt / 100)
     calm = max(0.0, 1 - customer.unhappy / c.UNHAPPY_LIMIT)
-    out["place"] = c.ASPECT_MAX * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm
-                                   + c.PLACE_MANNERS * game.manners / 100)
+    out["place"] = min(c.ASPECT_MAX, c.ASPECT_MAX * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm
+                                                     + c.PLACE_MANNERS * game.manners / 100)
+                       + game.item_points("place"))
     hired = [s for s in game.staff.values() if s]
     morale = _avg([s["morale"] for s in hired]) / 100
     staff = 0.6 * min(1.0, game.skill("front") / 3) + 0.4 * morale
     calm_wait = max(0.0, 1 - customer.wait_ticks / c.HOSP_WAIT)
-    out["hosp"] = c.ASPECT_MAX * (c.HOSP_STAFF * staff + c.HOSP_CALM * calm_wait)
-    out["fun"] = c.ASPECT_MAX * min(1.0, getattr(customer, "fun", 0.0))
+    out["hosp"] = min(c.ASPECT_MAX, c.ASPECT_MAX * (c.HOSP_STAFF * staff + c.HOSP_CALM * calm_wait)
+                      + game.item_points("hosp"))  # 小物（ドライヤーなど）
+    out["fun"] = min(c.ASPECT_MAX, c.ASPECT_MAX * min(1.0, getattr(customer, "fun", 0.0)) + game.item_points("fun"))
     out["judge"] = customer.inspector
     out["seen"] = seen
     return out
@@ -113,6 +115,9 @@ def character(game):
         points += 5
     if "tent" in kinds:  # アウトドアサウナ
         points += 3
+    if "single" in kinds:  # シングル水風呂
+        points += 2
+    points += game.style_character() + game.look_character()  # サウナ室のこだわり（ケロ材・暗め・白樺の香りなど）
     if any(f.outdoor and f.kind == "rest" for f in game.world.facilities):  # 森の外気浴
         points += 2
     warm = [r for r in game.rooms if r["temp"] is not None]
@@ -137,7 +142,7 @@ def hats(total):
 
 
 # 観点 → それを採点するのに要る施設（店にひとつもなければ、その観点は採点しない）
-NEEDS = {"heat": ("sauna", "loyly", "tent"), "cold": ("water",), "rest": ("rest",),
+NEEDS = {"heat": ("sauna", "loyly", "tent"), "cold": ("water", "single"), "rest": ("rest",),
          "bath": ("bath", "open_bath", "soda", "jet"), "food": ("restaurant",), "goods": ("shop",)}
 
 

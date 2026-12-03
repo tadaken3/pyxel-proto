@@ -10,17 +10,21 @@ from sim import judging
 # scores: 1 年目の点（熱 / 冷 / 休 / 湯 / 食 / 物 / 接客 / 楽しさ / 場 / 革新）。grow: 毎年いちばん伸びる観点（＋1）
 RIVALS = {
     "tokyo": (
-        dict(key="teito", scores=(17, 12, 13, 6, 12, 10, 13, 17, 15, 12), grow="heat"),     # 都心の大型店、アウフグース専用室
-        dict(key="yorozu", scores=(15, 16, 12, 10, 11, 9, 12, 12, 14, 11), grow="cold"),    # 種類の多いサウナ室、深い水風呂
-        dict(key="kinsei", scores=(11, 12, 12, 15, 9, 6, 16, 8, 18, 8), grow="place"),      # 下町の銭湯サウナ、安くて常連
+        # 都心（渋谷のイメージ）。名前は実在の店のもじり
+        dict(key="saunaz", scores=(16, 13, 13, 5, 12, 12, 13, 17, 15, 12), grow="fun"),     # 個性のちがうサウナ室がずらり。音や光の演出
+        dict(key="shuren", scores=(18, 15, 12, 6, 8, 9, 12, 16, 13, 12), grow="heat"),      # 熱さと熱波で鍛える道場。ストイック
+        dict(key="kaishin", scores=(11, 15, 12, 15, 8, 6, 15, 8, 18, 8), grow="place"),     # 壁画のあるデザイナーズ銭湯。軟水の水風呂、常連
     ),
     "city": (
-        dict(key="yuttari", scores=(10, 11, 16, 17, 15, 12, 14, 13, 16, 9), grow="bath"),   # 駐車場の広いスーパー銭湯
-        dict(key="meisui", scores=(12, 18, 13, 14, 10, 8, 13, 9, 14, 10), grow="cold"),     # 天然の地下水の水風呂
+        # 地方都市（川越のイメージ）。名前は実在の店のもじり
+        dict(key="ozeki", scores=(17, 15, 14, 10, 13, 11, 14, 15, 14, 10), grow="heat"),    # 相撲がテーマの大きなサウナ。熱とにぎわい
+        dict(key="kashiya", scores=(13, 13, 15, 6, 10, 11, 14, 11, 16, 12), grow="place"),  # 菓子屋の横丁のそばの、小さなデザインサウナ
     ),
     "mountain": (
-        dict(key="tent", scores=(13, 15, 18, 6, 10, 13, 16, 14, 14, 14), grow="rest"),      # 湖畔・森の外気浴、予約制
-        dict(key="akamatsu", scores=(18, 13, 13, 5, 12, 11, 15, 12, 15, 16), grow="heat"),  # 薪ストーブ 1 台の小さな小屋
+        # 山あい（長野のイメージ）。名前は実在の店のもじり
+        dict(key="hotaru", scores=(11, 13, 16, 18, 13, 11, 15, 9, 17, 9), grow="bath"),     # 森の中のかけ流しの温泉。露天と食事
+        dict(key="yujiba", scores=(15, 14, 15, 13, 12, 10, 14, 11, 15, 13), grow="rest"),   # 古い旅館を直した湯治場。泊まってととのう
+        dict(key="tabijitaku", scores=(15, 17, 13, 5, 9, 10, 15, 12, 13, 12), grow="cold"), # 宿の小さなサウナ。湧き水の水風呂
     ),
 }
 ACTIONS = ("renew", "event", "branch", "poach")

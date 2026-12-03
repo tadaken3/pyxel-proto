@@ -11,6 +11,7 @@ except ImportError:
 
 SAVE_KEY = "sauna_inc_save"
 META_KEY = "sauna_inc_meta"  # 何度遊んでも残るもの（最高順位）
+ARCHIVE_KEY = "sauna_inc_archive"  # 思い出: これまでに開いたお店の記録（sim/archive.py）
 
 
 def screen_size():
@@ -23,6 +24,19 @@ def screen_size():
         return const.CORE_W * k, const.SCREEN_H
     width = round(const.CORE_H * w / h)  # 部品の座標の単位で決めてから 2 倍する（幅が必ず偶数になる）
     return max(const.CORE_W, min(const.MAX_W, width)) * k, const.SCREEN_H
+
+
+def pinch():
+    """2 本指のピンチ: (何回目のピンチか, 開き具合, 真ん中の x, y（0〜1）)。していなければ None。"""
+    if js is None:
+        return None
+    try:
+        p = js.window.saunaPinch
+        if not p.active:
+            return None
+        return int(p.id), float(p.scale), float(p.x), float(p.y)
+    except Exception:
+        return None
 
 
 def took_hidden():
@@ -90,12 +104,24 @@ def load_meta():
         best = const.START_RANK
     cleared = meta.get("cleared")
     cleared = [s for s in location.ORDER if isinstance(cleared, list) and s in cleared]
+    tutorial = meta.get("tutorial")  # 研修の進み具合: なし / 章の番号 / "done"
+    if not (tutorial == "done" or (type(tutorial) is int and tutorial >= 0)):
+        tutorial = None
     return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
-            "se": meta.get("se") is not False}
+            "se": meta.get("se") is not False, "tutorial": tutorial}
 
 
 def save_meta(meta):
     save(meta, META_KEY)
+
+
+def load_archive():
+    data = load(ARCHIVE_KEY)
+    return [e for e in data if isinstance(e, dict)] if isinstance(data, list) else []
+
+
+def save_archive(archive):
+    save(archive, ARCHIVE_KEY)
 
 
 # --- 追加パック（有料の追加ステージ）----------------------------------

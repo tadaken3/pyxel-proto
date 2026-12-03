@@ -27,8 +27,9 @@ def energy(game):
             else:  # 薪
                 wood += c.WOOD_FUEL_PER_CELL * cells
         elif group == "water":
-            chiller = c.CHILLER_KW_PER_CELL * cells
-            duty = max(0.3, min(1.0, 0.5 + 0.06 * (20 - game.water_temp)))  # 冷たくするほど長く動く
+            chiller = c.CHILLER_KW_PER_CELL * cells * (1.6 if room["kind"] == "single" else 1.0)
+            temp = c.SINGLE_TEMP if room["kind"] == "single" else game.water_temp
+            duty = max(0.3, min(1.0, 0.5 + 0.06 * (20 - temp)))  # 冷たくするほど長く動く
             kw += chiller
             kwh += chiller * duty * hours
         elif group == "bath":
@@ -51,7 +52,8 @@ def monthly_costs(game):
     maintenance = round(sum((c.MAINTENANCE_PER_LEVEL * r["level"] + c.MAINTENANCE_PER_CELL * r["w"] * r["d"])
                             * (1 + r["wear"] / 100) for r in game.rooms))
     wages = c.ROLE_CREW * sum(monthly_wage(s["wage"], game.hours) for s in game.staff.values() if s)
-    attendants = c.ATTENDANTS_PER_ROOM * len(game.rooms)  # 部屋の係（ステージの基本の時給）
+    # 部屋の係（ステージの基本の時給）。更衣室は受付の係が見る
+    attendants = c.ATTENDANTS_PER_ROOM * sum(r["kind"] != "locker" for r in game.rooms)
     wages += round(monthly_wage(game.stage["wage"], game.hours) * attendants)
     supplies = c.SUPPLIES_PER_GUEST * c.GROUP * game.month_served + round(c.MISC_RATE * sum(game.sales.values()))
     if "loyly" in game.kinds and game.staff["aufguss"]:
@@ -76,6 +78,14 @@ def loan_limit(game):
     limit = average * c.LOAN_SALES_MONTHS * game.rating / 3
     limit = round(limit / c.LOAN_UNIT) * c.LOAN_UNIT
     return max(c.LOAN_LIMIT[0], min(c.LOAN_LIMIT[1], limit))
+
+
+def shark_payment(debt):
+    """まちかど金融の (元金の返済, 利息)。"""
+    if debt <= 0:
+        return 0, 0
+    s = c.SHARK
+    return min(debt, max(s["unit"] // 2, round(debt * s["repay"]))), round(debt * s["interest"])
 
 
 def loan_payment(loan):

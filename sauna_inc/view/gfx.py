@@ -83,5 +83,13 @@ def text(x, y, s, k, font):
     _px.text(x * S, y * S + 4, s, col(k), real)  # 10px の行に 12px の字を上下中央で置く
 
 
+def clip(x=None, y=None, w=None, h=None):
+    """描く範囲をしぼる（部品の座標）。引数なしで元にもどす。"""
+    if x is None:
+        _px.clip()
+    else:
+        _px.clip(x * S, y * S, w * S, h * S)
+
+
 def __getattr__(name):
     return getattr(_px, name)

@@ -16,6 +16,9 @@ QUALITY_PER_LEVEL = 0.05
 FACILITIES = {
     "reception": dict(group="reception", size=((4, 2), (4, 2), (4, 2)), cost=0, up_cost=3_750_000,
                       ticks=(20, 16, 12)),
+    # 更衣室: 受付のあとに着替え、帰る前にまた着替える。せまいと入口が混む
+    "locker": dict(group="locker", size=((2, 2), (6, 4), (3, 2)), cost=3_000_000, up_cost=2_000_000, ticks=12,
+                   per_cell=1.5),
     "sauna": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=12_500_000, up_cost=6_250_000, ticks=150,
                   quality=0.85),
     "loyly": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=22_500_000, up_cost=8_750_000, ticks=150,
@@ -25,6 +28,12 @@ FACILITIES = {
                  quality=0.95, outdoor_only=True),
     "water": dict(group="water", size=((2, 2), (6, 4), (3, 2)), cost=10_000_000, up_cost=5_000_000, ticks=40,
                   per_cell=0.5),
+    # 洗い場（カラン）: 更衣室のあとに体を洗う。洗ったお客さんは店をあまり汚さない
+    "wash": dict(group="wash", size=((2, 2), (6, 4), (3, 2)), cost=4_000_000, up_cost=2_500_000, ticks=20,
+                 per_cell=1.0),
+    # シングル水風呂: 9℃ でいつも冷たい（全体の水風呂の温度とは別）。ガチ勢が遠くから来て、ビギナーは避ける
+    "single": dict(group="water", size=((2, 2), (4, 3), (2, 2)), cost=14_000_000, up_cost=6_000_000, ticks=30,
+                   per_cell=0.5, quality=1.05),
     "rest": dict(group="rest", size=((2, 2), (8, 5), (3, 2)), cost=7_500_000, up_cost=5_000_000, ticks=90,
                  quality=0.8, per_cell=0.5),
     "bath": dict(group="bath", size=((3, 2), (8, 5), (4, 3)), cost=13_750_000, up_cost=6_250_000, ticks=120,
@@ -42,6 +51,16 @@ FACILITIES = {
     "shop": dict(group="shop", size=((2, 2), (6, 4), (3, 2)), cost=6_000_000, up_cost=5_000_000, ticks=40,
                  price=1_500, per_cell=0.34),
 }
+def _fix_depth():
+    """奥行きを c.ROOM_D に決める。建てるときの幅は前の広さに近くし、1 マスあたりの建設費は変えない。"""
+    for spec in FACILITIES.values():
+        (min_w, _), (max_w, _), (dw, dd) = spec["size"]
+        w = dw if spec["group"] == "reception" else max(min_w, round(dw * dd / c.ROOM_D))
+        spec["cost"] = round(spec["cost"] * w * c.ROOM_D / (dw * dd), -4)
+        spec["size"] = ((min_w, c.ROOM_D), (max_w, c.ROOM_D), (w, c.ROOM_D))
+
+
+_fix_depth()
 BUILDABLE = [k for k in FACILITIES if k != "reception"]  # 建設メニューに出す順
 BATH_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "bath")
 WARM_KINDS = ("loyly", "tent", "sauna")  # 質の高い順

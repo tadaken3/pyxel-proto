@@ -35,6 +35,7 @@ class Manage:
         self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
         self.share_requested = False  # 「お店をシェア」が押された（MainView が見て、閉じてから画像を作る）
         self.show_licenses = False    # 「ライセンス」が押された（app が見て、ライセンスの画面を出す）
+        self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
         self.sound_changed = False
 
     def open(self):
@@ -52,7 +53,7 @@ class Manage:
         x = self.lay.ox
         return {"bgm": (x + 150, TOP + 2, 60, 18), "se": (x + 150, TOP + 24, 60, 18),
                 "share": (x + 58, TOP + 46, 140, 20), "title": (x + 58, TOP + 70, 140, 20),
-                "licenses": (x + 202, TOP + 70, 52, 20)}
+                "licenses": (x + 202, TOP + 70, 52, 20), "tutorial": (x + 202, TOP + 46, 52, 20)}
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
@@ -70,7 +71,11 @@ class Manage:
 
     def _bank_buttons(self):
         x = self.lay.ox
-        return (x + 6, TOP + 82, 118, 22), (x + 132, TOP + 82, 118, 22)
+        return (x + 6, TOP + 88, 118, 20), (x + 132, TOP + 88, 118, 20)
+
+    def _shark_buttons(self):
+        x = self.lay.ox
+        return (x + 150, TOP + 66, 48, 16), (x + 202, TOP + 66, 48, 16)
 
     # --- 入力 ---------------------------------------------------------
     def tap(self, px, py):
@@ -226,6 +231,8 @@ class Manage:
             self.to_title = True
         elif hit(b["licenses"], px, py):
             self.show_licenses = True
+        elif hit(b["tutorial"], px, py):
+            self.replay_tutorial = True
 
     def _tap_settings(self, px, py):
         for row, (name, _) in enumerate(t.SETTINGS):
@@ -266,6 +273,13 @@ class Manage:
                 return
 
     def _tap_bank(self, px, py):
+        g = self.game
+        s_borrow, s_repay = self._shark_buttons()
+        if g.bank_refuses() or g.shark:
+            if hit(s_borrow, px, py):
+                return self.flash(t.MSG_SHARK if g.borrow_shark() else t.MSG_SHARK_LIMIT)
+            if hit(s_repay, px, py):
+                return None if g.repay_shark() else self.flash(t.MSG_NO_LOAN)
         borrow, repay = self._bank_buttons()
         if hit(borrow, px, py) and not self.game.borrow():
             self.flash(t.MSG_LOAN_LIMIT)
@@ -295,7 +309,7 @@ class Manage:
         self._text(ox + 3, 2, t.MENU_TITLE, c.WHITE)
         uikit.icon("coin", (ox + 76) * c.UI_SCALE, 6)
         self._text(ox + 84, 2, t.HUD_FUNDS.format(funds=t.yen(g.funds)), c.YELLOW)
-        self._right(ox + c.CORE_W - 3, 2, t.HUD_YEAR.format(year=g.year, season=t.SEASONS[g.season]), c.LBLUE)
+        self._right(ox + c.CORE_W - 3, 2, t.date(g), c.LBLUE)
         (self._draw_settings, self._draw_policy, self._draw_pl, self._draw_staff, self._draw_bank,
          self._draw_brand, self._draw_other)[self.tab]()
         pyxel.rect(0, c.BAR_Y, self.lay.w, c.BAR_H, c.BLACK)
@@ -306,7 +320,7 @@ class Manage:
         uikit.button((x, y + 1, w, h - 1), t.TAB_CLOSE, self.font.font, "primary")
         if message:  # 資金不足などの知らせ
             tw = self.font.text_width(message)
-            mx, my = ox + (c.CORE_W - tw) // 2, c.BAR_Y - 15
+            mx, my = ox + (c.CORE_W - tw) // 2, 1  # 上の帯に出す（ボタンや数字にかぶらない）
             uikit.panel((mx - 5, my - 2, tw + 10, 14), border="pink", shadow=False)
             self._text(mx, my, message, c.PINK)
 
@@ -319,6 +333,7 @@ class Manage:
         self._button(b["share"], t.BTN_SHARE)
         self._button(b["title"], t.BTN_TO_TITLE)
         self._button(b["licenses"], t.LICENSES_BUTTON)
+        self._button(b["tutorial"], t.TUTORIAL_BUTTON)
         self._text(ox + 6, TOP + 94, t.OTHER_NOTE, c.GRAY)
 
     def _value_text(self, name):
@@ -352,17 +367,11 @@ class Manage:
 
         y = TOP + len(t.SETTINGS) * ROW_H + 4
         pyxel.line(ox + 4, y - 2, ox + c.CORE_W - 5, y - 2, c.DBLUE)
-        latest = g.latest_comment()
+        latest = g.latest_comment()  # 最新の口コミだけ（★と不満のまとめは、上の帯 → 店の評価にある）
         if latest is None:
-            self._text(ox + 6, y, t.REVIEW_NONE, c.GRAY)
+            self._text(ox + 6, y + 4, t.REVIEW_NONE, c.GRAY)
             return
-        rating = g.rating
-        stars = "★" * round(rating) + "☆" * (5 - round(rating))
-        self._text(ox + 6, y, f"{stars} {rating:.1f}", c.YELLOW)
-        self._text(ox + 88, y, f"「{t.COMMENTS[latest[1]]}」", c.WHITE)
-        worst = g.top_complaint()
-        text = t.COMPLAINT_LABEL.format(text=t.COMMENTS[worst]) if worst else t.COMPLAINT_NONE
-        self._text(ox + 6, y + 12, text, c.PINK if worst else c.LIME)
+        self._text(ox + 6, y + 4, t.REVIEW_LATEST.format(text=t.COMMENTS[latest[1]]), c.WHITE)
 
     def _draw_pl(self):
         g, ox = self.game, self.lay.ox
@@ -377,6 +386,8 @@ class Manage:
                 self._right(ox + 126, y, t.yen(last['sales'][key]), c.WHITE)
                 y += PL_ROW
             for key, label in t.PL_COSTS:
+                if key in ("ads", "repay") and not last['costs'].get(key):  # ない月は行を出さない（画面に収める）
+                    continue
                 self._text(ox + 10, y, label, c.WHITE)
                 self._right(ox + 126, y, t.yen(-last['costs'].get(key, 0)), c.PINK)
                 y += PL_ROW
@@ -420,6 +431,8 @@ class Manage:
                 self._button(b["hire"], t.BTN_HIRE)
                 continue
             self._text(ox + 44, y + 2, t.STAFF_LEVEL.format(level=s["level"]), c.YELLOW)
+            if role == "aufguss":  # 熱波師は呼び名も
+                self._text(ox + 62, y + 2, t.master_name(s)[:6], c.LBLUE)
             self._text(ox + 6, y + 14, t.STAFF_MORALE, c.GRAY)
             m = s["morale"]
             uikit.bar((ox + 40, y + 16, 50, 6), m / 100, "lime" if m >= 50 else ("gold" if m >= 30 else "red"))
@@ -446,10 +459,18 @@ class Manage:
         for i, (label, value, col) in enumerate(rows):
             self._text(ox + 6, TOP + 4 + i * 14, label, c.LBLUE)
             self._right(ox + c.CORE_W - 8, TOP + 4 + i * 14, value, col)
-        self._text(ox + 6, TOP + 50, t.BANK_NOTE_1, c.GRAY)
-        self._text(ox + 6, TOP + 62, t.BANK_NOTE_2, c.GRAY)
+        self._text(ox + 6, TOP + 44, t.BANK_NOTE_2 if g.debt_months else t.BANK_NOTE_1, c.GRAY)
         if g.debt_months:
-            self._text(ox + 186, TOP + 62, t.BANK_DEBT.format(n=g.debt_months), c.RED)
+            self._right(ox + c.CORE_W - 8, TOP + 44, t.BANK_DEBT.format(n=g.debt_months), c.RED)
+        if g.bank_refuses() or g.shark:  # 銀行がもう貸さない: まちかど金融が出てくる
+            pyxel.rectb(ox + 4, TOP + 54, c.CORE_W - 8, 33, c.RED)
+            if g.bank_refuses():
+                self._text(ox + 8, TOP + 56, t.BANK_REFUSE, c.GRAY)
+            self._text(ox + 8, TOP + 66, t.SHARK_NAME + "  " + t.SHARK_DEBT.format(v=t.yen(g.shark)), c.PINK)
+            self._text(ox + 8, TOP + 76, t.SHARK_NOTE, c.GRAY)
+            s_borrow, s_repay = self._shark_buttons()
+            self._button(s_borrow, t.BTN_SHARK_BORROW, g.can_borrow_shark())
+            self._button(s_repay, t.BTN_SHARK_REPAY, 0 < min(c.SHARK["unit"], g.shark) <= g.funds)
         borrow, repay = self._bank_buttons()
         self._button(borrow, t.BTN_BORROW, g.loan + c.LOAN_UNIT <= g.loan_limit())
         self._button(repay, t.BTN_REPAY, 0 < min(c.LOAN_UNIT, g.loan) <= g.funds)
