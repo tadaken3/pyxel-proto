@@ -747,15 +747,15 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": []}
+                                  "achievements": [], "review": []}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
     device.save_meta({"best_rank": 12, "cleared": ["tokyo", "nowhere"], "bgm": False, "se": True,
-                      "achievements": ["tiny", "no_such", "first_hat"]})
+                      "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"]}
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"]}
     device.clear_save()
     assert device.load() is None and device.load_meta()["best_rank"] == 12
     (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
@@ -2023,3 +2023,20 @@ def test_store_metadata_fits_app_store_limits():
     assert texts["name"] and texts["description"] and texts["keywords"]
     assert meta.load_app()["bundle_id"] == "tadaken3.saunainc"
     assert meta.is_todo("TODO（あとで）") and not meta.is_todo("https://example.com")
+
+
+def test_rating_ask_moments():
+    """App Store の評価のお願い: 初めてのハットと、2 年目からの黒字の年に、それぞれ 1 度だけ。"""
+    from sim import rating_ask
+    good = {"profit": 100}
+    assert rating_ask.moment({"year": 1, "hats": 0, "report": good}, []) is None      # 1 年目でハットなし
+    assert rating_ask.moment({"year": 1, "hats": 1, "report": good}, []) == "hat"
+    assert rating_ask.moment({"year": 1, "hats": 1, "report": good}, ["hat"]) is None  # もうお願いした
+    assert rating_ask.moment({"year": 2, "hats": 0, "report": {"profit": -5}}, []) is None  # 赤字の年には出さない
+    assert rating_ask.moment({"year": 2, "hats": 0, "report": good}, []) == "year"
+    assert rating_ask.moment({"year": 3, "hats": 2, "report": good}, ["hat", "year"]) is None
+    g = G(1)  # 本物の発表の結果でも読める
+    while not g.judgments:
+        g.step()
+    assert rating_ask.moment(g.judgments[-1], ["hat", "year"]) is None
+    assert rating_ask.moment(g.judgments[-1], []) in (None, "hat")

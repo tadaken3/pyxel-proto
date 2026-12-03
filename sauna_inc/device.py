@@ -110,8 +110,11 @@ def load_meta():
     from sim import achievements
     got = meta.get("achievements")
     got = [k for k in achievements.KEYS if isinstance(got, list) and k in got]
+    from sim import rating_ask
+    asked = meta.get("review")  # App Store の評価をもうお願いした場面
+    asked = [k for k in rating_ask.MOMENTS if isinstance(asked, list) and k in asked]
     return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
-            "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got}
+            "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked}
 
 
 def save_meta(meta):
@@ -211,6 +214,17 @@ def share(png, text):
         return "saved"
     except Exception:
         return None
+
+
+def request_review():
+    """App Store の評価のお願いを出してもらう（アプリだけ。出すかどうかは iOS が決める）。"""
+    if js is None:
+        return False
+    try:
+        js.window.saunaReview()
+        return True
+    except Exception:
+        return False
 
 
 def clear_save():

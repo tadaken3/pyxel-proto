@@ -58,6 +58,14 @@
       a.download = "thesauna-share.png";
       a.click();
     };
+    // App Store の評価のお願い（device.py の request_review から呼ぶ）。アプリの中の ReviewPlugin が
+    // 星のダイアログを出す。出すかどうかは iOS が決める。ブラウザでは何もしない
+    window.saunaReview = function () {
+      var P = window.Capacitor && window.Capacitor.Plugins;
+      if (P && P.Review && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+        P.Review.request().catch(function (e) { console.log("review failed: " + e); });
+      }
+    };
     // 2 本指のピンチ: ゲーム（device.pinch）が毎フレーム読む。scale は指を置いたときからの開き具合、
     // x・y は 2 本の指の真ん中（画面の左上 0 〜 右下 1）
     window.saunaPinch = { active: false, scale: 1, x: 0.5, y: 0.5, id: 0 };
