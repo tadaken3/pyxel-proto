@@ -11,8 +11,9 @@
   "copyright": "TODO（例: 2026 名前）",
   "price": "TODO（無料 / 有料。App Store Connect の「価格および配信状況」で決める）",
   "age_rating": {
+    "target": "4+（全年齢）",
     "_comment": "App Store Connect の質問票に、この答えを手で入れる（API では送らない）",
-    "alcohol_tobacco_drugs": "INFREQUENT_OR_MILD（審査員の講評に「ビールがうまい」がある。なくすなら文を変えて NONE に）",
+    "alcohol_tobacco_drugs": "NONE（お酒・たばこの言葉は使っていない。全年齢向け）",
     "gambling_simulated": "NONE",
     "violence": "NONE",
     "sexual_content_or_nudity": "NONE（お客さんは腰にタオル。裸の表現はない）",
