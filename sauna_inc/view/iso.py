@@ -88,10 +88,19 @@ class Iso:
         x1, y1 = self.tile(px1, py1)
         self.box(x0, y0, x1, y1, z0, h, top, left, right, edge)
 
+    shade_next = False  # 次に敷く床（部屋の床）の、奥と左の壁ぎわに影を落とす
+
     def pfloor(self, px0, py0, px1, py1, col, z=0):
         x0, y0 = self.tile(px0, py0)
         x1, y1 = self.tile(px1, py1)
         self.floor(x0, y0, x1, y1, col, z)
+        if self.shade_next:  # 壁ぎわの影: 床がのっぺり見えないように
+            self.shade_next = False
+            width = 3 / PLAN_TILE
+            pyxel.dither(0.5)  # きれいな市松（半端な濃さの網点は、拡大するとざらつく）
+            self.floor(x0, y0, x1, y0 + width, C["line"], z)   # 奥の壁ぎわ
+            self.floor(x0, y0, x0 + width, y1, C["line"], z)   # 左の壁ぎわ
+            pyxel.dither(1.0)
 
 
 # =========================================================================
@@ -567,6 +576,10 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
                     pyxel.line(*p(tx0, 0, z), *p(tx1, 0, z), C["tile1"])
         if r["x"] == 0 and not (outdoor and r["y"] >= cy1):
             iso.wall_x(0, r["y"], r["y"] + r["d"], WALL_H, C[b])
+    wall_end = cy1 if outdoor else GD
+    for z, col in ((2, "wall0"), (3, "wall0"), (WALL_H - 4, "wall1")):  # 巾木と、天井ぎわの回り縁
+        pyxel.line(*p(0, 0, z), *p(GW, 0, z), T(col))
+        pyxel.line(*p(0, 0, z), *p(0, wall_end, z), T("wall0"))
     pyxel.line(*p(0, 0, WALL_H), *p(GW, 0, WALL_H), T("cap"))
     pyxel.line(*p(0, 0, WALL_H), *p(0, cy1 if outdoor else GD, WALL_H), T("cap"))
     # 入口（1 階の左の壁、廊下の高さ）に外観とのれん
@@ -740,7 +753,9 @@ def _room(iso, game, room, fac, font):
     _cut_wall(iso, fac, "back", not up, cols)  # 下の部屋は廊下側（奥）に出入口
     if room["x"] > 0 or fac.outdoor:
         _cut_wall(iso, fac, "left", False, cols)
+    iso.shade_next = True
     DRAW_ROOM[fac.kind](iso, game, fac, x0, y0, x1, y1, font)
+    iso.shade_next = False
     _items(iso, game, fac, x0, y0, x1, y1)
     _cut_wall(iso, fac, "front", up, cols)
     _cut_wall(iso, fac, "right", False, cols)
@@ -916,9 +931,9 @@ def _stones(iso, sx0, sy0, z, n=6):
 def _stove(iso, kind, sx0, sy0):
     """ストーブの絵（種類ごと）。まわりの床と壁に、火のあかりがにじむ。"""
     gx, gy = iso.plan(sx0 + 4, sy0 + 4, 4)
-    for radius, alpha in ((17, 0.2), (11, 0.35)):
-        pyxel.dither(alpha)
-        pyxel.elli(gx - radius, gy - radius // 2 - 2, radius * 2, radius + 4, C["fire1" if kind != "gas" else "water2"])
+    radius = 10
+    pyxel.dither(0.5)
+    pyxel.elli(gx - radius, gy - radius // 2 - 2, radius * 2, radius + 4, C["fire1" if kind != "gas" else "water2"])
     pyxel.dither(1.0)
     if kind == "gas":  # 黒い箱に青い炎の窓
         iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 13, C["metal0"], C["metal0"], C["metal1"], C["line"])
@@ -1201,6 +1216,36 @@ def steam(iso, game, floor):
         for i in range(8):
             h = (i * 7 + f // 2) % 26
             pyxel.pset(sx + int(3 * math.sin(i + f / 9)), sy - h, C["towel0" if i % 3 else "stone2"])
+        _loyly_burst(iso, game, fac, sx, sy, f)
+
+
+LOYLY_CYCLE, LOYLY_BURST = 360, 110  # ロウリュの見せ場: 12 秒ごとに、4 秒ほど蒸気が部屋に広がる（絵だけ）
+
+
+def _loyly_burst(iso, game, fac, sx, sy, f):
+    """ジュワッと蒸気が立って、部屋じゅうに広がる。熱波師がいれば、熱波の風の線も。"""
+    if not game.loyly or c.STOVE[fac.stove]["loyly"] <= 0:
+        return
+    k = (f + fac.id * 97) % LOYLY_CYCLE
+    if k >= LOYLY_BURST:
+        return
+    grow = k / LOYLY_BURST                       # 0 → 1
+    x0, y0, x1, y1 = room_rect(fac)
+    cx, cy = iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 14)
+    for i in range(9):                            # 小さなもくもくが、ふくらんでから細って、部屋の奥へ流れる
+        t0 = max(0.0, grow - i * 0.05)
+        if t0 <= 0:
+            continue
+        px = sx + (cx - sx) * t0 * (0.5 + 0.12 * i) + 4 * math.sin(i * 2.1 + f / 14)
+        py = sy - 4 - 20 * t0 + 3 * math.sin(i + f / 10) + (cy - sy) * t0 * 0.4 - (i % 3) * 3
+        r = max(1, int(5 * math.sin(math.pi * min(1.0, t0 * 1.1))))   # べた塗りで、大きさで消えていく
+        pyxel.circ(px, py, r, C["stone2"])
+        pyxel.circ(px - 1, py - 1, max(1, r - 1), C["towel0"])
+    if getattr(game, "staff", {}).get("aufguss") and 0.25 < grow < 0.9:   # 熱波の風（熱波師のいる側から客席へ）
+        for i in range(4):
+            wx = sx - 8 - ((f * 3 + i * 9) % 30)
+            wy = sy + 2 + i * 4 - 8
+            pyxel.line(wx, wy, wx - 6, wy + 2, C["towel0"])
 
 
 SEASON_FALL = {0: ("petal", "petal", 0.35), 2: ("leaf0", "leaf1", 0.45), 3: ("snow", "sky3", 0.5)}  # 春 / 秋 / 冬

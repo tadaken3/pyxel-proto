@@ -64,6 +64,7 @@ class MainView:
         self.lay = Layout(screen_w // c.UI_SCALE)
         self.screen_w = screen_w
         self.share_pending = False    # 次に描くときに、シェアの画像を作る
+        self.sparkles = []            # ととのった人のきらめき [平面図 x, y, 高さ, 残りフレーム, 階]
         self.confetti = []            # 紙ふぶき [x, y, vx, vy, 色, 残りフレーム]（実際の px）
         self.full_month = -1          # 「満員御礼」を出した月（月に 1 回）
         self.photo = None             # 撮影モード {"banner": 帯を入れるか, "guests": 客を写すか, "shoot": 撮る}
@@ -314,6 +315,7 @@ class MainView:
                 floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1
                                  for cu in self.game.customers) else 0
                 self.popups.append([x - 20, y - 12, t.POP_TOTONOU, c.WHITE, 60, floor])
+                self._sparkle(x + 4, y + 4, floor)
             elif kind == "business":
                 self.flash(t.MSG_BUSINESS.format(name=t.BUSINESS[amount]), 90)
             elif kind == "quit":
@@ -430,6 +432,7 @@ class MainView:
         isov.steam(self.iso, self.game, self.floor)
         self._draw_guests()
         isov.scenery(self.iso, self.game, self.floor)
+        self._draw_sparkles()
         self._draw_broken()
         self._draw_popups()
         if self.selected is not None and self.panel.room_id == self.selected:
@@ -674,6 +677,31 @@ class MainView:
 
     def start_tutorial(self, index=0):
         self.tutorial = tutorialv.Tutorial(self, index)
+
+    def _sparkle(self, px, py, floor):
+        """ととのった瞬間: その人のまわりに、きらめきが立ちのぼる（お店の絵の座標）。"""
+        import random
+        rng = random.Random(ui.frame_count + int(px))
+        for _ in range(10):
+            self.sparkles.append([px + rng.uniform(-8, 8), py + rng.uniform(-6, 6), rng.uniform(8, 22),
+                                  rng.randrange(30, 55), floor])
+        self.sparkles = self.sparkles[-120:]
+
+    def _draw_sparkles(self):
+        for s in self.sparkles:
+            s[2] += 0.5   # 上へ
+            s[3] -= 1
+            if s[4] != self.floor:
+                continue
+            sx, sy = self.iso.plan(s[0], s[1], s[2])
+            col = isov.C["gold" if s[3] % 6 < 3 else "towel0"]
+            pyxel.pset(sx, sy, col)
+            if s[3] % 8 < 4:  # 十字にまたたく
+                pyxel.pset(sx - 1, sy, col)
+                pyxel.pset(sx + 1, sy, col)
+                pyxel.pset(sx, sy - 1, col)
+                pyxel.pset(sx, sy + 1, col)
+        self.sparkles = [s for s in self.sparkles if s[3] > 0]
 
     def celebrate(self, n=60):
         """紙ふぶきを降らせる（受賞・実績・イベント・満員御礼）。"""
