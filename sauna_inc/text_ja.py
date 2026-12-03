@@ -579,7 +579,12 @@ NAMING_LOGO = (("mark", "マーク"), ("color", "色"))
 NAMING_DROPPED = "使えない字をのぞいた"
 
 # --- シェア -----------------------------------------------------------------
-BTN_SHARE = "お店をシェア"
+BTN_SHARE = "撮影してシェア"
+PHOTO_SHOOT = "撮る"
+PHOTO_BACK = "もどる"
+PHOTO_BANNER = ("帯あり", "帯なし")
+PHOTO_GUESTS = ("客あり", "客なし")
+PHOTO_HINT = "指で動かす・2本指で拡大"
 SHARE_NOTE = "お店の絵と成績を SNS に"
 MSG_SHARED = "シェアの画面をひらいた"
 MSG_SHARE_SAVED = "画像を保存した"

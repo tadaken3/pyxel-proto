@@ -61,6 +61,7 @@ class MainView:
         self.lay = Layout(screen_w // c.UI_SCALE)
         self.screen_w = screen_w
         self.share_pending = False    # 次に描くときに、シェアの画像を作る
+        self.photo = None             # 撮影モード {"banner": 帯を入れるか, "guests": 客を写すか, "shoot": 撮る}
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
@@ -98,7 +99,7 @@ class MainView:
     def speed(self):
         """1 フレームに進めるティック数。パネルや知らせを開いている間は止まる。"""
         if (self.panel.is_open or self.manage.is_open or self.overlay or self.scorecard.is_open
-                or self.ads.is_open):
+                or self.ads.is_open or self.photo):
             return 0
         if self.tutorial is not None and self.tutorial.pausing:  # 研修の説明を読んでいるあいだ
             return 0
@@ -113,6 +114,17 @@ class MainView:
         hx, hy = px, py
         px, py = px // c.UI_SCALE, py // c.UI_SCALE  # 部品の座標
         self._sync_panel_side()
+        if self.photo:  # 撮影モード: 下のボタンだけ受ける
+            b = self._photo_buttons()
+            if hit(b["back"], px, py):
+                self.photo = None
+            elif hit(b["banner"], px, py):
+                self.photo["banner"] = not self.photo["banner"]
+            elif hit(b["guests"], px, py):
+                self.photo["guests"] = not self.photo["guests"]
+            elif hit(b["shoot"], px, py):
+                self.photo["shoot"] = True
+            return None
         if self.overlay == "incident" and "result" not in self.overlay_data:  # 対応を 2 つから選ぶ
             for i, rect in enumerate(self._incident_buttons()):
                 if hit(rect, px, py):
@@ -155,7 +167,8 @@ class MainView:
             if self.manage.share_requested:  # 経営メニューを閉じて、お店の絵でシェアの画像を作る
                 self.manage.share_requested = False
                 self.manage.close()
-                self.share_pending = True
+                self._close_panels()
+                self.photo = {"banner": True, "guests": True, "shoot": False}  # 撮影モードへ
             return result
         if self.panel.tap(px, py):
             return None
@@ -392,6 +405,8 @@ class MainView:
             self.manage.draw(self.message if showing else None)
             self._draw_tutorial()
             return
+        if self.photo:
+            return self._draw_photo()
         if self.share_pending:
             self.share_pending = False
             self._share()
@@ -637,6 +652,40 @@ class MainView:
 
     def start_tutorial(self, index=0):
         self.tutorial = tutorialv.Tutorial(self, index)
+
+    def _photo_buttons(self):
+        ox, y = self.lay.ox, 1  # 上のはし（下にはシェアの帯が出るので）
+        return {"back": (ox + 2, y, 40, c.BAR_H), "banner": (ox + 46, y, 44, c.BAR_H),
+                "guests": (ox + 92, y, 44, c.BAR_H), "shoot": (ox + c.CORE_W - 62, y, 60, c.BAR_H)}
+
+    def _draw_photo(self):
+        """撮影モード: 上の帯・操作バー・札を消して、お店だけを写す。指で動かし、2 本指で拡大して構図を決める。"""
+        import device
+        g, p = self.game, self.photo
+        self._draw_scene()
+        isov.LABELS = []
+        isov.steam(self.iso, g, self.floor)
+        if p["guests"]:
+            self._draw_guests()
+        isov.scenery(self.iso, g, self.floor)
+        isov.LABELS = None  # 行列の札などは写さない
+        self._present_world()
+        for fn, x, y, args in self.scene_labels:  # 看板と温度の札は写す
+            sx, sy = self.to_screen(x, y)
+            fn(round(sx), round(sy), *args)
+        name = isov.store_name(g)
+        if p["banner"]:
+            sharev.draw_banner(g, name, self.font, self.screen_w)
+        if p["shoot"]:  # ボタンを描く前の絵を画像にする
+            p["shoot"] = False
+            outcome = device.share(sharev.capture_png(), sharev.share_text(g, name))
+            self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(outcome, t.MSG_SHARE_FAILED))
+        b = self._photo_buttons()
+        self._button(b["back"], t.PHOTO_BACK)
+        self._button(b["banner"], t.PHOTO_BANNER[0 if p["banner"] else 1])
+        self._button(b["guests"], t.PHOTO_GUESTS[0 if p["guests"] else 1])
+        self._button(b["shoot"], t.PHOTO_SHOOT, "primary")
+        self._draw_toast()
 
     def _share(self):
         """お店の絵（客も）に店名と成績の帯をのせて画像にし、文といっしょにシェアする。描き直しはこのあと。"""
