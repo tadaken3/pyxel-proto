@@ -156,7 +156,7 @@ COMPLAINT_LABEL = "多い不満: {text}"
 COMPLAINT_NONE = "多い不満: とくになし"
 
 COMMENTS = {
-    "totonou": "ととのった〜！", "loyly": "熱波がすごい！", "water_cold": "水風呂がキンキン！",
+    "totonou": "ととのった～！", "loyly": "熱波がすごい！", "water_cold": "水風呂がキンキン！",
     "sauna_hot": "サウナがちょうどいい", "baths": "湯めぐりが楽しい", "meal": "サ飯がうまい…",
     "lounge": "ラウンジでのんびり", "goods": "グッズを買っちゃった", "good": "いい店だった",
     "crowded": "混みすぎ…", "pricey": "ちょっと高い", "dirty": "そうじが気になる",
@@ -376,9 +376,9 @@ STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択�
     "depth:normal": "ふつうの深さ", "view:none": "景色なし",
     "ladle:normal": "ふつうの量のロウリュ", "light": "やさしい蒸気。ビギナー・家族が喜ぶ",
     "heavy": "熱い蒸気。ガチ勢は喜び、ビギナーはつらい",
-    "towel": "定番のタオル回し", "calm": "静かにあおぐ。慣れた人が喜ぶ（熱波師Lv1〜）",
-    "fan": "大うちわの熱風。サウナーが喜ぶ。革新+1（Lv2〜）",
-    "show": "音楽と演舞。ビギナーは大喜び、ガチ勢は苦手。革新+2（Lv3〜）",
+    "towel": "定番のタオル回し", "calm": "静かにあおぐ。慣れた人が喜ぶ（熱波師Lv1～）",
+    "fan": "大うちわの熱風。サウナーが喜ぶ。革新+1（Lv2～）",
+    "show": "音楽と演舞。ビギナーは大喜び、ガチ勢は苦手。革新+2（Lv3～）",
 }
 # 熱波師の呼び名（雇ったときに 1 つ。パネルで変えられる）
 MASTER_NAMES = ("ゆげ丸", "アツシ", "ほむら", "かぜ姉", "しずく", "タオル番長", "ねっぱ太郎", "ミスト",
@@ -580,7 +580,7 @@ TABS = ("設定", "方針", "損益", "スタッフ", "銀行", "ブランド", 
 POLICY_LABEL = "客層の方針"
 POLICY_NAMES = ("ビギナー歓迎", "ふつう", "ガチ勢向け")
 HOURS_LABEL = "営業時間"
-HOURS_NAMES = ("〜22時", "〜深夜2時", "24時間")
+HOURS_NAMES = ("～22時", "～深夜2時", "24時間")
 RULE_NAMES = {"sign": "マナー掲示", "patrol": "巡回", "silent": "黙浴ルール", "self_loyly": "セルフロウリュ"}
 RULE_STATES = {"self_loyly": ("禁止", "できる")}  # ほかは (オフ, オン)
 RULE_HINTS = {  # 右に出す、代わりに失うもの
@@ -694,6 +694,31 @@ JUDGE_COMMENTS = {  # 講評: (いちばん良い観点をほめる, 悪い観�
     "mid": "悪くない。次に期待",
     "absent": "今年は来られなかった",
 }
+# 審査員ごとの口ぶり（講評）。{a} は観点の呼び名。なければ上の JUDGE_COMMENTS を使う
+JUDGE_ASPECT = {"heat": "熱", "cold": "水風呂", "rest": "外気浴", "bath": "お風呂", "food": "サ飯", "goods": "グッズ",
+                "hosp": "接客", "fun": "熱波", "place": "空気"}
+JUDGE_VOICE = {
+    "hot": {"high": "{a}最高！ビールがうまい", "low": "{a}がぬるい。ビールもぬるなる",
+            "none": "{a}がない？飲みに行くわ", "mid": "ふつう。でも嫌いじゃない", "absent": "ロケで来られず。すまん"},
+    "totonoi": {"high": "{a}で宇宙が見えた", "low": "{a}では、ととのえん",
+                "none": "{a}なしでは語れん", "mid": "あと一歩で、ととのう", "absent": "サウナ旅に出ていた"},
+    "yu": {"high": "{a}に感謝です～", "low": "{a}、もったいないです～",
+           "none": "{a}があれば通います～", "mid": "のんびりできました～", "absent": "別の湯に寄り道を…"},
+    "meshi": {"high": "{a}、マンガに描きたい", "low": "{a}はボツ。描き直し",
+              "none": "{a}なしではコマが埋まらん", "mid": "ネームは通る。もう一声", "absent": "締め切りで来られず"},
+    "mono": {"high": "{a}ええやん！番組で言うわ", "low": "{a}は、オチが弱いなあ",
+             "none": "{a}ないんかい！", "mid": "ぼちぼちやな", "absent": "収録が押してもうて"},
+}
+
+
+def judge_words(judge, kind, key):
+    """審査員の講評の一言（その人の口ぶりで）。"""
+    voice = JUDGE_VOICE.get(judge, {}).get(kind)
+    if voice:
+        return voice.format(a=JUDGE_ASPECT.get(key, ""))
+    return JUDGE_COMMENTS[kind] if kind in ("mid", "absent") else JUDGE_COMMENTS[kind][key]
+
+
 CEREMONY_PANEL = "審査員の協議"
 CEREMONY_MORE = "ほか{n}賞"
 CEREMONY_PANEL_NOTE = "まん中の審査員の推す数がハットになる"

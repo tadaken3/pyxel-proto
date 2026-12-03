@@ -1102,7 +1102,7 @@ class MainView:
                 uikit._hat((x + 100 + k * 8) * c.UI_SCALE, ry * c.UI_SCALE + 4,
                            "gold" if k < p["hats"] else "ui1")
             kind, key = p["comment"]
-            words = t.JUDGE_COMMENTS[kind] if kind in ("mid", "absent") else t.JUDGE_COMMENTS[kind][key]
+            words = t.judge_words(p["judge"], kind, key)
             col = c.LIME if kind == "high" else (c.PINK if kind == "low" else (c.ORANGE if kind == "none" else c.GRAY))
             self._text(x + 128, ry, words, col)
         self._text(x + 8, y + h - 18, t.CEREMONY_PANEL_NOTE, c.GRAY)

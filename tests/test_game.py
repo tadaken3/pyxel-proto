@@ -1887,3 +1887,25 @@ def test_incidents_fire_wait_for_a_choice_and_apply_effects(monkeypatch):
     assert g.resolve_incident(1) == "b" and g.boost["name"] == "viral" and g.boost["arrival"] == 1.7
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.incident_log == g.incident_log and back.boost["name"] == "viral"
+
+
+def test_judges_speak_in_their_own_voice():
+    import text_ja as t
+    from sim import judging
+    assert set(t.JUDGE_VOICE) == set(judging.JUDGE_KEYS)
+    for judge in judging.JUDGE_KEYS:
+        words = {t.judge_words(judge, kind, "cold") for kind in ("high", "low", "none", "mid", "absent")}
+        assert len(words) == 5 and all(words)
+    assert t.judge_words("hot", "high", "cold") != t.judge_words("yu", "high", "cold")
+
+
+def test_every_text_can_be_drawn_with_the_font():
+    """画面に出す文に、フォントにない字がない（あると空白になる）。"""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "sauna_inc"
+    known = {int(line.split()[1]) for line in (root / "assets" / "umplus_j12r.bdf").read_text("latin-1").splitlines()
+             if line.startswith("ENCODING ")}
+    source = "\n".join(line.split("#")[0] for line in (root / "text_ja.py").read_text("utf-8").splitlines())
+    missing = {ch for s in re.findall(r'"([^"\n]*)"', source) for ch in s if ord(ch) > 127 and ord(ch) not in known}
+    assert not missing, missing
