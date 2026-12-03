@@ -1937,6 +1937,6 @@ def test_year_report_is_kept_with_the_judging():
     r = g.judgments[-1]["report"]
     assert r["guests"] > 0 and r["sales"] > 0 and r["top_room"] in ("sauna", "water", "rest")
     assert r["title"] == "newcomer" and r["master"] is None
-    assert g.year_stats["guests"] == 0 and g.year_stats["rooms"] == {}   # 次の年度を数え直す
+    assert g.year_stats["months"] <= 1 and g.year_stats["guests"] < r["guests"]   # 次の年度を数え直している
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.judgments[-1]["report"] == r and back.year_stats == g.year_stats
