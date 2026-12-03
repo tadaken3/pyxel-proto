@@ -501,6 +501,11 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     p, GW = iso.p, game.width
     # 地面の影と土台
     pts = [p(-0.6, -0.6), p(GW + 0.6, -0.6), p(GW + 0.6, GD + 0.6), p(-0.6, GD + 0.6)]
+    night = loc.STAGES[game.location].get("scene", game.location) == "tokyo"  # 夜の街: 店の明かりが地面にもれる
+    if night:
+        for grow, col in ((2.6, "lit0"), (1.4, "lit1")):  # べた塗りの 2 段（網点だと、拡大したときにざらつく）
+            g2 = [p(-grow, -grow), p(GW + grow, -grow), p(GW + grow, GD + grow), p(-grow, GD + grow)]
+            iso.quad(*[(x, y + 5) for x, y in g2], C[col])
     iso.quad(*[(x, y + 5) for x, y in pts], C[shadow])
     cy0, cy1 = c.ZONES["up"][1], c.ZONES["down"][0]
     if outdoor:  # 庭の土の断面
@@ -909,7 +914,12 @@ def _stones(iso, sx0, sy0, z, n=6):
 
 
 def _stove(iso, kind, sx0, sy0):
-    """ストーブの絵（種類ごと）。"""
+    """ストーブの絵（種類ごと）。まわりの床と壁に、火のあかりがにじむ。"""
+    gx, gy = iso.plan(sx0 + 4, sy0 + 4, 4)
+    for radius, alpha in ((17, 0.2), (11, 0.35)):
+        pyxel.dither(alpha)
+        pyxel.elli(gx - radius, gy - radius // 2 - 2, radius * 2, radius + 4, C["fire1" if kind != "gas" else "water2"])
+    pyxel.dither(1.0)
     if kind == "gas":  # 黒い箱に青い炎の窓
         iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 13, C["metal0"], C["metal0"], C["metal1"], C["line"])
         pyxel.rect(*iso.plan(sx0 + 9, sy0 + 3, 7), 3, 3, C["water2"])

@@ -49,6 +49,7 @@ def _draw_popup(sx, sy, text, col, font):
     pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
     pyxel.text(sx - tw // 2, sy + 1, text, col, font)
 
+FIT_OVER = 1.15       # はじめの拡大: 建物が見せる範囲から、たてにこれだけはみ出してよい（主役の店を大きく見せる）
 PINCH_JUMP = 1.35     # ピンチの開き具合が 1 コマでこれ以上変わったら、指の取りちがえとみなす
 QUEUE_SHOWN = 2       # 行列で描く人数（残りは「待ち n」の札）
 CROWD_CELL = 12       # 廊下でこの幅（平面図の px）に描く人数をしぼる
@@ -487,7 +488,7 @@ class MainView:
         """建物が見せる範囲に収まる、いちばん大きな拡大の段階。"""
         left, top, right, bottom = self._bounds(c.VIEW_COLS)  # 広い建物は、左から VIEW_COLS 列が収まる大きさ。残りは指でなぞって見る
         _, _, w, h = self._view_area()
-        fit = min(w / (right - left), h / (bottom - top))
+        fit = min(w / (right - left), h / (bottom - top)) * FIT_OVER  # 少しはみ出してよい（奥の壁の上と、手前の角）
         return max(i for i, z in enumerate(c.ZOOMS) if z <= max(1.0, fit))
 
     @property

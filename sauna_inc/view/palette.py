@@ -49,6 +49,7 @@ PALETTE = {
     "rtile0": 0x4f8f86, "rtile1": 0x77b3a6, "rtile2": 0xa6d4c7, "rred0": 0xa8322b, "rred1": 0xc94a3c,
     "conc0": 0x6f7175, "conc1": 0x8a8c90, "conc2": 0xa5a7ab, "steel0": 0x3f4852, "steel1": 0x58636f,
     "log0": 0x7a4a2a, "log1": 0x9c6438, "log2": 0xbd8450, "neon0": 0xff4fa3, "neon1": 0x4ff0ff,
+    "lit0": 0x6a6670, "lit1": 0x857a78,  # 夜の地面にもれる店の明かり
     "petal": 0xf7b8cc, "leaf0": 0xd9772e, "leaf1": 0xc0452a,
     # 図面（青焼き）: 紙 / 方眼 / 太い方眼・細い線 / 線
     "bp0": 0x1d3a6b, "bp1": 0x24477d, "bp2": 0x2f5288, "bpline": 0xe6eef8, "bpdim": 0x9fb6d6,
