@@ -119,6 +119,9 @@ class MainView:
                     self.overlay_data["result"] = self.game.resolve_incident(i)
                     audio.play("ok")
             return None
+        if self.overlay == "report" and hit(self._report_share_button(), px, py):
+            self._share_report()
+            return None
         if self.overlay:
             if hit(self._overlay_button(), px, py):
                 kind = self.overlay
@@ -333,6 +336,8 @@ class MainView:
                     self._show_overlay("panel", result)
                 if result.get("rivals"):  # 発表のあとに、ライバルとの比べ合い
                     self._show_overlay("rivals", result)
+                if result.get("report"):  # さいごに、年間レポート（シェアできる）
+                    self._show_overlay("report", result)
             elif kind == "rival":
                 from sim import rivals
                 spec = rivals.roster(self.game.location)[x]
@@ -936,6 +941,52 @@ class MainView:
         self._text(x, y, self.message, c.PINK)
 
     # --- 画面全体に重ねる知らせ（1 位 / 倒産 / ムシュランの発表 / エンディング）------
+    def _report_share_button(self):
+        x, y, w, h = self._overlay_rect()
+        return x + 10, y + h - 22, 70, 18
+
+    def _report_rows(self, result):
+        """年間レポートの行 [(見出し, 値)]。"""
+        r = result["report"]
+        master = t.REPORT_NO_MASTER
+        if r.get("master"):
+            name = r["master"][1] or t.MASTER_NAMES[r["master"][0] % len(t.MASTER_NAMES)]
+            master = t.REPORT_MASTER.format(name=name, n=r["fans"])
+        rank = t.REPORT_RANK.format(total=result["total"], rank=f"{result['rank']:,}") if "rank" in result else f"{result['total']}点"
+        values = {"guests": r["guests"], "totonou": r["totonou"], "sales": t.yen(r["sales"]), "profit": t.yen(r["profit"]),
+                  "top_room": t.FACILITIES[r["top_room"]][0] if r.get("top_room") in t.FACILITIES else "-",
+                  "master": master, "incidents": r["incidents"], "rank": rank}
+        return [(t.REPORT_ROWS[k][0], t.REPORT_ROWS[k][1].format(v=values[k])) for k in t.REPORT_ROWS]
+
+    def _draw_report(self, x, y, w, h, result):
+        g, r = self.game, result["report"]
+        title = t.REPORT_TITLE.format(name=isov.store_name(g), year=result["year"])
+        uikit.logo((x + 8) * c.UI_SCALE, (y + 5) * c.UI_SCALE, 28, g.brand)
+        self._text(x + 26, y + 6, title, c.YELLOW)
+        badge = t.SHARE_TITLE.format(title=t.TITLES.get(r.get("title"), t.TITLES["newcomer"])[0])
+        self._text(x + w - 8 - self.font.text_width(badge), y + 6, badge, c.LIME)
+        ui.line(x + 6, y + 20, x + w - 7, y + 20, c.DBLUE)
+        rows = self._report_rows(result)
+        col_w = (w - 20) // 2
+        for i, (label, value) in enumerate(rows):
+            cx, cy = x + 8 + (i % 2) * (col_w + 4), y + 24 + (i // 2) * 18
+            self._text(cx, cy, label, c.GRAY)
+            self._text(cx + col_w - self.font.text_width(value), cy + 7, value,
+                       c.PINK if label == t.REPORT_ROWS["profit"][0] and r["profit"] < 0 else c.WHITE)
+            ui.line(cx, cy + 17, cx + col_w, cy + 17, c.NAVY)
+        uikit.button(self._report_share_button(), t.REPORT_SHARE, self.font.font, "normal")
+
+    def _share_report(self):
+        """年間レポートを画像にしてシェアする（いま出ているレポートの画面をそのまま）。"""
+        import device
+        result, g = self.overlay_data, self.game
+        r = result["report"]
+        rank = t.REPORT_RANK.format(total=result["total"], rank=f"{result['rank']:,}") if "rank" in result else f"{result['total']}点"
+        text = t.REPORT_SHARE_TEXT.format(year=result["year"], name=isov.store_name(g), guests=r["guests"], rank=rank,
+                                         title=t.TITLES.get(r.get("title"), t.TITLES["newcomer"])[0])
+        outcome = device.share(sharev.capture_png(), text)
+        self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(outcome, t.MSG_SHARE_FAILED))
+
     def _incident_buttons(self):
         x, y, w, h = self._overlay_rect()
         return (x + 10, y + h - 26, (w - 26) // 2, 20), (x + 16 + (w - 26) // 2, y + h - 26, (w - 26) // 2, 20)
@@ -961,7 +1012,7 @@ class MainView:
     def _overlay_rect(self):
         if self.overlay == "incident":
             return self.lay.ox + 18, 24, 220, 100
-        if self.overlay in ("ceremony", "rivals", "panel"):
+        if self.overlay in ("ceremony", "rivals", "panel", "report"):
             return self.lay.ox + 8, 12, 240, 120
         if self.overlay == "ending":
             return self.lay.ox + 12, 30, 232, 84
@@ -969,14 +1020,14 @@ class MainView:
 
     def _overlay_button(self):
         x, y, w, h = self._overlay_rect()
-        if self.overlay in ("rivals", "panel", "ceremony"):
+        if self.overlay in ("rivals", "panel", "ceremony", "report"):
             return x + w - 106, y + h - 22, 96, 18
         return x + (w - 100) // 2, y + h - 24, 100, 18
 
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report")
         uikit.panel((x, y, w, h), border="gold" if good else "red")
         label = t.WIN_CONTINUE
         if self.overlay == "incident":
@@ -987,6 +1038,8 @@ class MainView:
             self._draw_ceremony(x, y, w, h, self.overlay_data)
         elif self.overlay == "rivals":
             self._draw_rivals(x, y, w, h, self.overlay_data)
+        elif self.overlay == "report":
+            self._draw_report(x, y, w, h, self.overlay_data)
         elif self.overlay == "panel":
             self._draw_panel(x, y, w, h, self.overlay_data)
         else:

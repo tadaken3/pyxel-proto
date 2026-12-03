@@ -562,6 +562,18 @@ TITLES = {
     "newcomer": ("街のサウナ小屋", "これからの店"),
 }
 TITLE_LABEL = "称号"
+# 年間レポート（ムシュランの発表のあと）
+REPORT_TITLE = "{name}　{year}年目のまとめ"
+REPORT_ROWS = {
+    "guests": ("来店", "{v:,}人"), "totonou": ("ととのった人", "{v:,}人"), "sales": ("売上", "{v}"),
+    "profit": ("利益", "{v}"), "top_room": ("いちばん人気", "{v}"), "master": ("熱波師", "{v}"),
+    "incidents": ("できごと", "{v}件"), "rank": ("ムシュラン", "{v}"),
+}
+REPORT_MASTER = "{name}（ファン{n}人）"
+REPORT_NO_MASTER = "いない"
+REPORT_RANK = "{total}点・全国{rank}位"
+REPORT_SHARE = "シェア"
+REPORT_SHARE_TEXT = "『THE SAUNA』{year}年目のまとめ。「{name}」は【{title}】 来店{guests:,}人・{rank} #THESAUNA #サウナ"
 SHARE_TITLE = "【{title}】"
 SHARE_TAG = "#THESAUNA"
 SHARE_TEXT = "サウナ経営ゲーム『THE SAUNA』で「{name}」を経営中！ 称号は【{title}】 {stage}・{year}年目 {result} #THESAUNA #サウナ"

@@ -1928,3 +1928,15 @@ def test_shop_title_follows_play_style():
     assert titles.title(g) == "survivor"
     g.judgments.append({"selected": True})
     assert titles.title(g) == "legend"
+
+
+def test_year_report_is_kept_with_the_judging():
+    g = rich(2)
+    run(g, MONTH * 8)                        # 4 月に開業 → 11 月に発表
+    assert g.judgments and "report" in g.judgments[-1]
+    r = g.judgments[-1]["report"]
+    assert r["guests"] > 0 and r["sales"] > 0 and r["top_room"] in ("sauna", "water", "rest")
+    assert r["title"] == "newcomer" and r["master"] is None
+    assert g.year_stats["guests"] == 0 and g.year_stats["rooms"] == {}   # 次の年度を数え直す
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.judgments[-1]["report"] == r and back.year_stats == g.year_stats

@@ -5,6 +5,7 @@ import random
 import const
 from sim import business as biz
 from sim import incidents
+from sim import titles
 from sim import economy as eco
 from sim import facilities as fa
 from sim import goals
@@ -75,6 +76,7 @@ class Game:
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
+        self.year_stats = self._new_year_stats()  # 今年度（発表から次の発表まで）の数。年間レポート用
         self.incident = None       # 対応を待っている珍客・ハプニング（sim/incidents のキー）。セーブしない
         self.incident_wait = 0     # 次のできごとまで空ける月数
         self.incident_log = []     # これまでの対応 [キー, 結果]（a / b / a_lucky / b_lucky）。実績・年間レポート用
@@ -995,6 +997,23 @@ class Game:
         self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_EVENT.get(name, 0.0))
         self._emit(("event", 0, 0, name))
 
+    @staticmethod
+    def _new_year_stats():
+        return {"guests": 0, "sales": 0, "profit": 0, "totonou": 0, "months": 0, "incidents": 0, "rooms": {}}
+
+    def year_report(self):
+        """今年度のまとめ（年間レポート）。発表のときに judgments に残す。"""
+        ys = self.year_stats
+        rooms = {k: v for k, v in ys["rooms"].items() if k not in ("reception", "locker", "wash")}  # 通り道はのぞく
+        s = self.staff["aufguss"]
+        return {
+            "guests": ys["guests"], "sales": ys["sales"], "profit": ys["profit"], "totonou": ys["totonou"] * const.GROUP,
+            "top_room": max(rooms, key=rooms.get) if rooms else None,
+            "incidents": ys["incidents"], "fans": int(self.fans) if s else 0,
+            "master": [s.get("nick", 0), s.get("name", "")] if s else None,
+            "title": titles.title(self), "rating": round(self.rating, 1), "rooms": len(self.rooms),
+        }
+
     def _maybe_incident(self):
         """月の初めに、たまに珍客かハプニング。対応を選ぶまで self.incident に置く。"""
         if self.incident_wait:
@@ -1019,6 +1038,7 @@ class Game:
             effects, result = option["luck"][1], result + "_lucky"
         incidents.apply(self, effects)
         self.incident_wait = incidents.WAIT
+        self.year_stats["incidents"] += 1
         self.incident_log = (self.incident_log + [[key, result]])[-60:]
         return result
 
@@ -1115,6 +1135,10 @@ class Game:
         """11 月「ととのいの日」: ムシュランの発表。5 回目のあとにエンディング。"""
         result = judging.judge(self, self.visits)
         result["rivals"] = rivals.results(self.location, result["year"], self.rival_bonus)
+        result["report"] = self.year_report()
+        self.year_stats = self._new_year_stats()
+        for cu in self.customers:
+            cu.counter = self.year_stats["rooms"]
         self.judgments.append(result)
         self.fame = judging.fame(result)
         self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_PER_HAT * result["hats"]
@@ -1191,6 +1215,7 @@ class Game:
             ctype = self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
         customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.width),
                             const.POLICY_SKILLS[self.policy])
+        customer.counter = self.year_stats["rooms"]
         self.customers.append(customer)
         self.stats["arrived"] += 1
         if not inspector:  # 客層の数には審査員を入れない
@@ -1241,6 +1266,11 @@ class Game:
             "profit": sales_total - sum(costs.values()),
             "guests": self.month_served * const.GROUP,  # 先月の来店（実際の人数）
         }])[-const.SALES_HISTORY:]
+        ys = self.year_stats
+        ys["guests"] += self.month_served * const.GROUP
+        ys["sales"] += sales_total
+        ys["profit"] += sales_total - sum(costs.values())
+        ys["months"] += 1
         self.sales = dict.fromkeys(SALES_KEYS, 0)
         self.debt_months = self.debt_months + 1 if self.funds < 0 else 0
         if 0 < self.debt_months < const.DEBT_MONTHS_LIMIT:  # 倒産の前に知らせる（あと何か月か）
@@ -1374,7 +1404,7 @@ class Game:
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
-                 "theme", "facade", "decor", "incident_wait", "incident_log")
+                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @classmethod
@@ -1393,7 +1423,7 @@ class Game:
     def _valid_judging(game):
         try:
             for r in game.judgments:
-                if set(r) - {"rivals", "panel", "rank", "selected"} != {"year", "scores", "total", "hats", "awards", "visits"}:
+                if set(r) - {"rivals", "panel", "rank", "selected", "report"} != {"year", "scores", "total", "hats", "awards", "visits"}:
                     return False
                 if not set(r["scores"]) <= set(judging.ASPECTS) or not 0 <= r["hats"] <= 3:
                     return False  # 観点が 5 つだったころの結果も読む
@@ -1630,6 +1660,12 @@ class Game:
         if not log_ok:
             return None
         game.incident_log = [list(e) for e in game.incident_log]
+        fresh = cls._new_year_stats()
+        ys = game.year_stats
+        if not (isinstance(ys, dict) and set(ys) == set(fresh) and isinstance(ys["rooms"], dict)
+                and all(type(ys[k]) is int for k in fresh if k != "rooms")
+                and all(k in fa.FACILITIES and type(v) is int for k, v in ys["rooms"].items())):
+            game.year_stats = fresh
         if game.theme not in const.THEMES or game.facade not in const.FACADES or not game._valid_decor():
             return None
         if not game._valid_rooms():
