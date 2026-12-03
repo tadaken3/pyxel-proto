@@ -2003,3 +2003,19 @@ def test_achievements_and_challenges():
     g.judgments.clear()
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.ever_loan
+
+
+# --- ストアに出す文（store/）---------------------------------------------------
+def test_store_metadata_fits_app_store_limits():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parent.parent / "tools" / "asc_metadata.py"
+    spec = importlib.util.spec_from_file_location("asc_metadata", path)
+    meta = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(meta)
+    errors, todos = meta.check()
+    assert errors == []                                   # 文字数の上限・URL の形（TODO は公開の前に埋める）
+    texts = meta.load_locale("ja")
+    assert texts["name"] and texts["description"] and texts["keywords"]
+    assert meta.load_app()["bundle_id"] == "tadaken3.saunainc"
+    assert meta.is_todo("TODO（あとで）") and not meta.is_todo("https://example.com")

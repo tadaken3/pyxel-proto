@@ -1,0 +1,41 @@
+{
+  "_comment": "App Store Connect に入れるアプリの設定。TODO の所は、公開の前に決めて書きかえる（tools/asc_metadata.py check が教えてくれる）",
+  "bundle_id": "tadaken3.saunainc",
+  "primary_locale": "ja",
+  "locales": ["ja"],
+  "categories": {
+    "primary": "GAMES",
+    "primary_sub": ["GAMES_SIMULATION", "GAMES_STRATEGY"],
+    "secondary": null
+  },
+  "copyright": "TODO（例: 2026 名前）",
+  "price": "TODO（無料 / 有料。App Store Connect の「価格および配信状況」で決める）",
+  "age_rating": {
+    "_comment": "App Store Connect の質問票に、この答えを手で入れる（API では送らない）",
+    "alcohol_tobacco_drugs": "INFREQUENT_OR_MILD（審査員の講評に「ビールがうまい」がある。なくすなら文を変えて NONE に）",
+    "gambling_simulated": "NONE",
+    "violence": "NONE",
+    "sexual_content_or_nudity": "NONE（お客さんは腰にタオル。裸の表現はない）",
+    "horror": "NONE",
+    "profanity": "NONE",
+    "unrestricted_web_access": false,
+    "user_generated_content": false,
+    "messaging_and_chat": false,
+    "advertising": false
+  },
+  "privacy": {
+    "_comment": "App Store Connect の「App のプライバシー」に、この答えを手で入れる",
+    "collects_data": false,
+    "tracking": false,
+    "note": "セーブは端末の中だけ。通信・解析・広告なし。シェアは OS の共有シートに画像と文を渡すだけ"
+  },
+  "review": {
+    "_comment": "審査の担当者への連絡先とメモ。連絡先は公開されない",
+    "contact_first_name": "TODO",
+    "contact_last_name": "TODO",
+    "contact_phone": "TODO（+81 から）",
+    "contact_email": "TODO",
+    "demo_account_required": false,
+    "notes": "ログインは不要です。課金と広告はありません。オフラインで遊べます。タイトルの「はじめる」から開始し、最初に研修（チュートリアル）を受けられます。ゲーム内の店名・人名は架空のものです。"
+  }
+}
