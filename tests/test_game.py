@@ -1871,9 +1871,12 @@ def test_incidents_fire_wait_for_a_choice_and_apply_effects(monkeypatch):
                 assert "ab"[i] + "_lucky" in t.INCIDENTS[key][4]
     monkeypatch.setattr(incidents, "CHANCE", 1.0)
     g = G(1)
-    run(g, MONTH * (incidents.FIRST_MONTH + 1))
+    seen = []
+    for _ in range(MONTH * (incidents.FIRST_MONTH + 1)):
+        g.step()
+        seen += [e for e in g.events if e[0] == "incident"]
     key = g.incident
-    assert key in incidents.eligible(g) and any(e[0] == "incident" for e in g.events)
+    assert key in incidents.eligible(g) and seen == [("incident", 0, 0, key)]
     run(g, MONTH)
     assert g.incident == key                         # 選ぶまで次は起きない
     g.incident = "big_stove"
