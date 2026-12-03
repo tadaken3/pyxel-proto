@@ -84,9 +84,9 @@ class Title:
         # サウナ室の断面図と寸法線
         dr = bp.Drawing(ox + c.CORE_W * S // 2, 138, 9.0, 4.5, 9.0)
         bp.sauna_room(dr, f)
-        if px.frame_count >= self.confirm_until:  # 「いまの店は消えます」を出している間は、寸法をかくす（重なる）
-            bp.dimension(dr, (0, 10, -0.8), (10, 10, -0.8), (-7, 7), "3,600", font)
-            bp.dimension(dr, (10, 0, -0.8), (10, 10, -0.8), (7, 7), "3,600", font)
+        if px.frame_count >= self.confirm_until:  # 「いまの店は消えます」を出している間は、寸法（3,700 = サウナ）をかくす（重なる）
+            bp.dimension(dr, (0, 10, -0.8), (10, 10, -0.8), (-7, 7), "3,700", font)
+            bp.dimension(dr, (10, 0, -0.8), (10, 10, -0.8), (7, 7), "3,700", font)
         # 表題欄（部屋の絵の左）: お店の名前、サウナ室と水風呂の温度
         name, sauna, water = self.shop
         rows = (name, t.TITLE_SAUNA_TEMP.format(v=sauna), t.TITLE_WATER_TEMP.format(v=water))
