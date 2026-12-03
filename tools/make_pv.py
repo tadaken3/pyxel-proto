@@ -18,7 +18,9 @@ pyxel.btnp = lambda k, *a, **kw: tap["on"] if k == pyxel.MOUSE_BUTTON_LEFT else 
 import device
 device.load = lambda key=device.SAVE_KEY: None
 device.save = lambda data, key=device.SAVE_KEY: None
-device.load_meta = lambda: {"best_rank": 100, "cleared": ["tokyo", "city"], "bgm": False, "se": False}
+device.load_meta = lambda: {"best_rank": 100, "cleared": ["tokyo", "city"], "bgm": False, "se": False,
+                            "tutorial": "done", "achievements": []}
+device.is_touch = lambda: True   # 実機と同じ見た目（拡大のボタンを出さない）
 device.save_meta = lambda m: None
 device.clear_save = lambda: None
 device.save_archive = lambda a: None
@@ -97,6 +99,7 @@ def frames(n, caption, update=True):
         a.draw()
         shot = grab().copy()
         emit(shot, caption)
+        pyxel.flip()   # コマ数を進める（歩く・蒸気・花びら・紙ふぶきが動く）
 
 
 def click(x, y, caption, hold=6):
@@ -104,7 +107,7 @@ def click(x, y, caption, hold=6):
     marks.append([x, y, 10])
     tap["on"] = True; a.update(); tap["on"] = False
     a.update()  # 離す
-    a.draw(); emit(grab().copy(), caption)
+    a.draw(); emit(grab().copy(), caption); pyxel.flip()
     frames(hold, caption)
 
 
@@ -112,93 +115,172 @@ def tapc(rect, caption, hold=6):
     click((rect[0] + rect[2] // 2) * 2, (rect[1] + rect[3] // 2) * 2, caption, hold)
 
 
+from sim.game import Game  # noqa: E402
+
+
+def skip_overlays():
+    v, g = a.scene, a.game
+    if getattr(v, "overlay", None):
+        if v.overlay == "incident":
+            g.incident = None
+        v.overlay = v.overlay_data = None
+        v.overlay_queue.clear()
+
+
+def run_quiet(n):
+    """撮らずに進める（知らせは閉じる）。"""
+    for _ in range(n):
+        a.update()
+        skip_overlays()
+
+
+def play(n, caption):
+    """撮りながら進める（知らせは閉じる）。"""
+    for _ in range(n):
+        a.update()
+        skip_overlays()
+        a.scene.message = None if getattr(a.scene, "message", None) and "実績" in a.scene.message else a.scene.message
+        a.draw()
+        emit(grab().copy(), caption)
+        pyxel.flip()
+
+
+def zoom_to(z, center, n, caption):
+    """n コマかけて、拡大と見るところをなめらかに動かす。"""
+    v = a.scene
+    z0, c0 = v.zoom, v._focus_point()
+    for k in range(1, n + 1):
+        u = k / n
+        u = u * u * (3 - 2 * u)
+        v.zoom_free = z0 + (z - z0) * u
+        v.center = (c0[0] + (center[0] - c0[0]) * u, c0[1] + (center[1] - c0[1]) * u)
+        play(1, caption)
+
+
 # 1) タイトル
 CAP1 = "THE SAUNA　サウナ経営シミュレーション"
-frames(60, CAP1)
-title_frame = None
+frames(55, CAP1)
 a.draw(); title_frame = grab().copy()
-b = a.scene._buttons()["new"]; click((b[0] + 5) * 2, (b[1] + 5) * 2, CAP1, 20)
-st = a.scene._start(); click((st[0] + 5) * 2, (st[1] + 5) * 2, "立地をえらんで", 14)
+b = a.scene._buttons()["new"]; click((b[0] + 5) * 2, (b[1] + 5) * 2, CAP1, 16)
+st = a.scene._start(); click((st[0] + 5) * 2, (st[1] + 5) * 2, "舞台をえらんで", 12)
 bx = a.scene._buttons()["start"]; click((bx[0] + 5) * 2, (bx[1] + 5) * 2, "名前をつけて、開店！", 4)
 v = a.scene; v.tutorial = None; g = a.game
-v.zoom_buttons = False
-# 2) 開店
-v.speed_index = 1
+
+# 2) 開店: 小さな店に、お客さんが来る
 CAP2 = "小さなサウナ小屋から、はじめよう"
-g.fame = 1.8
-for _ in range(240):  # お客さんが入るまで少し進めておく（撮らない）
-    a.update()
-frames(110, CAP2)
+g.fame = 1.2
+v.speed_index = 1
+run_quiet(260)
+play(100, CAP2)
+
 # 3) 建てる
 CAP3 = "指で置いて、建てる"
 g.funds += 400_000_000
-tapc(v.lay.btn_build, CAP3, 12)
-for _ in range(12):
-    v.panel.scroll_by(-8); frames(1, CAP3)
+while g.width < 16:
+    g.extend()
+tapc(v.lay.btn_build, CAP3, 10)
 cards = v.panel._cards(); i = cards.index(("build", "loyly"))
+for _ in range(10):
+    v.panel.scroll_by(-(i - 1) * 52 / 10); frames(1, CAP3)
 tapc(v.panel._pick_rect(i), CAP3, 16)
-tapc(v.panel._place_buttons()["fit"], CAP3, 14)
+tapc(v.panel._place_buttons()["plus"] if "plus" in v.panel._place_buttons() else v.panel._place_buttons()["w+"], CAP3, 10)
 tapc(v.panel._place_buttons()["build"], CAP3, 6)
-tapc(v.panel._place_buttons()["build"], CAP3, 30)
+tapc(v.panel._place_buttons()["build"], CAP3, 24)
+lid = next(r["id"] for r in g.rooms if r["kind"] == "loyly")
 g.build("bath", 0, 6, "down", 4)
-g.add_decor("lantern", 0, 10, "down"); g.add_decor("plant", 0, 11, "down")
-frames(24, CAP3)
+g.build("restaurant", 0, 10, "down", 4)
+play(30, CAP3)
+
 # 4) 内装とこだわり
 CAP4 = "内装も、こだわりも、自分好みに"
 tapc(v.lay.btn_build, CAP4, 8)
-tapc(v.panel._pick_rect(0), CAP4, 14)
+v.panel.scroll = 0
+tapc(v.panel._pick_rect(0), CAP4, 12)          # 内装のテーマ
 for _ in range(4):
-    tapc(v.panel._look_buttons()["next"], CAP4, 16)
-tapc(v.panel._look_buttons()["prev"], CAP4, 10)
-tapc(v.panel._look_buttons()["prev"], CAP4, 10)
-tapc(v.panel._look_buttons()["prev"], CAP4, 10)   # 和モダン
+    tapc(v.panel._look_buttons()["next"], CAP4, 14)
+for _ in range(4):
+    tapc(v.panel._look_buttons()["prev"], CAP4, 7)   # 和モダンにもどる
 tapc(v.panel._look_buttons()["ok"], CAP4, 6)
-tapc(v.panel._look_buttons()["ok"], CAP4, 20)
+tapc(v.panel._look_buttons()["ok"], CAP4, 16)
 g.set_facade("neon")
 sid = next(r["id"] for r in g.rooms if r["kind"] == "sauna")
 for part, opt in (("wood", "hinoki"), ("sound", "tv"), ("light", "window"), ("aroma", "birch")):
-    g.set_style(sid, part, opt); frames(10, CAP4)
+    g.set_style(sid, part, opt); play(8, CAP4)
 wid = next(r["id"] for r in g.rooms if r["kind"] == "water")
 for part, opt in (("source", "well"), ("flow", "kakenagashi")):
-    g.set_style(wid, part, opt); frames(8, CAP4)
-# 5) にぎわう
-CAP5 = "熱波師が盛り上げ、ファンがつく"
-g.candidates["aufguss"] = {"level": 3, "ask": 1600}; g.hire("aufguss")
-g.candidates["clean"] = {"level": 3, "ask": 1500}; g.hire("clean")
-lid = next(r["id"] for r in g.rooms if r["kind"] == "loyly")
-g.set_style(lid, "move", "fan")
-g.fame = 2.2; g.fans = 320.0
-v.speed_index = 1
-frames(150, CAP5)
-# 6) 3 つのステージ（絵だけ）
-from sim.game import Game
-def stage_shot(stage, month, caption, n, theme=None):
-    gg = Game(3, stage); gg.month = month
-    if theme: gg.theme = theme
-    iso = isov.Iso(W, gw=gg.width)
-    for k in range(n):
-        isov.LABELS = None
-        isov.draw_building(iso, gg, 0, font)
-        isov.scenery(iso, gg, 0)
-        pyxel.frame_count  # noqa
-        emit(grab().copy(), caption)
-        a.update() if False else None
-stage_shot("city", 0, "小江戸の町で、銭湯を継ぐ", 55)
-stage_shot("mountain", 3, "湖畔の森で、丸太小屋のサウナ", 50)
-stage_shot("mountain", 9, "冬は雪。薪ストーブが恋しい", 45)
-# 7) ムシュラン
-CAP7 = "めざせ、ムシュラン「今行くべき11施設」"
+    g.set_style(wid, part, opt); play(6, CAP4)
+for kind, x in (("lantern", 14), ("plant", 15)):
+    g.add_decor(kind, 0, x, "down"); play(8, CAP4)
+
+# ちゃんと回る店にする（グレード・スタッフ）。ここは撮らない
+for room in list(g.rooms):
+    g.upgrade(room["id"]); g.upgrade(room["id"])
+for role, lv in (("aufguss", 3), ("clean", 3), ("cook", 2)):
+    g.candidates[role] = {"level": lv, "ask": 1500}; g.hire(role)
+for role in ("front", "clean", "aufguss", "cook"):
+    while g.train(role):
+        pass
+    g.staff[role]["wage"] = g.staff[role]["ask"]
+g.loyly, g.rules["sign"] = 3, True
+g.set_style(lid, "wood", "kelo"); g.set_style(lid, "move", "fan")
+g.fame, g.fans, g.funds = 0.9, 340.0, 46_000_000
+run_quiet(500)
+
+# 5) ロウリュ: 熱波師のいるサウナ室に寄る
+CAP5 = "ロウリュの蒸気。熱波師にはファンがつく"
+room = g.room(lid)
+isov.LOYLY_CYCLE = 170           # 撮影のあいだは、蒸気をこまめに立てる（ゲームでは 12 秒ごと）
+target = v.iso.p(room["x"] + room["w"] - 1, room["y"] + 1.5, 14)
+zoom_to(3.0, target, 30, CAP5)
+play(130, CAP5)
+isov.LOYLY_CYCLE = 360
+zoom_to(2.0, v._focus_point(), 1, CAP5)
+v.zoom_free, v.center = None, None
+
+# 6) お客さん: 客層で見た目がちがう
+CAP6 = "サウナー、風呂好き、家族連れ、仕事帰り"
+target = v.iso.p(5, 4, 6)
+zoom_to(3.0, target, 24, CAP6)
+play(80, CAP6)
+v.zoom_free, v.center = None, None
+
+# 7) 珍客
+CAP7 = "珍客とハプニング。どう対応する？"
+g.incident = "gaman"
+v._show_overlay("incident", {"key": "gaman"})
+frames(55, CAP7, update=False)
+tapc(v._incident_buttons()[1], CAP7, 60)
+if v.overlay:
+    tapc(v._overlay_button(), CAP7, 6)
+
+# 8) ほかの舞台
+keep = g
+a._play(Game(5, "city"), new=True)
+a.scene.tutorial = None; a.game.fame = 1.8; a.scene.speed_index = 1
+run_quiet(300)
+play(70, "小江戸の町で、銭湯を継ぐ")
+a._play(Game(3, "mountain"), new=True)
+a.scene.tutorial = None; a.game.fame = 2.0; a.game.month = 21; a.scene.speed_index = 1
+a.game.funds = 10 ** 8; a.game.build("tent", 0, 0, "down", 3)
+run_quiet(300)
+play(75, "湖畔の森の丸太小屋。冬は雪")
+
+# 9) ムシュラン
+a._play(keep, new=False)
+v = a.scene; v.tutorial = None; g = a.game
 v.speed_index = 2
-for _ in range(6000):
+for _ in range(30000):   # ハットを取る年の発表まで進める
     a.update()
-    if v.overlay:
+    if v.overlay == "ceremony" and (g.judgments[-1]["hats"] >= 1 or len(g.judgments) >= 5):
         break
-print("overlay", v.overlay, g.year, g.month)
-frames(70, CAP7, update=False)
-for _ in range(2):
-    if v.overlay:
-        tapc(v._overlay_button(), CAP7, 70)
-# 8) しめ
+    skip_overlays()
+print("ceremony", g.year, [(r["total"], r["hats"]) for r in g.judgments])
+frames(80, "めざせ、ムシュラン「今行くべき11施設」", update=False)
+tapc(v._overlay_button(), "クセの強い審査員たち", 75)
+tapc(v._overlay_button(), "ライバルと比べ合う", 50)
+tapc(v._overlay_button(), "1年のまとめと、店の称号をシェア", 75)
+
+# 10) しめ
 for _ in range(60):
     emit(title_frame, "THE SAUNA　iPhone 向けに開発中")
 ff.stdin.close(); ff.wait()
