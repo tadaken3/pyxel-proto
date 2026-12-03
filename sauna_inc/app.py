@@ -244,6 +244,7 @@ class App:
                     for key in achievements.KEYS:
                         if key in new:
                             view.flash(t.MSG_ACHIEVEMENT.format(name=t.ACHIEVEMENTS[key][0]), 180)
+                    view.celebrate(70)
             if month_changed:
                 plat.save(game.to_dict())
                 self._record(game)  # 思い出も毎月書き直す

@@ -492,6 +492,7 @@ QUOTES_SHARE = "シェア"
 QUOTES_HINT = "タップでえらんで、シェアできる"
 QUOTE_SHARE_TEXT = "『THE SAUNA』うちの店「{name}」に届いた口コミ：「{quote}」★{stars} #THESAUNA #サウナ"
 MSG_QUOTE = "口コミ「{quote}」"
+MSG_FULL_HOUSE = "満員御礼！ 店じゅうが大にぎわい"
 TODO_NONE = "いまは とくになし。下の目標をめざそう"
 TODO_TITLES = {
     "minus": "{name}を直す（{v}）",

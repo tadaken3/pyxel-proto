@@ -4,6 +4,7 @@
 HUD・操作バー・パネルなどの部品は 256×144 の座標で書き、gfx（ui）が 2 倍にして描く。
 """
 
+import math
 import pyxel
 
 import audio
@@ -61,6 +62,8 @@ class MainView:
         self.lay = Layout(screen_w // c.UI_SCALE)
         self.screen_w = screen_w
         self.share_pending = False    # 次に描くときに、シェアの画像を作る
+        self.confetti = []            # 紙ふぶき [x, y, vx, vy, 色, 残りフレーム]（実際の px）
+        self.full_month = -1          # 「満員御礼」を出した月（月に 1 回）
         self.photo = None             # 撮影モード {"banner": 帯を入れるか, "guests": 客を写すか, "shoot": 撮る}
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
@@ -320,6 +323,8 @@ class MainView:
                 self._show_overlay("debt", amount)
             elif kind == "incident":
                 self._show_overlay("incident", {"key": amount})
+            elif kind == "event" and amount == "aufguss":  # 熱波師イベントの開幕
+                self.celebrate(50)
             elif kind == "quote":
                 self.flash(t.MSG_QUOTE.format(quote=t.QUOTES[amount]), 180)
             elif kind == "cash_low":
@@ -353,6 +358,10 @@ class MainView:
                 self._show_overlay("win")
             elif kind == "judging":
                 result = self.game.judgments[amount]
+                if result.get("selected"):  # 11 施設に選ばれた: 大きな紙ふぶき
+                    self.celebrate(160)
+                elif result["hats"] or result["awards"]:
+                    self.celebrate(40 + 40 * result["hats"])
                 self._show_overlay("ceremony", result)
                 if result.get("panel"):  # 審査員の協議
                     self._show_overlay("panel", result)
@@ -450,6 +459,9 @@ class MainView:
             self._draw_overlay()
         else:
             self._draw_tutorial()
+        if not self.overlay and not self.menu_open():
+            self._check_full_house()
+        self._draw_confetti()
 
     def _draw_tutorial(self):
         if self.tutorial is not None and not self.overlay:
@@ -652,6 +664,38 @@ class MainView:
 
     def start_tutorial(self, index=0):
         self.tutorial = tutorialv.Tutorial(self, index)
+
+    def celebrate(self, n=60):
+        """紙ふぶきを降らせる（受賞・実績・イベント・満員御礼）。"""
+        import random
+        rng = random.Random(ui.frame_count)
+        cols = ("gold", "pink", "lime", "water2", "text", "fire1")
+        for _ in range(n):
+            self.confetti.append([rng.uniform(0, self.screen_w), rng.uniform(-60, 0), rng.uniform(-0.6, 0.6),
+                                  rng.uniform(1.2, 2.6), isov.C[rng.choice(cols)], rng.randrange(90, 150)])
+        self.confetti = self.confetti[-240:]
+
+    def _draw_confetti(self):
+        f = ui.frame_count
+        for p in self.confetti:
+            p[0] += p[2] + math.sin((f + p[5]) / 7) * 0.8
+            p[1] += p[3]
+            p[5] -= 1
+            w = 3 if (f + p[5]) // 4 % 2 else 2  # ひらひら
+            pyxel.rect(p[0], p[1], w, 5 - w, p[4])
+        self.confetti = [p for p in self.confetti if p[5] > 0 and p[1] < c.SCREEN_H]
+
+    def _check_full_house(self):
+        """席の 8 割が埋まったら「満員御礼」（月に 1 回）。"""
+        g = self.game
+        if g.month == self.full_month or g.month < 1:
+            return
+        seats = sum(f.capacity for f in g.world.facilities if f.group not in ("reception", "locker", "wash"))
+        used = sum(f.used for f in g.world.facilities if f.group not in ("reception", "locker", "wash"))
+        if seats >= 8 and used >= seats * 0.8:  # 入れかわりがあるので、8 割で「満員」
+            self.full_month = g.month
+            self.flash(t.MSG_FULL_HOUSE, 150)
+            self.celebrate(50)
 
     def _photo_buttons(self):
         ox, y = self.lay.ox, 1  # 上のはし（下にはシェアの帯が出るので）
