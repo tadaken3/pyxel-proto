@@ -84,8 +84,9 @@ class Title:
         # サウナ室の断面図と寸法線
         dr = bp.Drawing(ox + c.CORE_W * S // 2, 138, 9.0, 4.5, 9.0)
         bp.sauna_room(dr, f)
-        bp.dimension(dr, (0, 10, -0.8), (10, 10, -0.8), (-7, 7), "3,600", font)
-        bp.dimension(dr, (10, 0, -0.8), (10, 10, -0.8), (7, 7), "3,600", font)
+        if px.frame_count >= self.confirm_until:  # 「いまの店は消えます」を出している間は、寸法をかくす（重なる）
+            bp.dimension(dr, (0, 10, -0.8), (10, 10, -0.8), (-7, 7), "3,600", font)
+            bp.dimension(dr, (10, 0, -0.8), (10, 10, -0.8), (7, 7), "3,600", font)
         # 表題欄（部屋の絵の左）: お店の名前、サウナ室と水風呂の温度
         name, sauna, water = self.shop
         rows = (name, t.TITLE_SAUNA_TEMP.format(v=sauna), t.TITLE_WATER_TEMP.format(v=water))
@@ -107,7 +108,10 @@ class Title:
             uikit.button(rect, label, self.font.font, style)
         if confirming:
             tw = self.font.font.text_width(t.TITLE_ERASE)
-            px.text(ox + (c.CORE_W * S - tw) // 2, 216, t.TITLE_ERASE, C["pink"], self.font.font)
+            tx = ox + (c.CORE_W * S - tw) // 2
+            px.rect(tx - 8, 212, tw + 16, 20, C["ui0"])   # 下地を敷く（図面の寸法の字と重ならないように）
+            px.rectb(tx - 8, 212, tw + 16, 20, C["pink"])
+            px.text(tx, 216, t.TITLE_ERASE, C["pink"], self.font.font)
 
     def _logo(self, x, y, col):
         for i, ch in enumerate(LOGO):
