@@ -5,6 +5,7 @@ import random
 import const
 from sim import business as biz
 from sim import incidents
+from sim import quotes
 from sim import titles
 from sim import economy as eco
 from sim import facilities as fa
@@ -76,6 +77,7 @@ class Game:
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
+        self.quotes = []           # 口コミの名言・迷言 [キー, ★]（新しいものがうしろ）
         self.year_stats = self._new_year_stats()  # 今年度（発表から次の発表まで）の数。年間レポート用
         self.incident = None       # 対応を待っている珍客・ハプニング（sim/incidents のキー）。セーブしない
         self.incident_wait = 0     # 次のできごとまで空ける月数
@@ -1243,6 +1245,10 @@ class Game:
         key = review.comment(customer, stars, self, fair)
         self.reviews = (self.reviews + [stars])[-const.REVIEW_WINDOW:]
         self.review_keys = (self.review_keys + [key])[-const.REVIEW_WINDOW:]
+        quote = quotes.pick(self, stars, self.rng)
+        if quote:  # たまに、変な一言が残る
+            self.quotes = (self.quotes + [[quote, stars]])[-quotes.KEEP:]
+            self.events.append(("quote", 0, 0, quote))
 
     def _close_month(self):
         """月末の決算: 支出、返済、スタッフのやる気、応募者の入れ替え。"""
@@ -1404,7 +1410,7 @@ class Game:
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
-                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats")
+                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @classmethod
@@ -1660,6 +1666,12 @@ class Game:
         if not log_ok:
             return None
         game.incident_log = [list(e) for e in game.incident_log]
+        try:
+            ok = len(game.quotes) <= quotes.KEEP and all(k in quotes.KEYS and type(s) is int and 1 <= s <= 5
+                                                         for k, s in game.quotes)
+        except (TypeError, ValueError):
+            ok = False
+        game.quotes = [list(q) for q in game.quotes] if ok else []
         fresh = cls._new_year_stats()
         ys = game.year_stats
         if not (isinstance(ys, dict) and set(ys) == set(fresh) and isinstance(ys["rooms"], dict)

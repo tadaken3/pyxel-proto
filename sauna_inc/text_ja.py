@@ -444,7 +444,26 @@ ADS_DONE = "{name}を出した！"
 
 # --- 店の評価カード（上の帯の★をタップ）-------------------------------------------
 SCORE_TITLE = "店の評価"
-SCORE_TABS = (("todo", "やること"), ("score", "評価"), ("numbers", "数字"))
+SCORE_TABS = (("todo", "やること"), ("score", "評価"), ("numbers", "数字"), ("quotes", "迷言"))
+# 口コミの名言・迷言（sim/quotes.py）
+QUOTES = {
+    "wallet": "ととのいすぎて財布を忘れた", "three_hours": "気づいたら3時間たっていた",
+    "past_life": "水風呂で前世を思い出した", "live_here": "ここに住みたい。住所を教えて",
+    "day_off": "会社を休んで来た。後悔はない", "kinder": "サウナのあと、人にやさしくなれた",
+    "fan_life": "熱波師のうちわで人生が変わった", "chair": "椅子から立てない。立ちたくない",
+    "work_for_meal": "サ飯のために働いている", "no_towel": "タオルを忘れたのに幸せだった",
+    "satori": "シングルで悟りを開いた", "bath_loop": "湯めぐりが終わらない。助けて",
+    "hat": "ハットを買った。もう後戻りできない", "tent_smoke": "薪のにおいが服についた。うれしい",
+    "queue_totonou": "行列で、ととのった気がした", "queue_hot": "サウナより行列のほうが熱い",
+    "shoebox": "靴箱の前で人生を考えた", "floor": "床がぬるぬるで、冒険だった",
+    "wallet_cold": "財布だけがととのわない", "stare": "常連の視線で水風呂より冷えた",
+}
+QUOTES_TITLE = "お客さんの名言・迷言"
+QUOTES_NONE = "まだありません。お客さんがたまに、変な一言を残します"
+QUOTES_SHARE = "シェア"
+QUOTES_HINT = "タップでえらんで、シェアできる"
+QUOTE_SHARE_TEXT = "『THE SAUNA』うちの店「{name}」に届いた口コミ：「{quote}」★{stars} #THESAUNA #サウナ"
+MSG_QUOTE = "口コミ「{quote}」"
 TODO_NONE = "いまは とくになし。下の目標をめざそう"
 TODO_TITLES = {
     "minus": "{name}を直す（{v}）",

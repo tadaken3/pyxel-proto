@@ -1940,3 +1940,20 @@ def test_year_report_is_kept_with_the_judging():
     assert g.year_stats["months"] <= 1 and g.year_stats["guests"] < r["guests"]   # 次の年度を数え直している
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.judgments[-1]["report"] == r and back.year_stats == g.year_stats
+
+
+def test_funny_quotes_are_rare_and_kept(monkeypatch):
+    from sim import quotes
+    import text_ja as t
+    assert set(t.QUOTES) == set(quotes.KEYS)
+    assert quotes.pick(G(1), 3, __import__("random").Random(1)) is None        # ★3 は迷言にならない
+    monkeypatch.setattr(quotes, "CHANCE", 1.0)
+    g = G(3)
+    run(g, MONTH * 3)
+    assert 0 < len(g.quotes) <= quotes.KEEP
+    assert all(k in quotes.KEYS for k, _ in g.quotes)
+    kinds = set(g.kinds)
+    needs = {k: n for k, n, _ in quotes.QUOTES}
+    assert all(not needs[k] or kinds & set(needs[k]) for k, _ in g.quotes)   # ない設備の迷言は出ない
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.quotes == g.quotes

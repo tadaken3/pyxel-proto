@@ -134,6 +134,13 @@ class MainView:
         if self.tutorial is not None and self.tutorial.tap(self, px, py):
             return None
         if self.scorecard.tap(px, py) or self.ads.tap(px, py):
+            if self.scorecard.share_quote:  # 迷言のシェア: いまの画面（迷言の一覧）を画像にする
+                import device
+                key, stars = self.scorecard.share_quote
+                self.scorecard.share_quote = None
+                text = t.QUOTE_SHARE_TEXT.format(name=isov.store_name(self.game), quote=t.QUOTES[key], stars=stars)
+                outcome = device.share(sharev.capture_png(), text)
+                self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(outcome, t.MSG_SHARE_FAILED))
             return None
         if py < c.HUD_H and not self.manage.is_open:  # 上の帯（資金・客・★）: 店の評価
             self._close_panels()
@@ -300,6 +307,8 @@ class MainView:
                 self._show_overlay("debt", amount)
             elif kind == "incident":
                 self._show_overlay("incident", {"key": amount})
+            elif kind == "quote":
+                self.flash(t.MSG_QUOTE.format(quote=t.QUOTES[amount]), 180)
             elif kind == "cash_low":
                 self.flash(t.MSG_CASH_LOW.format(cost=t.yen(amount)), 180)
             elif kind == "low_morale":

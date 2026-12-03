@@ -23,6 +23,8 @@ class Scorecard:
         self.is_open = False
         self.selected = None   # ("aspect", キー) / ("minus", キー)
         self.tab = "todo"
+        self.quote = 0           # 迷言のタブでえらんでいる行
+        self.share_quote = None  # シェアを押した迷言 [キー, ★]（メイン画面が拾う）
 
     def open(self):
         self.is_open, self.tab = True, "todo"
@@ -47,7 +49,7 @@ class Scorecard:
 
     def _tab_button(self, i):
         x, y, w, h = self.rect()
-        return x + 4 + i * 50, y + 3, 48, 13
+        return x + 4 + i * 46, y + 3, 44, 13
 
     def _aspect_row(self, i):
         x, y, w, h = self.rect()
@@ -68,6 +70,13 @@ class Scorecard:
             if hit(self._tab_button(i), px, py):
                 self.tab = key
                 return True
+        if self.tab == "quotes":
+            for i in range(len(self._quotes())):
+                if hit(self._quote_row(i), px, py):
+                    self.quote = i
+            if self._quotes() and hit(self._quote_share(), px, py):
+                self.share_quote = self._quotes()[min(self.quote, len(self._quotes()) - 1)]
+            return True
         if self.tab != "score":
             return True
         from sim import judging
@@ -81,6 +90,34 @@ class Scorecard:
 
     def _text(self, x, y, s, col):
         ui.text(x, y, s, col, self.font)
+
+    def _quotes(self):
+        return list(reversed(self.game.quotes))[:5]  # 新しいものから 5 つ
+
+    def _quote_row(self, i):
+        x, y, w, h = self.rect()
+        return x + 6, y + 30 + i * 12, w - 12, 12
+
+    def _quote_share(self):
+        x, y, w, h = self.rect()
+        return x + w - 76, y + h - 20, 70, 16
+
+    def _draw_quotes(self, x, y, w, h):
+        self._text(x + 8, y + 18, t.QUOTES_TITLE, c.LBLUE)
+        items = self._quotes()
+        if not items:
+            self._text(x + 8, y + 36, t.QUOTES_NONE[:21], c.GRAY)
+            self._text(x + 8, y + 48, t.QUOTES_NONE[21:], c.GRAY)
+            return
+        self.quote = min(self.quote, len(items) - 1)
+        for i, (key, stars) in enumerate(items):
+            rx, ry, rw, rh = self._quote_row(i)
+            if i == self.quote:
+                ui.rect(rx, ry, rw, rh, c.NAVY)
+            self._text(rx + 3, ry + 1, "★" + str(stars), c.YELLOW if stars >= 4 else c.PINK)
+            self._text(rx + 22, ry + 1, "「" + t.QUOTES[key] + "」", c.WHITE)
+        self._text(x + 8, y + h - 16, t.QUOTES_HINT, c.GRAY)
+        uikit.button(self._quote_share(), t.QUOTES_SHARE, self.font.font, "normal")
 
     def _draw_title(self, x, y, w, h):
         """いまの店の称号と、その理由（パネルの下のはし）。"""
@@ -152,6 +189,8 @@ class Scorecard:
             return self._draw_todo(x, y, w, h)
         if self.tab == "numbers":
             return self._draw_numbers(x, y, w, h)
+        if self.tab == "quotes":
+            return self._draw_quotes(x, y, w, h)
         # 左: 観点ごとの点（いちばん新しい発表）
         sub = t.SCORE_LAST.format(n=len(g.judgments)) if g.judgments else t.SCORE_BEFORE
         self._text(x + 6, y + 15, sub, c.GRAY)
