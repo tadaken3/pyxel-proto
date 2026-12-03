@@ -6,8 +6,18 @@ from sim.game import Game
 from sim import location as loc
 
 
-def G(seed=None, stage="mountain"):
-    """テストでは山あいで動かす（東京は幅が狭く、地方都市ははじめから内湯がある）。"""
+# テスト用のステージ "lab": 山あいの条件に、どのステージにも寄らない基本の間取り（const.START_ROOMS・幅 12）。
+# 仕組みのテストが、ステージごとの間取りや難しさの調整に引きずられないようにする
+from sim import rivals as _rivals
+loc.STAGES.setdefault("lab", dict(loc.STAGES["mountain"], rooms=const.START_ROOMS, start=const.START_WIDTH,
+                                  theme="standard", season=(0.75, 1.2, 1.3, 1.15), applicant=0.55))
+_rivals.RIVALS.setdefault("lab", _rivals.RIVALS["mountain"])
+import text_ja as _t
+_t.LOCATIONS.setdefault("lab", _t.LOCATIONS["mountain"])
+
+
+def G(seed=None, stage="lab"):
+    """テストでは "lab"（山あいの条件・基本の間取り）で動かす。"""
     return Game(seed, stage)
 from sim import economy as eco
 
@@ -114,7 +124,7 @@ from sim import facilities as fa  # noqa: E402
 SAUNA, WATER, REST, RECEPTION = 1, 2, 3, 4  # 開業時の部屋の id
 
 
-def rich(seed=1, stage="mountain"):
+def rich(seed=1, stage="lab"):
     """お金持ちで、建物もステージの幅いっぱいまで増築した店。"""
     g = G(seed, stage)
     g.funds = 10_000_000_000
@@ -494,13 +504,20 @@ def test_stages_differ_in_width_rent_and_customers():
     tokyo, city, mountain = G(1, "tokyo"), G(1, "city"), G(1, "mountain")
     wide = {k: s["width"] for k, s in loc.STAGES.items()}  # 増築で広げられる幅
     assert wide["tokyo"] < wide["mountain"] < wide["city"]
-    assert tokyo.width == city.width == const.START_WIDTH      # 開業時はどこも同じ
+    assert (tokyo.width, city.width, mountain.width) == (10, 14, 10)   # 開業時の広さもステージごと（銭湯は広い）
+    for g in (tokyo, city, mountain):                                  # 開業時の間取りもステージごと。どれも収まっている
+        assert g._valid_rooms() and max(r["x"] + r["w"] for r in g.rooms) <= g.width
+    assert {"bath", "wash"} <= set(city.kinds) and "bath" not in tokyo.kinds   # 地方都市は銭湯を継ぐ
+    yard = [r["kind"] for r in mountain.rooms if r["y"] >= const.ZONES["down"][0]]
+    assert sorted(yard) == ["rest", "water"]                           # 山あいは庭に川の水風呂と森の外気浴
     assert tokyo.rent > city.rent > mountain.rent
     assert eco.monthly_costs(tokyo)["rent"] > eco.monthly_costs(mountain)["rent"]
     assert tokyo.demand()["worker"] > city.demand()["worker"] > mountain.demand()["worker"]
     assert tokyo.build("loyly", 0, 14, "up") is None   # 東京は狭いので、はみ出す
     tokyo.funds = 10_000_000_000
-    assert tokyo.find_space("loyly") is not None and tokyo.find_space("loyly", w=5)[0] + 5 <= tokyo.width
+    while tokyo.find_space("loyly", w=5) is None:   # 開業時は狭いので、増築してから
+        assert tokyo.extend()
+    assert tokyo.find_space("loyly", w=5)[0] + 5 <= tokyo.width <= wide["tokyo"]
 
 
 def test_stages_unlock_in_order_after_an_award():
@@ -1264,7 +1281,7 @@ def test_money_is_in_real_yen():
     attendants = 0.5 * 4 * 1_300 * 12 * 30                     # 4 部屋の係
     assert costs["wages"] == front + attendants
     cells = sum(r["w"] * r["d"] for r in g.rooms)             # 家賃は借りている広さに比例
-    base = loc.STAGES["tokyo"]["rent"] * g.width // loc.STAGES["tokyo"]["width"]  # 基本は建物の幅に比例
+    base = round(loc.STAGES["tokyo"]["rent"] * g.width / loc.STAGES["tokyo"]["width"] / 1000) * 1000  # 基本は建物の幅に比例
     assert costs["rent"] == base + loc.STAGES["tokyo"]["rent_cell"] * cells
     assert 100_000 < costs["electric"] < 1_000_000
     run(g, MONTH)
@@ -1366,14 +1383,15 @@ def test_mountain_yard_is_outdoor_with_tent_sauna():
 
 def test_building_starts_small_and_extends_to_the_right():
     g = G(1, "tokyo")
-    assert g.width == const.START_WIDTH and max(r["x"] + r["w"] for r in g.rooms) <= g.width
+    start = loc.STAGES["tokyo"]["start"]
+    assert g.width == start and max(r["x"] + r["w"] for r in g.rooms) <= g.width
     rent0 = g.rent
     cost = g.extend_cost()
     assert cost == loc.STAGES["tokyo"]["extend"] * const.EXTEND_STEP
     g.funds = cost - 1
     assert not g.extend()                       # お金が足りない
     g.funds = 10_000_000_000
-    assert g.extend() and g.width == const.START_WIDTH + const.EXTEND_STEP
+    assert g.extend() and g.width == start + const.EXTEND_STEP
     assert g.rent > rent0                       # 建物が広いほど家賃の基本が上がる
     while g.extend():
         pass
@@ -1393,7 +1411,7 @@ def test_pack_stages_need_a_purchase(monkeypatch):
     assert loc.lock_reason("onsen", [], owned={"onsen"}) is None
     assert loc.lock_reason("city", [], owned={"onsen"}) == "clear"   # 本編の順番はそのまま
     assert loc.lock_reason("mountain", ["city"]) is None
-    assert Game(1, "onsen").width == const.START_WIDTH               # 追加ステージでも遊べる
+    assert Game(1, "onsen").width == loc.STAGES["mountain"]["start"]  # 追加ステージでも遊べる
 
 
 def test_store_window_is_empty_without_a_plugin():
@@ -1795,7 +1813,7 @@ def test_old_saves_get_fixed_depth_rooms():
 def test_build_ghost_snaps_and_fits_the_gap():
     from view.panel import Panel
     from view.layout import Layout
-    g = G(1, "tokyo")
+    g = G(1)
     g.funds = 10 ** 9
     panel = Panel(g, Layout(512), None, lambda *a: None)
     panel.open_empty(0, 6, "up")
@@ -1829,7 +1847,7 @@ def test_theme_and_facade_cost_and_add_place_points():
 
 
 def test_decor_fills_one_column_and_blocks_building():
-    g = G(1, "tokyo")
+    g = G(1)
     g.funds = 10 ** 9
     assert g.can_place("shop", 0, 9, "up", 2, const.ROOM_D)
     assert g.add_decor("lantern", 0, 9, "up")

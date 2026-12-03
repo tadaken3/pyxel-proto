@@ -30,7 +30,8 @@ class Game:
         self.rng = random.Random(seed)
         self.location = location   # ステージ（sim/location.STAGES のキー）
         self.has_2f = False
-        self.lot_width = min(const.START_WIDTH, loc.STAGES.get(location, {}).get("width", const.START_WIDTH))
+        stage = loc.STAGES.get(location, {})  # 開業時の幅はステージごと（start。なければ const.START_WIDTH）
+        self.lot_width = min(stage.get("start", const.START_WIDTH), stage.get("width", const.START_WIDTH))
         self.buzz = const.START_BUZZ          # SNS の話題
         self.regulars = loc.STAGES.get(location, {}).get("regulars", const.START_REGULARS)  # 常連
         self.month_served = 0    # 今月に帰った客（常連の計算用）
@@ -48,8 +49,9 @@ class Game:
         self.sauna_temp = const.START_SAUNA_TEMP  # 新しいサウナ室の温度（経営メニューでは全室まとめて変える）
         self.rooms = []          # 部屋の一覧（dict: id / kind / floor / x / y / w / d / level）
         self.next_id = 1
-        for kind, floor, x, side, w, d in const.START_ROOMS + loc.STAGES[location].get("extra_rooms", ()):
-            self._add_room(kind, floor, x, side, w, d)
+        # 開業時の間取りはステージごと（なければ const.START_ROOMS）。7 つ目があれば、部屋の設定の上書き（薪ストーブなど）
+        for kind, floor, x, side, w, d, *more in loc.STAGES[location].get("rooms", const.START_ROOMS):
+            self._add_room(kind, floor, x, side, w, d).update(more[0] if more else {})
         self.price = const.START_PRICE
         self.sauna_temp = const.START_SAUNA_TEMP
         self.water_temp = const.START_WATER_TEMP
