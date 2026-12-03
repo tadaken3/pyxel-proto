@@ -1857,3 +1857,30 @@ def test_debt_warns_before_bankruptcy():
     assert ("debt", 0, 0, const.DEBT_MONTHS_LIMIT - 2) in g.events and not g.bankrupt   # あと 1 か月
     run(g, MONTH)
     assert g.bankrupt
+
+
+# --- 珍客とハプニング ---------------------------------------------------------
+def test_incidents_fire_wait_for_a_choice_and_apply_effects(monkeypatch):
+    from sim import incidents
+    import text_ja as t
+    assert set(t.INCIDENTS) == set(incidents.INCIDENTS)
+    for key, spec in incidents.INCIDENTS.items():   # 結果の一言がそろっている
+        for i, option in enumerate(spec["options"]):
+            assert "ab"[i] in t.INCIDENTS[key][4]
+            if "luck" in option:
+                assert "ab"[i] + "_lucky" in t.INCIDENTS[key][4]
+    monkeypatch.setattr(incidents, "CHANCE", 1.0)
+    g = G(1)
+    run(g, MONTH * (incidents.FIRST_MONTH + 1))
+    key = g.incident
+    assert key in incidents.eligible(g) and any(e[0] == "incident" for e in g.events)
+    run(g, MONTH)
+    assert g.incident == key                         # 選ぶまで次は起きない
+    g.incident = "big_stove"
+    funds = g.funds
+    assert g.resolve_incident(0) == "a" and g.funds == funds - 1_500_000
+    assert g.incident is None and g.incident_wait == incidents.WAIT and g.incident_log[-1] == ["big_stove", "a"]
+    g.incident = "viral"
+    assert g.resolve_incident(1) == "b" and g.boost["name"] == "viral" and g.boost["arrival"] == 1.7
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.incident_log == g.incident_log and back.boost["name"] == "viral"

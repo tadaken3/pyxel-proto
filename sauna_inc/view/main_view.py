@@ -32,6 +32,17 @@ GOAL_SWITCH_FRAMES = 90  # 操作バーで「業態と順位」と「いまの�
 
 
 
+def _wrap(text, font, width):
+    """幅に収まるように、字の単位で折り返す。"""
+    lines, line = [], ""
+    for ch in text:
+        if font.text_width(line + ch) > width:
+            lines.append(line)
+            line = ""
+        line += ch
+    return lines + [line] if line else lines
+
+
 def _draw_popup(sx, sy, text, col, font):
     tw = font.text_width(text)
     pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
@@ -102,6 +113,12 @@ class MainView:
         hx, hy = px, py
         px, py = px // c.UI_SCALE, py // c.UI_SCALE  # 部品の座標
         self._sync_panel_side()
+        if self.overlay == "incident" and "result" not in self.overlay_data:  # 対応を 2 つから選ぶ
+            for i, rect in enumerate(self._incident_buttons()):
+                if hit(rect, px, py):
+                    self.overlay_data["result"] = self.game.resolve_incident(i)
+                    audio.play("ok")
+            return None
         if self.overlay:
             if hit(self._overlay_button(), px, py):
                 kind = self.overlay
@@ -278,6 +295,8 @@ class MainView:
                 self.flash(fmt.format(name=name, n=amount), 150)
             elif kind == "debt":
                 self._show_overlay("debt", amount)
+            elif kind == "incident":
+                self._show_overlay("incident", {"key": amount})
             elif kind == "cash_low":
                 self.flash(t.MSG_CASH_LOW.format(cost=t.yen(amount)), 180)
             elif kind == "low_morale":
@@ -911,7 +930,31 @@ class MainView:
         self._text(x, y, self.message, c.PINK)
 
     # --- 画面全体に重ねる知らせ（1 位 / 倒産 / ムシュランの発表 / エンディング）------
+    def _incident_buttons(self):
+        x, y, w, h = self._overlay_rect()
+        return (x + 10, y + h - 26, (w - 26) // 2, 20), (x + 16 + (w - 26) // 2, y + h - 26, (w - 26) // 2, 20)
+
+    def _draw_incident(self, x, y, w, h, data):
+        from sim import incidents
+        key = data["key"]
+        title, line1, line2, options, results = t.INCIDENTS[key]
+        kind = incidents.INCIDENTS[key]["kind"]
+        self._text(x + 10, y + 6, t.INCIDENT_KIND[kind], c.PINK if kind == "trouble" else c.LBLUE)
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 20, title, c.YELLOW)
+        if "result" in data:
+            text = results.get(data["result"]) or results.get(data["result"][0], "")
+            for i, line in enumerate(_wrap(text, self.font, w - 20)):
+                self._text(x + 10, y + 40 + i * 12, line, c.WHITE)
+            return t.INCIDENT_NEXT
+        self._text(x + (w - self.font.text_width(line1)) // 2, y + 38, line1, c.WHITE)
+        self._text(x + (w - self.font.text_width(line2)) // 2, y + 50, line2, c.WHITE)
+        for rect, label in zip(self._incident_buttons(), options):
+            uikit.button(rect, label, self.font.font, "normal")
+        return None
+
     def _overlay_rect(self):
+        if self.overlay == "incident":
+            return self.lay.ox + 18, 24, 220, 100
         if self.overlay in ("ceremony", "rivals", "panel"):
             return self.lay.ox + 8, 12, 240, 120
         if self.overlay == "ending":
@@ -930,7 +973,11 @@ class MainView:
         good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel")
         uikit.panel((x, y, w, h), border="gold" if good else "red")
         label = t.WIN_CONTINUE
-        if self.overlay == "ceremony":
+        if self.overlay == "incident":
+            label = self._draw_incident(x, y, w, h, self.overlay_data)
+            if label is None:  # まだ選んでいない: ボタンは 2 つの対応
+                return
+        elif self.overlay == "ceremony":
             self._draw_ceremony(x, y, w, h, self.overlay_data)
         elif self.overlay == "rivals":
             self._draw_rivals(x, y, w, h, self.overlay_data)

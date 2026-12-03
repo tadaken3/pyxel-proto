@@ -4,6 +4,7 @@ import random
 
 import const
 from sim import business as biz
+from sim import incidents
 from sim import economy as eco
 from sim import facilities as fa
 from sim import goals
@@ -74,6 +75,9 @@ class Game:
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
+        self.incident = None       # 対応を待っている珍客・ハプニング（sim/incidents のキー）。セーブしない
+        self.incident_wait = 0     # 次のできごとまで空ける月数
+        self.incident_log = []     # これまでの対応 [キー, 結果]（a / b / a_lucky / b_lucky）。実績・年間レポート用
         self.theme = loc.STAGES[location].get("theme", "standard")   # 内装のテーマ（const.THEMES）。山あいは丸太小屋から
         self.facade = "standard"  # 外観（const.FACADES）
         self.decor = []           # 飾り [{"kind", "floor", "x", "side"}]（1 列）
@@ -991,8 +995,36 @@ class Game:
         self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_EVENT.get(name, 0.0))
         self._emit(("event", 0, 0, name))
 
+    def _maybe_incident(self):
+        """月の初めに、たまに珍客かハプニング。対応を選ぶまで self.incident に置く。"""
+        if self.incident_wait:
+            self.incident_wait -= 1
+            return
+        if self.incident or self.month < incidents.FIRST_MONTH or self.rng.random() >= incidents.CHANCE:
+            return
+        seen = {k for k, _ in self.incident_log[-4:]}  # 同じものが続かないように
+        pool = [k for k in incidents.eligible(self) if k not in seen] or incidents.eligible(self)
+        self.incident = self.rng.choice(pool)
+        self.events.append(("incident", 0, 0, self.incident))
+
+    def resolve_incident(self, choice):
+        """対応（0 か 1）を選ぶ。結果のキー（a / b / a_lucky / b_lucky）を返す。"""
+        key, self.incident = self.incident, None
+        if key is None or choice not in (0, 1):
+            return None
+        option = incidents.INCIDENTS[key]["options"][choice]
+        result = "ab"[choice]
+        effects = option
+        if "luck" in option and self.rng.random() < option["luck"][0]:
+            effects, result = option["luck"][1], result + "_lucky"
+        incidents.apply(self, effects)
+        self.incident_wait = incidents.WAIT
+        self.incident_log = (self.incident_log + [[key, result]])[-60:]
+        return result
+
     def _random_event(self):
         """月の初めに、たまに起きること。"""
+        self._maybe_incident()
         self._stove_breakdowns()
         self._rival_moves()
         nc = const.NOISE_COMPLAINT
@@ -1342,8 +1374,8 @@ class Game:
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
-                 "theme", "facade", "decor")
-    _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival")
+                 "theme", "facade", "decor", "incident_wait", "incident_log")
+    _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @classmethod
     def _valid_boost(cls, boost):
@@ -1589,6 +1621,15 @@ class Game:
         if not ok or type(game.fans) not in (int, float) or not 0 <= game.fans <= const.FANS["cap"]:
             return None
         game.fans = float(game.fans)
+        try:
+            log_ok = (type(game.incident_wait) is int and 0 <= game.incident_wait <= 12 and len(game.incident_log) <= 60
+                      and all(k in incidents.INCIDENTS and r in ("a", "b", "a_lucky", "b_lucky")
+                              for k, r in game.incident_log))
+        except (TypeError, ValueError):
+            log_ok = False
+        if not log_ok:
+            return None
+        game.incident_log = [list(e) for e in game.incident_log]
         if game.theme not in const.THEMES or game.facade not in const.FACADES or not game._valid_decor():
             return None
         if not game._valid_rooms():
