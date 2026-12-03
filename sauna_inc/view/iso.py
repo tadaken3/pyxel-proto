@@ -291,17 +291,33 @@ PANTS = ("metal0", "floor0", "noren1", "bldg1")
 HATS = ("felt1", "hatred", "felt0")
 
 
-def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False):
-    """足もとが (sx, sy)。pose: stand / walk / sit / lie / bath。clothed: 着替える前（服を着ている）"""
+# 客層ごとの見た目（kind = customer.ctype）。なければ、ふつうの見た目
+KIND_HAIR = {"bather": ("hair2", "hair2", "hair0", "hair1", "hair2")}                  # 風呂好きは年配が多め
+KIND_SHIRT = {"sauner": ("plant0", "hatred", "accent0", "roof1"), "family": ("towel4", "towel2", "towel1", "towel3"),
+              "bather": ("house1", "metal2", "stone1", "roof1"), "worker": ("bldg1", "metal0", "bldg1", "metal1")}
+
+
+def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=None, mood=None):
+    """足もとが (sx, sy)。pose: stand / walk / sit / lie / bath。clothed: 着替える前（服を着ている）。
+
+    kind: 客層（sauner / bather / family / worker）で見た目が変わる。
+    mood: 表情（sweat 汗 / cold 水風呂 / relax お風呂 / totonou ととのう / sad 不満）。
+    """
     sk = C[SKINS[look % len(SKINS)]]
-    hr = C[HAIRS[(look >> 3) % len(HAIRS)]]
+    hairs = KIND_HAIR.get(kind, HAIRS)
+    hr = C[hairs[(look >> 3) % len(hairs)]]
     tw = C[TOWELS[(look >> 6) % len(TOWELS)]]
     hat_col = C[HATS[(look >> 9) % len(HATS)]] if hat else None
+    child = kind == "family" and (look >> 12) % 2 == 0   # 家族連れの半分は子ども（背が低い）
+    glasses = kind == "worker" and (look >> 13) % 2 == 0
     if pose == "bath":  # 湯の中: 頭と肩だけ
         pyxel.rect(sx - 4, sy - 6, 9, 4, sk)
         pyxel.circ(sx, sy - 10, 4, sk)
         pyxel.rect(sx - 4, sy - 15, 9, 3, hr)
+        if kind == "bather":  # 風呂好きは、頭に手ぬぐい
+            pyxel.rect(sx - 3, sy - 17, 7, 2, C["towel0"])
         pyxel.line(sx - 6, sy - 2, sx + 6, sy - 2, C["water3"])
+        _face(sx, sy - 10, face, mood, hr, glasses and False)
         return
     if pose == "lie":  # 寝そべる（右上に頭）
         pyxel.line(sx - 10, sy, sx + 6, sy - 6, sk)
@@ -309,33 +325,46 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False):
         pyxel.rect(sx - 4, sy - 5, 8, 4, tw)
         pyxel.circ(sx + 8, sy - 9, 4, sk)
         pyxel.rect(sx + 6, sy - 14, 7, 3, hr)
+        _face(sx + 8, sy - 9, 1, mood, hr, False)
         return
-    legs = 4 if pose == "sit" else 7
-    top = sy - legs - 8
+    legs = 4 if pose == "sit" else (4 if child else 7)
+    body = 6 if child else 8
+    top = sy - legs - body
+    step = (pyxel.frame_count // 6 + look) % 2 if pose == "walk" else 0
     if pose == "sit":
         pyxel.rect(sx - 3, sy - legs, 7, 2, sk)
         pyxel.rect(sx - 3 + 5 * (face > 0), sy - legs, 2, legs, sk)
     else:
-        step = (pyxel.frame_count // 6 + look) % 2 if pose == "walk" else 0
         pyxel.rect(sx - 3, sy - legs + step, 2, legs - step, sk)
         pyxel.rect(sx + 1, sy - legs + 1 - step, 2, legs - 1 + step, sk)
-    pyxel.rect(sx - 4, top, 9, 8, sk)
+    pyxel.rect(sx - 4, top, 9, body, sk)
     pyxel.rect(sx - 4, sy - legs - 4, 9, 5, tw)
-    pyxel.rect(sx - 6, top + 1, 2, 5, sk)
-    pyxel.rect(sx + 5, top + 1, 2, 5, sk)
-    if clothed:  # 服: シャツ（長そで）とズボン
-        shirt, pants = C[SHIRTS[(look >> 4) % len(SHIRTS)]], C[PANTS[(look >> 11) % len(PANTS)]]
-        pyxel.rect(sx - 4, top, 9, 8, shirt)
-        pyxel.rect(sx - 6, top + 1, 2, 5, shirt)
-        pyxel.rect(sx + 5, top + 1, 2, 5, shirt)
+    pyxel.rect(sx - 6, top + 1, 2, body - 3, sk)
+    pyxel.rect(sx + 5, top + 1, 2, body - 3, sk)
+    if clothed:  # 服: シャツ（長そで）とズボン。客層で色と形が変わる
+        shirts = KIND_SHIRT.get(kind, SHIRTS)
+        shirt, pants = C[shirts[(look >> 4) % len(shirts)]], C[PANTS[(look >> 11) % len(PANTS)]]
+        pyxel.rect(sx - 4, top, 9, body, shirt)
+        pyxel.rect(sx - 6, top + 1, 2, body - 3, shirt)
+        pyxel.rect(sx + 5, top + 1, 2, body - 3, shirt)
+        if kind == "worker":  # 仕事帰り: スーツに白いえりとネクタイ
+            pants = shirt
+            pyxel.rect(sx - 1, top, 3, 2, C["towel0"])
+            pyxel.line(sx, top + 1, sx, top + 4, C["hatred" if (look >> 5) % 2 else "noren1"])
+        elif kind == "sauner":  # サウナー: 半そで（うでが出る）
+            pyxel.rect(sx - 6, top + 3, 2, body - 5, sk)
+            pyxel.rect(sx + 5, top + 3, 2, body - 5, sk)
         if pose != "sit":
-            step = (pyxel.frame_count // 6 + look) % 2 if pose == "walk" else 0
-            pyxel.rect(sx - 3, sy - legs + step, 2, legs - step - 1, pants)
-            pyxel.rect(sx + 1, sy - legs + 1 - step, 2, legs - 2 + step, pants)
+            short = 2 if kind in ("sauner", "family") else 0  # 半ズボン
+            pyxel.rect(sx - 3, sy - legs + step, 2, max(1, legs - step - 1 - short), pants)
+            pyxel.rect(sx + 1, sy - legs + 1 - step, 2, max(1, legs - 2 + step - short), pants)
         else:
             pyxel.rect(sx - 3, sy - legs, 7, 2, pants)
+    elif kind == "sauner" and pose != "sit":  # サウナー: 首にタオル
+        pyxel.rect(sx - 4, top, 9, 2, C["towel0"])
+        pyxel.rect(sx - 4, top + 2, 2, 3, C["towel0"])
+        pyxel.rect(sx + 3, top + 2, 2, 3, C["towel0"])
     pyxel.circ(sx, top - 4, 4, sk)
-    pyxel.pset(sx + 2 * face, top - 4, C["line"])
     if hat_col is not None:
         pyxel.circ(sx, top - 8, 4, hat_col)
         pyxel.rect(sx - 4, top - 8, 9, 3, hat_col)
@@ -343,6 +372,46 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False):
     else:
         pyxel.rect(sx - 4, top - 9, 9, 3, hr)
         pyxel.rect(sx - 4 if face > 0 else sx + 3, top - 7, 2, 3, hr)
+        if child:  # 子ども: 前髪をそろえる
+            pyxel.rect(sx - 3, top - 7, 7, 1, hr)
+    _face(sx, top - 4, face, mood, hr, glasses)
+
+
+def _face(cx, cy, face, mood, hair, glasses=False):
+    """顔: 目を 2 つと、気分の印。cx, cy は頭の真ん中。"""
+    line = C["line"]
+    lx, rx = (cx - 1, cx + 2) if face > 0 else (cx - 2, cx + 1)  # 向いているほうへ寄せる
+    if mood in ("cold", "relax", "totonou"):  # 目を閉じる（横に 2 つ）
+        pyxel.line(lx - 1, cy, lx, cy, line)
+        pyxel.line(rx, cy, rx + 1, cy, line)
+    else:
+        pyxel.pset(lx, cy, line)
+        pyxel.pset(rx, cy, line)
+    if glasses:
+        pyxel.rectb(lx - 1, cy - 1, 3, 3, C["tile1"])  # 明るい色のふち（暗いと目がつぶれる）
+        pyxel.rectb(rx - 1, cy - 1, 3, 3, C["tile1"])
+    if mood in ("sweat", "totonou", "relax"):  # ほてり
+        pyxel.pset(lx - 1, cy + 2, C["pink"])
+        pyxel.pset(rx + 1, cy + 2, C["pink"])
+    if mood == "sweat":  # 汗のしずく
+        pyxel.pset(cx + 5, cy - 2, C["water3"])
+        pyxel.rect(cx + 5, cy - 1, 1, 2, C["water2"])
+    elif mood == "cold":  # ぶるっ
+        pyxel.pset(cx - 6, cy - 1, C["water3"])
+        pyxel.pset(cx + 6, cy + 1, C["water3"])
+    elif mood == "totonou":  # にっこり・ほわほわ
+        mx = (lx + rx) // 2
+        pyxel.line(mx, cy + 2, mx + 1, cy + 2, line)  # 口は 2px（長いと、ひげに見える）
+        k = (pyxel.frame_count // 12) % 3
+        for i, (dx, dy) in enumerate(((-3, -8), (2, -10), (5, -7))):
+            pyxel.pset(cx + dx, cy + dy - (i == k), C["towel0"])
+    elif mood == "relax":
+        pyxel.pset((lx + rx) // 2, cy + 2, line)
+    elif mood == "sad":  # まゆが下がる・への字
+        pyxel.pset(lx - 1, cy - 2, line)
+        pyxel.pset(rx + 1, cy - 2, line)
+        mx = (lx + rx) // 2
+        pyxel.line(mx, cy + 3, mx + 1, cy + 3, line)
 
 
 def staff(sx, sy):
@@ -1088,6 +1157,16 @@ def customer_pose(cu):
             z = 4 if pose in ("bath", "lie", "sit") else 0
         return pose, z, fac.group == "warm" and cu.skill == 2
     return ("walk" if cu.path else "stand"), 0, False
+
+
+def customer_mood(cu):
+    """お客さんの表情（person の mood）。使っている部屋と、不満のたまり具合から。"""
+    fac = cu.facility
+    if cu.state == "use" and fac is not None and not cu.path:
+        return {"warm": "sweat", "water": "cold", "bath": "relax", "rest": "totonou"}.get(fac.group)
+    if getattr(cu, "unhappy", 0) >= c.UNHAPPY_LIMIT * 0.5:
+        return "sad"
+    return None
 
 
 def feet(cu):

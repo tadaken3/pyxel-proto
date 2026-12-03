@@ -845,7 +845,8 @@ class MainView:
             sx, sy = iso.plan(*isov.feet(cu), z)
             nxt = cu.path[0] if cu.path else None
             face = -1 if nxt and isinstance(nxt[0], (int, float)) and nxt[0] < cu.x else 1
-            isov.person(sx, sy, cu.look, pose, hat, face, clothed=not getattr(cu, "changed", True))
+            isov.person(sx, sy, cu.look, pose, hat, face, clothed=not getattr(cu, "changed", True),
+                        kind=cu.ctype, mood=isov.customer_mood(cu))
 
     def _pick_customer(self, hx, hy):
         """廊下を歩いている客のうち、タップに近い人をえらぶ。施設の中の客は区画のタップを優先。"""

@@ -51,7 +51,7 @@ class Focus:
         S = c.UI_SCALE  # 右はしに、その客の姿
         pyxel.rect(x + w - 34, y + 6, 28, h - 12, c.NAVY)
         isov.person((x + w - 20) * S, (y + h - 9) * S, cu.look, "stand", cu.skill == 2,
-                    clothed=not getattr(cu, "changed", True))
+                    clothed=not getattr(cu, "changed", True), kind=cu.ctype, mood=isov.customer_mood(cu))
         self._text(x + 6, y + 3, f"{t.CUSTOMER_TYPES[cu.ctype]}（{t.SKILLS[cu.skill]}）", c.YELLOW)
         if cu.state == "leave" or cu.step >= len(cu.steps):
             self._text(x + 6, y + 14, t.FOCUS_LEAVING, c.WHITE)
