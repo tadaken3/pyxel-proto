@@ -16,7 +16,7 @@
 | バージョン番号 | `ios/App/App.xcodeproj` の `MARKETING_VERSION`（いま 1.0） | ビルドに入る |
 | ビルドの紐付け | `tools/asc_prepare_release.py`（main に入ると自動） | 自動 |
 | 紹介動画 | `tools/make_pv.py`（SNS 用。App Store のプレビュー動画は別の形） | 手で |
-| スクリーンショット | まだない（下の「残っていること」） | App Store Connect の画面で |
+| スクリーンショット | `store/screenshots/iphone69/`（2868×1320・7 枚）、`store/screenshots/ipad13/`（2752×2064・7 枚）。`tools/make_store_shots.py` で作り直せる | App Store Connect の画面で |
 
 ## 文をたしかめる・送る
 
@@ -55,7 +55,7 @@ TODO のままの URL・著作権・連絡先は飛ばす。「このバージ�
 
 ## 残っていること
 
-- [ ] スクリーンショット。iPhone 6.9 インチ（横 2868×1320 か 2796×1290）が必須。iPad も出すなら 13 インチ（横 2752×2064）も
+- [ ] スクリーンショットを App Store Connect に入れる（iPhone 6.9 インチと iPad 13 インチ。画像は `store/screenshots/` にある）。実機の画面と見え方が合っているかを確かめてから
 - [ ] App Store Connect の画面で: 年齢制限の質問票、App のプライバシー（「データを収集しない」）、価格および配信状況
 - [ ] main にマージ → ビルドがバージョン 1.0 に紐付く → App Store Connect で「審査へ提出」
 - [ ] 実機で通しで遊ぶ（都心を 1 年目から 5 年目まで）
@@ -65,3 +65,15 @@ TODO のままの URL・著作権・連絡先は飛ばす。「このバージ�
 - ログイン・課金・広告はない。オフラインで動く
 - 写真への保存の許可（`NSPhotoLibraryAddUsageDescription`）は、シェアの画像を保存するときだけ
 - 追加ステージの課金のしくみ（`window.saunaStore`）は土台だけで、商品はまだない（`sim/location.py` の `PACKS` が空）
+
+## スクリーンショットの作り方
+
+```bash
+SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone
+```
+
+```bash
+SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py ipad
+```
+
+ゲームを自動で動かして、7 つの場面（にぎわう店・建てる・こだわり・珍客・山あいの冬・ムシュランの発表・年間レポート）を撮り、図面の紙の上に字幕といっしょに置く。ゲームの画面は整数倍（iPhone 4 倍・iPad 5 倍）。場面と字幕はスクリプトの中。数字（資金・点・順位）は、その場で実際に遊ばせた結果。

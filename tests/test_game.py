@@ -1826,6 +1826,10 @@ def test_build_ghost_snaps_and_fits_the_gap():
     assert p["side"] == "down" and g.can_place("shop", 0, p["x"], "down", p["w"], p["d"])
     panel._fit()                                     # 空き（6〜11 列）いっぱいに広げる
     assert (p["x"], p["w"]) == (6, 6)
+    g.add_decor("lantern", 0, 9, "up")               # 飾りのとなりに建てても、枠が飾りに重ならない
+    panel.open_empty(0, 10, "up")
+    assert panel._start_place("shop") and panel._can(panel.place)
+    assert panel.place["x"] == 10 and panel._free_run(panel.place) == (10, 12)
 
 
 # --- 見た目のこだわり（テーマ・外観・飾り）-------------------------------------
