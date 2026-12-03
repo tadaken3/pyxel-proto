@@ -309,7 +309,6 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=No
     tw = C[TOWELS[(look >> 6) % len(TOWELS)]]
     hat_col = C[HATS[(look >> 9) % len(HATS)]] if hat else None
     child = kind == "family" and (look >> 12) % 2 == 0   # 家族連れの半分は子ども（背が低い）
-    glasses = kind == "worker" and (look >> 13) % 2 == 0
     if pose == "bath":  # 湯の中: 頭と肩だけ
         pyxel.rect(sx - 4, sy - 6, 9, 4, sk)
         pyxel.circ(sx, sy - 10, 4, sk)
@@ -317,7 +316,7 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=No
         if kind == "bather":  # 風呂好きは、頭に手ぬぐい
             pyxel.rect(sx - 3, sy - 17, 7, 2, C["towel0"])
         pyxel.line(sx - 6, sy - 2, sx + 6, sy - 2, C["water3"])
-        _face(sx, sy - 10, face, mood, hr, glasses and False)
+        _face(sx, sy - 10, face, mood)
         return
     if pose == "lie":  # 寝そべる（右上に頭）
         pyxel.line(sx - 10, sy, sx + 6, sy - 6, sk)
@@ -325,7 +324,7 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=No
         pyxel.rect(sx - 4, sy - 5, 8, 4, tw)
         pyxel.circ(sx + 8, sy - 9, 4, sk)
         pyxel.rect(sx + 6, sy - 14, 7, 3, hr)
-        _face(sx + 8, sy - 9, 1, mood, hr, False)
+        _face(sx + 8, sy - 9, 1, mood)
         return
     legs = 4 if pose == "sit" else (4 if child else 7)
     body = 6 if child else 8
@@ -374,10 +373,10 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=No
         pyxel.rect(sx - 4 if face > 0 else sx + 3, top - 7, 2, 3, hr)
         if child:  # 子ども: 前髪をそろえる
             pyxel.rect(sx - 3, top - 7, 7, 1, hr)
-    _face(sx, top - 4, face, mood, hr, glasses)
+    _face(sx, top - 4, face, mood)
 
 
-def _face(cx, cy, face, mood, hair, glasses=False):
+def _face(cx, cy, face, mood):
     """顔: 目を 2 つと、気分の印。cx, cy は頭の真ん中。"""
     line = C["line"]
     lx, rx = (cx - 1, cx + 2) if face > 0 else (cx - 2, cx + 1)  # 向いているほうへ寄せる
@@ -387,10 +386,6 @@ def _face(cx, cy, face, mood, hair, glasses=False):
     else:
         pyxel.pset(lx, cy, line)
         pyxel.pset(rx, cy, line)
-    if glasses:  # メガネ: 黒いふちの横線に、光るレンズが 2 つ（四角い枠だと顔がつぶれる）
-        pyxel.line(lx - 1, cy, rx + 1, cy, C["metal0"])
-        pyxel.pset(lx, cy, C["water3"])
-        pyxel.pset(rx, cy, C["water3"])
     if mood in ("sweat", "totonou", "relax"):  # ほてり
         pyxel.pset(lx - 1, cy + 2, C["pink"])
         pyxel.pset(rx + 1, cy + 2, C["pink"])
