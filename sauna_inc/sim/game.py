@@ -1004,7 +1004,8 @@ class Game:
 
     @staticmethod
     def _new_year_stats():
-        return {"guests": 0, "sales": 0, "profit": 0, "totonou": 0, "months": 0, "incidents": 0, "rooms": {}}
+        return {"guests": 0, "sales": 0, "profit": 0, "totonou": 0, "months": 0, "incidents": 0, "max_price": 0,
+                "rooms": {}}
 
     def year_report(self):
         """今年度のまとめ（年間レポート）。発表のときに judgments に残す。"""
@@ -1017,6 +1018,7 @@ class Game:
             "incidents": ys["incidents"], "fans": int(self.fans) if s else 0,
             "master": [s.get("nick", 0), s.get("name", "")] if s else None,
             "title": titles.title(self), "rating": round(self.rating, 1), "rooms": len(self.rooms),
+            "max_price": max(ys["max_price"], self.price),
         }
 
     def _maybe_incident(self):
@@ -1280,6 +1282,7 @@ class Game:
         ys["sales"] += sales_total
         ys["profit"] += sales_total - sum(costs.values())
         ys["months"] += 1
+        ys["max_price"] = max(ys["max_price"], self.price)  # その年度でいちばん高かった入浴料（しばり用）
         self.sales = dict.fromkeys(SALES_KEYS, 0)
         self.debt_months = self.debt_months + 1 if self.funds < 0 else 0
         if 0 < self.debt_months < const.DEBT_MONTHS_LIMIT:  # 倒産の前に知らせる（あと何か月か）

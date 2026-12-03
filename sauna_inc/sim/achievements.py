@@ -6,6 +6,7 @@ kind: normal（ふつうの実績。毎月たしかめる）/ challenge（しば
 from sim import facilities as fa
 
 WARM = ("sauna", "loyly", "tent")
+CHEAP_PRICE = 1500
 
 
 def _hats(g):
@@ -38,7 +39,8 @@ RULES = (
     ("no_water", "challenge", lambda g: _hats(g) >= 1 and not {"water", "single"} & set(g.kinds)),
     ("one_sauna", "challenge", lambda g: _hats(g) >= 2 and len(_warm_rooms(g)) == 1),
     ("tiny", "challenge", lambda g: _hats(g) >= 1 and len(g.rooms) <= 6),
-    ("cheap", "challenge", lambda g: _hats(g) >= 1 and g.price <= 1000),
+    # 発表の前だけ下げてもだめ: その年度ずっと CHEAP_PRICE 円以下（年間レポートの max_price）
+    ("cheap", "challenge", lambda g: _hats(g) >= 1 and 0 < g.judgments[-1]["report"]["max_price"] <= CHEAP_PRICE),
     ("shark_hat", "challenge", lambda g: _hats(g) >= 1 and g.shark > 0),
     ("tv_only", "challenge", lambda g: _hats(g) >= 1 and _all_tv(g)),
     ("no_loan", "challenge", lambda g: bool(g.ending) and not g.ever_loan),

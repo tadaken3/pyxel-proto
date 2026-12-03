@@ -33,6 +33,7 @@ class App:
         self.font = gfx.UIFont(pyxel.Font("assets/umplus_j12r.bdf"))
         self.small = pyxel.Font("assets/umplus_j10r.bdf")
         self.meta = plat.load_meta()
+        self.meta.setdefault("achievements", [])
         self.archive = plat.load_archive()  # 思い出: これまでに開いたお店の記録
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
         self.game = None

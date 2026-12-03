@@ -1968,10 +1968,12 @@ def test_achievements_and_challenges():
     assert set(t.ACHIEVEMENTS) == set(achievements.KEYS)
     g = G(1)
     assert achievements.check(g) == set()
-    g.judgments.append({"hats": 1, "rank": 80})
+    g.judgments.append({"hats": 1, "rank": 80, "report": {"max_price": 1400}})
     assert achievements.check(g) == {"first_hat", "top100"}             # しばりは、発表のときだけたしかめる
     done = achievements.check(g, judged=True)
-    assert {"tiny"} <= done and "no_water" not in done and "shark_hat" not in done
+    assert {"tiny", "cheap"} <= done and "no_water" not in done and "shark_hat" not in done
+    g.judgments[-1]["report"]["max_price"] = 1600                       # 年度のどこかで高くしていたら、だめ
+    assert "cheap" not in achievements.check(g, judged=True)
     g.demolish(WATER)
     assert "no_water" in achievements.check(g, judged=True)
     g.funds = 0
