@@ -387,9 +387,10 @@ def _face(cx, cy, face, mood, hair, glasses=False):
     else:
         pyxel.pset(lx, cy, line)
         pyxel.pset(rx, cy, line)
-    if glasses:
-        pyxel.rectb(lx - 1, cy - 1, 3, 3, C["tile1"])  # 明るい色のふち（暗いと目がつぶれる）
-        pyxel.rectb(rx - 1, cy - 1, 3, 3, C["tile1"])
+    if glasses:  # メガネ: 黒いふちの横線に、光るレンズが 2 つ（四角い枠だと顔がつぶれる）
+        pyxel.line(lx - 1, cy, rx + 1, cy, C["metal0"])
+        pyxel.pset(lx, cy, C["water3"])
+        pyxel.pset(rx, cy, C["water3"])
     if mood in ("sweat", "totonou", "relax"):  # ほてり
         pyxel.pset(lx - 1, cy + 2, C["pink"])
         pyxel.pset(rx + 1, cy + 2, C["pink"])
