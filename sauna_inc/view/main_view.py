@@ -49,6 +49,7 @@ def _draw_popup(sx, sy, text, col, font):
     pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
     pyxel.text(sx - tw // 2, sy + 1, text, col, font)
 
+PINCH_JUMP = 1.35     # ピンチの開き具合が 1 コマでこれ以上変わったら、指の取りちがえとみなす
 QUEUE_SHOWN = 2       # 行列で描く人数（残りは「待ち n」の札）
 CROWD_CELL = 12       # 廊下でこの幅（平面図の px）に描く人数をしぼる
 PAY_MERGE_FRAMES = 45  # 倍速のとき、金額の札をまとめる間隔
@@ -73,6 +74,7 @@ class MainView:
         import device
         self.zoom_buttons = not device.is_touch()  # ［＋］［－］は PC だけ（指で触る端末はピンチ）
         self.zoom_free = None         # ピンチで決めた拡大（段階の間の値）。None なら段階どおり
+        self.pinch_last = None        # 前のコマのピンチ (何回目か, 開き具合, 指の真ん中 x, y)。急な飛びを見つける
         self.pinching = None          # ピンチ中: (何回目か, 始めの拡大, 始めに指の真ん中にあったお店の絵の点)
         self.drag_mode = "pan"        # なぞっているもの: pan（絵）/ strip（建てる一覧）/ ghost（建てる枠）
         self.drag_ghost = None
@@ -497,8 +499,14 @@ class MainView:
     def pinch(self, pid, scale, nx, ny):
         """2 本指で広げる・つまむ。指の真ん中にあった点が、指の真ん中にあり続けるように拡大する。"""
         mx, my = nx * self.screen_w, ny * c.SCREEN_H
-        if self.pinching is None or self.pinching[0] != pid:
-            self.pinching = (pid, self.zoom, self.to_world(mx, my))
+        last = self.pinch_last
+        jumped = last is not None and last[0] == pid and (
+            not 1 / PINCH_JUMP <= scale / max(last[1], 1e-6) <= PINCH_JUMP
+            or abs(mx - last[2]) > self.screen_w * 0.25 or abs(my - last[3]) > c.SCREEN_H * 0.25)
+        self.pinch_last = (pid, scale, mx, my)
+        if self.pinching is None or self.pinching[0] != pid or jumped:
+            # 新しいピンチ。または 1 コマで急に飛んだ（指の取りちがえ）: いまの見え方を起点にやり直す。画面は飛ばない
+            self.pinching = (pid, self.zoom / max(scale, 1e-6), self.to_world(mx, my))
         _, z0, (wx, wy) = self.pinching
         z = max(c.ZOOMS[0], min(c.ZOOMS[-1], z0 * scale))
         self.zoom_free = z
@@ -508,6 +516,7 @@ class MainView:
 
     def pinch_end(self):
         """指をはなした: いちばん近い段階を「いまの段階」にする（［＋］［－］がそこから動く）。"""
+        self.pinch_last = None
         if self.pinching is None:
             return
         self.pinching = None
