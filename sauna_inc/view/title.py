@@ -43,7 +43,8 @@ class Title:
 
     def _buttons(self):
         lic = {"licenses": (self.ox + c.CORE_W - 56, 2, 52, 14),  # 右上の小さいボタン
-               "memories": (self.ox + c.CORE_W - 56, 18, 52, 14)}  # ロゴにかからないよう、たてに並べる
+               "memories": (self.ox + c.CORE_W - 56, 18, 52, 14),  # ロゴにかからないよう、たてに並べる
+               "achievements": (self.ox + c.CORE_W - 56, 34, 52, 14)}
         if self.has_save:
             return {"continue": (self.ox + 46, 118, 78, 20), "new": (self.ox + 132, 118, 78, 20), **lic}
         return {"new": (self.ox + 89, 118, 78, 20), **lic}
@@ -94,8 +95,9 @@ class Title:
         confirming = px.frame_count < self.confirm_until
         for name, rect in self._buttons().items():
             armed = name == "new" and confirming
-            if name in ("licenses", "memories"):
-                label = t.LICENSES_BUTTON if name == "licenses" else t.MEMORIES_BUTTON
+            if name in ("licenses", "memories", "achievements"):
+                label = {"licenses": t.LICENSES_BUTTON, "memories": t.MEMORIES_BUTTON,
+                         "achievements": t.BTN_ACHIEVEMENTS}[name]
                 uikit.button(rect, label, self.font.font, "normal")
                 continue
             label = t.TITLE_CONTINUE if name == "continue" else (t.TITLE_NEW if self.has_save else t.TITLE_START)

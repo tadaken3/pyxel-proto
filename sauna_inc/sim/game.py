@@ -77,6 +77,7 @@ class Game:
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
+        self.ever_loan = False     # 一度でも借りたか（しばり「借金なしで 5 年」用）
         self.quotes = []           # 口コミの名言・迷言 [キー, ★]（新しいものがうしろ）
         self.year_stats = self._new_year_stats()  # 今年度（発表から次の発表まで）の数。年間レポート用
         self.incident = None       # 対応を待っている珍客・ハプニング（sim/incidents のキー）。セーブしない
@@ -608,6 +609,7 @@ class Game:
             return False
         self.loan += const.LOAN_UNIT
         self.funds += const.LOAN_UNIT
+        self.ever_loan = True
         return True
 
     # --- まちかど金融（高利）------------------------------------------
@@ -623,6 +625,7 @@ class Game:
             return False
         self.shark += const.SHARK["unit"]
         self.funds += const.SHARK["unit"]
+        self.ever_loan = True
         return True
 
     def repay_shark(self):
@@ -1410,7 +1413,7 @@ class Game:
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
-                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes")
+                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @classmethod
@@ -1672,6 +1675,7 @@ class Game:
         except (TypeError, ValueError):
             ok = False
         game.quotes = [list(q) for q in game.quotes] if ok else []
+        game.ever_loan = bool(game.ever_loan) or game.loan > 0 or game.shark > 0 if "ever_loan" in data else True
         fresh = cls._new_year_stats()
         ys = game.year_stats
         if not (isinstance(ys, dict) and set(ys) == set(fresh) and isinstance(ys["rooms"], dict)

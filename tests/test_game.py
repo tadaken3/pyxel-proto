@@ -729,13 +729,16 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "js", None)
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
-    assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None}
+    assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
+                                  "achievements": []}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
-    device.save_meta({"best_rank": 12, "cleared": ["tokyo", "nowhere"], "bgm": False, "se": True})
+    device.save_meta({"best_rank": 12, "cleared": ["tokyo", "nowhere"], "bgm": False, "se": True,
+                      "achievements": ["tiny", "no_such", "first_hat"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
-    assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None}
+    assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
+                                  "achievements": ["first_hat", "tiny"]}
     device.clear_save()
     assert device.load() is None and device.load_meta()["best_rank"] == 12
     (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
@@ -1957,3 +1960,26 @@ def test_funny_quotes_are_rare_and_kept(monkeypatch):
     assert all(not needs[k] or kinds & set(needs[k]) for k, _ in g.quotes)   # ない設備の迷言は出ない
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.quotes == g.quotes
+
+
+def test_achievements_and_challenges():
+    from sim import achievements
+    import text_ja as t
+    assert set(t.ACHIEVEMENTS) == set(achievements.KEYS)
+    g = G(1)
+    assert achievements.check(g) == set()
+    g.judgments.append({"hats": 1, "rank": 80})
+    assert achievements.check(g) == {"first_hat", "top100"}             # しばりは、発表のときだけたしかめる
+    done = achievements.check(g, judged=True)
+    assert {"tiny"} <= done and "no_water" not in done and "shark_hat" not in done
+    g.demolish(WATER)
+    assert "no_water" in achievements.check(g, judged=True)
+    g.funds = 0
+    while g.borrow():
+        pass
+    assert g.ever_loan and g.borrow_shark() and "shark_hat" in achievements.check(g, judged=True)
+    g.ending = "local"
+    assert "ending" in achievements.check(g) and "no_loan" not in achievements.check(g, judged=True)
+    g.judgments.clear()
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.ever_loan

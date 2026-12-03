@@ -107,8 +107,11 @@ def load_meta():
     tutorial = meta.get("tutorial")  # 研修の進み具合: なし / 章の番号 / "done"
     if not (tutorial == "done" or (type(tutorial) is int and tutorial >= 0)):
         tutorial = None
+    from sim import achievements
+    got = meta.get("achievements")
+    got = [k for k in achievements.KEYS if isinstance(got, list) and k in got]
     return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
-            "se": meta.get("se") is not False, "tutorial": tutorial}
+            "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got}
 
 
 def save_meta(meta):
