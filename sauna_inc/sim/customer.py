@@ -74,6 +74,7 @@ def _judge_route(route, kinds):
 class Customer:
     def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS):
         self.ctype = ctype
+        self.counter = None  # 入った部屋を数える先（game.year_stats["rooms"]）
         self.profile = c.CUSTOMER[ctype]
         self.skill = rng.choices((0, 1, 2), skill_weights)[0]
         self.inspector = inspector  # ムシュランの覆面調査員（見た目はふつうの客）
@@ -194,6 +195,8 @@ class Customer:
         self._go(None, self.facility.wait_point(position, self.lane_y, self.stairs_x), self.facility.floor)
 
     def enter(self, fac, spot):
+        if self.counter is not None:  # 年間レポート用: どの部屋が何回使われたか
+            self.counter[fac.kind] = self.counter.get(fac.kind, 0) + 1
         fac.occupants[spot] = self
         self.facility, self.spot, self.state = fac, spot, WALK
         self._go(fac, fac.spots[spot], fac.floor)
@@ -324,6 +327,7 @@ class Customer:
         self.q_warm = self.q_water = 0.0
         if before < 100 <= self.satisfaction:
             game.stats["totonou"] += 1
+            game.year_stats["totonou"] += 1
             game.events.append(("totonou", self.x, self.y, 0))
 
     # --- 口コミ -------------------------------------------------------

@@ -10,6 +10,7 @@ from view import uikit
 from view.layout import hit
 
 ROW_H = 18
+NAME_W = 66   # 名前の欄の幅（この右に効き目の文）
 ROWS = ("event",) + c.ADS_ORDER
 
 
@@ -103,8 +104,10 @@ class AdsMenu:
             ui.rect(rx, ry, rw, rh, c.NAVY if armed else c.BLACK)
             ui.rectb(rx, ry, rw, rh, c.YELLOW if armed else c.DBLUE)
             dim = why is not None or g.funds < cost
-            self._text(rx + 4, ry + 1, name, c.GRAY if dim else c.WHITE)
-            self._text(rx + 4, ry + 9, why or effect, c.PINK if why else c.LBLUE)
+            # 1 行に「名前・効き目・費用」。2 行にすると、下の行が枠の線にかかって読めない
+            ty = ry + (rh - 10) // 2
+            self._text(rx + 4, ty, name, c.GRAY if dim else c.WHITE)
+            self._text(rx + NAME_W, ty, why or effect, c.PINK if why else c.LBLUE)
             right = t.ADS_AGAIN if armed else t.yen(cost)
-            self._text(rx + rw - 4 - self.font.text_width(right), ry + 4, right,
+            self._text(rx + rw - 4 - self.font.text_width(right), ty, right,
                        c.YELLOW if not dim else c.GRAY)

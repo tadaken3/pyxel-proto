@@ -18,3 +18,5 @@ python3 -m http.server 8000 --directory sauna_inc
 - [コンセプト改訂（版 4 案）](docs/sauna_inc_concept.md)
 - [iOSビルド](docs/ios_build.md)
 - [TestFlight配信](docs/ios_testflight.md)
+- [App Store公開の準備](docs/ios_release.md)（文言・設定は [store/](store/README.md)）
+- [Claude Code 向けの決まり](CLAUDE.md)

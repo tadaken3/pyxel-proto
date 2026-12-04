@@ -11,6 +11,7 @@ import pyxel
 
 import const as c
 import text_ja as t
+from sim import titles
 from view import gfx as ui
 from view import uikit
 
@@ -32,7 +33,8 @@ def result_text(game):
 
 def share_text(game, name):
     stage = t.LOCATIONS[game.location][0]
-    return t.SHARE_TEXT.format(name=name, stage=stage, year=game.year, result=result_text(game))
+    return t.SHARE_TEXT.format(name=name, stage=stage, year=game.year, result=result_text(game),
+                               title=t.TITLES[titles.title(game)][0])
 
 
 def draw_banner(game, name, font, screen_w):
@@ -43,6 +45,8 @@ def draw_banner(game, name, font, screen_w):
     ui.line(0, top, w, top, c.YELLOW)
     uikit.logo(4 * c.UI_SCALE, (top + 3) * c.UI_SCALE, 44, game.brand)
     ui.text(30, top + 3, name, c.YELLOW, font)
+    badge = t.SHARE_TITLE.format(title=t.TITLES[titles.title(game)][0])  # 称号は店名のすぐ右に
+    ui.text(30 + font.text_width(name) + 4, top + 3, badge, c.LIME, font)
     line = t.SHARE_LINE.format(stage=t.LOCATIONS[game.location][0], year=game.year, result=result_text(game))
     ui.text(30, top + 15, line, c.WHITE, font)
     tag = t.SHARE_TAG

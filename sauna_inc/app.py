@@ -9,7 +9,8 @@ import text_ja as t
 from sim.game import Game
 from view import gfx, palette
 from view.main_view import MainView
-from sim import archive
+from sim import achievements, archive, rating_ask
+from view.achievements import Achievements
 from view.licenses import Licenses
 from view.memories import Memories
 from view.naming import Naming
@@ -32,6 +33,9 @@ class App:
         self.font = gfx.UIFont(pyxel.Font("assets/umplus_j12r.bdf"))
         self.small = pyxel.Font("assets/umplus_j10r.bdf")
         self.meta = plat.load_meta()
+        self.meta.setdefault("achievements", [])
+        self.meta.setdefault("review", [])
+        self.review_pending = None  # 発表の画面を閉じたら、App Store の評価をお願いする場面
         self.archive = plat.load_archive()  # 思い出: これまでに開いたお店の記録
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
         self.game = None
@@ -112,6 +116,8 @@ class App:
                 self.scene = Licenses(self.ui_w, self.font, self.small)
             elif choice == "memories":
                 self.scene = Memories(self.ui_w, self.w, self.font, self.small, self.archive)
+            elif choice == "achievements":
+                self.scene = Achievements(self.ui_w, self.font, self.meta["achievements"])
             elif choice == "continue":
                 self._play(self._saved_game())
             elif choice == "new":  # いまのお店は閉店して、思い出に残す
@@ -128,6 +134,12 @@ class App:
         elif isinstance(scene, Memories):
             if tapped and scene.tap(ux, uy):
                 self._show_title()
+        elif isinstance(scene, Achievements):
+            if tapped and scene.tap(ux, uy):  # 閉じたら、もとの画面へ
+                if scene.back is not None:
+                    self.scene = scene.back
+                else:
+                    self._show_title()
         elif isinstance(scene, Licenses):
             scene.hold(pyxel.btn(pyxel.MOUSE_BUTTON_LEFT), py)
             if tapped and scene.tap(ux, uy):  # 閉じたら、もとの画面へ
@@ -203,13 +215,25 @@ class App:
             view.manage.sound_changed = False
             self.meta["bgm"], self.meta["se"] = audio.bgm_on, audio.se_on
             plat.save_meta(self.meta)
+        if view.manage.show_achievements:  # 経営 → その他 → 実績
+            view.manage.show_achievements = False
+            self.scene = Achievements(self.ui_w, self.font, self.meta["achievements"], back=view)
+            return
         if view.manage.show_licenses:  # 経営 → その他 → ライセンス。閉じたらお店にもどる
             view.manage.show_licenses = False
             self.scene = Licenses(self.ui_w, self.font, self.small, back=view)
             return
         if view.manage.to_title:
+            self.review_pending = None
             plat.save(game.to_dict())
             return self._show_title()
+
+        if self.review_pending and not view.overlay and not view.overlay_queue:  # 発表を見終わった
+            if not game.bankrupt:
+                self.meta["review"].append(self.review_pending)
+                plat.save_meta(self.meta)
+                plat.request_review()
+            self.review_pending = None
 
         steps = 0 if view.menu_open() else view.speed  # メニューを開いている間は時間を止める（落ちついて決められる）
         for _ in range(steps):
@@ -221,6 +245,18 @@ class App:
                 self.meta["best_rank"] = game.rank
                 plat.save_meta(self.meta)
             self._note_awards(game)
+            judged = any(e[0] == "judging" for e in game.events)
+            if judged and not self.review_pending:
+                self.review_pending = rating_ask.moment(game.judgments[-1], self.meta["review"])
+            if month_changed or judged:  # 実績: 毎月と、発表の直後（しばりは発表のときの姿で）
+                new = achievements.check(game, judged) - set(self.meta["achievements"])
+                if new:
+                    self.meta["achievements"] = [k for k in achievements.KEYS if k in new | set(self.meta["achievements"])]
+                    plat.save_meta(self.meta)
+                    for key in achievements.KEYS:
+                        if key in new:
+                            view.flash(t.MSG_ACHIEVEMENT.format(name=t.ACHIEVEMENTS[key][0]), 180)
+                    view.celebrate(70)
             if month_changed:
                 plat.save(game.to_dict())
                 self._record(game)  # 思い出も毎月書き直す

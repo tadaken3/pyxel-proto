@@ -6,8 +6,18 @@ from sim.game import Game
 from sim import location as loc
 
 
-def G(seed=None, stage="mountain"):
-    """テストでは山あいで動かす（東京は幅が狭く、地方都市ははじめから内湯がある）。"""
+# テスト用のステージ "lab": 山あいの条件に、どのステージにも寄らない基本の間取り（const.START_ROOMS・幅 12）。
+# 仕組みのテストが、ステージごとの間取りや難しさの調整に引きずられないようにする
+from sim import rivals as _rivals
+loc.STAGES.setdefault("lab", dict(loc.STAGES["mountain"], rooms=const.START_ROOMS, start=const.START_WIDTH,
+                                  theme="standard", season=(0.75, 1.2, 1.3, 1.15), applicant=0.55))
+_rivals.RIVALS.setdefault("lab", _rivals.RIVALS["mountain"])
+import text_ja as _t
+_t.LOCATIONS.setdefault("lab", _t.LOCATIONS["mountain"])
+
+
+def G(seed=None, stage="lab"):
+    """テストでは "lab"（山あいの条件・基本の間取り）で動かす。"""
     return Game(seed, stage)
 from sim import economy as eco
 
@@ -114,7 +124,7 @@ from sim import facilities as fa  # noqa: E402
 SAUNA, WATER, REST, RECEPTION = 1, 2, 3, 4  # 開業時の部屋の id
 
 
-def rich(seed=1, stage="mountain"):
+def rich(seed=1, stage="lab"):
     """お金持ちで、建物もステージの幅いっぱいまで増築した店。"""
     g = G(seed, stage)
     g.funds = 10_000_000_000
@@ -494,13 +504,20 @@ def test_stages_differ_in_width_rent_and_customers():
     tokyo, city, mountain = G(1, "tokyo"), G(1, "city"), G(1, "mountain")
     wide = {k: s["width"] for k, s in loc.STAGES.items()}  # 増築で広げられる幅
     assert wide["tokyo"] < wide["mountain"] < wide["city"]
-    assert tokyo.width == city.width == const.START_WIDTH      # 開業時はどこも同じ
+    assert (tokyo.width, city.width, mountain.width) == (10, 14, 10)   # 開業時の広さもステージごと（銭湯は広い）
+    for g in (tokyo, city, mountain):                                  # 開業時の間取りもステージごと。どれも収まっている
+        assert g._valid_rooms() and max(r["x"] + r["w"] for r in g.rooms) <= g.width
+    assert {"bath", "wash"} <= set(city.kinds) and "bath" not in tokyo.kinds   # 地方都市は銭湯を継ぐ
+    yard = [r["kind"] for r in mountain.rooms if r["y"] >= const.ZONES["down"][0]]
+    assert sorted(yard) == ["rest", "water"]                           # 山あいは庭に川の水風呂と森の外気浴
     assert tokyo.rent > city.rent > mountain.rent
     assert eco.monthly_costs(tokyo)["rent"] > eco.monthly_costs(mountain)["rent"]
     assert tokyo.demand()["worker"] > city.demand()["worker"] > mountain.demand()["worker"]
     assert tokyo.build("loyly", 0, 14, "up") is None   # 東京は狭いので、はみ出す
     tokyo.funds = 10_000_000_000
-    assert tokyo.find_space("loyly") is not None and tokyo.find_space("loyly", w=5)[0] + 5 <= tokyo.width
+    while tokyo.find_space("loyly", w=5) is None:   # 開業時は狭いので、増築してから
+        assert tokyo.extend()
+    assert tokyo.find_space("loyly", w=5)[0] + 5 <= tokyo.width <= wide["tokyo"]
 
 
 def test_stages_unlock_in_order_after_an_award():
@@ -729,13 +746,16 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "js", None)
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
-    assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None}
+    assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
+                                  "achievements": [], "review": []}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
-    device.save_meta({"best_rank": 12, "cleared": ["tokyo", "nowhere"], "bgm": False, "se": True})
+    device.save_meta({"best_rank": 12, "cleared": ["tokyo", "nowhere"], "bgm": False, "se": True,
+                      "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
-    assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None}
+    assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"]}
     device.clear_save()
     assert device.load() is None and device.load_meta()["best_rank"] == 12
     (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
@@ -1261,7 +1281,7 @@ def test_money_is_in_real_yen():
     attendants = 0.5 * 4 * 1_300 * 12 * 30                     # 4 部屋の係
     assert costs["wages"] == front + attendants
     cells = sum(r["w"] * r["d"] for r in g.rooms)             # 家賃は借りている広さに比例
-    base = loc.STAGES["tokyo"]["rent"] * g.width // loc.STAGES["tokyo"]["width"]  # 基本は建物の幅に比例
+    base = round(loc.STAGES["tokyo"]["rent"] * g.width / loc.STAGES["tokyo"]["width"] / 1000) * 1000  # 基本は建物の幅に比例
     assert costs["rent"] == base + loc.STAGES["tokyo"]["rent_cell"] * cells
     assert 100_000 < costs["electric"] < 1_000_000
     run(g, MONTH)
@@ -1363,14 +1383,15 @@ def test_mountain_yard_is_outdoor_with_tent_sauna():
 
 def test_building_starts_small_and_extends_to_the_right():
     g = G(1, "tokyo")
-    assert g.width == const.START_WIDTH and max(r["x"] + r["w"] for r in g.rooms) <= g.width
+    start = loc.STAGES["tokyo"]["start"]
+    assert g.width == start and max(r["x"] + r["w"] for r in g.rooms) <= g.width
     rent0 = g.rent
     cost = g.extend_cost()
     assert cost == loc.STAGES["tokyo"]["extend"] * const.EXTEND_STEP
     g.funds = cost - 1
     assert not g.extend()                       # お金が足りない
     g.funds = 10_000_000_000
-    assert g.extend() and g.width == const.START_WIDTH + const.EXTEND_STEP
+    assert g.extend() and g.width == start + const.EXTEND_STEP
     assert g.rent > rent0                       # 建物が広いほど家賃の基本が上がる
     while g.extend():
         pass
@@ -1390,7 +1411,7 @@ def test_pack_stages_need_a_purchase(monkeypatch):
     assert loc.lock_reason("onsen", [], owned={"onsen"}) is None
     assert loc.lock_reason("city", [], owned={"onsen"}) == "clear"   # 本編の順番はそのまま
     assert loc.lock_reason("mountain", ["city"]) is None
-    assert Game(1, "onsen").width == const.START_WIDTH               # 追加ステージでも遊べる
+    assert Game(1, "onsen").width == loc.STAGES["mountain"]["start"]  # 追加ステージでも遊べる
 
 
 def test_store_window_is_empty_without_a_plugin():
@@ -1792,7 +1813,7 @@ def test_old_saves_get_fixed_depth_rooms():
 def test_build_ghost_snaps_and_fits_the_gap():
     from view.panel import Panel
     from view.layout import Layout
-    g = G(1, "tokyo")
+    g = G(1)
     g.funds = 10 ** 9
     panel = Panel(g, Layout(512), None, lambda *a: None)
     panel.open_empty(0, 6, "up")
@@ -1805,6 +1826,10 @@ def test_build_ghost_snaps_and_fits_the_gap():
     assert p["side"] == "down" and g.can_place("shop", 0, p["x"], "down", p["w"], p["d"])
     panel._fit()                                     # 空き（6〜11 列）いっぱいに広げる
     assert (p["x"], p["w"]) == (6, 6)
+    g.add_decor("lantern", 0, 9, "up")               # 飾りのとなりに建てても、枠が飾りに重ならない
+    panel.open_empty(0, 10, "up")
+    assert panel._start_place("shop") and panel._can(panel.place)
+    assert panel.place["x"] == 10 and panel._free_run(panel.place) == (10, 12)
 
 
 # --- 見た目のこだわり（テーマ・外観・飾り）-------------------------------------
@@ -1826,7 +1851,7 @@ def test_theme_and_facade_cost_and_add_place_points():
 
 
 def test_decor_fills_one_column_and_blocks_building():
-    g = G(1, "tokyo")
+    g = G(1)
     g.funds = 10 ** 9
     assert g.can_place("shop", 0, 9, "up", 2, const.ROOM_D)
     assert g.add_decor("lantern", 0, 9, "up")
@@ -1857,3 +1882,161 @@ def test_debt_warns_before_bankruptcy():
     assert ("debt", 0, 0, const.DEBT_MONTHS_LIMIT - 2) in g.events and not g.bankrupt   # あと 1 か月
     run(g, MONTH)
     assert g.bankrupt
+
+
+# --- 珍客とハプニング ---------------------------------------------------------
+def test_incidents_fire_wait_for_a_choice_and_apply_effects(monkeypatch):
+    from sim import incidents
+    import text_ja as t
+    assert set(t.INCIDENTS) == set(incidents.INCIDENTS)
+    for key, spec in incidents.INCIDENTS.items():   # 結果の一言がそろっている
+        for i, option in enumerate(spec["options"]):
+            assert "ab"[i] in t.INCIDENTS[key][4]
+            if "luck" in option:
+                assert "ab"[i] + "_lucky" in t.INCIDENTS[key][4]
+    monkeypatch.setattr(incidents, "CHANCE", 1.0)
+    g = G(1)
+    seen = []
+    for _ in range(MONTH * (incidents.FIRST_MONTH + 1)):
+        g.step()
+        seen += [e for e in g.events if e[0] == "incident"]
+    key = g.incident
+    assert key in incidents.eligible(g) and seen == [("incident", 0, 0, key)]
+    run(g, MONTH)
+    assert g.incident == key                         # 選ぶまで次は起きない
+    g.incident = "big_stove"
+    funds = g.funds
+    assert g.resolve_incident(0) == "a" and g.funds == funds - 1_500_000
+    assert g.incident is None and g.incident_wait == incidents.WAIT and g.incident_log[-1] == ["big_stove", "a"]
+    g.incident = "viral"
+    assert g.resolve_incident(1) == "b" and g.boost["name"] == "viral" and g.boost["arrival"] == 1.7
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.incident_log == g.incident_log and back.boost["name"] == "viral"
+
+
+def test_judges_speak_in_their_own_voice():
+    import text_ja as t
+    from sim import judging
+    assert set(t.JUDGE_VOICE) == set(judging.JUDGE_KEYS)
+    for judge in judging.JUDGE_KEYS:
+        words = {t.judge_words(judge, kind, "cold") for kind in ("high", "low", "none", "mid", "absent")}
+        assert len(words) == 5 and all(words)
+    assert t.judge_words("hot", "high", "cold") != t.judge_words("yu", "high", "cold")
+
+
+def test_every_text_can_be_drawn_with_the_font():
+    """画面に出す文に、フォントにない字がない（あると空白になる）。"""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent / "sauna_inc"
+    known = {int(line.split()[1]) for line in (root / "assets" / "umplus_j12r.bdf").read_text("latin-1").splitlines()
+             if line.startswith("ENCODING ")}
+    source = "\n".join(line.split("#")[0] for line in (root / "text_ja.py").read_text("utf-8").splitlines())
+    missing = {ch for s in re.findall(r'"([^"\n]*)"', source) for ch in s if ord(ch) > 127 and ord(ch) not in known}
+    assert not missing, missing
+
+
+def test_shop_title_follows_play_style():
+    from sim import titles
+    import text_ja as t
+    assert set(t.TITLES) == set(titles.KEYS)
+    g = G(1)
+    assert titles.title(g) == "newcomer"
+    g.funds = 10 ** 9
+    sid = _room_of(g, "sauna")
+    g.set_style(sid, "sound", "tv")
+    assert titles.title(g) == "tv_room"
+    wid = _room_of(g, "water")
+    assert g.set_style(wid, "depth", "deep") and g.set_style(wid, "source", "well")
+    assert titles.title(g) == "cold_demon"
+    g.shark, g.month = 1_000_000, 13
+    assert titles.title(g) == "survivor"
+    g.judgments.append({"selected": True})
+    assert titles.title(g) == "legend"
+
+
+def test_year_report_is_kept_with_the_judging():
+    g = rich(2)
+    run(g, MONTH * 8)                        # 4 月に開業 → 11 月に発表
+    assert g.judgments and "report" in g.judgments[-1]
+    r = g.judgments[-1]["report"]
+    assert r["guests"] > 0 and r["sales"] > 0 and r["top_room"] in ("sauna", "water", "rest")
+    assert r["title"] == "newcomer" and r["master"] is None
+    assert g.year_stats["months"] <= 1 and g.year_stats["guests"] < r["guests"]   # 次の年度を数え直している
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.judgments[-1]["report"] == r and back.year_stats == g.year_stats
+
+
+def test_funny_quotes_are_rare_and_kept(monkeypatch):
+    from sim import quotes
+    import text_ja as t
+    assert set(t.QUOTES) == set(quotes.KEYS)
+    assert quotes.pick(G(1), 3, __import__("random").Random(1)) is None        # ★3 は迷言にならない
+    monkeypatch.setattr(quotes, "CHANCE", 1.0)
+    g = G(3)
+    run(g, MONTH * 3)
+    assert 0 < len(g.quotes) <= quotes.KEEP
+    assert all(k in quotes.KEYS for k, _ in g.quotes)
+    kinds = set(g.kinds)
+    needs = {k: n for k, n, _ in quotes.QUOTES}
+    assert all(not needs[k] or kinds & set(needs[k]) for k, _ in g.quotes)   # ない設備の迷言は出ない
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.quotes == g.quotes
+
+
+def test_achievements_and_challenges():
+    from sim import achievements
+    import text_ja as t
+    assert set(t.ACHIEVEMENTS) == set(achievements.KEYS)
+    g = G(1)
+    assert achievements.check(g) == set()
+    g.judgments.append({"hats": 1, "rank": 80, "report": {"max_price": 1400}})
+    assert achievements.check(g) == {"first_hat", "top100"}             # しばりは、発表のときだけたしかめる
+    done = achievements.check(g, judged=True)
+    assert {"tiny", "cheap"} <= done and "no_water" not in done and "shark_hat" not in done
+    g.judgments[-1]["report"]["max_price"] = 1600                       # 年度のどこかで高くしていたら、だめ
+    assert "cheap" not in achievements.check(g, judged=True)
+    g.demolish(WATER)
+    assert "no_water" in achievements.check(g, judged=True)
+    g.funds = 0
+    while g.borrow():
+        pass
+    assert g.ever_loan and g.borrow_shark() and "shark_hat" in achievements.check(g, judged=True)
+    g.ending = "local"
+    assert "ending" in achievements.check(g) and "no_loan" not in achievements.check(g, judged=True)
+    g.judgments.clear()
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.ever_loan
+
+
+# --- ストアに出す文（store/）---------------------------------------------------
+def test_store_metadata_fits_app_store_limits():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parent.parent / "tools" / "asc_metadata.py"
+    spec = importlib.util.spec_from_file_location("asc_metadata", path)
+    meta = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(meta)
+    errors, todos = meta.check()
+    assert errors == []                                   # 文字数の上限・URL の形（TODO は公開の前に埋める）
+    texts = meta.load_locale("ja")
+    assert texts["name"] and texts["description"] and texts["keywords"]
+    assert meta.load_app()["bundle_id"] == "tadaken3.saunainc"
+    assert meta.is_todo("TODO（あとで）") and not meta.is_todo("https://example.com")
+
+
+def test_rating_ask_moments():
+    """App Store の評価のお願い: 初めてのハットと、2 年目からの黒字の年に、それぞれ 1 度だけ。"""
+    from sim import rating_ask
+    good = {"profit": 100}
+    assert rating_ask.moment({"year": 1, "hats": 0, "report": good}, []) is None      # 1 年目でハットなし
+    assert rating_ask.moment({"year": 1, "hats": 1, "report": good}, []) == "hat"
+    assert rating_ask.moment({"year": 1, "hats": 1, "report": good}, ["hat"]) is None  # もうお願いした
+    assert rating_ask.moment({"year": 2, "hats": 0, "report": {"profit": -5}}, []) is None  # 赤字の年には出さない
+    assert rating_ask.moment({"year": 2, "hats": 0, "report": good}, []) == "year"
+    assert rating_ask.moment({"year": 3, "hats": 2, "report": good}, ["hat", "year"]) is None
+    g = G(1)  # 本物の発表の結果でも読める
+    while not g.judgments:
+        g.step()
+    assert rating_ask.moment(g.judgments[-1], ["hat", "year"]) is None
+    assert rating_ask.moment(g.judgments[-1], []) in (None, "hat")

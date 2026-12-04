@@ -11,6 +11,7 @@ ROOM_KEYS = ("id", "kind", "floor", "x", "y", "w", "d", "level", "stove", "temp"
 def entry(game, closed=False):
     """いまのお店の記録。closed: 閉店した（破産・はじめから）。"""
     from view.iso import store_name  # 名前の組み立ては画面側（text_ja）にある
+    from sim import titles
     judged = [r for r in game.judgments if "rank" in r]
     return {
         "id": game.store_id,
@@ -33,6 +34,7 @@ def entry(game, closed=False):
         "lot_width": game.lot_width,
         "has_2f": game.has_2f,
         "depth3": 1,
+        "title": titles.title(game),
         "look": {"theme": game.theme, "facade": game.facade, "decor": [dict(d) for d in game.decor]},
     }
 

@@ -34,6 +34,7 @@ class Manage:
         self.armed = None  # 2 タップで確定するボタン（研修・解雇）のうち、1 回押されたもの
         self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
         self.share_requested = False  # 「お店をシェア」が押された（MainView が見て、閉じてから画像を作る）
+        self.show_achievements = False  # 「実績」が押された（app が見て、実績の画面を出す）
         self.show_licenses = False    # 「ライセンス」が押された（app が見て、ライセンスの画面を出す）
         self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
         self.sound_changed = False
@@ -53,7 +54,8 @@ class Manage:
         x = self.lay.ox
         return {"bgm": (x + 150, TOP + 2, 60, 18), "se": (x + 150, TOP + 24, 60, 18),
                 "share": (x + 58, TOP + 46, 140, 20), "title": (x + 58, TOP + 70, 140, 20),
-                "licenses": (x + 202, TOP + 70, 52, 20), "tutorial": (x + 202, TOP + 46, 52, 20)}
+                "licenses": (x + 202, TOP + 70, 52, 20), "tutorial": (x + 202, TOP + 46, 52, 20),
+                "achievements": (x + 2, TOP + 46, 52, 20)}
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
@@ -231,6 +233,8 @@ class Manage:
             self.to_title = True
         elif hit(b["licenses"], px, py):
             self.show_licenses = True
+        elif hit(b["achievements"], px, py):
+            self.show_achievements = True
         elif hit(b["tutorial"], px, py):
             self.replay_tutorial = True
 
@@ -333,6 +337,7 @@ class Manage:
         self._button(b["share"], t.BTN_SHARE)
         self._button(b["title"], t.BTN_TO_TITLE)
         self._button(b["licenses"], t.LICENSES_BUTTON)
+        self._button(b["achievements"], t.BTN_ACHIEVEMENTS)
         self._button(b["tutorial"], t.TUTORIAL_BUTTON)
         self._text(ox + 6, TOP + 94, t.OTHER_NOTE, c.GRAY)
 

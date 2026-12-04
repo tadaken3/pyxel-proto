@@ -4,6 +4,7 @@
 HUD・操作バー・パネルなどの部品は 256×144 の座標で書き、gfx（ui）が 2 倍にして描く。
 """
 
+import math
 import pyxel
 
 import audio
@@ -32,11 +33,24 @@ GOAL_SWITCH_FRAMES = 90  # 操作バーで「業態と順位」と「いまの�
 
 
 
+def _wrap(text, font, width):
+    """幅に収まるように、字の単位で折り返す。"""
+    lines, line = [], ""
+    for ch in text:
+        if font.text_width(line + ch) > width:
+            lines.append(line)
+            line = ""
+        line += ch
+    return lines + [line] if line else lines
+
+
 def _draw_popup(sx, sy, text, col, font):
     tw = font.text_width(text)
     pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
     pyxel.text(sx - tw // 2, sy + 1, text, col, font)
 
+FIT_OVER = 1.15       # はじめの拡大: 建物が見せる範囲から、たてにこれだけはみ出してよい（主役の店を大きく見せる）
+PINCH_JUMP = 1.35     # ピンチの開き具合が 1 コマでこれ以上変わったら、指の取りちがえとみなす
 QUEUE_SHOWN = 2       # 行列で描く人数（残りは「待ち n」の札）
 CROWD_CELL = 12       # 廊下でこの幅（平面図の px）に描く人数をしぼる
 PAY_MERGE_FRAMES = 45  # 倍速のとき、金額の札をまとめる間隔
@@ -50,6 +64,10 @@ class MainView:
         self.lay = Layout(screen_w // c.UI_SCALE)
         self.screen_w = screen_w
         self.share_pending = False    # 次に描くときに、シェアの画像を作る
+        self.sparkles = []            # ととのった人のきらめき [平面図 x, y, 高さ, 残りフレーム, 階]
+        self.confetti = []            # 紙ふぶき [x, y, vx, vy, 色, 残りフレーム]（実際の px）
+        self.full_month = -1          # 「満員御礼」を出した月（月に 1 回）
+        self.photo = None             # 撮影モード {"banner": 帯を入れるか, "guests": 客を写すか, "shoot": 撮る}
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
@@ -58,6 +76,7 @@ class MainView:
         import device
         self.zoom_buttons = not device.is_touch()  # ［＋］［－］は PC だけ（指で触る端末はピンチ）
         self.zoom_free = None         # ピンチで決めた拡大（段階の間の値）。None なら段階どおり
+        self.pinch_last = None        # 前のコマのピンチ (何回目か, 開き具合, 指の真ん中 x, y)。急な飛びを見つける
         self.pinching = None          # ピンチ中: (何回目か, 始めの拡大, 始めに指の真ん中にあったお店の絵の点)
         self.drag_mode = "pan"        # なぞっているもの: pan（絵）/ strip（建てる一覧）/ ghost（建てる枠）
         self.drag_ghost = None
@@ -87,7 +106,7 @@ class MainView:
     def speed(self):
         """1 フレームに進めるティック数。パネルや知らせを開いている間は止まる。"""
         if (self.panel.is_open or self.manage.is_open or self.overlay or self.scorecard.is_open
-                or self.ads.is_open):
+                or self.ads.is_open or self.photo):
             return 0
         if self.tutorial is not None and self.tutorial.pausing:  # 研修の説明を読んでいるあいだ
             return 0
@@ -102,6 +121,26 @@ class MainView:
         hx, hy = px, py
         px, py = px // c.UI_SCALE, py // c.UI_SCALE  # 部品の座標
         self._sync_panel_side()
+        if self.photo:  # 撮影モード: 下のボタンだけ受ける
+            b = self._photo_buttons()
+            if hit(b["back"], px, py):
+                self.photo = None
+            elif hit(b["banner"], px, py):
+                self.photo["banner"] = not self.photo["banner"]
+            elif hit(b["guests"], px, py):
+                self.photo["guests"] = not self.photo["guests"]
+            elif hit(b["shoot"], px, py):
+                self.photo["shoot"] = True
+            return None
+        if self.overlay == "incident" and "result" not in self.overlay_data:  # 対応を 2 つから選ぶ
+            for i, rect in enumerate(self._incident_buttons()):
+                if hit(rect, px, py):
+                    self.overlay_data["result"] = self.game.resolve_incident(i)
+                    audio.play("ok")
+            return None
+        if self.overlay == "report" and hit(self._report_share_button(), px, py):
+            self._share_report()
+            return None
         if self.overlay:
             if hit(self._overlay_button(), px, py):
                 kind = self.overlay
@@ -114,6 +153,13 @@ class MainView:
         if self.tutorial is not None and self.tutorial.tap(self, px, py):
             return None
         if self.scorecard.tap(px, py) or self.ads.tap(px, py):
+            if self.scorecard.share_quote:  # 迷言のシェア: いまの画面（迷言の一覧）を画像にする
+                import device
+                key, stars = self.scorecard.share_quote
+                self.scorecard.share_quote = None
+                text = t.QUOTE_SHARE_TEXT.format(name=isov.store_name(self.game), quote=t.QUOTES[key], stars=stars)
+                outcome = device.share(sharev.capture_png(), text)
+                self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(outcome, t.MSG_SHARE_FAILED))
             return None
         if py < c.HUD_H and not self.manage.is_open:  # 上の帯（資金・客・★）: 店の評価
             self._close_panels()
@@ -128,7 +174,8 @@ class MainView:
             if self.manage.share_requested:  # 経営メニューを閉じて、お店の絵でシェアの画像を作る
                 self.manage.share_requested = False
                 self.manage.close()
-                self.share_pending = True
+                self._close_panels()
+                self.photo = {"banner": True, "guests": True, "shoot": False}  # 撮影モードへ
             return result
         if self.panel.tap(px, py):
             return None
@@ -268,6 +315,7 @@ class MainView:
                 floor = 1 if any(cu.floor == 1 and abs(cu.x - x) < 1 and abs(cu.y - y) < 1
                                  for cu in self.game.customers) else 0
                 self.popups.append([x - 20, y - 12, t.POP_TOTONOU, c.WHITE, 60, floor])
+                self._sparkle(x + 4, y + 4, floor)
             elif kind == "business":
                 self.flash(t.MSG_BUSINESS.format(name=t.BUSINESS[amount]), 90)
             elif kind == "quit":
@@ -278,6 +326,12 @@ class MainView:
                 self.flash(fmt.format(name=name, n=amount), 150)
             elif kind == "debt":
                 self._show_overlay("debt", amount)
+            elif kind == "incident":
+                self._show_overlay("incident", {"key": amount})
+            elif kind == "event" and amount == "aufguss":  # 熱波師イベントの開幕
+                self.celebrate(50)
+            elif kind == "quote":
+                self.flash(t.MSG_QUOTE.format(quote=t.QUOTES[amount]), 180)
             elif kind == "cash_low":
                 self.flash(t.MSG_CASH_LOW.format(cost=t.yen(amount)), 180)
             elif kind == "low_morale":
@@ -309,11 +363,17 @@ class MainView:
                 self._show_overlay("win")
             elif kind == "judging":
                 result = self.game.judgments[amount]
+                if result.get("selected"):  # 11 施設に選ばれた: 大きな紙ふぶき
+                    self.celebrate(160)
+                elif result["hats"] or result["awards"]:
+                    self.celebrate(40 + 40 * result["hats"])
                 self._show_overlay("ceremony", result)
                 if result.get("panel"):  # 審査員の協議
                     self._show_overlay("panel", result)
                 if result.get("rivals"):  # 発表のあとに、ライバルとの比べ合い
                     self._show_overlay("rivals", result)
+                if result.get("report"):  # さいごに、年間レポート（シェアできる）
+                    self._show_overlay("report", result)
             elif kind == "rival":
                 from sim import rivals
                 spec = rivals.roster(self.game.location)[x]
@@ -359,6 +419,8 @@ class MainView:
             self.manage.draw(self.message if showing else None)
             self._draw_tutorial()
             return
+        if self.photo:
+            return self._draw_photo()
         if self.share_pending:
             self.share_pending = False
             self._share()
@@ -370,6 +432,7 @@ class MainView:
         isov.steam(self.iso, self.game, self.floor)
         self._draw_guests()
         isov.scenery(self.iso, self.game, self.floor)
+        self._draw_sparkles()
         self._draw_broken()
         self._draw_popups()
         if self.selected is not None and self.panel.room_id == self.selected:
@@ -402,6 +465,9 @@ class MainView:
             self._draw_overlay()
         else:
             self._draw_tutorial()
+        if not self.overlay and not self.menu_open():
+            self._check_full_house()
+        self._draw_confetti()
 
     def _draw_tutorial(self):
         if self.tutorial is not None and not self.overlay:
@@ -425,7 +491,7 @@ class MainView:
         """建物が見せる範囲に収まる、いちばん大きな拡大の段階。"""
         left, top, right, bottom = self._bounds(c.VIEW_COLS)  # 広い建物は、左から VIEW_COLS 列が収まる大きさ。残りは指でなぞって見る
         _, _, w, h = self._view_area()
-        fit = min(w / (right - left), h / (bottom - top))
+        fit = min(w / (right - left), h / (bottom - top)) * FIT_OVER  # 少しはみ出してよい（奥の壁の上と、手前の角）
         return max(i for i, z in enumerate(c.ZOOMS) if z <= max(1.0, fit))
 
     @property
@@ -437,8 +503,14 @@ class MainView:
     def pinch(self, pid, scale, nx, ny):
         """2 本指で広げる・つまむ。指の真ん中にあった点が、指の真ん中にあり続けるように拡大する。"""
         mx, my = nx * self.screen_w, ny * c.SCREEN_H
-        if self.pinching is None or self.pinching[0] != pid:
-            self.pinching = (pid, self.zoom, self.to_world(mx, my))
+        last = self.pinch_last
+        jumped = last is not None and last[0] == pid and (
+            not 1 / PINCH_JUMP <= scale / max(last[1], 1e-6) <= PINCH_JUMP
+            or abs(mx - last[2]) > self.screen_w * 0.25 or abs(my - last[3]) > c.SCREEN_H * 0.25)
+        self.pinch_last = (pid, scale, mx, my)
+        if self.pinching is None or self.pinching[0] != pid or jumped:
+            # 新しいピンチ。または 1 コマで急に飛んだ（指の取りちがえ）: いまの見え方を起点にやり直す。画面は飛ばない
+            self.pinching = (pid, self.zoom / max(scale, 1e-6), self.to_world(mx, my))
         _, z0, (wx, wy) = self.pinching
         z = max(c.ZOOMS[0], min(c.ZOOMS[-1], z0 * scale))
         self.zoom_free = z
@@ -448,6 +520,7 @@ class MainView:
 
     def pinch_end(self):
         """指をはなした: いちばん近い段階を「いまの段階」にする（［＋］［－］がそこから動く）。"""
+        self.pinch_last = None
         if self.pinching is None:
             return
         self.pinching = None
@@ -605,6 +678,97 @@ class MainView:
     def start_tutorial(self, index=0):
         self.tutorial = tutorialv.Tutorial(self, index)
 
+    def _sparkle(self, px, py, floor):
+        """ととのった瞬間: その人のまわりに、きらめきが立ちのぼる（お店の絵の座標）。"""
+        import random
+        rng = random.Random(ui.frame_count + int(px))
+        for _ in range(10):
+            self.sparkles.append([px + rng.uniform(-8, 8), py + rng.uniform(-6, 6), rng.uniform(8, 22),
+                                  rng.randrange(30, 55), floor])
+        self.sparkles = self.sparkles[-120:]
+
+    def _draw_sparkles(self):
+        for s in self.sparkles:
+            s[2] += 0.5   # 上へ
+            s[3] -= 1
+            if s[4] != self.floor:
+                continue
+            sx, sy = self.iso.plan(s[0], s[1], s[2])
+            col = isov.C["gold" if s[3] % 6 < 3 else "towel0"]
+            pyxel.pset(sx, sy, col)
+            if s[3] % 8 < 4:  # 十字にまたたく
+                pyxel.pset(sx - 1, sy, col)
+                pyxel.pset(sx + 1, sy, col)
+                pyxel.pset(sx, sy - 1, col)
+                pyxel.pset(sx, sy + 1, col)
+        self.sparkles = [s for s in self.sparkles if s[3] > 0]
+
+    def celebrate(self, n=60):
+        """紙ふぶきを降らせる（受賞・実績・イベント・満員御礼）。"""
+        import random
+        rng = random.Random(ui.frame_count)
+        cols = ("gold", "pink", "lime", "water2", "text", "fire1")
+        for _ in range(n):
+            self.confetti.append([rng.uniform(0, self.screen_w), rng.uniform(-60, 0), rng.uniform(-0.6, 0.6),
+                                  rng.uniform(1.2, 2.6), isov.C[rng.choice(cols)], rng.randrange(90, 150)])
+        self.confetti = self.confetti[-240:]
+
+    def _draw_confetti(self):
+        f = ui.frame_count
+        for p in self.confetti:
+            p[0] += p[2] + math.sin((f + p[5]) / 7) * 0.8
+            p[1] += p[3]
+            p[5] -= 1
+            w = 3 if (f + p[5]) // 4 % 2 else 2  # ひらひら
+            pyxel.rect(p[0], p[1], w, 5 - w, p[4])
+        self.confetti = [p for p in self.confetti if p[5] > 0 and p[1] < c.SCREEN_H]
+
+    def _check_full_house(self):
+        """席の 8 割が埋まったら「満員御礼」（月に 1 回）。"""
+        g = self.game
+        if g.month == self.full_month or g.month < 1:
+            return
+        seats = sum(f.capacity for f in g.world.facilities if f.group not in ("reception", "locker", "wash"))
+        used = sum(f.used for f in g.world.facilities if f.group not in ("reception", "locker", "wash"))
+        if seats >= 8 and used >= seats * 0.8:  # 入れかわりがあるので、8 割で「満員」
+            self.full_month = g.month
+            self.flash(t.MSG_FULL_HOUSE, 150)
+            self.celebrate(50)
+
+    def _photo_buttons(self):
+        ox, y = self.lay.ox, 1  # 上のはし（下にはシェアの帯が出るので）
+        return {"back": (ox + 2, y, 40, c.BAR_H), "banner": (ox + 46, y, 44, c.BAR_H),
+                "guests": (ox + 92, y, 44, c.BAR_H), "shoot": (ox + c.CORE_W - 62, y, 60, c.BAR_H)}
+
+    def _draw_photo(self):
+        """撮影モード: 上の帯・操作バー・札を消して、お店だけを写す。指で動かし、2 本指で拡大して構図を決める。"""
+        import device
+        g, p = self.game, self.photo
+        self._draw_scene()
+        isov.LABELS = []
+        isov.steam(self.iso, g, self.floor)
+        if p["guests"]:
+            self._draw_guests()
+        isov.scenery(self.iso, g, self.floor)
+        isov.LABELS = None  # 行列の札などは写さない
+        self._present_world()
+        for fn, x, y, args in self.scene_labels:  # 看板と温度の札は写す
+            sx, sy = self.to_screen(x, y)
+            fn(round(sx), round(sy), *args)
+        name = isov.store_name(g)
+        if p["banner"]:
+            sharev.draw_banner(g, name, self.font, self.screen_w)
+        if p["shoot"]:  # ボタンを描く前の絵を画像にする
+            p["shoot"] = False
+            outcome = device.share(sharev.capture_png(), sharev.share_text(g, name))
+            self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(outcome, t.MSG_SHARE_FAILED))
+        b = self._photo_buttons()
+        self._button(b["back"], t.PHOTO_BACK)
+        self._button(b["banner"], t.PHOTO_BANNER[0 if p["banner"] else 1])
+        self._button(b["guests"], t.PHOTO_GUESTS[0 if p["guests"] else 1])
+        self._button(b["shoot"], t.PHOTO_SHOOT, "primary")
+        self._draw_toast()
+
     def _share(self):
         """お店の絵（客も）に店名と成績の帯をのせて画像にし、文といっしょにシェアする。描き直しはこのあと。"""
         import device
@@ -612,8 +776,14 @@ class MainView:
         self._draw_scene()
         isov.steam(self.iso, g, self.floor)
         self._draw_guests()
-        for fn, x, y, args in self.scene_labels:  # シェアの絵は拡大しないので、そのままの位置に
-            fn(round(x), round(y), *args)
+        isov.scenery(self.iso, g, self.floor)
+        keep = (self.zoom_free, self.center)
+        self.zoom_free, self.center = 1.0, None  # シェアの絵は等倍・建物を真ん中に。背景も敷く
+        self._present_world()
+        for fn, x, y, args in self.scene_labels:
+            sx, sy = self.to_screen(x, y)
+            fn(round(sx), round(sy), *args)
+        self.zoom_free, self.center = keep
         name = isov.store_name(g)
         sharev.draw_banner(g, name, self.font, self.screen_w)
         result = device.share(sharev.capture_png(), sharev.share_text(g, name))
@@ -704,7 +874,8 @@ class MainView:
             sx, sy = iso.plan(*isov.feet(cu), z)
             nxt = cu.path[0] if cu.path else None
             face = -1 if nxt and isinstance(nxt[0], (int, float)) and nxt[0] < cu.x else 1
-            isov.person(sx, sy, cu.look, pose, hat, face, clothed=not getattr(cu, "changed", True))
+            isov.person(sx, sy, cu.look, pose, hat, face, clothed=not getattr(cu, "changed", True),
+                        kind=cu.ctype, mood=isov.customer_mood(cu))
 
     def _pick_customer(self, hx, hy):
         """廊下を歩いている客のうち、タップに近い人をえらぶ。施設の中の客は区画のタップを優先。"""
@@ -911,8 +1082,78 @@ class MainView:
         self._text(x, y, self.message, c.PINK)
 
     # --- 画面全体に重ねる知らせ（1 位 / 倒産 / ムシュランの発表 / エンディング）------
+    def _report_share_button(self):
+        x, y, w, h = self._overlay_rect()
+        return x + 10, y + h - 22, 70, 18
+
+    def _report_rows(self, result):
+        """年間レポートの行 [(見出し, 値)]。"""
+        r = result["report"]
+        master = t.REPORT_NO_MASTER
+        if r.get("master"):
+            name = r["master"][1] or t.MASTER_NAMES[r["master"][0] % len(t.MASTER_NAMES)]
+            master = t.REPORT_MASTER.format(name=name, n=r["fans"])
+        rank = t.REPORT_RANK.format(total=result["total"], rank=f"{result['rank']:,}") if "rank" in result else f"{result['total']}点"
+        values = {"guests": r["guests"], "totonou": r["totonou"], "sales": t.yen(r["sales"]), "profit": t.yen(r["profit"]),
+                  "top_room": t.FACILITIES[r["top_room"]][0] if r.get("top_room") in t.FACILITIES else "-",
+                  "master": master, "incidents": r["incidents"], "rank": rank}
+        return [(t.REPORT_ROWS[k][0], t.REPORT_ROWS[k][1].format(v=values[k])) for k in t.REPORT_ROWS]
+
+    def _draw_report(self, x, y, w, h, result):
+        g, r = self.game, result["report"]
+        title = t.REPORT_TITLE.format(name=isov.store_name(g), year=result["year"])
+        uikit.logo((x + 8) * c.UI_SCALE, (y + 5) * c.UI_SCALE, 28, g.brand)
+        self._text(x + 26, y + 6, title, c.YELLOW)
+        badge = t.SHARE_TITLE.format(title=t.TITLES.get(r.get("title"), t.TITLES["newcomer"])[0])
+        self._text(x + w - 8 - self.font.text_width(badge), y + 6, badge, c.LIME)
+        ui.line(x + 6, y + 20, x + w - 7, y + 20, c.DBLUE)
+        rows = self._report_rows(result)
+        col_w = (w - 20) // 2
+        for i, (label, value) in enumerate(rows):
+            cx, cy = x + 8 + (i % 2) * (col_w + 4), y + 24 + (i // 2) * 18
+            self._text(cx, cy, label, c.GRAY)
+            self._text(cx + col_w - self.font.text_width(value), cy + 7, value,
+                       c.PINK if label == t.REPORT_ROWS["profit"][0] and r["profit"] < 0 else c.WHITE)
+            ui.line(cx, cy + 17, cx + col_w, cy + 17, c.NAVY)
+        uikit.button(self._report_share_button(), t.REPORT_SHARE, self.font.font, "normal")
+
+    def _share_report(self):
+        """年間レポートを画像にしてシェアする（いま出ているレポートの画面をそのまま）。"""
+        import device
+        result, g = self.overlay_data, self.game
+        r = result["report"]
+        rank = t.REPORT_RANK.format(total=result["total"], rank=f"{result['rank']:,}") if "rank" in result else f"{result['total']}点"
+        text = t.REPORT_SHARE_TEXT.format(year=result["year"], name=isov.store_name(g), guests=r["guests"], rank=rank,
+                                         title=t.TITLES.get(r.get("title"), t.TITLES["newcomer"])[0])
+        outcome = device.share(sharev.capture_png(), text)
+        self.flash({"shared": t.MSG_SHARED, "saved": t.MSG_SHARE_SAVED}.get(outcome, t.MSG_SHARE_FAILED))
+
+    def _incident_buttons(self):
+        x, y, w, h = self._overlay_rect()
+        return (x + 10, y + h - 26, (w - 26) // 2, 20), (x + 16 + (w - 26) // 2, y + h - 26, (w - 26) // 2, 20)
+
+    def _draw_incident(self, x, y, w, h, data):
+        from sim import incidents
+        key = data["key"]
+        title, line1, line2, options, results = t.INCIDENTS[key]
+        kind = incidents.INCIDENTS[key]["kind"]
+        self._text(x + 10, y + 6, t.INCIDENT_KIND[kind], c.PINK if kind == "trouble" else c.LBLUE)
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 20, title, c.YELLOW)
+        if "result" in data:
+            text = results.get(data["result"]) or results.get(data["result"][0], "")
+            for i, line in enumerate(_wrap(text, self.font, w - 20)):
+                self._text(x + 10, y + 40 + i * 12, line, c.WHITE)
+            return t.INCIDENT_NEXT
+        self._text(x + (w - self.font.text_width(line1)) // 2, y + 38, line1, c.WHITE)
+        self._text(x + (w - self.font.text_width(line2)) // 2, y + 50, line2, c.WHITE)
+        for rect, label in zip(self._incident_buttons(), options):
+            uikit.button(rect, label, self.font.font, "normal")
+        return None
+
     def _overlay_rect(self):
-        if self.overlay in ("ceremony", "rivals", "panel"):
+        if self.overlay == "incident":
+            return self.lay.ox + 18, 24, 220, 100
+        if self.overlay in ("ceremony", "rivals", "panel", "report"):
             return self.lay.ox + 8, 12, 240, 120
         if self.overlay == "ending":
             return self.lay.ox + 12, 30, 232, 84
@@ -920,20 +1161,26 @@ class MainView:
 
     def _overlay_button(self):
         x, y, w, h = self._overlay_rect()
-        if self.overlay in ("rivals", "panel", "ceremony"):
+        if self.overlay in ("rivals", "panel", "ceremony", "report"):
             return x + w - 106, y + h - 22, 96, 18
         return x + (w - 100) // 2, y + h - 24, 100, 18
 
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report")
         uikit.panel((x, y, w, h), border="gold" if good else "red")
         label = t.WIN_CONTINUE
-        if self.overlay == "ceremony":
+        if self.overlay == "incident":
+            label = self._draw_incident(x, y, w, h, self.overlay_data)
+            if label is None:  # まだ選んでいない: ボタンは 2 つの対応
+                return
+        elif self.overlay == "ceremony":
             self._draw_ceremony(x, y, w, h, self.overlay_data)
         elif self.overlay == "rivals":
             self._draw_rivals(x, y, w, h, self.overlay_data)
+        elif self.overlay == "report":
+            self._draw_report(x, y, w, h, self.overlay_data)
         elif self.overlay == "panel":
             self._draw_panel(x, y, w, h, self.overlay_data)
         else:
@@ -1055,7 +1302,7 @@ class MainView:
                 uikit._hat((x + 100 + k * 8) * c.UI_SCALE, ry * c.UI_SCALE + 4,
                            "gold" if k < p["hats"] else "ui1")
             kind, key = p["comment"]
-            words = t.JUDGE_COMMENTS[kind] if kind in ("mid", "absent") else t.JUDGE_COMMENTS[kind][key]
+            words = t.judge_words(p["judge"], kind, key)
             col = c.LIME if kind == "high" else (c.PINK if kind == "low" else (c.ORANGE if kind == "none" else c.GRAY))
             self._text(x + 128, ry, words, col)
         self._text(x + 8, y + h - 18, t.CEREMONY_PANEL_NOTE, c.GRAY)

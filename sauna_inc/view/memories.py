@@ -106,6 +106,8 @@ class Memories:
             rows.append((t.MEMORIES_RANK.format(rank=f"{item['best_rank']:,}"), C["bpline"]))
         else:
             rows.append((t.MEMORIES_NO_RANK, C["bpdim"]))
+        if item.get("title") in t.TITLES:  # 店の称号
+            rows.append((t.SHARE_TITLE.format(title=t.TITLES[item["title"]][0]), C["lime"]))
         if item.get("selected"):
             rows.append((t.MEMORIES_SELECTED, C["gold"]))
         rows.append((t.MEMORIES_HATS.format(n=item.get("hats", 0), a=item.get("awards", 0)), C["bpdim"]))

@@ -58,13 +58,24 @@
       a.download = "thesauna-share.png";
       a.click();
     };
+    // App Store の評価のお願い（device.py の request_review から呼ぶ）。アプリの中の ReviewPlugin が
+    // 星のダイアログを出す。出すかどうかは iOS が決める。ブラウザでは何もしない
+    window.saunaReview = function () {
+      var P = window.Capacitor && window.Capacitor.Plugins;
+      if (P && P.Review && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+        P.Review.request().catch(function (e) { console.log("review failed: " + e); });
+      }
+    };
     // 2 本指のピンチ: ゲーム（device.pinch）が毎フレーム読む。scale は指を置いたときからの開き具合、
     // x・y は 2 本の指の真ん中（画面の左上 0 〜 右下 1）
     window.saunaPinch = { active: false, scale: 1, x: 0.5, y: 0.5, id: 0 };
     (function () {
-      var start = 0;
-      function measure(e) {
-        var a = e.touches[0], b = e.touches[1];
+      var start = 0, pair = null;  // pair: 追っている 2 本の指の番号（identifier）
+      function find(touches, id) {
+        for (var i = 0; i < touches.length; i++) if (touches[i].identifier === id) return touches[i];
+        return null;
+      }
+      function measure(a, b) {
         var canvas = document.querySelector("canvas") || document.body;
         var r = canvas.getBoundingClientRect();
         var dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
@@ -74,15 +85,19 @@
       }
       function update(e) {
         var p = window.saunaPinch;
-        if (e.touches.length >= 2) {
-          var m = measure(e);
-          if (!p.active) { start = Math.max(1, m.dist); p.id += 1; }
-          p.active = true;
-          p.scale = m.dist / start;
-          p.x = m.x; p.y = m.y;
-        } else {
-          p.active = false;
+        if (e.touches.length < 2) { p.active = false; pair = null; return; }
+        // 同じ 2 本の指を追い続ける。3 本目（手のひらなど）が触れても、測る組を入れ替えない
+        var a = pair && find(e.touches, pair[0]), b = pair && find(e.touches, pair[1]);
+        if (!a || !b) {  // はじめて、または追っていた指が離れた: いまの 2 本でやり直す（新しいピンチ）
+          a = e.touches[0]; b = e.touches[1];
+          pair = [a.identifier, b.identifier];
+          start = Math.max(1, measure(a, b).dist);
+          p.id += 1;
         }
+        var m = measure(a, b);
+        p.active = true;
+        p.scale = m.dist / start;
+        p.x = m.x; p.y = m.y;
       }
       ["touchstart", "touchmove", "touchend", "touchcancel"].forEach(function (name) {
         document.addEventListener(name, update, { capture: true, passive: true });

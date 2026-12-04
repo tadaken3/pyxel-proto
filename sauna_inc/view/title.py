@@ -43,7 +43,8 @@ class Title:
 
     def _buttons(self):
         lic = {"licenses": (self.ox + c.CORE_W - 56, 2, 52, 14),  # 右上の小さいボタン
-               "memories": (self.ox + c.CORE_W - 56, 18, 52, 14)}  # ロゴにかからないよう、たてに並べる
+               "memories": (self.ox + c.CORE_W - 56, 18, 52, 14),  # ロゴにかからないよう、たてに並べる
+               "achievements": (self.ox + c.CORE_W - 56, 34, 52, 14)}
         if self.has_save:
             return {"continue": (self.ox + 46, 118, 78, 20), "new": (self.ox + 132, 118, 78, 20), **lic}
         return {"new": (self.ox + 89, 118, 78, 20), **lic}
@@ -83,8 +84,9 @@ class Title:
         # サウナ室の断面図と寸法線
         dr = bp.Drawing(ox + c.CORE_W * S // 2, 138, 9.0, 4.5, 9.0)
         bp.sauna_room(dr, f)
-        bp.dimension(dr, (0, 10, -0.8), (10, 10, -0.8), (-7, 7), "3,600", font)
-        bp.dimension(dr, (10, 0, -0.8), (10, 10, -0.8), (7, 7), "3,600", font)
+        if px.frame_count >= self.confirm_until:  # 「いまの店は消えます」を出している間は、寸法（3,700 = サウナ）をかくす（重なる）
+            bp.dimension(dr, (0, 10, -0.8), (10, 10, -0.8), (-7, 7), "3,700", font)
+            bp.dimension(dr, (10, 0, -0.8), (10, 10, -0.8), (7, 7), "3,700", font)
         # 表題欄（部屋の絵の左）: お店の名前、サウナ室と水風呂の温度
         name, sauna, water = self.shop
         rows = (name, t.TITLE_SAUNA_TEMP.format(v=sauna), t.TITLE_WATER_TEMP.format(v=water))
@@ -94,8 +96,9 @@ class Title:
         confirming = px.frame_count < self.confirm_until
         for name, rect in self._buttons().items():
             armed = name == "new" and confirming
-            if name in ("licenses", "memories"):
-                label = t.LICENSES_BUTTON if name == "licenses" else t.MEMORIES_BUTTON
+            if name in ("licenses", "memories", "achievements"):
+                label = {"licenses": t.LICENSES_BUTTON, "memories": t.MEMORIES_BUTTON,
+                         "achievements": t.BTN_ACHIEVEMENTS}[name]
                 uikit.button(rect, label, self.font.font, "normal")
                 continue
             label = t.TITLE_CONTINUE if name == "continue" else (t.TITLE_NEW if self.has_save else t.TITLE_START)
@@ -105,7 +108,10 @@ class Title:
             uikit.button(rect, label, self.font.font, style)
         if confirming:
             tw = self.font.font.text_width(t.TITLE_ERASE)
-            px.text(ox + (c.CORE_W * S - tw) // 2, 216, t.TITLE_ERASE, C["pink"], self.font.font)
+            tx = ox + (c.CORE_W * S - tw) // 2
+            px.rect(tx - 8, 212, tw + 16, 20, C["ui0"])   # 下地を敷く（図面の寸法の字と重ならないように）
+            px.rectb(tx - 8, 212, tw + 16, 20, C["pink"])
+            px.text(tx, 216, t.TITLE_ERASE, C["pink"], self.font.font)
 
     def _logo(self, x, y, col):
         for i, ch in enumerate(LOGO):

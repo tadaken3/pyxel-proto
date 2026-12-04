@@ -39,16 +39,17 @@ PALETTE = {
     "hair0": 0x2a2120, "hair1": 0x6b4527, "hair2": 0xb9b2a8, "hair3": 0xc9843c,
     "towel0": 0xf8f6ef, "towel1": 0x5b8fd8, "towel2": 0xe98da6, "towel3": 0x8bc48a, "towel4": 0xf2c94c,
     "felt0": 0xb89a6c, "felt1": 0xdcc296, "hatred": 0xc4513c, "staff": 0x2e6e8e,
-    # 画面の枠
-    "line": 0x2a1d17, "ui0": 0x1d2027, "ui1": 0x2c3340, "ui2": 0x3d5079, "ui3": 0x5674ad,
+    # 画面の枠（木と生成りのあたたかい色。前は紺: ui0 1d2027 / ui1 2c3340 / ui2 3d5079 / ui3 5674ad / ui4 252a33）
+    "line": 0x2a1d17, "ui0": 0x211b17, "ui1": 0x3a2f27, "ui2": 0x5b4733, "ui3": 0xc9a56c,
     "text": 0xf6f4ee, "gold": 0xffd25a, "pink": 0xff8fa3, "lime": 0x9be564, "red": 0xd9473c,
-    "dark0": 0x1e1c1f, "accent0": 0xa8502e, "accent1": 0xd9773f, "muted": 0x8f96a3, "ui4": 0x252a33,
+    "dark0": 0x1e1c1f, "accent0": 0xa8502e, "accent1": 0xd9773f, "muted": 0xa39686, "ui4": 0x2b231d,
     # 内装のテーマ（和モダン・北欧・昭和レトロ・インダストリアル・森の小屋）と外観
     "sumi0": 0x2f2d33, "sumi1": 0x45424a, "sumi2": 0x5c5862, "hinoki0": 0xe7cf9f, "hinoki1": 0xd4b27a,
     "white0": 0xf7f6f2, "white1": 0xe4e1da, "white2": 0xcfcac0, "birch0": 0xeedcb8, "birch1": 0xd9c196,
     "rtile0": 0x4f8f86, "rtile1": 0x77b3a6, "rtile2": 0xa6d4c7, "rred0": 0xa8322b, "rred1": 0xc94a3c,
     "conc0": 0x6f7175, "conc1": 0x8a8c90, "conc2": 0xa5a7ab, "steel0": 0x3f4852, "steel1": 0x58636f,
     "log0": 0x7a4a2a, "log1": 0x9c6438, "log2": 0xbd8450, "neon0": 0xff4fa3, "neon1": 0x4ff0ff,
+    "lit0": 0x6a6670, "lit1": 0x857a78,  # 夜の地面にもれる店の明かり
     "petal": 0xf7b8cc, "leaf0": 0xd9772e, "leaf1": 0xc0452a,
     # 図面（青焼き）: 紙 / 方眼 / 太い方眼・細い線 / 線
     "bp0": 0x1d3a6b, "bp1": 0x24477d, "bp2": 0x2f5288, "bpline": 0xe6eef8, "bpdim": 0x9fb6d6,

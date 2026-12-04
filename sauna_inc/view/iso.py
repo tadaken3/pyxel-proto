@@ -88,10 +88,19 @@ class Iso:
         x1, y1 = self.tile(px1, py1)
         self.box(x0, y0, x1, y1, z0, h, top, left, right, edge)
 
+    shade_next = False  # 次に敷く床（部屋の床）の、奥と左の壁ぎわに影を落とす
+
     def pfloor(self, px0, py0, px1, py1, col, z=0):
         x0, y0 = self.tile(px0, py0)
         x1, y1 = self.tile(px1, py1)
         self.floor(x0, y0, x1, y1, col, z)
+        if self.shade_next:  # 壁ぎわの影: 床がのっぺり見えないように
+            self.shade_next = False
+            width = 3 / PLAN_TILE
+            pyxel.dither(0.5)  # きれいな市松（半端な濃さの網点は、拡大するとざらつく）
+            self.floor(x0, y0, x1, y0 + width, C["line"], z)   # 奥の壁ぎわ
+            self.floor(x0, y0, x0 + width, y1, C["line"], z)   # 左の壁ぎわ
+            pyxel.dither(1.0)
 
 
 # =========================================================================
@@ -291,17 +300,32 @@ PANTS = ("metal0", "floor0", "noren1", "bldg1")
 HATS = ("felt1", "hatred", "felt0")
 
 
-def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False):
-    """足もとが (sx, sy)。pose: stand / walk / sit / lie / bath。clothed: 着替える前（服を着ている）"""
+# 客層ごとの見た目（kind = customer.ctype）。なければ、ふつうの見た目
+KIND_HAIR = {"bather": ("hair2", "hair2", "hair0", "hair1", "hair2")}                  # 風呂好きは年配が多め
+KIND_SHIRT = {"sauner": ("plant0", "hatred", "accent0", "roof1"), "family": ("towel4", "towel2", "towel1", "towel3"),
+              "bather": ("house1", "metal2", "stone1", "roof1"), "worker": ("bldg1", "metal0", "bldg1", "metal1")}
+
+
+def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=None, mood=None):
+    """足もとが (sx, sy)。pose: stand / walk / sit / lie / bath。clothed: 着替える前（服を着ている）。
+
+    kind: 客層（sauner / bather / family / worker）で見た目が変わる。
+    mood: 表情（sweat 汗 / cold 水風呂 / relax お風呂 / totonou ととのう / sad 不満）。
+    """
     sk = C[SKINS[look % len(SKINS)]]
-    hr = C[HAIRS[(look >> 3) % len(HAIRS)]]
+    hairs = KIND_HAIR.get(kind, HAIRS)
+    hr = C[hairs[(look >> 3) % len(hairs)]]
     tw = C[TOWELS[(look >> 6) % len(TOWELS)]]
     hat_col = C[HATS[(look >> 9) % len(HATS)]] if hat else None
+    child = kind == "family" and (look >> 12) % 2 == 0   # 家族連れの半分は子ども（背が低い）
     if pose == "bath":  # 湯の中: 頭と肩だけ
         pyxel.rect(sx - 4, sy - 6, 9, 4, sk)
         pyxel.circ(sx, sy - 10, 4, sk)
         pyxel.rect(sx - 4, sy - 15, 9, 3, hr)
+        if kind == "bather":  # 風呂好きは、頭に手ぬぐい
+            pyxel.rect(sx - 3, sy - 17, 7, 2, C["towel0"])
         pyxel.line(sx - 6, sy - 2, sx + 6, sy - 2, C["water3"])
+        _face(sx, sy - 10, face, mood)
         return
     if pose == "lie":  # 寝そべる（右上に頭）
         pyxel.line(sx - 10, sy, sx + 6, sy - 6, sk)
@@ -309,33 +333,46 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False):
         pyxel.rect(sx - 4, sy - 5, 8, 4, tw)
         pyxel.circ(sx + 8, sy - 9, 4, sk)
         pyxel.rect(sx + 6, sy - 14, 7, 3, hr)
+        _face(sx + 8, sy - 9, 1, mood)
         return
-    legs = 4 if pose == "sit" else 7
-    top = sy - legs - 8
+    legs = 4 if pose == "sit" else (4 if child else 7)
+    body = 6 if child else 8
+    top = sy - legs - body
+    step = (pyxel.frame_count // 6 + look) % 2 if pose == "walk" else 0
     if pose == "sit":
         pyxel.rect(sx - 3, sy - legs, 7, 2, sk)
         pyxel.rect(sx - 3 + 5 * (face > 0), sy - legs, 2, legs, sk)
     else:
-        step = (pyxel.frame_count // 6 + look) % 2 if pose == "walk" else 0
         pyxel.rect(sx - 3, sy - legs + step, 2, legs - step, sk)
         pyxel.rect(sx + 1, sy - legs + 1 - step, 2, legs - 1 + step, sk)
-    pyxel.rect(sx - 4, top, 9, 8, sk)
+    pyxel.rect(sx - 4, top, 9, body, sk)
     pyxel.rect(sx - 4, sy - legs - 4, 9, 5, tw)
-    pyxel.rect(sx - 6, top + 1, 2, 5, sk)
-    pyxel.rect(sx + 5, top + 1, 2, 5, sk)
-    if clothed:  # 服: シャツ（長そで）とズボン
-        shirt, pants = C[SHIRTS[(look >> 4) % len(SHIRTS)]], C[PANTS[(look >> 11) % len(PANTS)]]
-        pyxel.rect(sx - 4, top, 9, 8, shirt)
-        pyxel.rect(sx - 6, top + 1, 2, 5, shirt)
-        pyxel.rect(sx + 5, top + 1, 2, 5, shirt)
+    pyxel.rect(sx - 6, top + 1, 2, body - 3, sk)
+    pyxel.rect(sx + 5, top + 1, 2, body - 3, sk)
+    if clothed:  # 服: シャツ（長そで）とズボン。客層で色と形が変わる
+        shirts = KIND_SHIRT.get(kind, SHIRTS)
+        shirt, pants = C[shirts[(look >> 4) % len(shirts)]], C[PANTS[(look >> 11) % len(PANTS)]]
+        pyxel.rect(sx - 4, top, 9, body, shirt)
+        pyxel.rect(sx - 6, top + 1, 2, body - 3, shirt)
+        pyxel.rect(sx + 5, top + 1, 2, body - 3, shirt)
+        if kind == "worker":  # 仕事帰り: スーツに白いえりとネクタイ
+            pants = shirt
+            pyxel.rect(sx - 1, top, 3, 2, C["towel0"])
+            pyxel.line(sx, top + 1, sx, top + 4, C["hatred" if (look >> 5) % 2 else "noren1"])
+        elif kind == "sauner":  # サウナー: 半そで（うでが出る）
+            pyxel.rect(sx - 6, top + 3, 2, body - 5, sk)
+            pyxel.rect(sx + 5, top + 3, 2, body - 5, sk)
         if pose != "sit":
-            step = (pyxel.frame_count // 6 + look) % 2 if pose == "walk" else 0
-            pyxel.rect(sx - 3, sy - legs + step, 2, legs - step - 1, pants)
-            pyxel.rect(sx + 1, sy - legs + 1 - step, 2, legs - 2 + step, pants)
+            short = 2 if kind in ("sauner", "family") else 0  # 半ズボン
+            pyxel.rect(sx - 3, sy - legs + step, 2, max(1, legs - step - 1 - short), pants)
+            pyxel.rect(sx + 1, sy - legs + 1 - step, 2, max(1, legs - 2 + step - short), pants)
         else:
             pyxel.rect(sx - 3, sy - legs, 7, 2, pants)
+    elif kind == "sauner" and pose != "sit":  # サウナー: 首にタオル
+        pyxel.rect(sx - 4, top, 9, 2, C["towel0"])
+        pyxel.rect(sx - 4, top + 2, 2, 3, C["towel0"])
+        pyxel.rect(sx + 3, top + 2, 2, 3, C["towel0"])
     pyxel.circ(sx, top - 4, 4, sk)
-    pyxel.pset(sx + 2 * face, top - 4, C["line"])
     if hat_col is not None:
         pyxel.circ(sx, top - 8, 4, hat_col)
         pyxel.rect(sx - 4, top - 8, 9, 3, hat_col)
@@ -343,6 +380,47 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False):
     else:
         pyxel.rect(sx - 4, top - 9, 9, 3, hr)
         pyxel.rect(sx - 4 if face > 0 else sx + 3, top - 7, 2, 3, hr)
+        if child:  # 子ども: 前髪をそろえる
+            pyxel.rect(sx - 3, top - 7, 7, 1, hr)
+        elif kind == "worker":  # 仕事帰り: 七三分け（分け目のすき間と、流した前髪）
+            px = sx - 2 if face > 0 else sx + 2
+            pyxel.pset(px, top - 7, sk)
+            pyxel.rect(px + 1 if face > 0 else px - 4, top - 6, 4, 1, hr)
+    _face(sx, top - 4, face, mood)
+
+
+def _face(cx, cy, face, mood):
+    """顔: 目を 2 つと、気分の印。cx, cy は頭の真ん中。"""
+    line = C["line"]
+    lx, rx = (cx - 1, cx + 2) if face > 0 else (cx - 2, cx + 1)  # 向いているほうへ寄せる
+    if mood in ("cold", "relax", "totonou"):  # 目を閉じる（横に 2 つ）
+        pyxel.line(lx - 1, cy, lx, cy, line)
+        pyxel.line(rx, cy, rx + 1, cy, line)
+    else:
+        pyxel.pset(lx, cy, line)
+        pyxel.pset(rx, cy, line)
+    if mood in ("sweat", "totonou", "relax"):  # ほてり
+        pyxel.pset(lx - 1, cy + 2, C["pink"])
+        pyxel.pset(rx + 1, cy + 2, C["pink"])
+    if mood == "sweat":  # 汗のしずく
+        pyxel.pset(cx + 5, cy - 2, C["water3"])
+        pyxel.rect(cx + 5, cy - 1, 1, 2, C["water2"])
+    elif mood == "cold":  # ぶるっ
+        pyxel.pset(cx - 6, cy - 1, C["water3"])
+        pyxel.pset(cx + 6, cy + 1, C["water3"])
+    elif mood == "totonou":  # にっこり・ほわほわ
+        mx = (lx + rx) // 2
+        pyxel.line(mx, cy + 2, mx + 1, cy + 2, line)  # 口は 2px（長いと、ひげに見える）
+        k = (pyxel.frame_count // 12) % 3
+        for i, (dx, dy) in enumerate(((-3, -8), (2, -10), (5, -7))):
+            pyxel.pset(cx + dx, cy + dy - (i == k), C["towel0"])
+    elif mood == "relax":
+        pyxel.pset((lx + rx) // 2, cy + 2, line)
+    elif mood == "sad":  # まゆが下がる・への字
+        pyxel.pset(lx - 1, cy - 2, line)
+        pyxel.pset(rx + 1, cy - 2, line)
+        mx = (lx + rx) // 2
+        pyxel.line(mx, cy + 3, mx + 1, cy + 3, line)
 
 
 def staff(sx, sy):
@@ -432,6 +510,11 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     p, GW = iso.p, game.width
     # 地面の影と土台
     pts = [p(-0.6, -0.6), p(GW + 0.6, -0.6), p(GW + 0.6, GD + 0.6), p(-0.6, GD + 0.6)]
+    night = loc.STAGES[game.location].get("scene", game.location) == "tokyo"  # 夜の街: 店の明かりが地面にもれる
+    if night:
+        for grow, col in ((2.6, "lit0"), (1.4, "lit1")):  # べた塗りの 2 段（網点だと、拡大したときにざらつく）
+            g2 = [p(-grow, -grow), p(GW + grow, -grow), p(GW + grow, GD + grow), p(-grow, GD + grow)]
+            iso.quad(*[(x, y + 5) for x, y in g2], C[col])
     iso.quad(*[(x, y + 5) for x, y in pts], C[shadow])
     cy0, cy1 = c.ZONES["up"][1], c.ZONES["down"][0]
     if outdoor:  # 庭の土の断面
@@ -493,6 +576,10 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
                     pyxel.line(*p(tx0, 0, z), *p(tx1, 0, z), C["tile1"])
         if r["x"] == 0 and not (outdoor and r["y"] >= cy1):
             iso.wall_x(0, r["y"], r["y"] + r["d"], WALL_H, C[b])
+    wall_end = cy1 if outdoor else GD
+    for z, col in ((2, "wall0"), (3, "wall0"), (WALL_H - 4, "wall1")):  # 巾木と、天井ぎわの回り縁
+        pyxel.line(*p(0, 0, z), *p(GW, 0, z), T(col))
+        pyxel.line(*p(0, 0, z), *p(0, wall_end, z), T("wall0"))
     pyxel.line(*p(0, 0, WALL_H), *p(GW, 0, WALL_H), T("cap"))
     pyxel.line(*p(0, 0, WALL_H), *p(0, cy1 if outdoor else GD, WALL_H), T("cap"))
     # 入口（1 階の左の壁、廊下の高さ）に外観とのれん
@@ -666,7 +753,9 @@ def _room(iso, game, room, fac, font):
     _cut_wall(iso, fac, "back", not up, cols)  # 下の部屋は廊下側（奥）に出入口
     if room["x"] > 0 or fac.outdoor:
         _cut_wall(iso, fac, "left", False, cols)
+    iso.shade_next = True
     DRAW_ROOM[fac.kind](iso, game, fac, x0, y0, x1, y1, font)
+    iso.shade_next = False
     _items(iso, game, fac, x0, y0, x1, y1)
     _cut_wall(iso, fac, "front", up, cols)
     _cut_wall(iso, fac, "right", False, cols)
@@ -840,7 +929,12 @@ def _stones(iso, sx0, sy0, z, n=6):
 
 
 def _stove(iso, kind, sx0, sy0):
-    """ストーブの絵（種類ごと）。"""
+    """ストーブの絵（種類ごと）。まわりの床と壁に、火のあかりがにじむ。"""
+    gx, gy = iso.plan(sx0 + 4, sy0 + 4, 4)
+    radius = 10
+    pyxel.dither(0.5)
+    pyxel.elli(gx - radius, gy - radius // 2 - 2, radius * 2, radius + 4, C["fire1" if kind != "gas" else "water2"])
+    pyxel.dither(1.0)
     if kind == "gas":  # 黒い箱に青い炎の窓
         iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 13, C["metal0"], C["metal0"], C["metal1"], C["line"])
         pyxel.rect(*iso.plan(sx0 + 9, sy0 + 3, 7), 3, 3, C["water2"])
@@ -1090,6 +1184,16 @@ def customer_pose(cu):
     return ("walk" if cu.path else "stand"), 0, False
 
 
+def customer_mood(cu):
+    """お客さんの表情（person の mood）。使っている部屋と、不満のたまり具合から。"""
+    fac = cu.facility
+    if cu.state == "use" and fac is not None and not cu.path:
+        return {"warm": "sweat", "water": "cold", "bath": "relax", "rest": "totonou"}.get(fac.group)
+    if getattr(cu, "unhappy", 0) >= c.UNHAPPY_LIMIT * 0.5:
+        return "sad"
+    return None
+
+
 def feet(cu):
     """客の足もと（平面図）。客の座標は 8×8 の絵の左上。"""
     return cu.x + c.SPRITE / 2, cu.y + c.SPRITE - 1
@@ -1112,6 +1216,36 @@ def steam(iso, game, floor):
         for i in range(8):
             h = (i * 7 + f // 2) % 26
             pyxel.pset(sx + int(3 * math.sin(i + f / 9)), sy - h, C["towel0" if i % 3 else "stone2"])
+        _loyly_burst(iso, game, fac, sx, sy, f)
+
+
+LOYLY_CYCLE, LOYLY_BURST = 360, 110  # ロウリュの見せ場: 12 秒ごとに、4 秒ほど蒸気が部屋に広がる（絵だけ）
+
+
+def _loyly_burst(iso, game, fac, sx, sy, f):
+    """ジュワッと蒸気が立って、部屋じゅうに広がる。熱波師がいれば、熱波の風の線も。"""
+    if not game.loyly or c.STOVE[fac.stove]["loyly"] <= 0:
+        return
+    k = (f + fac.id * 97) % LOYLY_CYCLE
+    if k >= LOYLY_BURST:
+        return
+    grow = k / LOYLY_BURST                       # 0 → 1
+    x0, y0, x1, y1 = room_rect(fac)
+    cx, cy = iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 14)
+    for i in range(9):                            # 小さなもくもくが、ふくらんでから細って、部屋の奥へ流れる
+        t0 = max(0.0, grow - i * 0.05)
+        if t0 <= 0:
+            continue
+        px = sx + (cx - sx) * t0 * (0.5 + 0.12 * i) + 4 * math.sin(i * 2.1 + f / 14)
+        py = sy - 4 - 20 * t0 + 3 * math.sin(i + f / 10) + (cy - sy) * t0 * 0.4 - (i % 3) * 3
+        r = max(1, int(5 * math.sin(math.pi * min(1.0, t0 * 1.1))))   # べた塗りで、大きさで消えていく
+        pyxel.circ(px, py, r, C["stone2"])
+        pyxel.circ(px - 1, py - 1, max(1, r - 1), C["towel0"])
+    if getattr(game, "staff", {}).get("aufguss") and 0.25 < grow < 0.9:   # 熱波の風（熱波師のいる側から客席へ）
+        for i in range(4):
+            wx = sx - 8 - ((f * 3 + i * 9) % 30)
+            wy = sy + 2 + i * 4 - 8
+            pyxel.line(wx, wy, wx - 6, wy + 2, C["towel0"])
 
 
 SEASON_FALL = {0: ("petal", "petal", 0.35), 2: ("leaf0", "leaf1", 0.45), 3: ("snow", "sky3", 0.5)}  # 春 / 秋 / 冬

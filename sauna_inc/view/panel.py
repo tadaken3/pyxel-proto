@@ -119,6 +119,8 @@ class Panel:
         y = g.place_y(side, p["d"])
 
         def free(col):
+            if any(d["floor"] == floor and d["side"] == side and d["x"] == col for d in g.decor):
+                return False  # 飾りのある列は、空きではない
             return 0 <= col < g.width and not any(
                 r["floor"] == floor and r["x"] <= col < r["x"] + r["w"] and r["y"] <= y < r["y"] + r["d"]
                 for r in g.rooms)
