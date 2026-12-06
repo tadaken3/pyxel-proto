@@ -1,11 +1,11 @@
-# SAUNA Inc. を TestFlight に配信する（Mac なし）
+# THE SAUNA を TestFlight に配信する（Mac なし。旧タイトル SAUNA Inc.）
 
 GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送る手順。Mac は使わない。
 このリポジトリは公開なので、ビルド機の利用は無料。
 
 署名には、**自分で作って持つ配布用の証明書**を使う。App Store Connect の API キーは送信にだけ使うので、強い権限（Admin）は要らない。
 
-この手順で、ビルド番号 4 を App Store Connect に送れることを確認している（2026-11-30）。アプリが iPhone の実機でどう動くかは、TestFlight で入れて確かめる。
+この手順で、ビルド番号 4 を App Store Connect に送れることを確認し（2026-11-30）、そのあとも `develop` に変更が入るたびに送れている（2026-12-04 のビルド番号 26 まで）。`main` での App Store のバージョンへの紐付けは、まだ一度も動かしていない。アプリが iPhone の実機でどう動くかは、TestFlight で入れて確かめる。
 
 ## 全体の流れ
 
@@ -15,7 +15,7 @@ GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送�
 ③ GitHub の Secrets に登録する
 ④ develop に変更が入る → 自動でビルドして TestFlight に届く
    main に変更が入る    → 自動でビルドして、App Store のバージョンに紐付ける（審査への提出は手で）
-   マージ前に試したいときは、プルリクエストに「testflight」ラベルを付ける
+   マージ前に試したいときは、プルリクエストに「testflight」ラベルを付けるか、手動で実行する
 ⑤ iPhone の TestFlight アプリで入れて遊ぶ
 ```
 
@@ -23,7 +23,7 @@ GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送�
 
 | ブランチ | 役割 | 変更が入ると |
 |---|---|---|
-| 作業ブランチ | 1 つの作業ごとに切る | プルリクエストで iOS のビルド確認（`ios-build.yml`。シミュレータのスクリーンショットは `ios-screenshot` ラベルか手動実行のときだけ） |
+| 作業ブランチ | 1 つの作業ごとに切る | プルリクエストで iOS のビルド確認（`ios-build.yml`。`ios/`・`sauna_inc/`・`tools/` などを変えたプルリクエストだけ。シミュレータのスクリーンショットは、手動実行で screenshots にチェックを入れたときか、`ios-screenshot` ラベルを付けたときだけ。このラベルはまだリポジトリに作っていないので、使うなら先に作る） |
 | `develop` | 開発版。作業ブランチのプルリクエストはここに入れる | ビルドを送り、**TestFlight** に届く |
 | `main` | 出す版。`develop` から、出すと決めたときにプルリクエストで入れる | ビルドを送り、**App Store のバージョンに紐付ける**（`tools/asc_prepare_release.py`） |
 
@@ -31,6 +31,8 @@ GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送�
 - App Store に出す版の番号（1.0 など）は `ios/App/App.xcodeproj` の `MARKETING_VERSION`。審査を通った版と同じ番号のまま main に入れると、紐付けで止まる。**次の版を出す前に番号を上げる。**
 - main での紐付けは、ビルドの処理（10〜30 分）が終わるのを最大 40 分待つ。審査への提出（スクリーンショット・説明文・「審査へ提出」）は App Store Connect で手で行う。
 - ゲームやアプリに関わるファイル（`sauna_inc/`・`ios/` など）が変わらないマージでは動かない。
+- `testflight-` で始まるタグをプッシュしても動く。
+- ワークフローの名前は「iOS 配信（TestFlight / App Store）」。ただし GitHub の Actions の一覧に出る名前は既定のブランチ（`main`）のファイルで決まるので、`develop` を `main` に入れるまでは古い名前「iOS TestFlight」で出る。
 
 ## ① Apple 側の登録（済み）
 
@@ -68,7 +70,7 @@ bash と openssl が動くパソコンで行う（Mac / Linux のターミナル
 2. Distribution の **App Store Connect** をえらんで Continue。
 3. App ID に `tadaken3.saunainc` をえらんで Continue。
 4. いま作った証明書（今日作ったもの）にチェックして Continue。
-5. Provisioning Profile Name に `SAUNA Inc App Store` と入れて Generate。
+5. Provisioning Profile Name に `SAUNA Inc App Store` と入れて Generate（名前は何でもよい。いま使っているものがこの名前）。
 6. **Download** で `.mobileprovision` ファイルを保存する。
 
 ### 4. Secrets に入れる値を作る
@@ -97,7 +99,9 @@ bash と openssl が動くパソコンで行う（Mac / Linux のターミナル
 
 ## ④ ビルドして送る
 
-プルリクエスト（https://github.com/tadaken3/pyxel-proto/pull/4 ）の右側の **Labels** で `testflight` を付ける。付けた時点でワークフロー **iOS TestFlight** が動く。もう一度送りたいときは、ラベルを外して付け直す。
+ふだんは `develop` にマージすれば自動で送られる。
+
+**マージの前に送る（ラベル）**: 送りたいプルリクエストの右側の **Labels** で `testflight` を付ける。付けた時点でワークフロー「iOS 配信（TestFlight / App Store）」が動く。もう一度送りたいときは、ラベルを外して付け直す。
 
 **develop にマージせずに TestFlight に送る（手動）**: Actions →「iOS 配信（TestFlight / App Store）」→ **Run workflow** →「Use workflow from」で送りたいブランチ（作業ブランチでもよい）をえらんで実行する。実行の一覧には「iOS 配信（手動） ブランチ名」と出る。ビルド番号は通し番号なので、develop の配信とぶつからない。App Store のバージョンへの紐付けは main のときだけ。
 
@@ -117,14 +121,14 @@ Actions のログの赤い行を教えてもらえれば、こちらで原因を
 
 | ログに出る内容 | 原因と対処 |
 |---|---|
-| `登録されていません: ...` | Secrets に入れもれがある |
+| `登録されていません: ...` | Secrets に入れもれがある。出る名前はワークフローの中の名前（`TEAM_ID`・`P12_BASE64` など）で、Secret の名前（`APPLE_TEAM_ID`・`IOS_DIST_P12_BASE64` など）とは少し違う |
 | `API キーが通りません（401）` | `ASC_KEY_ID`・`ASC_ISSUER_ID`・`ASC_KEY_P8` の組み合わせが違う |
 | `識別子の登録: なし` / `アプリの登録: なし` | ① の登録がない |
 | `証明書を読めません` | `IOS_DIST_P12_BASE64` か `IOS_DIST_P12_PASSWORD` の貼り間違い。`tools/ios_signing.sh pack` をやり直して入れ替える |
 | `このプロファイルは tadaken3.saunainc 用ではありません` | ②-3 で別の App ID をえらんでいる |
 | `端末を指定する種類のプロファイルです` | ②-3 で Ad Hoc や Development をえらんでいる。App Store Connect で作り直す |
 | `No signing certificate ... found` / `doesn't include signing certificate` | プロファイルを作るときにえらんだ証明書と、Secrets に入れた証明書が違う。②-3 からやり直す |
-| `Invalid Pre-Release Train` / `bundle version must be higher` | 同じ番号がすでに使われている。もう一度実行すれば番号が進む |
+| `Invalid Pre-Release Train` / `bundle version must be higher` | 同じ番号がすでに使われている。番号は実行ごとの通し番号なので、**新しく実行する**（ラベルの付け直しや手動実行。「Re-run」では番号が変わらないはず。未確認） |
 
 ## 参考: ほかのやり方
 

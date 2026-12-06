@@ -12,7 +12,7 @@ SDL_AUDIODRIVER=dummy xvfb-run -a python3 -m pytest tests -q
 # ブラウザで動かす（最初に 1 回だけ ./tools/fetch_pyxel_web.sh）
 python3 -m http.server 8000 --directory sauna_inc
 
-# バランスの確認: 年数 / 乱数の種 / 遊び方（なし・play・sento・pro）
+# バランスの確認: 年数 / 乱数の種 / 遊び方（なし・play・sento・pro・mix）。ステージは STAGE=city のように環境変数で
 python3 tools/balance.py 5 1 play
 
 # ストア用の文言と設定の点検
@@ -52,7 +52,7 @@ python3 tools/asc_metadata.py check
 
 - `develop` に入ると TestFlight、`main` に入ると App Store 向けのビルドが GitHub Actions で走る（`ios/`・`sauna_inc/` などを変えたとき）
 - 作業は作業用のブランチで行い、PR は頼まれたときだけ作る（向き先は `develop`）
-- PR には iOS のビルド確認（`ios-build.yml`）が走る。Swift や Xcode のプロジェクトを変えたら、その結果を見る
+- `ios/`・`sauna_inc/`・`tools/` などを変えた PR には iOS のビルド確認（`ios-build.yml`）が走る。Swift や Xcode のプロジェクトを変えたら、その結果を見る
 - 作業ブランチを TestFlight に送るとき:
   `gh api -X POST repos/tadaken3/pyxel-proto/actions/workflows/ios-testflight.yml/dispatches -f ref=<ブランチ>`
 - 手順の詳しい説明: `docs/ios_testflight.md`（配信）、`docs/ios_release.md`（公開）、`docs/ios_build.md`（Mac でのビルド）

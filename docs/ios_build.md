@@ -1,10 +1,10 @@
-# SAUNA Inc. を iOS アプリとしてビルドする
+# THE SAUNA を iOS アプリとしてビルドする（旧タイトル SAUNA Inc.）
 
 Mac にクローンしてから、Xcode でビルドし、App Store Connect につなぎ、Xcode Cloud でビルドできる状態にするまでの手順。
 
 **Mac を使わずに TestFlight へ配信する手順は [ios_testflight.md](ios_testflight.md)。** こちらは、手元に Mac があって Xcode で動かしたい場合と、Xcode Cloud を使いたい場合の手順。
 
-Xcode でのビルドは、GitHub Actions の macOS ビルド機（ワークフロー iOS build check）で通ることを確認している。手元の Mac での操作と Xcode Cloud の設定は、まだ試していない。
+Xcode でのビルドは、GitHub Actions の macOS ビルド機（ワークフロー iOS build check。`ios/`・`sauna_inc/`・`tools/` などを変えたプルリクエストで動く）で通ることを確認している。手元の Mac での操作と Xcode Cloud の設定は、まだ試していない。
 
 ## 仕組み
 
@@ -68,7 +68,7 @@ Xcode が開いたら:
 
 ### 最初のビルドのあとにやること
 
-Xcode が依存パッケージを解決すると、次のファイルができる。**Xcode Cloud はこのファイルがないとビルドに失敗する**ので、コミットする。
+Xcode が依存パッケージを解決すると、次のファイルができる。**Xcode Cloud はこのファイルがないとビルドに失敗する**ので、コミットする（いまのリポジトリには、まだ入っていない）。
 
 ```bash
 git add ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
@@ -114,7 +114,10 @@ Team をえらぶと `ios/App/App.xcodeproj/project.pbxproj` も変わるので�
 
 - **振動（ハプティクス）**。
 - **ホームバーを隠す設定**。下端のボタンが押しにくい場合に必要になる。Xcode でクラスを 1 つ足す作業なので、実機での押しやすさを見てから入れる。
-- **App Store に出すための情報**（スクリーンショット、説明文、プライバシーの申告）。M8 で用意する。
+
+App Store に出すための情報（説明文、スクリーンショット、年齢区分とプライバシーの答え）は `store/` に、プライバシーの申告ファイルは `ios/App/App/PrivacyInfo.xcprivacy` にある。公開までの手順は [ios_release.md](ios_release.md)。
+
+アプリ独自の Swift は `ios/App/App/` にある（評価のお願いを出す `ReviewPlugin.swift` など）。
 
 ## アイコンと起動画面を変える
 
@@ -123,3 +126,5 @@ Team をえらぶと `ios/App/App.xcodeproj/project.pbxproj` も変わるので�
 ```bash
 python3 tools/make_ios_art.py
 ```
+
+アプリに入れる前に絵だけ見たいときは `--preview`（使い方はファイルの先頭）。

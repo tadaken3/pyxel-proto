@@ -40,6 +40,8 @@ python3 tools/asc_metadata.py push
 App Store のバージョン（1.0）が App Store Connect にあること（main にビルドを入れると作られる）。
 TODO のままの URL・著作権・連絡先は飛ばす。「このバージョンの新機能」は、はじめてのバージョンには入れられないので飛ばす。
 
+`push` と `push --dry-run` は App Store Connect と通信する。pyjwt と cryptography、API キーの環境変数（`ASC_KEY_ID`・`ASC_ISSUER_ID`・`ASC_KEY_P8`）が要る。
+
 **注意**: `push` は、まだ本物の App Store Connect に対して動かしていない。はじめは `--dry-run` で確かめること。
 
 ## 公開の前に決めること（TODO）
