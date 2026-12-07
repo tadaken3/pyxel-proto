@@ -141,7 +141,7 @@ def cost_of(game, action):
     if kind == "decor":
         spot = next(((x, sd) for sd in ("up", "down") for x in range(game.width) if game.can_decorate(0, x, sd)), None)
         return None if spot is None else const.DECOR[action[1]]["cost"]
-    if kind == "hire" and (game.staff[action[1]] or game.candidates[action[1]] is None):
+    if kind == "hire" and (game.staff[action[1]] or not game.candidates[action[1]]):
         return None  # 応募者がいなければ飛ばす（いつまでも待たない）
     if kind == "train":
         return game.train_cost(action[1])

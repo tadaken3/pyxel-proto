@@ -188,7 +188,23 @@ STAFF_LEVEL = "Lv{level}"
 STAFF_MORALE = "やる気"
 STAFF_ASK = "希望¥{v:,}"
 STAFF_VACANT = "（空き）"
-STAFF_CANDIDATE = "応募 Lv{level} 時給¥{ask:,}"
+STAFF_CANDIDATE = "Lv{level} 時給¥{ask:,}"
+STAFF_APPLICANTS = "応募 {n}人"
+STAFF_PICK_TITLE = "{role}の応募者"
+STAFF_NO_TRAIT = "ふつう"
+BTN_CHOOSE = "えらぶ"
+# 応募者の特徴: 名前 / 効き目（const.STAFF_TRAITS・TRAIT）
+TRAITS = {
+    "power": ("豪快", "ロウリュの効き目が2割増し"),
+    "show": ("華がある", "ファンが1.5倍つきやすい"),
+    "quick": ("てきぱき", "受付が1割はやい"),
+    "smile": ("笑顔", "接客の評価が上がる"),
+    "thorough": ("きれい好き", "掃除が25%はやい"),
+    "handy": ("器用", "設備の保守費が15%安い"),
+    "chef": ("料理上手", "食事の満足が上がる"),
+    "steady": ("まじめ", "やる気が下がりにくい"),
+    "learner": ("のびしろ", "研修費が半額"),
+}
 BTN_HIRE = "やとう"
 BTN_TRAIN = "研修"
 BTN_TRAIN_MAX = "最高"

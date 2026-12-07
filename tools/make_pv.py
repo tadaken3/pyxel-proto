@@ -222,7 +222,7 @@ for kind, x in (("lantern", g.width - 2), ("plant", g.width - 1)):
 for room in list(g.rooms):
     g.upgrade(room["id"]); g.upgrade(room["id"])
 for role, lv in (("aufguss", 3), ("clean", 3), ("cook", 2)):
-    g.candidates[role] = {"level": lv, "ask": 1500}; g.hire(role)
+    g.candidates[role] = [{"level": lv, "ask": 1500}]; g.hire(role)
 for role in ("front", "clean", "aufguss", "cook"):
     while g.train(role):
         pass

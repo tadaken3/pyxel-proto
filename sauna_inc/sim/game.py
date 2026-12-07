@@ -220,8 +220,7 @@ class Game:
             weights = [a + b for a, b in zip(self.stage["staff"], spec["staff"])]
             for role in const.STAFF_ROLES:
                 if not self.staff[role]:
-                    level = self.rng.choices((1, 2, 3), weights)[0]
-                    self.candidates[role] = {"level": level, "ask": self._ask(level)}
+                    self.candidates[role] = self._applicants(role, weights, const.CANDIDATES_MAX)
         return True
 
     def boost_value(self, key):
@@ -339,17 +338,25 @@ class Game:
         a, b = const.MORALE_PERFORMANCE
         return s["level"] * (a + b * s["morale"] / 100)
 
+    def trait(self, role):
+        """その役職のスタッフの特徴（const.STAFF_TRAITS）。いない・特徴がなければ None。"""
+        s = self.staff[role]
+        return s.get("trait") if s else None
+
     def use_ticks(self, fac):
         ticks = fac.use_ticks
         if fac.group == "reception":
             skill = self.skill("front")
             a, b, low = const.RECEPTION_STAFF
             ticks *= max(low, a - b * skill) if skill else const.RECEPTION_NO_STAFF
+            if self.trait("front") == "quick":
+                ticks *= const.TRAIT["quick"]
         return max(1, round(ticks))
 
     def loyly_bonus(self):
         """ロウリュによるサウナの質の上乗せ（熱波師がいて、間隔が「なし」でないとき）。"""
-        return const.LOYLY_BONUS[self.loyly] * min(1.0, self.skill("aufguss") / 3)
+        power = const.TRAIT["power"] if self.trait("aufguss") == "power" else 1.0
+        return const.LOYLY_BONUS[self.loyly] * min(1.0, self.skill("aufguss") / 3) * power
 
     def aufguss_show(self):
         """アウフグースの盛り上がり（0〜1）: ロウリュの間隔の短さ × 熱波師の腕。熱波師がいなければ 0。"""
@@ -456,7 +463,8 @@ class Game:
             return
         move = self.style_spec(loyly["id"], "move").get("fun", 0.0)
         f = const.FANS
-        self.fans = min(f["cap"], self.fans * (1 - f["decay"]) + f["gain"] * self.aufguss_show() * (1 + move))
+        gain = f["gain"] * (const.TRAIT["show"] if self.trait("aufguss") == "show" else 1.0)
+        self.fans = min(f["cap"], self.fans * (1 - f["decay"]) + gain * self.aufguss_show() * (1 + move))
         for mark in const.FANS_MILESTONES:
             if before < mark <= self.fans:
                 self.events.append(("fans", 0, 0, mark))
@@ -530,7 +538,8 @@ class Game:
         none, a, b, top = const.COOK_GAIN
         skill = self.skill("cook")
         extra = sum(const.ITEMS[k].get("meal", 0.0) for k in self.items)  # サ飯のドリンクなど
-        return (min(top, a + b * skill) if skill else none) + extra
+        chef = const.TRAIT["chef"] if self.trait("cook") == "chef" else 0.0
+        return (min(top, a + b * skill) if skill else none) + extra + chef
 
     # --- 設定 ---------------------------------------------------------
     def change(self, name, direction):
@@ -549,8 +558,11 @@ class Game:
             setattr(self, name, _step_value(getattr(self, name), rng, direction))
 
     # --- スタッフ -----------------------------------------------------
-    def _new_staff(self, level, ask):
-        return {"level": level, "wage": ask, "ask": ask, "morale": const.START_MORALE}
+    def _new_staff(self, level, ask, trait=None):
+        staff = {"level": level, "wage": ask, "ask": ask, "morale": const.START_MORALE}
+        if trait:
+            staff["trait"] = trait
+        return staff
 
     def _ask(self, level):
         """希望の時給。Lv1 はステージの時給の目安（東京が高い）。"""
@@ -561,16 +573,28 @@ class Game:
         """各役職の応募者を入れ替える（毎月）。人の集まりにくいステージでは、来ない月もある。"""
         for role in const.STAFF_ROLES:
             if self.rng.random() >= self.stage["applicant"] * const.HOURS_APPLICANT[self.hours]:
-                self.candidates[role] = None
+                self.candidates[role] = []
                 continue
-            level = self.rng.choices((1, 2, 3), self.stage["staff"])[0]
-            self.candidates[role] = {"level": level, "ask": self._ask(level)}
+            n = 2 if self.rng.random() < const.CANDIDATE_SECOND else 1
+            self.candidates[role] = self._applicants(role, self.stage["staff"], n)
 
-    def hire(self, role):
-        cand = self.candidates[role]
-        if self.staff[role] or cand is None:
+    def _applicants(self, role, weights, n):
+        """その役職の応募者 n 人（腕・希望の時給・特徴。特徴は重ならない）。"""
+        traits = self.rng.sample(const.STAFF_TRAITS[role], min(n, const.CANDIDATES_MAX))
+        out = []
+        for trait in traits:
+            level = self.rng.choices((1, 2, 3), weights)[0]
+            out.append({"level": level, "ask": self._ask(level), "trait": trait})
+        return out
+
+    def hire(self, role, index=0):
+        """応募者（index 番目）を雇う。"""
+        cands = self.candidates.get(role) or []
+        if self.staff[role] or not 0 <= index < len(cands):
             return False
-        self.staff[role] = self._new_staff(cand["level"], cand["ask"])
+        cand = cands[index]
+        self.staff[role] = self._new_staff(cand["level"], cand["ask"], cand.get("trait"))
+        self.candidates[role] = []
         if role == "aufguss":  # 熱波師には呼び名がつく（あとで変えられる）
             self.staff[role].update(nick=self.rng.randrange(1000), name="")
             self.fans = 0.0
@@ -586,7 +610,8 @@ class Game:
         s = self.staff[role]
         if not s or s["level"] >= const.STAFF_MAX_LEVEL:
             return None
-        return const.TRAIN_COST_PER_LEVEL * s["level"]
+        cost = const.TRAIN_COST_PER_LEVEL * s["level"]
+        return round(cost * const.TRAIT["learner"]) if s.get("trait") == "learner" else cost
 
     def train(self, role):
         cost = self.train_cost(role)
@@ -1289,6 +1314,8 @@ class Game:
             self.customers = [cu for cu in self.customers if not cu.done]
         a, b = const.DIRT_DECAY
         cleaning = (a + b * self.skill("clean")) * const.HOURS_CLEANING[self.hours]
+        if self.trait("clean") == "thorough":
+            cleaning *= const.TRAIT["thorough"]
         if self.rules["patrol"]:  # 巡回にまわるぶん、掃除が遅くなる
             cleaning *= const.PATROL_CLEANING
         self.dirt = max(0.0, self.dirt - cleaning)
@@ -1402,7 +1429,10 @@ class Game:
             if not s:
                 continue
             delta = (s["wage"] / s["ask"] - 1) * 100 - const.HOURS_MORALE[self.hours]  # 深夜営業は疲れる
-            s["morale"] = max(0, min(100, s["morale"] + max(low, min(high, delta))))
+            change = max(low, min(high, delta))
+            if change < 0 and s.get("trait") == "steady":  # まじめな人は、不満があってもやる気が落ちにくい
+                change *= const.TRAIT["steady"]
+            s["morale"] = max(0, min(100, s["morale"] + change))
             if s["morale"] <= 0:
                 self.staff[role] = None
                 self.events.append(("quit", 0, 0, role))
@@ -1523,6 +1553,25 @@ class Game:
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
+
+    @staticmethod
+    def _read_candidates(saved):
+        """応募者の一覧を読む。前の形（役職ごとに 1 人か None）と、こわれた値も受ける。"""
+        out = {}
+        for role in const.STAFF_ROLES:
+            cands = saved.get(role) if isinstance(saved, dict) else None
+            cands = [cands] if isinstance(cands, dict) else (cands if isinstance(cands, list) else [])
+            good = []
+            for cand in cands[:const.CANDIDATES_MAX]:
+                if not isinstance(cand, dict) or type(cand.get("level")) is not int or type(cand.get("ask")) is not int:
+                    continue
+                if not (1 <= cand["level"] <= const.STAFF_MAX_LEVEL and cand["ask"] > 0):
+                    continue
+                trait = cand.get("trait")
+                good.append({"level": cand["level"], "ask": cand["ask"],
+                             **({"trait": trait} if trait in const.STAFF_TRAITS[role] else {})})
+            out[role] = good
+        return out
 
     @classmethod
     def _valid_boost(cls, boost):
@@ -1707,6 +1756,10 @@ class Game:
             return None
         if not game._valid_rooms():
             return None
+        game.candidates = cls._read_candidates(game.candidates)
+        for role, s in game.staff.items():  # 知らない特徴は「特徴なし」として読む
+            if isinstance(s, dict) and s.get("trait") not in const.STAFF_TRAITS.get(role, ()):
+                s.pop("trait", None)
         if set(game.staff) != set(const.STAFF_ROLES) or set(game.sales) != set(SALES_KEYS):
             return None
         if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):

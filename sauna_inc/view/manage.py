@@ -38,9 +38,10 @@ class Manage:
         self.show_licenses = False    # 「ライセンス」が押された（app が見て、ライセンスの画面を出す）
         self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
+        self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
 
     def open(self):
-        self.is_open, self.armed = True, None
+        self.is_open, self.armed, self.pick = True, None, None
 
     def close(self):
         self.is_open = False
@@ -71,6 +72,13 @@ class Manage:
                 "train": (x + 182, y + 1, 42, 24), "fire": (x + 228, y + 1, 26, 24),
                 "hire": (x + 182, y + 1, 72, 24)}
 
+    def _pick_buttons(self):
+        """応募者をえらぶ画面: もどる と、応募者ごとの札・やとうボタン。"""
+        x = self.lay.ox
+        cards = [(x + 4 + i * 126, TOP + 18, 122, c.BAR_Y - TOP - 22) for i in range(c.CANDIDATES_MAX)]
+        return {"back": (x + 206, TOP + 1, 48, 15), "cards": cards,
+                "hire": [(cx + 6, cy + ch - 24, cw - 12, 20) for cx, cy, cw, ch in cards]}
+
     def _bank_buttons(self):
         x = self.lay.ox
         return (x + 6, TOP + 88, 118, 20), (x + 132, TOP + 88, 118, 20)
@@ -85,7 +93,7 @@ class Manage:
             return self.close()
         for i in range(len(t.TABS)):
             if hit(self._tab_rect(i), px, py):
-                self.tab, self.armed = i, None
+                self.tab, self.armed, self.pick = i, None, None
                 return
         (self._tap_settings, self._tap_policy, self._tap_none, self._tap_staff, self._tap_bank,
          self._tap_brand, self._tap_other)[self.tab](px, py)
@@ -251,12 +259,21 @@ class Manage:
 
     def _tap_staff(self, px, py):
         game = self.game
+        if self.pick:  # 応募者をえらぶ画面
+            b = self._pick_buttons()
+            cands = game.candidates.get(self.pick) or []
+            if hit(b["back"], px, py) or game.staff[self.pick] or not cands:
+                self.pick = None
+                return
+            for i in range(len(cands)):
+                if hit(b["hire"][i], px, py) and game.hire(self.pick, i):
+                    self.pick = None
+            return
         for row, role in enumerate(c.STAFF_ROLES):
             b = self._staff_buttons(row)
             if not game.staff[role]:
-                if hit(b["hire"], px, py):
-                    game.hire(role)
-                    self.armed = None
+                if hit(b["hire"], px, py) and game.candidates.get(role):
+                    self.pick, self.armed = role, None  # 応募者の特徴を見て、えらぶ
                 continue
             if hit(b["minus"], px, py):
                 game.change_wage(role, -1)
@@ -420,8 +437,27 @@ class Manage:
             col = c.YELLOW if i == len(bars) - 1 else c.LBLUE  # 今月だけ金色
             pyxel.rect(gx + i * bw + 1, gy + gh - h, bw - 2, h, col)
 
+    def _draw_pick(self):
+        """応募者をえらぶ画面: 1 人ずつの札に、特徴・腕・希望の時給・効き目。"""
+        g, ox = self.game, self.lay.ox
+        b = self._pick_buttons()
+        self._text(ox + 6, TOP + 3, t.STAFF_PICK_TITLE.format(role=t.ROLES[self.pick]), c.WHITE)
+        self._button(b["back"], t.BTN_BACK)
+        for i, cand in enumerate(g.candidates.get(self.pick) or []):
+            x, y, w, h = b["cards"][i]
+            uikit.panel((x, y, w, h), shadow=False)
+            name, effect = t.TRAITS.get(cand.get("trait"), (t.STAFF_NO_TRAIT, ""))
+            self._text(x + 6, y + 5, name, c.YELLOW)
+            self._text(x + 6, y + 19, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
+            self._text(x + 6, y + 33, effect, c.LBLUE)
+            self._button(b["hire"][i], t.BTN_HIRE)
+
     def _draw_staff(self):
         g, ox = self.game, self.lay.ox
+        if self.pick and (g.staff[self.pick] or not g.candidates.get(self.pick)):
+            self.pick = None  # 月が変わって応募者がいなくなった
+        if self.pick:
+            return self._draw_pick()
         for row, role in enumerate(c.STAFF_ROLES):
             y = TOP + row * STAFF_ROW_H
             b = self._staff_buttons(row)
@@ -430,21 +466,26 @@ class Manage:
                 pyxel.line(ox + 4, y - 1, ox + c.CORE_W - 5, y - 1, c.NAVY)
             self._text(ox + 6, y + 2, t.ROLES[role], c.WHITE)
             if not s:
-                cand = g.candidates[role]
+                cands = g.candidates.get(role) or []
                 self._text(ox + 40, y + 2, t.STAFF_VACANT, c.GRAY)
-                if cand is None:  # 人の集まりにくいステージでは、応募のない月がある
+                if not cands:  # 人の集まりにくいステージでは、応募のない月がある
                     self._text(ox + 6, y + 14, t.STAFF_NO_APPLICANT, c.GRAY)
-                    self._button(b["hire"], t.BTN_HIRE, enabled=False)
+                    self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
                     continue
-                self._text(ox + 6, y + 14, t.STAFF_CANDIDATE.format(**cand), c.LBLUE)
-                self._button(b["hire"], t.BTN_HIRE)
+                names = "・".join(t.TRAITS.get(cd.get("trait"), (t.STAFF_NO_TRAIT,))[0] for cd in cands)
+                self._text(ox + 6, y + 14, t.STAFF_APPLICANTS.format(n=len(cands)), c.LBLUE)
+                self._text(ox + 46, y + 14, names, c.YELLOW)
+                self._button(b["hire"], t.BTN_CHOOSE)
                 continue
             self._text(ox + 44, y + 2, t.STAFF_LEVEL.format(level=s["level"]), c.YELLOW)
             if role == "aufguss":  # 熱波師は呼び名も
                 self._text(ox + 62, y + 2, t.master_name(s)[:6], c.LBLUE)
             self._text(ox + 6, y + 14, t.STAFF_MORALE, c.GRAY)
             m = s["morale"]
-            uikit.bar((ox + 40, y + 16, 50, 6), m / 100, "lime" if m >= 50 else ("gold" if m >= 30 else "red"))
+            trait = t.TRAITS.get(s.get("trait"))
+            uikit.bar((ox + 34, y + 16, 26 if trait else 56, 6), m / 100, "lime" if m >= 50 else ("gold" if m >= 30 else "red"))
+            if trait:  # 特徴（雇うときにえらんだ人がら）
+                self._text(ox + 64, y + 14, trait[0], c.LBLUE)
             self._button(b["minus"], "-")
             self._button(b["plus"], "+")
             wage_col = c.WHITE if s["wage"] >= s["ask"] else c.PINK  # 希望より低いと、やる気が下がる

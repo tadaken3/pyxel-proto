@@ -144,6 +144,22 @@ DEBT_MONTHS_LIMIT = 3       # 資金マイナスがこの月数つづくと倒�
 # --- スタッフ ----------------------------------------------------------
 STAFF_ROLES = ("aufguss", "front", "clean", "cook")  # 熱波師 / 受付 / 清掃 / 調理
 STAFF_MAX_LEVEL = 5
+# 応募者の特徴（人がら）。役職ごとの得意が 1〜2 つと、どの役職にもいる「まじめ」「のびしろ」
+STAFF_TRAITS = {"aufguss": ("power", "show", "steady", "learner"), "front": ("quick", "smile", "steady", "learner"),
+                "clean": ("thorough", "handy", "steady", "learner"), "cook": ("chef", "steady", "learner")}
+TRAIT = dict(
+    power=1.2,      # 熱波師・豪快: ロウリュによるサウナの質の上乗せの倍率
+    show=1.5,       # 熱波師・華がある: ファンの増え方の倍率
+    quick=0.9,      # 受付・てきぱき: 受付にかかる時間の倍率
+    smile=0.75,     # 受付・笑顔: 接客の採点で、実力にこれだけ上乗せ（Lv ぶん）
+    thorough=1.25,  # 清掃・きれい好き: 掃除の速さの倍率
+    handy=0.85,     # 清掃・器用: 設備の保守費の倍率
+    chef=0.1,       # 調理・料理上手: 食事の満足の上乗せ
+    steady=0.5,     # まじめ: やる気の下がり方の倍率
+    learner=0.5,    # のびしろ: 研修費の倍率
+)
+CANDIDATES_MAX = 2          # 1 つの役職に同時に来る応募者の数
+CANDIDATE_SECOND = 0.6      # 応募が来た月に、2 人目も来る確率
 WAGE_LEVEL_STEP = 200       # レベルが 1 つ上がると、希望の時給がこれだけ上がる（Lv1 はステージの時給）
 WAGE_STEP = 50              # 時給を変えるきざみ
 TRAIN_COST_PER_LEVEL = 100_000

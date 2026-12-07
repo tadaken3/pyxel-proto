@@ -477,8 +477,52 @@ def test_well_paid_staff_gain_morale():
     assert g.staff["front"]["morale"] > const.START_MORALE
 
 
+def test_applicants_have_traits_and_you_choose():
+    """応募者は 2 人まで来て、特徴がちがう。選んだ人の特徴が店に効く。"""
+    g = rich()
+    seen = set()
+    for _ in range(40):
+        g._refresh_candidates()
+        for role, cands in g.candidates.items():
+            assert len(cands) <= const.CANDIDATES_MAX and len({cd["trait"] for cd in cands}) == len(cands)
+            assert all(cd["trait"] in const.STAFF_TRAITS[role] for cd in cands)
+            seen |= {(role, cd["trait"]) for cd in cands}
+    assert len(seen) == sum(len(v) for v in const.STAFF_TRAITS.values())   # どの特徴も出る
+    g.candidates["clean"] = [{"level": 1, "ask": 1100, "trait": "steady"}, {"level": 2, "ask": 1300, "trait": "thorough"}]
+    assert not g.hire("clean", 2) and g.hire("clean", 1)
+    assert g.staff["clean"]["level"] == 2 and g.trait("clean") == "thorough" and g.candidates["clean"] == []
+
+    def with_trait(role, trait):
+        game = rich()
+        game.candidates[role] = [{"level": 2, "ask": 1300, **({"trait": trait} if trait else {})}]
+        assert game.hire(role)
+        return game
+    assert with_trait("aufguss", "power").loyly_bonus() == pytest.approx(with_trait("aufguss", None).loyly_bonus() * const.TRAIT["power"])
+    assert with_trait("cook", "chef").meal_factor() == pytest.approx(with_trait("cook", None).meal_factor() + const.TRAIT["chef"])
+    assert with_trait("clean", "learner").train_cost("clean") == const.TRAIN_COST_PER_LEVEL * 2 * const.TRAIT["learner"]
+    assert eco.monthly_costs(with_trait("clean", "handy"))["repair"] < eco.monthly_costs(with_trait("clean", None))["repair"]
+    plain, quick = rich(), rich()                                      # 受付は開業時からいる: 入れ替える
+    for game, trait in ((plain, None), (quick, "quick")):
+        game.staff["front"] = game._new_staff(2, 1300, trait)
+    fac = plain.world.by_id[RECEPTION]
+    assert quick.use_ticks(quick.world.by_id[RECEPTION]) < plain.use_ticks(fac)
+    lazy, steady = with_trait("clean", None), with_trait("clean", "steady")   # 安い給料でも、まじめな人はやる気が落ちにくい
+    for game in (lazy, steady):
+        game.staff["clean"]["wage"] = game.staff["clean"]["ask"] // 2
+        run(game, MONTH + 3)
+    assert steady.staff["clean"]["morale"] > lazy.staff["clean"]["morale"]
+    saved = with_trait("aufguss", "show").to_dict()                     # セーブに残る。知らない特徴・前の形の応募者も読める
+    assert Game.from_dict(saved).trait("aufguss") == "show"
+    saved["staff"]["aufguss"]["trait"] = "no_such"
+    saved["candidates"] = {"clean": {"level": 2, "ask": 1200}, "cook": [{"level": 9, "ask": 1}, {"level": 1, "ask": 1100, "trait": "chef"}]}
+    back = Game.from_dict(saved)
+    assert back.trait("aufguss") is None and back.candidates["clean"] == [{"level": 2, "ask": 1200}]
+    assert back.candidates["cook"] == [{"level": 1, "ask": 1100, "trait": "chef"}] and back.candidates["front"] == []
+
+
 def test_hire_train_fire():
     g = rich()
+    g.candidates["clean"] = [{"level": 2, "ask": 1200, "trait": "thorough"}]
     assert g.staff["clean"] is None and g.hire("clean") and not g.hire("clean")
     level, ask = g.staff["clean"]["level"], g.staff["clean"]["ask"]
     assert g.train_cost("clean") == const.TRAIN_COST_PER_LEVEL * level
@@ -668,7 +712,7 @@ def test_mountain_has_natural_water_and_fewer_applicants(monkeypatch):
     monkeypatch.setitem(loc.STAGES["mountain"], "applicant", 0.0)
     g = G(1, "mountain")
     g._refresh_candidates()
-    assert all(v is None for v in g.candidates.values()) and not g.hire("clean")
+    assert all(v == [] for v in g.candidates.values()) and not g.hire("clean")
     assert loc.STAGES["mountain"]["water"] > loc.STAGES["tokyo"]["water"]
 
 
@@ -1673,9 +1717,9 @@ def test_ads_boost_the_right_channel_for_a_while():
     assert g.history[-1]["costs"]["ads"] == cost                                # 決算に広告費
     assert "flyer" not in g.ads                                                 # 1 か月で切れる
     g.staff["clean"] = None
-    g.candidates = dict.fromkeys(const.STAFF_ROLES)
+    g.candidates = {role: [] for role in const.STAFF_ROLES}
     assert g.run_ad("jobs")
-    assert g.candidates["clean"] is not None                                    # すぐ応募が来る
+    assert len(g.candidates["clean"]) == 2                                      # すぐ応募が来る
     assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).ads == g.ads
 
 
@@ -1835,7 +1879,7 @@ def _with_loyly(level=3):
     g.funds += 100_000_000
     built = next(g.build("loyly", 0, x, side, 3) for side in ("up", "down") for x in range(40)
                  if g.can_place("loyly", 0, x, side, 3, const.ROOM_D))
-    g.candidates["aufguss"] = {"level": level, "ask": 1500}
+    g.candidates["aufguss"] = [{"level": level, "ask": 1500}]
     assert g.hire("aufguss")
     return g, built
 

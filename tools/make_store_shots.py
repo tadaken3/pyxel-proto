@@ -153,7 +153,7 @@ lid = put(g, "loyly", 4)
 put(g, "bath", 3)
 put(g, "restaurant", 4)
 for role, lv in (("aufguss", 3), ("clean", 3), ("cook", 2)):
-    g.candidates[role] = {"level": lv, "ask": 1500}
+    g.candidates[role] = [{"level": lv, "ask": 1500}]
     g.hire(role)
 for room in list(g.rooms):          # ちゃんと回る店にする: グレードを上げ、受付を速くし、スタッフを育てる
     g.upgrade(room["id"])
@@ -224,7 +224,7 @@ v2.tutorial = None
 g2.funds = 300_000_000
 put(g2, "tent", 3)
 g2.set_stove(next(r["id"] for r in g2.rooms if r["kind"] == "sauna"), "wood")
-g2.candidates["clean"] = {"level": 2, "ask": 1200}
+g2.candidates["clean"] = [{"level": 2, "ask": 1200}]
 g2.hire("clean")
 g2.fame, g2.month, g2.funds = 2.0, 21, 12_600_000
 v2.speed_index = 1

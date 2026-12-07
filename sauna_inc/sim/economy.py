@@ -51,6 +51,8 @@ def monthly_costs(game):
     # 設備の保守: グレードと広さに比例し、傷んでいるほど手間がかかる（建物を横切る更衣室も、ほかの部屋と同じ奥行きで数える）
     maintenance = round(sum((c.MAINTENANCE_PER_LEVEL * r["level"] + c.MAINTENANCE_PER_CELL * r["w"] * min(r["d"], c.ROOM_D))
                             * (1 + r["wear"] / 100) for r in game.rooms))
+    if game.trait("clean") == "handy":  # 器用な清掃スタッフは、ちょっとした故障を自分で直す
+        maintenance = round(maintenance * c.TRAIT["handy"])
     wages = c.ROLE_CREW * sum(monthly_wage(s["wage"], game.hours) for s in game.staff.values() if s)
     # 部屋の係（ステージの基本の時給）。更衣室は受付の係が見る
     attendants = c.ATTENDANTS_PER_ROOM * sum(r["kind"] != "locker" for r in game.rooms)
