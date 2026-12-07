@@ -973,6 +973,18 @@ class Game:
             return room["x"], room["w"] + 1, room["d"]
         return None
 
+    def expand_block(self, room_id):
+        """横に広げられないわけ: "max"（いちばん広い）/ "blocked"（となりがふさがっている）。広げられるなら None。"""
+        room = self.room(room_id)
+        if room is None or self._expanded(room, "w") is not None:
+            return None
+        return "max" if room["w"] >= fa.size_limits(room["kind"])[1][0] else "blocked"
+
+    def capacity_at(self, room_id, w):
+        """その部屋の幅を w にしたときの定員。"""
+        room = self.room(room_id)
+        return fa.capacity(room["kind"], room["level"], w, room["d"])
+
     # --- 1 階の右側をまるごとずらす（更衣室を広げる・ロビーに部屋を足す）---------
     def _shifted(self, x):
         """列 x から右にある、1 階の部屋と飾り。"""

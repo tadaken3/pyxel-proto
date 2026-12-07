@@ -98,6 +98,7 @@ class MainView:
         self.overlay_queue = []   # 重ねる順番を待っている知らせ [(種類, データ)]
         self.popups = []          # [x, y, 文, 色, 残りフレーム, 階]
         self.panel = Panel(game, self.lay, font, self.flash)
+        self.panel.on_move = self.start_move
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
         self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
@@ -609,6 +610,15 @@ class MainView:
         self.moving = {"id": room["id"], "x": room["x"], "side": side, "ok": False}
         self.flash(t.MSG_MOVE_HINT.format(cost=t.yen(self.game.move_cost(room["id"]))), 120)
         return True
+
+    def start_move(self, room_id):
+        """部屋のパネルの「場所を動かす」: 持ち上げておく。次に画面をなぞると動き、指をはなすと決まる。"""
+        room = self.game.room(room_id)
+        if room is None:
+            return
+        self._close_panels()
+        self.moving = {"id": room_id, "x": room["x"], "side": room_side(room), "ok": False}
+        self.flash(t.MSG_MOVE_ARMED.format(cost=t.yen(self.game.move_cost(room_id))), 180)
 
     def drag_move(self, sx, sy):
         """持ち上げた部屋を、指の下へ（大きさはそのまま。左右と、上か下か）。"""

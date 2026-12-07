@@ -2232,3 +2232,21 @@ def test_rating_ask_moments():
         g.step()
     assert rating_ask.moment(g.judgments[-1], ["hat", "year"]) is None
     assert rating_ask.moment(g.judgments[-1], []) in (None, "hat")
+
+
+def test_expand_block_and_capacity_preview():
+    """広げられないわけ（いちばん広い / となりが空いていない）と、広げた後の定員が分かる。"""
+    g = Game(1, "lab")
+    rest = next(r for r in g.rooms if r["kind"] == "rest")
+    assert g.expand_block(rest["id"]) is None
+    before = g.world.by_id[rest["id"]].capacity
+    assert g.capacity_at(rest["id"], rest["w"]) == before
+    preview = g.capacity_at(rest["id"], rest["w"] + 1)
+    g.funds = 10 ** 9
+    assert g.expand(rest["id"], "w")
+    assert g.world.by_id[rest["id"]].capacity == preview > before
+    while g.expand(rest["id"], "w"):
+        pass
+    assert g.expand_block(rest["id"]) in ("max", "blocked")
+    rest["w"] = fa.size_limits("rest")[1][0]
+    assert g.expand_block(rest["id"]) == "max"

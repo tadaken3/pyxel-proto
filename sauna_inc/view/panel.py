@@ -36,6 +36,7 @@ class Panel:
         self.decor_index = None  # タップした飾り（game.decor の何番目か）
         self.page = 0
         self.armed = None     # 1 回目のタップでえらんだカード・ボタン
+        self.on_move = None   # 「場所を動かす」をえらんだとき（メイン画面が入れる。引数は部屋の id）
 
     @property
     def is_open(self):
@@ -256,6 +257,8 @@ class Panel:
         cards += [("upgrade", kind)]
         if kind != "reception":
             cards += [("expand_w", kind), ("shrink_w", kind)]  # 奥行きは決まっている
+        if kind != "reception":
+            cards += [("move", kind)]  # 長押しと同じ。カードからも始められる
         cards += [("repair", kind)]
         if kind in c.STYLE_ROOMS:  # 部屋ごとのこだわり（サウナ: 木・音… / 水風呂: 深さ… / 休憩: イス・景色）
             if kind == "loyly":  # ロウリュサウナ: 熱波師（名前・ファン）
@@ -295,6 +298,8 @@ class Panel:
             return g.stove_cost(self.room_id, g.next_stove(self.room_id))
         if action == "repair":
             return g.repair_cost(self.room_id)
+        if action == "move":
+            return g.move_cost(self.room_id)
         if action == "shrink_w":  # せまくするのは無料（お金は戻らない）
             return 0 if g.can_shrink(self.room_id) else None
         if action.startswith("item:"):
@@ -490,6 +495,10 @@ class Panel:
                 return self.flash(t.MSG_NO_FUNDS)
             if not self._start_place(kind):
                 self.flash(t.MSG_NO_SPACE)
+            return
+        if action == "move":  # パネルを閉じて、部屋を持ち上げる（お金は置いたときに払う）
+            if self.on_move:
+                self.on_move(self.room_id)
             return
         if action in ("temp_down", "temp_up"):  # 温度はお金がかからないので 1 回で変える
             self.armed = None
@@ -701,6 +710,10 @@ class Panel:
         elif pushed:
             self._text(b["w-"][0], b["back"][1] + 1, t.MSG_PUSH_HINT, c.LBLUE)
 
+    def _capacity_to(self, room, fac, step):
+        """幅を step マス変えたときの定員（「定員4→6」）。"""
+        return t.CARD_CAPACITY_TO.format(a=fac.capacity, b=self.game.capacity_at(room["id"], room["w"] + step))
+
     def _draw_card(self, rect, card):
         x, y, w, h = rect
         action, kind = card
@@ -714,9 +727,9 @@ class Panel:
         if action == "build":
             dw, dd = fa.default_size(kind)
             if game.is_unlocked(kind):
-                lines = [name, t.CARD_PRICE.format(cost=t.yen(cost)), f"{dw}×{dd}〜"]
+                lines = [name, t.CARD_PRICE.format(cost=t.yen(cost)), f"{dw}×{dd}～"]
             else:
-                lines = [name, t.CARD_LOCKED.format(v=c.UNLOCK_RATING[kind]), f"{dw}×{dd}〜"]
+                lines = [name, t.CARD_LOCKED.format(v=c.UNLOCK_RATING[kind]), f"{dw}×{dd}～"]
         elif action.startswith("style:"):
             part = action[6:]
             now, nxt = game.style(self.room_id)[part], game.next_style(self.room_id, part)
@@ -747,9 +760,15 @@ class Panel:
             lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)), f"Lv{room['level']}"]
         elif action in ("expand_w", "expand_d"):
             label = t.CARD_EXPAND_W if action == "expand_w" else t.CARD_EXPAND_D
-            lines = [label, t.CARD_NO_ROOM if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)), ""]
+            if cost is None:  # なぜ広げられないかを出す
+                lines = [label, t.CARD_NO_ROOM, t.CARD_BLOCK.get(game.expand_block(self.room_id), "")]
+            else:
+                lines = [label, t.CARD_PRICE.format(cost=t.yen(cost)), self._capacity_to(room, fac, 1)]
         elif action == "shrink_w":
-            lines = [t.CARD_SHRINK_W, t.CARD_SHRINK_MIN if cost is None else t.CARD_NO_REFUND, ""]
+            lines = [t.CARD_SHRINK_W, t.CARD_SHRINK_MIN if cost is None else t.CARD_NO_REFUND,
+                     "" if cost is None else self._capacity_to(room, fac, -1)]
+        elif action == "move":
+            lines = [t.CARD_MOVE, t.CARD_PRICE.format(cost=t.yen(cost)), t.CARD_MOVE_HOW]
         elif action in ("temp_down", "temp_up"):
             low, high, step = c.SAUNA_RANGE
             now = room["temp"]

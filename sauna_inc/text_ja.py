@@ -24,7 +24,7 @@ FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げる
     "reception": ("受付", "入浴料をうけとる", "券売機"),
     "locker": ("更衣室", "着替えて浴場へ", "ロッカー新調"),
     "wash": ("洗い場", "体を洗ってから入る", "カラン増設"),
-    "sauna": ("サウナ室", "奥行き＝ひな壇の段数", "ストーブ強化"),
+    "sauna": ("サウナ室", "横に広げると席がふえる", "ストーブ強化"),
     "loyly": ("ロウリュサウナ", "熱波でととのう", "ストーブ強化"),
     "tent": ("テントサウナ", "屋外だけ・薪", "テント新調"),
     "water": ("水風呂", "ひやす", "チラー強化"),
@@ -46,8 +46,11 @@ CARD_SHRINK_W = "横をせまく"
 CARD_SHRINK_MIN = "これ以上むり"
 MSG_SHRUNK = "{name}をせまくした"
 CARD_NO_ROOM = "広げられない"
+CARD_BLOCK = {"max": "いちばん広い", "blocked": "となりが空いていない"}  # 広げられないわけ
+CARD_CAPACITY_TO = "定員{a}→{b}"
+CARD_MOVE = "場所を動かす"
+CARD_MOVE_HOW = "長押しでもできる"
 PLACE_W = "幅"
-PLACE_D = "奥行き"
 PLACE_SIZE = "幅{w}マス 定員{n}"
 BTN_BUILD = "たてる"
 BTN_BACK = "もどる"
@@ -267,6 +270,7 @@ MSG_UNLOCKED = "★{v}達成！ {name}が建てられるようになった"
 CARD_LOCKED = "★{v}で解放"
 MSG_LOCKED = "★{v}になると建てられる"
 MSG_MOVE_HINT = "動かす先へなぞって、指をはなす（工事費 {cost}）"
+MSG_MOVE_ARMED = "画面をなぞって動かす先へ。指をはなすと決まる（工事費 {cost}）"
 MSG_MOVE_BLOCKED = "そこには置けない"
 MSG_MOVED = "部屋を動かした！（{cost}）"
 

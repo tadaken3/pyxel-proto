@@ -173,7 +173,7 @@ class App:
         down = pyxel.btn(pyxel.MOUSE_BUTTON_LEFT)
         if tapped:
             self.press, self.last, self.dragging = (px, py), (px, py), False
-            self.hold, self.moving = 0, False
+            self.hold, self.moving = 0, view.moving is not None  # カードから持ち上げてあれば、そのまま動かす
             return None
         if self.press is None:
             return None
