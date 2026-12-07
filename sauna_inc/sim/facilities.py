@@ -13,19 +13,22 @@ QUALITY_PER_LEVEL = 0.05
 # cost: 建てるときの大きさでの建設費。広さに比例する（cell_cost は広げるときの 1 マスあたり）
 # per_cell: 1 マスあたりの定員（サウナと受付は別の決まり方）
 # group: 客の行き先としての分類。ticks: 1 回の利用にかかるティック数
+# zone: 置ける場所。front（ロビー: 更衣室より入口の側）/ gate（更衣室: 建物を横切り、ロビーと浴場を分ける）/
+#       bath（浴場の奥の列: 屋内）/ open（浴場の手前の列: 屋外）。upstairs: ロビーのものだが 2 階にも置ける
 FACILITIES = {
-    "reception": dict(group="reception", size=((4, 2), (4, 2), (4, 2)), cost=0, up_cost=3_750_000,
+    "reception": dict(group="reception", zone="front", size=((4, 2), (4, 2), (4, 2)), cost=0, up_cost=3_750_000,
                       ticks=(20, 16, 12)),
-    # 更衣室: 受付のあとに着替え、帰る前にまた着替える。せまいと入口が混む
-    "locker": dict(group="locker", size=((2, 2), (6, 4), (3, 2)), cost=3_000_000, up_cost=2_000_000, ticks=12,
-                   per_cell=1.5),
+    # 更衣室: 受付のあとに着替え、帰る前にまた着替える。せまいと入口が混む。
+    # 奥から手前まで建物を横切る（通り抜ける）。定員は、通路をのぞいた上下の 3 行ずつで数える
+    "locker": dict(group="locker", zone="gate", size=((2, 2), (6, 4), (3, 2)), cost=3_000_000, up_cost=2_000_000,
+                   ticks=12, per_cell=0.75),
     "sauna": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=12_500_000, up_cost=6_250_000, ticks=150,
                   quality=0.85),
     "loyly": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=22_500_000, up_cost=8_750_000, ticks=150,
                   quality=1.0),
     # テントサウナ: 安くて小さい。屋外（山あいの 1 階の手前）にだけ建てられ、ストーブは薪だけ
     "tent": dict(group="warm", size=((3, 2), (5, 3), (3, 2)), cost=5_000_000, up_cost=2_500_000, ticks=150,
-                 quality=0.95, outdoor_only=True),
+                 quality=0.95, zone="open", outdoor_only=True),
     "water": dict(group="water", size=((2, 2), (6, 4), (3, 2)), cost=10_000_000, up_cost=5_000_000, ticks=40,
                   per_cell=0.5),
     # 洗い場（カラン）: 更衣室のあとに体を洗う。洗ったお客さんは店をあまり汚さない
@@ -34,21 +37,24 @@ FACILITIES = {
     # シングル水風呂: 9℃ でいつも冷たい（全体の水風呂の温度とは別）。ガチ勢が遠くから来て、ビギナーは避ける
     "single": dict(group="water", size=((2, 2), (4, 3), (2, 2)), cost=14_000_000, up_cost=6_000_000, ticks=30,
                    per_cell=0.5, quality=1.05),
-    "rest": dict(group="rest", size=((2, 2), (8, 5), (3, 2)), cost=7_500_000, up_cost=5_000_000, ticks=90,
-                 quality=0.8, per_cell=0.5),
+    "rest": dict(group="rest", zone="open", size=((2, 2), (8, 5), (3, 2)), cost=7_500_000, up_cost=5_000_000,
+                 ticks=90, quality=0.8, per_cell=0.5),
+    # 内気浴: 屋内でやすむ。外気浴より少し質が低いが、屋内の列に置ける
+    "indoor_rest": dict(group="rest", size=((2, 2), (8, 5), (3, 2)), cost=7_500_000, up_cost=5_000_000, ticks=90,
+                        quality=0.72, per_cell=0.5),
     "bath": dict(group="bath", size=((3, 2), (8, 5), (4, 3)), cost=13_750_000, up_cost=6_250_000, ticks=120,
                  per_cell=0.42),
-    "open_bath": dict(group="bath", size=((3, 2), (8, 5), (4, 3)), cost=20_000_000, up_cost=7_500_000, ticks=130,
+    "open_bath": dict(group="bath", zone="open", size=((3, 2), (8, 5), (4, 3)), cost=20_000_000, up_cost=7_500_000, ticks=130,
                       per_cell=0.3),
     "soda": dict(group="bath", size=((3, 2), (6, 4), (4, 3)), cost=16_250_000, up_cost=7_000_000, ticks=180,
                  per_cell=0.3),
     "jet": dict(group="bath", size=((3, 2), (6, 4), (4, 3)), cost=15_000_000, up_cost=7_000_000, ticks=90,
                 per_cell=0.3),
-    "lounge": dict(group="lounge", size=((3, 2), (8, 5), (4, 3)), cost=17_500_000, up_cost=6_250_000, ticks=150,
+    "lounge": dict(group="lounge", zone="front", upstairs=True, size=((3, 2), (8, 5), (4, 3)), cost=17_500_000, up_cost=6_250_000, ticks=150,
                    per_cell=0.34),
-    "restaurant": dict(group="restaurant", size=((3, 2), (8, 5), (4, 3)), cost=12_500_000, up_cost=6_250_000,
-                       ticks=150, price=1_200, per_cell=0.34),
-    "shop": dict(group="shop", size=((2, 2), (6, 4), (3, 2)), cost=6_000_000, up_cost=5_000_000, ticks=40,
+    "restaurant": dict(group="restaurant", zone="front", upstairs=True, size=((3, 2), (8, 5), (4, 3)),
+                       cost=12_500_000, up_cost=6_250_000, ticks=150, price=1_200, per_cell=0.34),
+    "shop": dict(group="shop", zone="front", size=((2, 2), (6, 4), (3, 2)), cost=6_000_000, up_cost=5_000_000, ticks=40,
                  price=1_500, per_cell=0.34),
 }
 def _fix_depth():
@@ -57,11 +63,13 @@ def _fix_depth():
         (min_w, _), (max_w, _), (dw, dd) = spec["size"]
         w = dw if spec["group"] == "reception" else max(min_w, round(dw * dd / c.ROOM_D))
         spec["cost"] = round(spec["cost"] * w * c.ROOM_D / (dw * dd), -4)
-        spec["size"] = ((min_w, c.ROOM_D), (max_w, c.ROOM_D), (w, c.ROOM_D))
+        d = c.GRID_H if spec.get("zone") == "gate" else c.ROOM_D  # 更衣室は建物を横切る
+        spec["size"] = ((min_w, d), (max_w, d), (w, d))
 
 
 _fix_depth()
-BUILDABLE = [k for k in FACILITIES if k != "reception"]  # 建設メニューに出す順
+BUILDABLE = [k for k in FACILITIES if k not in ("reception", "locker")]  # 建設メニューに出す順（受付と更衣室は 1 つずつ）
+REST_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "rest")
 BATH_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "bath")
 WARM_KINDS = ("loyly", "tent", "sauna")  # 質の高い順
 SEAT_STEP = 8      # サウナのベンチで 1 人が座る幅（平面図の px）
@@ -97,6 +105,14 @@ def upgrade_cost(kind, level):
     return None if level >= MAX_LEVEL else FACILITIES[kind]["up_cost"] * level
 
 
+def zone(kind):
+    return FACILITIES[kind].get("zone", "bath")
+
+
+def upstairs(kind):
+    return FACILITIES[kind].get("upstairs", False)
+
+
 def outdoor_only(kind):
     return FACILITIES[kind].get("outdoor_only", False)
 
@@ -128,7 +144,7 @@ def _grid(x0, y0, w, h, n):
 def layout(kind, level, x, y, w, d, side):
     """部屋の席の位置（客の絵の左上、平面図の座標）と、それぞれの高さ（サウナのひな壇）。
 
-    x, y, w, d はマス。side は "up"（出入口が下）/ "down"（出入口が上）。
+    x, y, w, d はマス。side は "up"（出入口が下）/ "down"（出入口が上）/ "full"（更衣室: まん中が通路）。
     """
     X0, Y0, W, D = x * c.CELL, y * c.CELL, w * c.CELL, d * c.CELL
     fac = FACILITIES[kind]
@@ -146,11 +162,17 @@ def layout(kind, level, x, y, w, d, side):
         n = level
         spots = [(X0 + 10 + i * 10, Y0 + (2 if side == "down" else D - 12)) for i in range(n)]
         return spots, [0] * n
-    n = max(1, round(w * d * fac["per_cell"]))
     margin = 4
+    if side == "full":  # 更衣室: 通路の上と下に分けて立つ
+        n = max(2, round(w * 2 * c.ROOM_D * fac["per_cell"]))
+        part = c.ROOM_D * c.CELL - 2 * margin
+        spots = _grid(X0 + margin, Y0 + margin, W - 2 * margin, part, (n + 1) // 2)
+        spots += _grid(X0 + margin, Y0 + D - margin - part, W - 2 * margin, part, n // 2)
+        return spots, [0] * n
+    n = max(1, round(w * d * fac["per_cell"]))
     spots = _grid(X0 + margin, Y0 + margin, W - 2 * margin, D - 2 * margin, n)
     return spots, [0] * n
 
 
 def capacity(kind, level, w, d):
-    return len(layout(kind, level, 0, 0, w, d, "up")[0])
+    return len(layout(kind, level, 0, 0, w, d, "full" if zone(kind) == "gate" else "up")[0])

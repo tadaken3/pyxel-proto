@@ -14,7 +14,6 @@ import const as c
 import device
 import text_ja as t
 from sim import facilities as fa
-from sim import location as loc
 from view import uikit
 from view.layout import hit
 
@@ -89,7 +88,7 @@ class Panel:
         x, side, w = (p["x"] if x is None else x), (side or p["side"]), (w or p["w"])
         if p["kind"].startswith("decor:"):
             return self.game.can_decorate(self.empty[0], x, side)
-        return self.game.can_place(p["kind"], self.empty[0], x, side, w, p["d"])
+        return self.game.can_build_at(p["kind"], self.empty[0], x, side, w, p["d"])
 
     def _start_place(self, kind):
         """えらんだものの枠を、目安の場所にいちばん近い空きに出す。空きがなければ False。"""
@@ -101,8 +100,10 @@ class Panel:
         best = None
         for side in ("up", "down"):
             for x in range(g.width - w + 1):
-                if g.can_place("decor" if decor else kind, floor, x, side, w, d):
+                if g.can_place("decor", floor, x, side, w, d) if decor else g.can_build_at(kind, floor, x, side, w, d):
                     score = abs(x + w / 2 - cx) + (0 if side == want or want is None else 3)
+                    if not decor and not g.can_place(kind, floor, x, side, w, d):
+                        score += 100  # 更衣室と浴場をずらす置き方は、ほかに空きがないときだけ
                     if best is None or score < best[0]:
                         best = (score, x, side)
         if best is None:
@@ -236,8 +237,8 @@ class Panel:
         """(種類, 引数) の一覧。種類は build / info / upgrade / expand_w / expand_d / demolish。"""
         if self.empty is not None:
             floor = self.empty[0]  # テントサウナは屋外のあるところでだけ出す
-            outdoor = loc.outdoor(self.game.location, floor, "down")
             g = self.game
+            outdoor = bool(g.stage.get("outdoor")) and floor == 0
             looks = [("theme", "theme"), ("facade", "facade")] if floor == 0 else [("theme", "theme")]
             return looks + [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
                     if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
@@ -259,7 +260,7 @@ class Panel:
             cards += [("style:" + part, kind) for part in self.game.style_parts(self.room_id)  # 選べるものだけ
                       if len(self.game.style_choices(self.room_id, part)) > 1]
         cards += [("item:" + key, kind) for key in c.ITEMS_ORDER if kind in c.ITEMS[key]["rooms"]]  # 小物
-        if kind != "reception":
+        if kind not in ("reception", "locker"):
             cards += [("demolish", kind)]
         return cards
 
@@ -589,6 +590,13 @@ class Panel:
         if not ok:
             self._text(b["w-"][0], b["back"][1] + 1, t.MSG_CANT_PLACE, c.PINK)
 
+    def _cant_text(self):
+        """置けない理由: 種類と場所が合わないなら、置ける場所を教える。"""
+        p, g = self.place, self.game
+        if g.zone_ok(p["kind"], self.empty[0], p["x"], p["side"], p["w"]):
+            return t.MSG_CANT_PLACE
+        return t.ZONE_HINT[fa.zone(p["kind"])]
+
     def _draw_look_card(self, rect, action, kind):
         """建てる一覧の、テーマ・外観・飾りのカード。"""
         rx, ry, rw, rh = rect
@@ -665,7 +673,9 @@ class Panel:
         style = "armed" if self.armed == "build" else ("primary" if ok and cost <= g.funds else "disabled")
         uikit.button(b["build"], t.BTN_AGAIN if self.armed == "build" else t.BTN_BUILD, f, style)
         if not ok:
-            self._text(b["w-"][0], b["back"][1] + 1, t.MSG_CANT_PLACE, c.PINK)
+            self._text(b["w-"][0], b["back"][1] + 1, self._cant_text(), c.PINK)
+        elif not g.can_place(p["kind"], self.empty[0], p["x"], p["side"], p["w"], p["d"]):
+            self._text(b["w-"][0], b["back"][1] + 1, t.MSG_PUSH_HINT, c.LBLUE)
 
     def _draw_card(self, rect, card):
         x, y, w, h = rect

@@ -136,16 +136,22 @@ def shot():
     return grab()
 
 
+def put(game, kind, w=None):
+    """置ける場所（ロビー / 浴場の屋内 / 屋外）を左から探して建てる。"""
+    x, side = game.find_space(kind, w=w)
+    return game.build(kind, 0, x, side, w)
+
+
 # --- 1. にぎわう店 -----------------------------------------------------------
 a._play(Game(7, "tokyo"), new=True)
 v, g = a.scene, a.game
 v.tutorial = None
 g.funds = 400_000_000
-while g.width < 14:
+while g.width < 19:
     g.extend()
-lid = g.build("loyly", 0, 9, "up", 4)
-g.build("bath", 0, 6, "down", 4)
-g.build("restaurant", 0, 10, "down", 4)
+lid = put(g, "loyly", 4)
+put(g, "bath", 3)
+put(g, "restaurant", 4)
 for role, lv in (("aufguss", 3), ("clean", 3), ("cook", 2)):
     g.candidates[role] = {"level": lv, "ask": 1500}
     g.hire(role)
@@ -168,7 +174,7 @@ for part, opt in (("source", "well"), ("flow", "kakenagashi")):
     g.set_style(wid, part, opt)
 g.set_style(lid, "wood", "kelo")
 g.set_style(lid, "move", "fan")
-g.add_decor("lantern", 0, 13, "up")
+g.add_decor("lantern", 0, g.width - 1, "down")
 g.fame, g.fans, g.month, g.funds = 1.3, 340.0, 13, 28_400_000
 v.speed_index = 1
 run(520)
@@ -216,7 +222,7 @@ a._play(Game(3, "mountain"), new=True)
 v2, g2 = a.scene, a.game
 v2.tutorial = None
 g2.funds = 300_000_000
-g2.build("tent", 0, 0, "down", 3)
+put(g2, "tent", 3)
 g2.set_stove(next(r["id"] for r in g2.rooms if r["kind"] == "sauna"), "wood")
 g2.candidates["clean"] = {"level": 2, "ask": 1200}
 g2.hire("clean")

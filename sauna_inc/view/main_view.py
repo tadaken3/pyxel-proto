@@ -22,6 +22,7 @@ from view.layout import Layout, hit
 from view.focus import Focus
 from view.manage import Manage
 from view.panel import Panel
+from sim.world import room_side
 
 
 _ERROR_MESSAGES = (t.MSG_NO_FUNDS, t.MSG_CANNOT_DEMOLISH, t.MSG_LOAN_LIMIT, t.MSG_NO_LOAN,
@@ -439,6 +440,8 @@ class MainView:
             self._draw_selection(self.selected)
         ghost = self.panel.ghost()
         if ghost is not None:
+            if not self.panel.place["kind"].startswith("decor:"):
+                isov.draw_zone_hint(self.iso, self.game, self.floor, self.panel.place["kind"])
             isov.draw_ghost(self.iso, *ghost)
         self._draw_focus_mark()
         self._draw_moving()
@@ -600,7 +603,7 @@ class MainView:
         if room is None:
             return False
         self._close_panels()
-        side = self._zone_of(room["y"])
+        side = room_side(room)
         self.moving = {"id": room["id"], "x": room["x"], "side": side, "ok": False}
         self.flash(t.MSG_MOVE_HINT.format(cost=t.yen(self.game.move_cost(room["id"]))), 120)
         return True
@@ -612,7 +615,7 @@ class MainView:
         cell = self._cell_at(*self.to_world(sx, sy))
         if room is None or cell is None:
             return
-        side = self._zone_of(cell[1]) or m["side"]
+        side = "full" if m["side"] == "full" else (self._zone_of(cell[1]) or m["side"])  # 更衣室は左右にだけ動く
         m["x"] = max(0, min(g.width - room["w"], cell[0] - room["w"] // 2))
         m["side"] = side
         m["ok"] = g.can_move(m["id"], m["x"], side)
@@ -623,7 +626,7 @@ class MainView:
         if m is None:
             return
         room = g.room(m["id"])
-        if room is None or (room["x"] == m["x"] and self._zone_of(room["y"]) == m["side"]):
+        if room is None or (room["x"] == m["x"] and room_side(room) == m["side"]):
             return  # 動かしていない
         cost = g.move_cost(m["id"])
         if not m["ok"]:
@@ -639,6 +642,7 @@ class MainView:
         if room is None:
             return
         y = self.game.place_y(m["side"], room["d"])
+        isov.draw_zone_hint(self.iso, self.game, self.floor, room["kind"], room["id"])
         isov.draw_ghost(self.iso, m["x"], y, room["w"], room["d"], m["ok"])
 
     def change_zoom(self, step):

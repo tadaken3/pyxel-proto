@@ -142,7 +142,7 @@ def hats(total):
 
 
 # 観点 → それを採点するのに要る施設（店にひとつもなければ、その観点は採点しない）
-NEEDS = {"heat": ("sauna", "loyly", "tent"), "cold": ("water", "single"), "rest": ("rest",),
+NEEDS = {"heat": ("sauna", "loyly", "tent"), "cold": ("water", "single"), "rest": ("rest", "indoor_rest"),
          "bath": ("bath", "open_bath", "soda", "jet"), "food": ("restaurant",), "goods": ("shop",)}
 
 

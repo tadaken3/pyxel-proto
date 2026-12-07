@@ -9,7 +9,7 @@ def _built(game):
 
 # (キー, 達成の条件, ごほうび)。文言は text_ja.GOALS
 GOALS = (
-    ("chairs", lambda g: any(f.kind == "rest" and f.capacity >= 5 for f in g.world.facilities), 1_250_000),
+    ("chairs", lambda g: any(f.group == "rest" and f.capacity >= 5 for f in g.world.facilities), 1_250_000),
     ("cleaner", lambda g: g.staff["clean"] is not None, 1_250_000),
     ("rating35", lambda g: g.rating >= 3.5, 2_500_000),
     ("build5", lambda g: _built(g) >= 5, 2_500_000),

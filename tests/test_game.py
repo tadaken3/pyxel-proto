@@ -32,7 +32,7 @@ def run(game, ticks):
 def test_starts_in_year1_spring_with_movie_values():
     g = G(1)
     assert (g.year, g.season, g.funds, g.rating) == (1, 0, const.START_FUNDS, 2.5)
-    assert g.kinds == ["sauna", "water", "rest", "reception", "locker"]
+    assert g.kinds == ["reception", "locker", "sauna", "water", "rest"]
     assert all(r["floor"] == 0 for r in g.rooms) and not g.has_2f and g.rank == 100
 
 
@@ -121,7 +121,7 @@ from sim import business as biz  # noqa: E402
 from sim import facilities as fa  # noqa: E402
 
 
-SAUNA, WATER, REST, RECEPTION = 1, 2, 3, 4  # 開業時の部屋の id
+RECEPTION, LOCKER, SAUNA, WATER, REST = 1, 2, 3, 4, 5  # 開業時の部屋の id
 
 
 def rich(seed=1, stage="lab"):
@@ -154,19 +154,102 @@ def add(g, kind, floor=0, side=None, w=None, d=None):
 
 def test_build_costs_money_and_needs_funds_and_empty_space():
     g = G(1)
-    assert g.build("loyly", 0, 7, "down") is None   # 資金不足
+    assert g.build("loyly", 0, 12, "up") is None     # 資金不足
     g.funds = 30_000_000
-    assert g.build("loyly", 0, 2, "down") is None    # 受付と重なる
-    assert g.build("reception", 0, 7, "down") is None  # 建設メニューにないもの
-    assert g.build("loyly", 0, 10, "down") is None   # 建物からはみ出す（開業時の幅は 12 マス）
-    assert g.build("loyly", 0, 7, "down", 4, 2) is None  # 奥行きは決まっている（廊下から壁まで）
+    assert g.build("loyly", 0, 9, "up") is None      # サウナ室・水風呂と重なる
+    assert g.build("reception", 0, 12, "up") is None   # 建設メニューにないもの
+    assert g.build("locker", 0, 12, "full") is None    # 更衣室も 1 つだけ
+    assert g.build("loyly", 0, 13, "up") is None     # 建物からはみ出す（開業時の幅は 15 マス）
+    assert g.build("loyly", 0, 12, "up", 4, 2) is None  # 奥行きは決まっている（廊下から壁まで）
     g.funds = 30_000_000
-    room_id = g.build("loyly", 0, 7, "down")
+    room_id = g.build("loyly", 0, 12, "up")
     assert room_id and g.funds == 30_000_000 - fa.FACILITIES["loyly"]["cost"]
     room = g.room(room_id)
     assert (room["kind"], room["level"], room["w"], room["d"]) == ("loyly", 1, 3, const.ROOM_D)
-    assert room["y"] == const.ZONES["down"][0]  # 廊下に面している
+    assert room["y"] + room["d"] == const.ZONES["up"][1]  # 廊下に面している
     assert g.world.by_id[room_id].kind == "loyly"
+
+
+def test_rooms_go_in_their_zone():
+    """入口 → ロビー → 更衣室 → 浴場。浴場の奥の列は屋内、手前の列は屋外。"""
+    g = G(1)
+    g.funds = 10 ** 9
+    g.unlocked = list(const.UNLOCK_RATING)
+    left, right = g.gate
+    locker = g.room(LOCKER)
+    assert (left, right) == (4, 6) and (locker["y"], locker["d"]) == (0, const.GRID_H)   # 更衣室は建物を横切る
+    D = const.ROOM_D
+    assert not g.can_place("sauna", 0, 9, "down", 3, D) and not g.can_place("bath", 0, 9, "down", 3, D)  # 屋内のものは奥の列
+    assert not g.can_place("rest", 0, 12, "up", 3, D) and not g.can_place("open_bath", 0, 12, "up", 3, D)  # 屋外のものは手前の列
+    assert g.can_place("indoor_rest", 0, 12, "up", 3, D) and g.can_place("open_bath", 0, 9, "down", 3, D)
+    assert g.can_place("shop", 0, 0, "down", 2, D) and not g.can_place("shop", 0, 9, "down", 2, D)       # 売店はロビー
+    assert not g.can_place("bath", 0, 0, "down", 3, D) and not g.can_place("rest", 0, 0, "down", 3, D)   # ロビーにお風呂は置けない
+    assert g.can_place("water", 0, 9, "down", 2, D) and not G(1, "tokyo").can_place("water", 0, 9, "down", 2, D)  # 川の水風呂は山あいだけ
+    assert g.is_open(0, 9, "down") and not g.is_open(0, 0, "down") and not g.is_open(0, 9, "up")
+    assert not g.demolish(LOCKER) and not g.demolish(RECEPTION)
+    assert g.world.by_id[REST].open and not g.world.by_id[SAUNA].open
+    # 2 階: ぜんぶ浴場の続き。手前はベランダ（屋外）。食堂と休憩所は 2 階にも置ける
+    g.buy_second_floor()
+    assert g.can_place("bath", 1, 0, "up", 3, D) and not g.can_place("bath", 1, 0, "down", 3, D)
+    assert g.can_place("rest", 1, 0, "down", 3, D) and not g.can_place("rest", 1, 0, "up", 3, D)
+    assert g.can_place("restaurant", 1, 0, "up", 4, D) and not g.can_place("shop", 1, 0, "up", 2, D)
+    assert not g.can_place("locker", 1, 0, "full", 2, const.GRID_H)
+
+
+def test_lobby_rooms_push_the_locker_and_bath_right():
+    """ロビーがせまくても、建物の右はしに空きがあれば、更衣室と浴場を右へずらして足せる。"""
+    g = G(1)
+    g.funds = 10 ** 9
+    assert g.build("restaurant", 0, 0, "down", 4)             # ロビーの手前の 4 列はそのまま使える
+    assert g.find_space("shop", w=2) == (4, "up")             # もう空きがない: 更衣室の位置に足す
+    before = {r["id"]: r["x"] for r in g.rooms}
+    shop = g.build("shop", 0, 4, "up", 2)
+    assert shop and g.gate == (6, 8) and g.room(shop)["x"] == 4
+    assert all(g.room(i)["x"] == x + (2 if i in (LOCKER, SAUNA, WATER, REST) else 0) for i, x in before.items())
+    assert g._valid_rooms()
+    assert g.build("lounge", 0, 6, "up", 4) is None           # 右はしの空きは 1 列だけ: もうずらせない
+    assert g.extend() and g.extend() and g.build("lounge", 0, 6, "down", 4) and g.gate == (10, 12)
+    run(g, MONTH * 3)                                         # ずらしても店は回る
+    assert len(g.reviews) > 0
+
+
+def test_locker_widens_by_pushing_the_bath():
+    g = G(1)
+    g.funds = 10 ** 9
+    cap = g.world.by_id[LOCKER].capacity
+    assert g.expand(LOCKER, "w") and g.room(LOCKER)["w"] == 3 and g.gate == (4, 7)
+    assert g.room(SAUNA)["x"] == 7 and g.room(REST)["x"] == 7 and g.world.by_id[LOCKER].capacity > cap
+    assert g.expand(LOCKER, "w") and g.expand(LOCKER, "w") and g.expand_cost(LOCKER, "w") is None  # 右はしまで来た
+    assert g._valid_rooms()
+
+
+def test_customers_change_before_bathing_and_eat_after_changing_back():
+    from sim.customer import _plan, _with_locker
+    import random
+    kinds = {"reception", "locker", "wash", "sauna", "water", "rest", "restaurant", "shop"}
+    steps = _with_locker(["reception", "warm", "water", "rest"], kinds, ["restaurant", "shop"])
+    assert steps == ["reception", "locker", "wash", "warm", "water", "rest", "locker", "restaurant", "shop"]
+    steps = _with_locker(["reception", "warm"], kinds, ["restaurant", "shop"], inner={"restaurant"})
+    assert steps == ["reception", "locker", "wash", "warm", "restaurant", "locker", "shop"]  # 2 階の食堂は湯着のまま
+    for seed in range(20):
+        plan = _plan(random.Random(seed), "sauner", kinds)
+        assert plan[:3] == ["reception", "locker", "wash"] and plan.count("locker") == 2
+        assert all(k in ("restaurant", "shop") for k in plan[len(plan) - plan[::-1].index("locker"):])
+    g = rich(3)
+    add(g, "restaurant")
+    g.buy_second_floor()
+    up = add(g, "restaurant", floor=1)
+    assert g.world.inner_kinds() == {"restaurant"}
+    seen = set()
+    for _ in range(MONTH * 4):
+        g.step()
+        for cu in g.customers:
+            if cu.state == "use" and cu.facility.kind == "restaurant":
+                assert (cu.facility.id == up) == cu.changed   # 2 階は湯着、ロビーは服
+                seen.add(cu.facility.id == up)
+            if cu.state == "use" and cu.facility.group in ("warm", "water", "rest", "bath"):
+                assert cu.changed                              # 浴場では着替えている
+    assert seen == {True}                                      # 2 階にもあれば、湯着のまま 2 階で食べる
 
 
 def test_bigger_rooms_hold_more_and_cost_more():
@@ -174,18 +257,19 @@ def test_bigger_rooms_hold_more_and_cost_more():
     small = g.build_cost("bath", 3)
     big = g.build_cost("bath", 6)
     assert big > small
+    g.buy_second_floor()
     a = add(g, "bath", w=3)
     b = add(g, "bath", w=6)
     assert g.world.by_id[b].capacity > g.world.by_id[a].capacity
     before = energy_cost(g)
-    add(g, "bath", w=8)
+    add(g, "bath", floor=1, w=8)
     assert energy_cost(g) > before  # 広い部屋ほど光熱費がかかる
 
 
 def test_sauna_depth_is_the_number_of_tiers():
     g = rich()
-    for side in ("down", "up"):
-        f = g.world.by_id[add(g, "sauna", w=4, side=side)]
+    for kind, side in (("tent", "down"), ("sauna", "up")):  # テントは屋外の列、サウナ室は屋内の列
+        f = g.world.by_id[add(g, kind, w=4, side=side)]
         assert len(set(f.heights)) == const.ROOM_D   # 奥行き（決まっている）= ひな壇の段数
         ys = [y for _, y in f.spots]
         far_y = min(ys) if side == "up" else max(ys)  # 出入口（廊下）から一番遠い段がいちばん高い
@@ -209,11 +293,11 @@ def test_expand_and_upgrade():
 
 def test_expand_goes_left_when_the_right_is_taken():
     g = rich()
-    rest = g.build("rest", 0, 8, "down", 3)
-    g.build("shop", 0, 12, "down", 3)
-    # 外気浴（8〜10 列）の右には 1 列空けて売店（12〜）がある。左は 7 列目まで空き。右に 1 マスは広げられる
-    assert g.expand(rest, "w") and g.room(rest)["x"] == 8
-    assert g.expand(rest, "w") and g.room(rest)["x"] == 7  # 右がふさがったので左へ
+    rest = g.build("rest", 0, 10, "down", 3)
+    assert rest and g.build("rest", 0, 14, "down", 3)
+    # 外気浴（10〜12 列）の右には 1 列空けてもう 1 つ（14〜）がある。左は 9 列目が空き。右に 1 マスは広げられる
+    assert g.expand(rest, "w") and g.room(rest)["x"] == 10
+    assert g.expand(rest, "w") and g.room(rest)["x"] == 9  # 右がふさがったので左へ
 
 
 def test_every_room_seats_inside_its_walls():
@@ -473,7 +557,7 @@ def test_second_floor_must_be_bought_before_building_upstairs():
     assert g.buy_second_floor() and not g.buy_second_floor()
     assert g.funds == before - const.SECOND_FLOOR_COST
     bath = g.build("bath", 1, 0, "up")
-    assert bath and g.build("lounge", 1, 0, "down")
+    assert bath and g.build("lounge", 1, 4, "up") and g.build("rest", 1, 0, "down")
     assert g.world.by_id[bath].floor == 1
 
 
@@ -504,10 +588,12 @@ def test_stages_differ_in_width_rent_and_customers():
     tokyo, city, mountain = G(1, "tokyo"), G(1, "city"), G(1, "mountain")
     wide = {k: s["width"] for k, s in loc.STAGES.items()}  # 増築で広げられる幅
     assert wide["tokyo"] < wide["mountain"] < wide["city"]
-    assert (tokyo.width, city.width, mountain.width) == (10, 14, 10)   # 開業時の広さもステージごと（銭湯は広い）
+    assert (tokyo.width, city.width, mountain.width) == (15, 21, 13)   # 開業時の広さもステージごと（銭湯は広い）
     for g in (tokyo, city, mountain):                                  # 開業時の間取りもステージごと。どれも収まっている
         assert g._valid_rooms() and max(r["x"] + r["w"] for r in g.rooms) <= g.width
     assert {"bath", "wash"} <= set(city.kinds) and "bath" not in tokyo.kinds   # 地方都市は銭湯を継ぐ
+    for g in (tokyo, city, mountain):                                  # どこも 受付 → 更衣室 → 浴場 の順
+        assert g.kinds[:2] == ["reception", "locker"] and all(r["x"] >= g.gate[1] for r in g.rooms[2:])
     yard = [r["kind"] for r in mountain.rooms if r["y"] >= const.ZONES["down"][0]]
     assert sorted(yard) == ["rest", "water"]                           # 山あいは庭に川の水風呂と森の外気浴
     assert tokyo.rent > city.rent > mountain.rent
@@ -581,19 +667,6 @@ def test_snow_stops_customers_in_winter(monkeypatch):
     base = g.arrival_rate()
     g._random_event()
     assert g.boost and g.boost["name"] == "snow" and g.arrival_rate() < base * 0.3
-
-
-def test_old_location_saves_become_stages():
-    g = G(1)
-    data = json.loads(json.dumps(g.to_dict()))
-    del data["lot_width"]                       # 増築ができる前のセーブ
-    for old, new in (("lake", "mountain"), ("town", "city"), ("roadside", "city")):
-        data["location"] = old
-        assert Game.from_dict(data).location == new
-    data["location"] = "station"                # 東京に収まらない広さなら地方都市
-    data["rooms"].append({"id": 99, "kind": "bath", "floor": 0, "x": 18, "y": 5, "w": 4, "d": 3, "level": 1})
-    data["next_id"] = 100
-    assert Game.from_dict(data).location == "city"
 
 
 def test_rank_updates_each_season_and_better_shops_rank_higher():
@@ -900,17 +973,8 @@ def test_judging_survives_save_and_old_saves_still_load():
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert g2 is not None and g2.to_dict() == g.to_dict()
 
-    old = g.to_dict()
-    old["version"] = 5
-    for name in Game._SAVED_V6 + ("rooms", "next_id"):
-        del old[name]
-    old["lots"] = ["sauna", "loyly", "water", "rest", "reception", None, "bath", None] + [None] * 8
-    old["levels"] = [1, 2, 1, 3, 1, 0, 1, 0] + [0] * 8
-    g3 = Game.from_dict(old)
-    assert g3 is not None and g3.judgments == [] and g3.month == g.month
-    assert len(g3.inspections) == const.INSPECTOR_VISITS
-    assert sorted(g3.kinds) == sorted(["sauna", "loyly", "water", "rest", "reception", "bath"])
-    assert {r["kind"]: r["level"] for r in g3.rooms}["rest"] == 3  # 区画の増設はグレードとして残る
+    for version in (5, 6, 7):                    # 前の版（間取りの決まりがちがう）は読まない
+        assert Game.from_dict(dict(g.to_dict(), version=version)) is None
 
     bad = g.to_dict()
     bad["judgments"][0]["hats"] = 9
@@ -1024,7 +1088,7 @@ def test_policy_hours_and_rules_are_saved():
 # --- M12: サウナ室のつくり込み（ストーブ・部屋ごとの温度）----------------
 def test_each_sauna_room_has_its_own_temperature():
     g = rich()
-    cool = add(g, "sauna", side="down")
+    cool = add(g, "sauna", side="up")
     for _ in range(5):
         g.change_room_temp(SAUNA, 1)           # 100℃
         g.change_room_temp(cool, -1)           # 80℃
@@ -1039,7 +1103,7 @@ def test_each_sauna_room_has_its_own_temperature():
 
 def test_customers_pick_the_room_that_suits_them():
     g = rich(2)
-    cool = add(g, "sauna", side="down")
+    cool = add(g, "sauna", side="up")
     for _ in range(5):
         g.change_room_temp(SAUNA, 1), g.change_room_temp(cool, -1)
     from sim.customer import Customer
@@ -1337,19 +1401,6 @@ def test_repairs_show_up_in_the_monthly_accounts():
     assert g.history[-1]["costs"]["repair"] >= cost
 
 
-def test_saves_from_before_real_yen_are_scaled_up():
-    g = G(1)
-    run(g, MONTH)
-    data = json.loads(json.dumps(g.to_dict()))
-    del data["yen"]
-    data["funds"], data["loan"] = 60_000, 50_000           # むかしの桁
-    data["staff"]["front"].update(level=2, wage=1_600, ask=1_600)
-    g2 = Game.from_dict(data)
-    assert g2.funds == 60_000 * Game.MONEY_SCALE and g2.loan == 50_000 * Game.MONEY_SCALE
-    assert g2.staff["front"]["wage"] == loc.STAGES["mountain"]["wage"] + const.WAGE_LEVEL_STEP
-    assert Game.from_dict(g.to_dict()).funds == g.funds    # いまの桁のセーブはそのまま
-
-
 def test_hospitality_and_fun_come_from_the_visit():
     from types import SimpleNamespace
     g = rich()
@@ -1373,10 +1424,12 @@ def test_mountain_yard_is_outdoor_with_tent_sauna():
     tent = add(g, "tent", side="down")
     assert g.room(tent)["stove"] == "wood" and g.next_stove(tent) is None
     assert not g.set_stove(tent, "electric")
-    inside, outside = add(g, "rest", side="up"), add(g, "rest", side="down")
+    assert g.find_space("rest", side="up") is None       # 外気浴も屋外だけ
+    inside, outside = add(g, "indoor_rest", side="up"), add(g, "rest", side="down")
     q_in, q_out = g.world.by_id[inside].quality, g.world.by_id[outside].quality
-    assert q_out == pytest.approx(q_in + const.OUTDOOR_QUALITY["rest"])   # 森の外気浴
-    assert not G(1, "city").world.by_id[G(1, "city").rooms[0]["id"]].outdoor
+    assert q_out == pytest.approx(fa.quality("rest", 1) + const.OUTDOOR_QUALITY["rest"]) and q_out > q_in  # 森の外気浴
+    city_rest = next(f for f in G(1, "city").world.facilities if f.kind == "rest")
+    assert city_rest.open and not city_rest.outdoor      # 坪庭は屋外だが、森の上乗せはない
     base = judging.character(G(1))
     assert judging.character(g) >= base + 3 + 2   # テントサウナと森の外気浴は革新
 
@@ -1762,8 +1815,8 @@ def test_styles_raise_quality_character_and_survive_save():
 def _with_loyly(level=3):
     g = G(1)
     g.funds += 100_000_000
-    built = next(g.build("loyly", 0, x, side, 4) for side in ("up", "down") for x in range(40)
-                 if g.can_place("loyly", 0, x, side, 4, const.ROOM_D))
+    built = next(g.build("loyly", 0, x, side, 3) for side in ("up", "down") for x in range(40)
+                 if g.can_place("loyly", 0, x, side, 3, const.ROOM_D))
     g.candidates["aufguss"] = {"level": level, "ask": 1500}
     assert g.hire("aufguss")
     return g, built
@@ -1798,38 +1851,32 @@ def test_master_fans_grow_and_bring_guests():
 
 
 # --- 奥行きの決まった部屋と、建てる枠 ----------------------------------------
-def test_old_saves_get_fixed_depth_rooms():
-    data = json.loads(json.dumps(G(1).to_dict()))
-    del data["depth3"]
-    old = {"sauna": (0, 2), "water": (3, 2), "rest": (3, 2), "reception": (7, 2), "locker": (7, 2)}
-    for r in data["rooms"]:  # 奥行きを選べたころ（12 行・下の部屋は 7 行目から）の部屋
-        r["y"], r["d"] = old[r["kind"]]
-    g = Game.from_dict(data)
-    assert g is not None
-    assert all(r["d"] == const.ROOM_D for r in g.rooms)
-    assert {r["kind"]: r["y"] for r in g.rooms} == {"sauna": 0, "water": 0, "rest": 0, "reception": 5, "locker": 5}
-
-
 def test_build_ghost_snaps_and_fits_the_gap():
     from view.panel import Panel
     from view.layout import Layout
     g = G(1)
     g.funds = 10 ** 9
+    assert g.extend()                                # 幅 17: 奥の列は 12〜16 列、手前の列は 9〜16 列が空き
     panel = Panel(g, Layout(512), None, lambda *a: None)
-    panel.open_empty(0, 6, "up")
-    assert panel._start_place("shop")
+    panel.open_empty(0, 13, "up")
+    assert panel._start_place("indoor_rest")
     p = panel.place
-    assert (p["side"], p["x"]) == ("up", 9)          # 外気浴（6〜8 列）にくっつく
-    panel.move_place(10, "up")                       # 右へずらしても、1 列のスキマは残さない
-    assert p["x"] == 9
-    panel.move_place(8, "down")                      # 下の段へ
-    assert p["side"] == "down" and g.can_place("shop", 0, p["x"], "down", p["w"], p["d"])
-    panel._fit()                                     # 空き（6〜11 列）いっぱいに広げる
-    assert (p["x"], p["w"]) == (6, 6)
-    g.add_decor("lantern", 0, 9, "up")               # 飾りのとなりに建てても、枠が飾りに重ならない
-    panel.open_empty(0, 10, "up")
-    assert panel._start_place("shop") and panel._can(panel.place)
-    assert panel.place["x"] == 10 and panel._free_run(panel.place) == (10, 12)
+    assert (p["side"], p["x"], p["w"]) == ("up", 12, 2)  # 水風呂（10〜11 列）にくっつく
+    panel.move_place(13, "up")                       # 右へずらしても、1 列のスキマは残さない
+    assert p["x"] == 12
+    panel.move_place(13, "down")                     # 屋内のものは、屋外の列には置けない
+    assert p["side"] == "down" and not panel._can(p) and panel._cant_text() == text_ja.ZONE_HINT["bath"]
+    panel.move_place(13, "up")
+    panel._fit()                                     # 空き（12〜16 列）いっぱいに広げる
+    assert (p["x"], p["w"]) == (12, 5)
+    panel.open_empty(0, 12, "down")                  # 外気浴は屋外の列へ
+    assert panel._start_place("rest") and panel.place["side"] == "down" and panel._can(panel.place)
+    panel.open_empty(0, 13, "up")                    # 売店は、開いた場所から遠くてもロビーに出る
+    assert panel._start_place("shop") and panel.place["x"] + panel.place["w"] <= g.gate[0]
+    g.add_decor("lantern", 0, 14, "up")              # 飾りのとなりに建てても、枠が飾りに重ならない
+    panel.open_empty(0, 15, "up")
+    assert panel._start_place("indoor_rest") and panel._can(panel.place)
+    assert panel.place["x"] == 15 and panel._free_run(panel.place) == (15, 17)
 
 
 # --- 見た目のこだわり（テーマ・外観・飾り）-------------------------------------
@@ -1853,23 +1900,24 @@ def test_theme_and_facade_cost_and_add_place_points():
 def test_decor_fills_one_column_and_blocks_building():
     g = G(1)
     g.funds = 10 ** 9
-    assert g.can_place("shop", 0, 9, "up", 2, const.ROOM_D)
-    assert g.add_decor("lantern", 0, 9, "up")
-    assert not g.add_decor("plant", 0, 9, "up")               # 同じ列には 1 つ
+    assert g.can_place("indoor_rest", 0, 12, "up", 2, const.ROOM_D)
+    assert g.add_decor("lantern", 0, 12, "up")
+    assert not g.add_decor("plant", 0, 12, "up")              # 同じ列には 1 つ
     assert not g.add_decor("plant", 0, 7, "up")               # 部屋の上には置けない
-    assert not g.can_place("shop", 0, 9, "up", 2, const.ROOM_D)  # 飾りの列には建てられない
-    assert g.can_place("shop", 0, 10, "up", 2, const.ROOM_D)
-    assert g.decor_at(0, 9, 1) == 0 and g.decor_at(0, 9, 6) is None
-    for x in (10, 11):
+    assert not g.add_decor("plant", 0, 4, "down")             # 更衣室は手前まで横切っている
+    assert not g.can_place("indoor_rest", 0, 12, "up", 2, const.ROOM_D)  # 飾りの列には建てられない
+    assert g.can_place("indoor_rest", 0, 13, "up", 2, const.ROOM_D)
+    assert g.decor_at(0, 12, 1) == 0 and g.decor_at(0, 12, 6) is None
+    for x in (13, 14):
         g.add_decor("plant", 0, x, "up")
-    for x in range(6, 12):
+    for x in range(9, 15):
         g.add_decor("jar", 0, x, "down")
     assert g.look_points() == const.DECOR_MAX                 # 飾りの点には上限
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.decor == g.decor
     assert g.remove_decor(0) and len(g.decor) == 8
     bad = json.loads(json.dumps(g.to_dict()))
-    bad["decor"].append({"kind": "plant", "floor": 0, "x": 0, "side": "up"})  # サウナ室の上
+    bad["decor"].append({"kind": "plant", "floor": 0, "x": 6, "side": "up"})  # サウナ室の上
     assert Game.from_dict(bad) is None
 
 

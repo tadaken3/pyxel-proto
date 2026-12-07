@@ -14,6 +14,8 @@ MIN_TAP = 16               # 指で押せる最小寸法（設計書 3-3）
 
 # --- 床のマス目（部屋を好きな大きさで置く）-------------------------------
 # 1 フロアは GRID_W × GRID_H マス。真ん中の 2 行が廊下で、その上下に部屋を置く。どの部屋も廊下に面する。
+# 1 階は入口から ロビー → 更衣室 → 浴場 の順。更衣室だけは奥から手前まで横切り（"full"）、通り抜ける。
+# 浴場の奥の列（up）は屋内、手前の列（down）は屋外（庭・テラス）。2 階はぜんぶ浴場の続きで、手前はベランダ。
 # 部屋の奥行きは ROOM_D マスで決まっていて（廊下から壁まで）、幅だけ選ぶ。だからスキマができない。
 # 客の座標（平面図）は 1 マス = CELL px。
 ROOM_D = 3
@@ -21,7 +23,6 @@ GRID_W, GRID_H = 24, 2 * ROOM_D + 2
 CELL = 10
 ZONES = {"up": (0, ROOM_D), "down": (ROOM_D + 2, GRID_H)}  # 部屋を置ける行 [始め, 終わり)。上の部屋は下に、下の部屋は上に出入口
 CORRIDOR_Y, CORRIDOR_H = ROOM_D * CELL, 2 * CELL
-OLD_DOWN_TOP = 7  # 奥行きを選べたころ（12 行）のセーブで、下の部屋が始まる行
 
 # --- Pyxel の 16 色 ----------------------------------------------------
 BLACK, NAVY, PURPLE, TEAL, BROWN, DBLUE, LBLUE, WHITE = range(8)
@@ -47,14 +48,14 @@ GROUP = 200  # 参考: ある銭湯で 1 日 230〜440 人（月 8,000〜9,000 �
 START_FUNDS = 12_500_000    # 開業したときの手元の資金
 START_RATING = 2.5
 FLOORS = 2
-START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。受付はとりこわせない。左から詰めて置く
-    ("sauna", 0, 0, "up", 4, 3), ("water", 0, 4, "up", 2, 3), ("rest", 0, 6, "up", 3, 3),
-    ("reception", 0, 0, "down", 4, 3), ("locker", 0, 4, "down", 2, 3),  # 入口 → 受付 → 更衣室 → サウナ
+START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。受付と更衣室はとりこわせない
+    ("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 2, 8),  # 入口 → 受付 → 更衣室（通り抜け）→ 浴場
+    ("sauna", 0, 6, "up", 4, 3), ("water", 0, 10, "up", 2, 3), ("rest", 0, 6, "down", 3, 3),
 )
-START_WIDTH = 12   # 開業時の建物の幅（マス）。増築で右へ EXTEND_STEP マスずつ、ステージの幅まで広げられる
+START_WIDTH = 15   # 開業時の建物の幅（マス）。増築で右へ EXTEND_STEP マスずつ、ステージの幅まで広げられる
 EXTEND_STEP = 2
 
-SAVE_VERSION = 7
+SAVE_VERSION = 8  # 8: ロビー → 更衣室 → 浴場 の間取り（前の版のセーブは読まない）
 
 # --- 客の動き（座標は基準 256 幅、客スプライト 8×8 の左上）---------------
 SPRITE = 8
@@ -232,7 +233,7 @@ STYLES = {
 STYLE_SETS = {  # 部屋の種類 → こだわれる選び方
     "sauna": ("wood", "sound", "light", "aroma"), "loyly": ("wood", "sound", "light", "aroma", "ladle", "move"),
     "water": ("depth", "source", "flow"), "single": ("depth", "source", "flow"),
-    "rest": ("chair", "view"),
+    "rest": ("chair", "view"), "indoor_rest": ("chair",),
 }
 STYLE_PARTS = tuple(STYLES)
 STYLE_ROOMS = tuple(STYLE_SETS)
@@ -384,7 +385,7 @@ NOISE_COMPLAINT = dict(chance=0.2, cost=500_000, stages=("city",))  # 24 時間�
 # breaks: セルフロウリュでの壊れやすさの倍率。beginner: ビギナーがこの部屋を出るときの不満
 # character: 審査の「個性」の点。keeper: 世話をする人（熱波師か清掃）がいないと質が下がる
 STOVES = ("electric", "gas", "wood", "stone")
-# 屋外（山あいの 1 階の手前）: 森の外気浴は質が上がり、川の水の水風呂はよく冷える
+# 自然の庭（山あいの 1 階の屋外の列）: 森の外気浴は質が上がり、川の水の水風呂はよく冷える
 OUTDOOR_QUALITY = {"rest": 0.2}
 OUTDOOR_WATER = 0.1
 STOVE = {
