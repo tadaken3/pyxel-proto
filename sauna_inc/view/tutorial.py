@@ -53,7 +53,10 @@ def _bounds(view, px0, py0, px1, py1, z=24):
 
 
 def _rest_room(view):
+    """外気浴の部屋。タップしてパネルを開いたら、パネル（「横に広げる」のカードがある）。"""
     room = next((r for r in view.game.rooms if r["kind"] == "rest" and r["floor"] == view.floor), None)
+    if room is not None and view.panel.room_id == room["id"]:
+        return view.panel.rect()
     return None if room is None else _bounds(view, *isov.room_rect(room))
 
 
@@ -70,6 +73,18 @@ def _manage_or_tab(tab):
     def target(view):
         return view.manage._tab_rect(tab) if view.manage.is_open else view.lay.btn_manage
     return target
+
+
+def _staff_target(view):
+    """経営 → スタッフ → 清掃の「えらぶ」→ 応募者の「やとう」と、押すところを順に見せる。"""
+    m = view.manage
+    if not m.is_open:
+        return view.lay.btn_manage
+    if m.tab != STAFF_TAB:
+        return m._tab_rect(STAFF_TAB)
+    if m.pick is not None:  # 応募者をえらぶ画面: 全部を見せる
+        return view.lay.ox, c.HUD_H, c.CORE_W, c.BAR_Y - c.HUD_H
+    return m._staff_buttons(c.STAFF_ROLES.index("clean"))["hire"]
 
 
 # --- できたかの判定（snap は章を始めたときに取っておいた値）---------------------
@@ -90,7 +105,7 @@ STEPS = (
     ("build", _build_target, lambda v, s: len(v.game.rooms) > s, False, lambda v: len(v.game.rooms)),
     ("money", _manage_or_tab(PL_TAB), lambda v, s: v.manage.is_open and v.manage.tab == PL_TAB, False, None),
     ("costs", None, None, True, None),
-    ("staff", _manage_or_tab(STAFF_TAB), lambda v, s: v.game.staff["clean"] is not None, False, None),
+    ("staff", _staff_target, lambda v, s: v.game.staff["clean"] is not None, False, None),
     ("mushulin", _msg, None, True, None),
     ("end", None, None, True, None),
 )
@@ -139,16 +154,31 @@ class Tutorial:
             self.advance(view)
 
     # --- カード ---------------------------------------------------------
+    def _hidden(self, view):
+        """カードを出さないとき: 応募者をえらぶ画面は、札とボタンで画面がいっぱい（カードを置く場所がない）。"""
+        return self.key == "staff" and view.manage.is_open and view.manage.pick is not None
+
     def _card(self, view):
-        """カードは上か下の、見せるところとかさならない（かさなりの少ない）ほうに。"""
+        """カードは上・下・真ん中のうち、押すところ（見せるところ・開いているパネル・拡大のボタン）にかさならない所に。"""
         target = self._target(view)
+        avoid = [r for r in (target, view.panel.rect() if view.panel.is_open else None) if r]
+        zoom = None
+        if getattr(view, "zoom_buttons", False) and not view.menu_open():
+            zb = view._zoom_buttons()
+            zoom = (zb["in"][0], zb["in"][1], zb["in"][2], zb["reset"][1] + zb["reset"][3] - zb["in"][1])
+        x, w = view.lay.ox + 8, c.CORE_W - 16
         top, bottom = c.HUD_H + 3, c.BAR_Y - CARD_H - 3
-        y = bottom
-        if target is not None:
-            def overlap(cy):
-                return max(0, min(cy + CARD_H, target[1] + target[3]) - max(cy, target[1]))
-            y = top if overlap(top) < overlap(bottom) else bottom
-        return view.lay.ox + 8, y, c.CORE_W - 16, CARD_H
+
+        def overlap(cy):
+            total = 0
+            for rx, ry, rw, rh in avoid:
+                total += max(0, min(x + w, rx + rw) - max(x, rx)) * max(0, min(cy + CARD_H, ry + rh) - max(cy, ry))
+            return total
+
+        y = min((bottom, top, (top + bottom) // 2), key=overlap)  # 同じなら下、次に上
+        if zoom and y < zoom[1] + zoom[3] and y + CARD_H > zoom[1]:  # 拡大のボタンの横では、幅をつめる
+            w = zoom[0] - 3 - x
+        return x, y, w, CARD_H
 
     def _buttons(self, view):
         x, y, w, h = self._card(view)
@@ -168,7 +198,7 @@ class Tutorial:
 
     def tap(self, view, tx, ty):
         """カードのボタンなら処理して True。カードの上のタップも、ここで止める。"""
-        if self.done:
+        if self.done or self._hidden(view):
             return False
         b = self._buttons(view)
         if "yes" in b and hit(b["yes"], tx, ty):
@@ -206,6 +236,8 @@ class Tutorial:
             for k in range(0, h, 6):
                 px.line(x - 2, y + k, x - 2, y + min(k + 3, h), col)
                 px.line(x + w + 1, y + k, x + w + 1, y + min(k + 3, h), col)
+        if self._hidden(view):
+            return
         cx, cy, cw, ch = (v * S for v in self._card(view))
         px.rect(cx, cy, cw, ch, C["bp0"])
         px.rectb(cx, cy, cw, ch, C["bpline"])
