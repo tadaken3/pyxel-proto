@@ -54,11 +54,11 @@ TODO のままの URL・著作権・連絡先は飛ばす。「このバージ�
 - [x] 配信する国: 日本だけ（App Store Connect の「価格および配信状況」で、日本だけを選ぶ。`store/app.json` の `territories`）
 - [x] 年齢制限: 全年齢（4+）にする。お酒・たばこ・賭けごとの言葉はゲームから外した。質問票はすべて「なし」で答える
 - [ ] もじりの名前（ライバル店・審査員）のままでよいか
-- [ ] iPad でも出すか。いまは iPhone と iPad の両方（`TARGETED_DEVICE_FAMILY = "1,2"`）。両方なら iPad のスクリーンショットも要る。iPhone だけにするなら `1` に
+- [x] iPad: 出さない。iPhone だけ（`TARGETED_DEVICE_FAMILY = 1`）。iPad のスクリーンショットは要らない（`store/screenshots/ipad13/` は使わない）。iPad では iPhone 用の表示で動く
 
 ## 残っていること
 
-- [ ] スクリーンショットを App Store Connect に入れる（iPhone 6.9 インチと iPad 13 インチ。画像は `store/screenshots/` にある）。実機の画面と見え方が合っているかを確かめてから
+- [ ] スクリーンショットを App Store Connect に入れる（iPhone 6.9 インチ。画像は `store/screenshots/iphone69/` にある）。実機の画面と見え方が合っているかを確かめてから
 - [ ] App Store Connect の画面で: 年齢制限の質問票、App のプライバシー（「データを収集しない」）、価格および配信状況
 - [ ] main にマージ → ビルドがバージョン 1.0 に紐付く → App Store Connect で「審査へ提出」
 - [ ] 実機で通しで遊ぶ（都心を 1 年目から 5 年目まで）
