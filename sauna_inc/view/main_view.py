@@ -205,6 +205,8 @@ class MainView:
             self.ads.open()
         elif hit(lay.btn_floor, px, py):
             self._tap_floor()
+        elif hit(lay.msg_area, px, py) and not self.panel.is_open:  # 下の帯の目標: やり方を出して、そこへ
+            self.goal_guide()
         elif not self.panel.is_open and not self._room_under(hx, hy) and self._pick_customer(hx, hy):
             self.selected = None  # 部屋の中をタップしたときは部屋を優先し、廊下の客だけえらぶ
         elif self._on_extension(hx, hy):
@@ -280,6 +282,32 @@ class MainView:
             cell = self._cell_at(*self.to_world(w / 2, top + h / 2))
             cx = cell[0] if cell else self.game.width // 2
         self.panel.open_empty(self.floor, cx, side)
+
+    def goal_guide(self):
+        """いまの目標のやり方とごほうびを知らせて、それができる所（部屋のカード・建てる一覧・スタッフ…）を開く。"""
+        g = self.game
+        goal, where = goals.current(g), goals.guide(g)
+        if goal is None:
+            return
+        hint = t.GOAL_HINTS[goal[0]]
+        self._close_panels()
+        if where[0] == "card":
+            room = g.room(where[1])
+            if room["floor"] != self.floor and g.has_2f:
+                self.floor = room["floor"]
+            self.panel.open_room(where[1])
+            self.selected = where[1]
+            self.panel.point(where[2])
+        elif where[0] == "build":
+            self.open_build()
+            if where[1]:
+                self.panel.point(where[1])
+        elif where[0] == "staff":
+            self.manage.open()
+            self.manage.tab = t.TABS.index("スタッフ")
+        elif where[0] == "score":
+            self.scorecard.open()
+        self.flash(t.MSG_GOAL_GUIDE.format(hint=hint, reward=t.yen(goal[2])) if goal[2] else hint, 240)
 
     def _close_panels(self):
         self.selected = None
@@ -1067,12 +1095,15 @@ class MainView:
         # 「業態と順位」「いまの目標」「ムシュランまでの残り」を順に切り替えて出す
         shown = [(t.BAR_RANK.format(business=t.BUSINESS[g.business], rank=g.rank), c.LIME)]
         goal = goals.current(g)
-        if goal:
-            shown.append((t.GOALS[goal[0]], c.YELLOW))
         if g.years_left > 1:
             shown.append((t.BAR_DEADLINE.format(n=g.years_left), c.PINK))
         elif g.years_left == 1:
             shown.append((t.BAR_DEADLINE_LAST, c.PINK))
+        if goal:  # 目標は長めに出す（ほかの知らせと交互に）。タップすると、やり方が出てそこへ連れていく
+            text = t.BAR_GOAL.format(name=t.GOALS[goal[0]])
+            if self.font.text_width(text) > mw - 2:
+                text = t.GOALS[goal[0]]
+            shown = [item for other in shown for item in ((text, c.YELLOW), other)]
         if self.panel.is_open:
             text, col = self.panel.description(), c.WHITE
         else:

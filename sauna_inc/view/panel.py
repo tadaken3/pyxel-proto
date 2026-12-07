@@ -36,6 +36,7 @@ class Panel:
         self.decor_index = None  # タップした飾り（game.decor の何番目か）
         self.page = 0
         self.armed = None     # 1 回目のタップでえらんだカード・ボタン
+        self.pointed = None   # 目標の案内でさしているカード（黄色い枠が点滅する）
         self.on_move = None   # 「場所を動かす」をえらんだとき（メイン画面が入れる。引数は部屋の id）
 
     @property
@@ -65,6 +66,7 @@ class Panel:
 
     def close(self):
         self.room_id = self.empty = self.place = self.armed = self.look = self.decor_index = None
+        self.pointed = None
         self.page = self.scroll = 0
 
     @property
@@ -214,6 +216,22 @@ class Panel:
     def _pick_area(self):
         x, y, w, _ = self.rect()
         return x + ARROW_W + 3, y + 4, w - 2 * ARROW_W - 6, CARD_H + 4
+
+    def point(self, card):
+        """目標の案内: そのカードが見えるところまで送って、黄色い枠でさす。一覧になければ False。"""
+        cards = self._cards()
+        if card not in cards:
+            return False
+        i = cards.index(card)
+        self.scroll = max(0, min(self._max_scroll(), max(0, i - 1) * self._pitch()))
+        self.pointed = card
+        return True
+
+    def _draw_pointer(self, rect, card):
+        if self.pointed == card and (pyxel.frame_count // 10) % 2 == 0:
+            x, y, w, h = rect
+            pyxel.rectb(x, y, w, h, c.YELLOW)
+            pyxel.rectb(x - 1, y - 1, w + 2, h + 2, c.YELLOW)
 
     def _pitch(self):
         return (PICK_W if self.picking() else CARD_W) + CARD_GAP
@@ -467,6 +485,7 @@ class Panel:
 
     def _tap_card(self, card):
         action, kind = card
+        self.pointed = None
         game = self.game
         if action == "info":
             self.armed = card
@@ -574,6 +593,7 @@ class Panel:
             rect = self._card_rect(slot)
             if rect[0] + rect[2] >= ax and rect[0] <= ax + aw:
                 self._draw_card(rect, card)
+                self._draw_pointer(rect, card)
         pyxel.clip()
 
     def _draw_pick(self):
@@ -593,6 +613,7 @@ class Panel:
                 continue
             if action != "build":
                 self._draw_look_card((rx, ry, rw, rh), action, kind)
+                self._draw_pointer((rx, ry, rw, rh), (action, kind))
                 continue
             locked = not g.is_unlocked(kind)
             cost = g.build_cost(kind)

@@ -40,3 +40,49 @@ def migrate(index, saved_set):
 
 def current(game):
     return GOALS[game.goal] if game.goal < len(GOALS) else None
+
+
+def reward(game):
+    goal = current(game)
+    return goal[2] if goal else 0
+
+
+def guide(game):
+    """いまの目標を進めるには、どこを開けばいいか。画面はこれを見て、そこへ連れていく。
+
+    ("card", 部屋の id, カード) / ("staff",) / ("build", カード or None) / ("score",) / ("floor",)。目標がなければ None。
+    """
+    goal = current(game)
+    if goal is None:
+        return None
+    key = goal[0]
+    if key == "chairs":
+        room = next((r for r in game.rooms if r["kind"] in ("rest", "indoor_rest")), None)
+        return ("card", room["id"], ("expand_w", room["kind"])) if room else ("build", ("build", "rest"))
+    if key == "cleaner":
+        return ("staff",)
+    if key == "item":  # まだ置いていない、いちばん安い小物（その部屋があるもの）
+        best = None
+        for item in c.ITEMS_ORDER:
+            cost = game.item_cost(item)
+            room = next((r for r in game.rooms if r["kind"] in c.ITEMS[item]["rooms"]), None)
+            if cost is not None and room and (best is None or cost < best[0]):
+                best = (cost, room, item)
+        return ("card", best[1]["id"], ("item:" + best[2], best[1]["kind"])) if best else ("score",)
+    if key == "style":  # いちばん安く変えられる、こだわり
+        best = None
+        for room in game.rooms:
+            for part in game.style_parts(room["id"]):
+                if len(game.style_choices(room["id"], part)) < 2:
+                    continue
+                cost = game.style_cost(room["id"], part, game.next_style(room["id"], part))
+                if best is None or cost < best[0]:
+                    best = (cost, room, part)
+        return ("card", best[1]["id"], ("style:" + best[2], best[1]["kind"])) if best else ("score",)
+    if key == "decor":
+        return ("build", ("decor", min(c.DECOR_ORDER, key=lambda k: c.DECOR[k]["cost"])))
+    if key in ("build5", "build7"):
+        return ("build", None)
+    if key == "floor2":
+        return ("floor",)
+    return ("score",)  # ★・順位・ムシュラン: 店の評価の「やること」に、足を引っぱっているものが出る

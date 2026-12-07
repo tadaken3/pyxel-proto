@@ -2277,3 +2277,32 @@ def test_small_early_goals_and_old_save_index():
     early = dict(old, goal=1)
     assert Game.from_dict(early).goal == 1
     assert Game.from_dict(dict(data, goal="x")) is None
+
+
+def test_goal_guide_points_to_where_the_goal_can_be_done():
+    """目標ごとに、どこを開けばいいかが決まる。やり方の文は、すべての目標にある。"""
+    keys = [k for k, _, _ in goals.GOALS]
+    for key in keys:
+        assert key in _t.GOAL_HINTS
+    g = Game(1, "lab")
+    rest = next(r for r in g.rooms if r["kind"] == "rest")
+    assert goals.guide(g) == ("card", rest["id"], ("expand_w", "rest"))
+    g.goal = keys.index("cleaner")
+    assert goals.guide(g) == ("staff",)
+    g.goal = keys.index("item")
+    kind, room_id, card = goals.guide(g)
+    item = card[0][5:]
+    assert kind == "card" and g.room(room_id)["kind"] in const.ITEMS[item]["rooms"]
+    assert g.item_cost(item) == min(c for c in (g.item_cost(k) for k in const.ITEMS_ORDER) if c is not None)
+    g.goal = keys.index("style")
+    kind, room_id, card = goals.guide(g)
+    part = card[0][6:]
+    assert kind == "card" and g.set_style(room_id, part, g.next_style(room_id, part))
+    g.goal = keys.index("decor")
+    assert goals.guide(g)[0] == "build" and goals.guide(g)[1][0] == "decor"
+    g.goal = keys.index("floor2")
+    assert goals.guide(g) == ("floor",)
+    g.goal = keys.index("rank50")
+    assert goals.guide(g) == ("score",)
+    g.goal = len(keys)
+    assert goals.guide(g) is None
