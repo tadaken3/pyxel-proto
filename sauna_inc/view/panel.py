@@ -661,7 +661,10 @@ class Panel:
         self._text(x + 8, y + 1, name, c.WHITE)
         cap = fa.capacity(p["kind"], 1, p["w"], p["d"])
         self._text(x, y + 13, t.PLACE_SIZE.format(w=p["w"], n=cap), c.LBLUE)
-        self._text(x, y + 25, t.CARD_PRICE.format(cost=t.yen(cost)), c.YELLOW if cost <= g.funds else c.PINK)
+        price = t.CARD_PRICE.format(cost=t.yen(cost))
+        self._text(x, y + 25, price, c.YELLOW if cost <= g.funds else c.PINK)
+        running = t.PLACE_RUNNING.format(cost=t.yen(g.running_cost(p["kind"], p["w"], p["d"])))  # 毎月ふえる費用
+        self._text(x + self.font.text_width(price) + 3, y + 25, running, c.GRAY)
         uikit.button(b["fit"], t.BTN_FIT, f, "normal")
         pushed = ok and not g.can_place(p["kind"], self.empty[0], p["x"], p["side"], p["w"], p["d"])
         for axis, label, value in (("w", t.PLACE_W, p["w"]),):

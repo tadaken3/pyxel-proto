@@ -172,6 +172,13 @@ COMMENTS = {
 
 PL_TITLE = "先月の損益"
 PL_NONE = "月末に最初の決算が出ます"
+PL_BILL_TITLE = "今月末の支払い（見こみ）"
+PL_BILL_TOTAL = "支払いの合計"
+PL_BILL_AFTER = "払ったあとの資金"
+PL_BILL_NOTE = "水道・消耗品は客が来るぶん増えます"
+BTN_PL_BILL = "月末の支払い"
+BTN_PL_LAST = "先月の損益"
+PLACE_RUNNING = "月+{cost}"  # 建てると毎月ふえる費用
 PL_SALES = (("bath", "入浴料"), ("meal", "食事"), ("shop", "売店"))
 PL_COSTS = (("wages", "人件費"), ("electric", "電気代"), ("gas", "ガス・薪代"), ("water", "水道代"),
             ("rent", "家賃"), ("repair", "修繕費"), ("supplies", "消耗品・雑費"), ("ads", "広告費"), ("repay", "返済"))

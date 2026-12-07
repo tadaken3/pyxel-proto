@@ -520,6 +520,30 @@ def test_applicants_have_traits_and_you_choose():
     assert back.candidates["cook"] == [{"level": 1, "ask": 1100, "trait": "chef"}] and back.candidates["front"] == []
 
 
+def test_month_bill_and_running_cost_help_decide():
+    """月末に払う見こみと、建てると毎月ふえる費用がわかる。"""
+    g = rich()
+    run(g, MONTH // 2)
+    bill, funds = g.month_bill(), g.funds
+    assert bill["repay"] == 0 and bill["wages"] > 0 and bill["rent"] == g.rent
+    rooms, next_id = [dict(r) for r in g.rooms], g.next_id
+    more = g.running_cost("loyly", 4)
+    assert more > g.running_cost("loyly", 3) > 0                  # 広いほど高い
+    assert g.rooms == rooms and g.next_id == next_id and g.funds == funds   # 数えるだけで、店は変わらない
+    before = sum(g.month_bill()[k] for k in g.RUNNING_KEYS)
+    x, side = g.find_space("loyly", w=4)
+    assert g.build("loyly", 0, x, side, 4)
+    assert sum(g.month_bill()[k] for k in g.RUNNING_KEYS) - before == more   # 建てると、そのとおりに増える
+    g.loan = const.LOAN_UNIT
+    assert g.month_bill()["repay"] == sum(eco.loan_payment(g.loan))
+    g2 = G(1)
+    bill = g2.month_bill()
+    run(g2, MONTH)
+    paid = g2.history[-1]["costs"]                                # 月初の見こみと、月末に実際に払った額
+    assert all(bill[k] == paid[k] for k in ("wages", "electric", "gas", "rent"))
+    assert bill["repair"] <= paid["repair"] <= bill["repair"] * 1.1   # 保守は、月のあいだの傷みのぶんだけ増える
+
+
 def test_hire_train_fire():
     g = rich()
     g.candidates["clean"] = [{"level": 2, "ask": 1200, "trait": "thorough"}]

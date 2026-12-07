@@ -39,6 +39,7 @@ class Manage:
         self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
+        self.bill = False             # 損益のタブ: 先月の損益のかわりに、今月末の支払いの見こみを出している
 
     def open(self):
         self.is_open, self.armed, self.pick = True, None, None
@@ -95,11 +96,16 @@ class Manage:
             if hit(self._tab_rect(i), px, py):
                 self.tab, self.armed, self.pick = i, None, None
                 return
-        (self._tap_settings, self._tap_policy, self._tap_none, self._tap_staff, self._tap_bank,
+        (self._tap_settings, self._tap_policy, self._tap_pl, self._tap_staff, self._tap_bank,
          self._tap_brand, self._tap_other)[self.tab](px, py)
 
-    def _tap_none(self, px, py):
-        pass
+    def _pl_button(self):
+        """損益のタブ: 先月の損益 ⇄ 今月末の支払い の切りかえ。"""
+        return self.lay.ox + 138, TOP + 97, 112, 15
+
+    def _tap_pl(self, px, py):
+        if hit(self._pl_button(), px, py):
+            self.bill = not self.bill
 
     # --- 方針（客層・営業時間・マナーのルール）--------------------------
     POLICY_ROWS = ("policy", "hours") + c.RULES
@@ -399,7 +405,51 @@ class Manage:
             return
         self._text(ox + 6, y + 4, t.REVIEW_LATEST.format(text=t.COMMENTS[latest[1]]), c.WHITE)
 
+    def _draw_bill(self):
+        """今月末に払う見こみ: 内訳・合計・払ったあとの資金（建てる・雇う前の目安）。"""
+        g, ox = self.game, self.lay.ox
+        self._text(ox + 6, TOP, t.PL_BILL_TITLE, c.LBLUE)
+        bill = g.month_bill()
+        y = TOP + 10
+        for key, label in t.PL_COSTS:
+            if key == "ads" or (key == "repay" and not bill["repay"]):  # 広告費は払ったときに引いてある
+                continue
+            self._text(ox + 10, y, label, c.WHITE)
+            self._right(ox + 126, y, t.yen(-bill[key]), c.PINK)
+            y += PL_ROW
+        pyxel.line(ox + 6, y + 1, ox + 126, y + 1, c.GRAY)
+        total = sum(bill.values())
+        self._text(ox + 10, y + 2, t.PL_BILL_TOTAL, c.YELLOW)
+        self._right(ox + 126, y + 2, t.yen(-total), c.YELLOW)
+        after = g.funds - total
+        self._text(ox + 10, y + 11, t.PL_BILL_AFTER, c.WHITE)
+        self._right(ox + 126, y + 11, t.yen(after), c.WHITE if after >= 0 else c.RED)
+        self._text(ox + 6, y + 21, t.PL_BILL_NOTE, c.GRAY)
+
     def _draw_pl(self):
+        g, ox = self.game, self.lay.ox
+        self._button(self._pl_button(), t.BTN_PL_LAST if self.bill else t.BTN_PL_BILL)
+        if self.bill:
+            self._draw_bill()
+        else:
+            self._draw_last_month()
+
+        # 売上のグラフ（過去の月 + 今月）
+        gx, gy, gw, gh = ox + 138, TOP + 14, 112, 68
+        if g.history:  # 先月の来店（実際の人数。客の絵 1 人 = GROUP 人）
+            guests = g.history[-1].get("guests", 0)
+            self._right(gx + gw, gy + gh + 3, t.PL_GUESTS.format(n=guests, d=guests // c.DAYS_PER_MONTH), c.GRAY)
+        self._right(gx + gw, TOP, t.PL_THIS_MONTH.format(v=t.yen(sum(g.sales.values()))), c.YELLOW)
+        pyxel.line(gx, gy + gh, gx + gw, gy + gh, c.GRAY)
+        bars = [m["sales_total"] for m in g.history] + [sum(g.sales.values())]
+        top = max(max(bars), 1)
+        bw = gw // (c.SALES_HISTORY + 1)
+        for i, v in enumerate(bars):
+            h = round(v / top * (gh - 2))
+            col = c.YELLOW if i == len(bars) - 1 else c.LBLUE  # 今月だけ金色
+            pyxel.rect(gx + i * bw + 1, gy + gh - h, bw - 2, h, col)
+
+    def _draw_last_month(self):
         g, ox = self.game, self.lay.ox
         self._text(ox + 6, TOP, t.PL_TITLE, c.LBLUE)
         if not g.history:
@@ -421,21 +471,6 @@ class Manage:
             profit = last["profit"]
             self._text(ox + 10, y + 1, t.PL_PROFIT, c.YELLOW)
             self._right(ox + 126, y + 1, t.yen(profit), c.YELLOW if profit >= 0 else c.RED)
-
-        # 売上のグラフ（過去の月 + 今月）
-        gx, gy, gw, gh = ox + 138, TOP + 14, 112, 80
-        if g.history:  # 先月の来店（実際の人数。客の絵 1 人 = GROUP 人）
-            guests = g.history[-1].get("guests", 0)
-            self._right(gx + gw, gy + gh + 4, t.PL_GUESTS.format(n=guests, d=guests // c.DAYS_PER_MONTH), c.GRAY)
-        self._right(gx + gw, TOP, t.PL_THIS_MONTH.format(v=t.yen(sum(g.sales.values()))), c.YELLOW)
-        pyxel.line(gx, gy + gh, gx + gw, gy + gh, c.GRAY)
-        bars = [m["sales_total"] for m in g.history] + [sum(g.sales.values())]
-        top = max(max(bars), 1)
-        bw = gw // (c.SALES_HISTORY + 1)
-        for i, v in enumerate(bars):
-            h = round(v / top * (gh - 2))
-            col = c.YELLOW if i == len(bars) - 1 else c.LBLUE  # 今月だけ金色
-            pyxel.rect(gx + i * bw + 1, gy + gh - h, bw - 2, h, col)
 
     def _draw_pick(self):
         """応募者をえらぶ画面: 1 人ずつの札に、特徴・腕・希望の時給・効き目。"""

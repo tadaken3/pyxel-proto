@@ -892,6 +892,27 @@ class Game:
         dw, dd = fa.default_size(kind)
         return fa.build_cost(kind, w or dw, d or dd)
 
+    def month_bill(self):
+        """今月末に払う見こみ（内訳）。水道代と消耗品は、今月ここまでの客のぶん（月末までに増える）。"""
+        costs = eco.monthly_costs(self)
+        costs["repay"] = sum(eco.loan_payment(self.loan)) + sum(eco.shark_payment(self.shark))
+        return costs
+
+    RUNNING_KEYS = ("wages", "electric", "gas", "rent", "repair")  # 部屋を建てると毎月ふえる費用
+
+    def running_cost(self, kind, w=None, d=None):
+        """その部屋を建てると、毎月の費用（係の人件費・光熱費・家賃・保守）がいくら増えるか。"""
+        dw, dd = fa.default_size(kind)
+        before = eco.monthly_costs(self)
+        next_id = self.next_id
+        self._add_room(kind, 0, 0, "up", w or dw, d or dd)  # 仮に置いて、支出だけ数える（店には出さない）
+        try:
+            after = eco.monthly_costs(self)
+        finally:
+            self.rooms.pop()
+            self.next_id = next_id
+        return sum(after[k] - before[k] for k in self.RUNNING_KEYS)
+
     def build(self, kind, floor, x, side, w=None, d=None):
         """部屋を建てる。建てた部屋の id、できなければ None。"""
         dw, dd = fa.default_size(kind)
