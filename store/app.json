@@ -10,6 +10,10 @@
   },
   "copyright": "TODO（例: 2026 名前）",
   "price": "TODO（無料 / 有料。App Store Connect の「価格および配信状況」で決める）",
+  "territories": {
+    "_comment": "配信する国。App Store Connect の「価格および配信状況」で手で選ぶ（API では送らない）",
+    "available": ["JPN"]
+  },
   "age_rating": {
     "target": "4+（全年齢）",
     "_comment": "App Store Connect の質問票に、この答えを手で入れる（API では送らない）",
