@@ -2351,3 +2351,14 @@ def test_steps_list_shows_open_next_and_later():
     assert all(r[2] == ("open" if g.is_unlocked(r[1]) else "next") for r in facilities)
     for feature, _ in goals.FEATURES:
         assert len(_t.FEATURE_NOTES[feature]) == 2
+
+
+def test_totonou_is_counted_from_the_start():
+    """開業したままの店でも、ととのう人が出る（ととのい度が const.TOTONOU_AT に届いたら数える）。"""
+    assert const.TOTONOU_AT < 100
+    g = Game(1, "tokyo")
+    start = g.month
+    while g.month < start + 6:
+        g.step()
+    assert 0 < g.stats["totonou"] <= g.stats["served"]
+    assert g.year_stats["totonou"] == g.stats["totonou"]

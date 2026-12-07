@@ -339,7 +339,7 @@ class Customer:
         self.satisfaction += (c.TOTONOI_PER_SET * self.profile["set"]
                               * self.q_warm * q_water * q_rest)
         self.q_warm = self.q_water = 0.0
-        if before < 100 <= self.satisfaction:
+        if before < c.TOTONOU_AT <= self.satisfaction:
             game.stats["totonou"] += 1
             game.year_stats["totonou"] += 1
             game.events.append(("totonou", self.x, self.y, 0))

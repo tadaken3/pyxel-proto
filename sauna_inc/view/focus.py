@@ -62,7 +62,9 @@ class Focus:
             self._text(x + 110, y + 14, t.FOCUS_NEXT.format(next=nxt), c.LBLUE)
         label = t.FOCUS_TOTONOI if cu.ctype == "sauner" else t.FOCUS_SATISFACTION
         self._text(x + 6, y + 25, label, c.WHITE)
-        self._bar(x + 62, y + 27, cu.satisfaction, "gold" if cu.satisfaction >= 100 else "lime")
+        self._bar(x + 62, y + 27, cu.satisfaction, "gold" if cu.satisfaction >= c.TOTONOU_AT else "lime")
+        if cu.ctype == "sauner":  # ここまで来たら「ととのった」の線
+            pyxel.line(x + 62 + c.TOTONOU_AT, y + 26, x + 62 + c.TOTONOU_AT, y + 34, c.YELLOW)
         self._text(x + 168, y + 25, f"{min(100, round(cu.satisfaction))}%", c.WHITE)
         self._text(x + 6, y + 36, t.FOCUS_UNHAPPY, c.WHITE)
         self._bar(x + 62, y + 38, cu.unhappy / c.UNHAPPY_LIMIT * 100, "red")
