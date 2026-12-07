@@ -38,7 +38,7 @@ python3 tools/asc_metadata.py push
 
 送る。環境変数 `ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_KEY_P8` が要る（GitHub の Secrets と同じ値）。
 App Store のバージョン（1.0）が App Store Connect にあること（main にビルドを入れると作られる）。
-TODO のままの URL・著作権・連絡先は飛ばす。「このバージョンの新機能」は、はじめてのバージョンには入れられないので飛ばす。
+TODO のままの URL・著作権は飛ばす。審査の連絡先とメモは送らない（App Store Connect の画面で入れる）。「このバージョンの新機能」は、はじめてのバージョンには入れられないので飛ばす。
 
 `push` と `push --dry-run` は App Store Connect と通信する。pyjwt と cryptography、API キーの環境変数（`ASC_KEY_ID`・`ASC_ISSUER_ID`・`ASC_KEY_P8`）が要る。
 
@@ -47,9 +47,9 @@ TODO のままの URL・著作権・連絡先は飛ばす。「このバージ�
 ## 公開の前に決めること（TODO）
 
 - [x] サポート URL と宣伝用の URL: `https://the-sauna.app`（問い合わせ先がページにあることを確かめる）
-- [x] プライバシーポリシーの URL: `https://the-sauna.app`（サイトの中にプライバシーポリシーと問い合わせ先がある。専用のページがあれば、その URL に替える）
+- [x] プライバシーポリシーの URL: `https://the-sauna.app/privacy`
 - [x] 著作権の表記: `2026 Ken.T`（`store/app.json` の `copyright`）
-- [ ] 審査の連絡先（`store/app.json` の `review`。名前・電話・メール。公開されない）
+- [x] 審査の連絡先（名前・電話・メール）: リポジトリには載せない。App Store Connect の「App Review に関する情報」に手で入れる。そのとき、メモ（`store/app.json` の `review.notes`）もいっしょに貼る
 - [x] 価格: 300 円の買い切り（App Store Connect の「価格および配信状況」で選ぶ。有料 App の契約と口座・税金の登録が済んでいること）
 - [x] 配信する国: 日本だけ（App Store Connect の「価格および配信状況」で、日本だけを選ぶ。`store/app.json` の `territories`）
 - [x] 年齢制限: 全年齢（4+）にする。お酒・たばこ・賭けごとの言葉はゲームから外した。質問票はすべて「なし」で答える
