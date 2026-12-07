@@ -2250,3 +2250,30 @@ def test_expand_block_and_capacity_preview():
     assert g.expand_block(rest["id"]) in ("max", "blocked")
     rest["w"] = fa.size_limits("rest")[1][0]
     assert g.expand_block(rest["id"]) == "max"
+
+
+def test_small_early_goals_and_old_save_index():
+    """清掃をやとったあとは、小物 → こだわり → 飾りの小さな目標。古いセーブの番号は、足したぶんずらす。"""
+    keys = [k for k, _, _ in goals.GOALS]
+    assert keys[:6] == ["chairs", "cleaner", "item", "style", "decor", "rating35"]
+    for key in keys:
+        assert key in _t.GOALS
+    g = Game(1, "lab")
+    g.goal = keys.index("item")
+    before = g.funds
+    assert g.buy_item("mat")
+    g._check_goal()
+    assert goals.current(g)[0] == "style" and g.funds == before - const.ITEMS["mat"]["cost"] + 300_000
+    sauna = next(r for r in g.rooms if r["kind"] == "sauna")
+    assert g.set_style(sauna["id"], "aroma", "birch")
+    g._check_goal()
+    assert goals.current(g)[0] == "decor"
+    # セーブ: いまの版はそのまま、「goal_set」がない古いセーブは 2 番目から後ろを 3 つずらす
+    data = g.to_dict()
+    assert Game.from_dict(json.loads(json.dumps(data))).goal == g.goal
+    old = dict(data, goal=3)
+    del old["goal_set"]
+    assert goals.GOALS[Game.from_dict(old).goal][0] == "build5"
+    early = dict(old, goal=1)
+    assert Game.from_dict(early).goal == 1
+    assert Game.from_dict(dict(data, goal="x")) is None

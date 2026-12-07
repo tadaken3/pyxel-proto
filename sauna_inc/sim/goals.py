@@ -11,6 +11,10 @@ def _built(game):
 GOALS = (
     ("chairs", lambda g: any(f.group == "rest" and f.capacity >= 5 for f in g.world.facilities), 1_250_000),
     ("cleaner", lambda g: g.staff["clean"] is not None, 1_250_000),
+    # 安くできることを順に教える（建てる資金がたまるまでの間にやること）
+    ("item", lambda g: len(g.items) >= 1, 300_000),
+    ("style", lambda g: any(g.styles.values()), 500_000),
+    ("decor", lambda g: len(g.decor) >= 1, 300_000),
     ("rating35", lambda g: g.rating >= 3.5, 2_500_000),
     ("build5", lambda g: _built(g) >= 5, 2_500_000),
     ("rank50", lambda g: g.rank <= 50, 5_000_000),
@@ -22,6 +26,16 @@ GOALS = (
     ("hat1", lambda g: g.best_hats >= 1, 12_500_000),
     ("rank1", lambda g: g.rank <= 1, 0),
 )
+
+
+SET = 2       # 目標の並びの版（セーブに書く。1: 「小物・こだわり・飾り」を足す前）
+ADDED_AT = 2  # 版 2 で、この位置に 3 つ足した
+ADDED = 3
+
+
+def migrate(index, saved_set):
+    """古い並びで保存した「何番目か」を、いまの並びに直す（足した目標は、済んだものとして飛ばす）。"""
+    return index + ADDED if saved_set != SET and index >= ADDED_AT else index
 
 
 def current(game):

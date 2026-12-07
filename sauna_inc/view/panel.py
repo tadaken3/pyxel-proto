@@ -256,16 +256,19 @@ class Panel:
                 cards += [("stove", kind)]
         cards += [("upgrade", kind)]
         if kind != "reception":
-            cards += [("expand_w", kind), ("shrink_w", kind)]  # 奥行きは決まっている
-        if kind != "reception":
-            cards += [("move", kind)]  # 長押しと同じ。カードからも始められる
-        cards += [("repair", kind)]
+            cards += [("expand_w", kind)]  # 奥行きは決まっている
+        # 安くできること（小物・こだわり）を先に。もう置いた小物は後ろへ
+        items = [("item:" + key, kind) for key in c.ITEMS_ORDER if kind in c.ITEMS[key]["rooms"]]
+        cards += [card for card in items if card[0][5:] not in self.game.items]
         if kind in c.STYLE_ROOMS:  # 部屋ごとのこだわり（サウナ: 木・音… / 水風呂: 深さ… / 休憩: イス・景色）
-            if kind == "loyly":  # ロウリュサウナ: 熱波師（名前・ファン）
-                cards += [("master", kind)]
             cards += [("style:" + part, kind) for part in self.game.style_parts(self.room_id)  # 選べるものだけ
                       if len(self.game.style_choices(self.room_id, part)) > 1]
-        cards += [("item:" + key, kind) for key in c.ITEMS_ORDER if kind in c.ITEMS[key]["rooms"]]  # 小物
+            if kind == "loyly":  # ロウリュサウナ: 熱波師（名前・ファン）
+                cards += [("master", kind)]
+        if kind != "reception":
+            cards += [("shrink_w", kind), ("move", kind)]  # 移動は長押しと同じ。カードからも始められる
+        cards += [("repair", kind)]
+        cards += [card for card in items if card[0][5:] in self.game.items]
         if kind not in ("reception", "locker"):
             cards += [("demolish", kind)]
         return cards

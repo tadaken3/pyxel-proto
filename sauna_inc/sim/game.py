@@ -1741,6 +1741,7 @@ class Game:
         data = {name: getattr(self, name) for name in self._SAVED + self._SAVED_V6 + self._SAVED_V7}
         data["boost"] = dict(self.boost) if self.boost else None  # 開催中のイベントと残り時間
         data["version"] = const.SAVE_VERSION
+        data["goal_set"] = goals.SET  # 目標の並びの版（並びを変えたときに、番号を直せるように）
         return data
 
     @classmethod
@@ -1770,6 +1771,9 @@ class Game:
         if not cls._valid_boost(boost):
             return None
         game.boost = dict(boost) if boost else None
+        if not isinstance(game.goal, int) or isinstance(game.goal, bool):
+            return None
+        game.goal = goals.migrate(game.goal, data.get("goal_set"))  # この項目がない古いセーブは、前の並び
         if game.location not in loc.STAGES or not 0 <= game.goal <= len(goals.GOALS):
             return None
         if "lot_width" not in data:  # 増築ができる前のセーブは、建物がステージの幅いっぱい

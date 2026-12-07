@@ -344,7 +344,11 @@ class MainView:
                 self.flash(t.MSG_BREAKDOWN.format(cost=t.yen(amount)), 120)
             elif kind == "goal":
                 reward = next(r for k, _, r in goals.GOALS if k == amount)
-                self.flash(t.MSG_GOAL_REWARD.format(reward=t.yen(reward)) if reward else t.MSG_GOAL, 120)
+                text = t.MSG_GOAL_REWARD.format(reward=t.yen(reward)) if reward else t.MSG_GOAL
+                nxt = goals.current(self.game)
+                if nxt:  # 次にやることを続けて知らせる
+                    text += " " + t.MSG_GOAL_NEXT.format(name=t.GOALS[nxt[0]])
+                self.flash(text, 180)
             elif kind == "rank":
                 old, new = x, y
                 fmt = t.MSG_RANK_UP if new < old else (t.MSG_RANK_DOWN if new > old else t.MSG_RANK_SAME)

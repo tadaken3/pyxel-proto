@@ -138,6 +138,8 @@ def cost_of(game, action):
         return game.theme_cost(action[1])
     if kind == "facade":
         return game.facade_cost(action[1])
+    if kind == "item":
+        return game.item_cost(action[1])
     if kind == "decor":
         spot = next(((x, sd) for sd in ("up", "down") for x in range(game.width) if game.can_decorate(0, x, sd)), None)
         return None if spot is None else const.DECOR[action[1]]["cost"]
@@ -194,6 +196,8 @@ def do(game, action):
         return game.set_theme(action[1])
     if kind == "facade":
         return game.set_facade(action[1])
+    if kind == "item":
+        return game.buy_item(action[1])
     if kind == "decor":  # 右はしの空いた列から置く（建てる場所をなるべくふさがない）
         spot = next(((x, sd) for sd in ("up", "down") for x in reversed(range(game.width)) if game.can_decorate(0, x, sd)), None)
         return spot is not None and game.add_decor(action[1], 0, spot[0], spot[1])
@@ -231,6 +235,9 @@ def do(game, action):
 years = int(sys.argv[1]) if len(sys.argv) > 1 else 2
 seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 plan = list(PLANS[sys.argv[3] if len(sys.argv) > 3 else "idle"])
+if ("hire", "clean") in plan:  # 序盤の小さな目標（小物・こだわり・飾り）: 清掃をやとったら、安いものを 1 つずつ
+    _i = plan.index(("hire", "clean")) + 1
+    plan[_i:_i] = [("item", "mat"), ("style", "sauna", "aroma", "birch"), ("decor", "plant")]
 game = Game(seed, os.environ.get("STAGE", "tokyo"))  # ステージは環境変数 STAGE（tokyo / city / mountain）
 # 環境変数 LOOKS（styles,look,moves をカンマで）: こだわりを選ぶ操作を、計画の 8 手目のあとに足す（効き目を測る）
 _STAGE_LOOK = {"tokyo": ("industrial", "glass"), "city": ("retro", "sento"), "mountain": ("cabin", "lattice")}

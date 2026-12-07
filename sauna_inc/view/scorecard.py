@@ -144,7 +144,7 @@ class Scorecard:
                 title = t.TODO_TITLES["aspect"].format(name=t.ASPECTS[key], v=value)
                 note = t.SCORE_HINTS[key][0]
             elif kind == "goal":
-                title, note = t.TODO_TITLES["goal"].format(name=t.GOALS[key]), t.TODO_GOAL_NOTE
+                title, note = t.TODO_TITLES["goal"].format(name=t.GOALS[key]), t.GOAL_HINTS.get(key, t.TODO_GOAL_NOTE)
             elif kind == "crowded":
                 title = t.TODO_TITLES["crowded"].format(name=t.FACILITIES[key][0], v=value)
                 note = t.TODO_CROWDED_NOTE
