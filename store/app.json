@@ -8,8 +8,8 @@
     "primary_sub": ["GAMES_SIMULATION", "GAMES_STRATEGY"],
     "secondary": null
   },
-  "copyright": "TODO（例: 2026 名前）",
-  "price": "TODO（無料 / 有料。App Store Connect の「価格および配信状況」で決める）",
+  "copyright": "2026 Ken.T",
+  "price": "300 円（買い切り。App Store Connect の「価格および配信状況」で手で選ぶ。API では送らない）",
   "territories": {
     "_comment": "配信する国。App Store Connect の「価格および配信状況」で手で選ぶ（API では送らない）",
     "available": ["JPN"]
