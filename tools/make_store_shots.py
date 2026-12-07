@@ -186,15 +186,15 @@ g.extend()                # 右に 2 列ぶん増築して、空きを作る
 g.funds = 31_200_000
 tapc(v.lay.btn_build)
 cards = v.panel._cards()
-i = cards.index(("build", "shop"))
+i = cards.index(("build", "open_bath"))
 v.panel.scroll = 0
 v.panel.scroll_by(-max(0, i - 2) * 52)
 a.update()
-tapc(v.panel._pick_rect(i))   # 売店をえらぶ → 空いている所に枠が出る
+tapc(v.panel._pick_rect(i))   # 露天風呂をえらぶ → 屋外の列の空いている所に枠が出る
 a.update()
 assert v.panel.place, "建てる枠が出ていない"
 p_ = v.panel.place                      # 枠が画面に入るように、見るところを右へ
-v.center = v.iso.p(p_["x"] - 4, 1.5, 12)
+v.center = v.iso.p(p_["x"] - 1, 4.5, 12)
 save(2, "指で置いて、建てる。配置も広さも自由", shot())
 v._close_panels()
 v.center = None

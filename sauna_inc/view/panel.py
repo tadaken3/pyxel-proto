@@ -663,9 +663,11 @@ class Panel:
         self._text(x, y + 13, t.PLACE_SIZE.format(w=p["w"], n=cap), c.LBLUE)
         self._text(x, y + 25, t.CARD_PRICE.format(cost=t.yen(cost)), c.YELLOW if cost <= g.funds else c.PINK)
         uikit.button(b["fit"], t.BTN_FIT, f, "normal")
+        pushed = ok and not g.can_place(p["kind"], self.empty[0], p["x"], p["side"], p["w"], p["d"])
         for axis, label, value in (("w", t.PLACE_W, p["w"]),):
             minus, plus = b[axis + "-"], b[axis + "+"]
-            self._center_text((minus[0], 0, plus[0] + plus[2] - minus[0], 0), minus[1] - 15, label, c.GRAY)
+            if ok and not pushed:  # 置けない理由・ずれる知らせを出すときは、同じ行の「幅」を出さない
+                self._center_text((minus[0], 0, plus[0] + plus[2] - minus[0], 0), minus[1] - 15, label, c.GRAY)
             uikit.button(minus, "-", f)
             uikit.button(plus, "+", f)
             self._center_text((minus[0] + minus[2], 0, plus[0] - minus[0] - minus[2], 0), minus[1] + 4,
@@ -674,7 +676,7 @@ class Panel:
         uikit.button(b["build"], t.BTN_AGAIN if self.armed == "build" else t.BTN_BUILD, f, style)
         if not ok:
             self._text(b["w-"][0], b["back"][1] + 1, self._cant_text(), c.PINK)
-        elif not g.can_place(p["kind"], self.empty[0], p["x"], p["side"], p["w"], p["d"]):
+        elif pushed:
             self._text(b["w-"][0], b["back"][1] + 1, t.MSG_PUSH_HINT, c.LBLUE)
 
     def _draw_card(self, rect, card):
