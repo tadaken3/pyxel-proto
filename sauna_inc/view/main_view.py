@@ -20,7 +20,7 @@ from view import tutorial as tutorialv
 from view import uikit
 from view.layout import Layout, hit
 from view.focus import Focus
-from view.manage import Manage
+from view.manage import Manage, TAB_FEATURES
 from view.panel import Panel
 from sim.world import room_side
 
@@ -200,9 +200,13 @@ class MainView:
                 self._close_panels()
             else:
                 self.open_build()
-        elif hit(lay.btn_event, px, py):  # 宣伝メニュー
-            self._close_panels()
-            self.ads.open()
+        elif hit(lay.btn_event, px, py):  # 宣伝メニュー（目標を進めると開く）
+            if not goals.is_open(self.game, "ads"):
+                self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs("ads")]))
+            else:
+                self._close_panels()
+                self.manage.fresh.discard("ads")
+                self.ads.open()
         elif hit(lay.btn_floor, px, py):
             self._tap_floor()
         elif hit(lay.msg_area, px, py) and not self.panel.is_open:  # 下の帯の目標: やり方を出して、そこへ
@@ -305,6 +309,7 @@ class MainView:
         elif where[0] == "staff":
             self.manage.open()
             self.manage.tab = t.TABS.index("スタッフ")
+            self.manage.fresh.discard("staff")
         elif where[0] == "score":
             self.scorecard.open()
         self.flash(t.MSG_GOAL_GUIDE.format(hint=hint, reward=t.yen(goal[2])) if goal[2] else hint, 240)
@@ -374,7 +379,12 @@ class MainView:
                 reward = next(r for k, _, r in goals.GOALS if k == amount)
                 text = t.MSG_GOAL_REWARD.format(reward=t.yen(reward)) if reward else t.MSG_GOAL
                 nxt = goals.current(self.game)
-                if nxt:  # 次にやることを続けて知らせる
+                done = [k for k, _, _ in goals.GOALS].index(amount) + 1  # いくつめの目標を達成したか
+                opened = goals.opened_by(done) if self.game.guided else []
+                if opened:  # できることが増えた
+                    self.manage.fresh.update(opened)
+                    text += " " + t.MSG_FEATURE_OPEN.format(name="・".join(t.FEATURES[f] for f in opened))
+                elif nxt:  # 次にやることを続けて知らせる
                     text += " " + t.MSG_GOAL_NEXT.format(name=t.GOALS[nxt[0]])
                 self.flash(text, 180)
             elif kind == "rank":
@@ -1073,7 +1083,11 @@ class MainView:
         ui.line(0, c.BAR_Y, lay.w, c.BAR_Y, c.DBLUE)
         self._button(lay.btn_manage, t.BTN_MANAGE)
         self._button(lay.btn_build, t.BTN_BUILD_MODE, "armed" if self.panel.empty is not None else "primary")
-        self._button(lay.btn_event, t.BTN_EVENT, "normal")
+        self._button(lay.btn_event, t.BTN_EVENT, "normal" if goals.is_open(self.game, "ads") else "disabled")
+        fresh = self.manage.fresh  # 開いたばかりの機能があるボタンに、黄色い点
+        for rect, on in ((lay.btn_manage, fresh & set(TAB_FEATURES.values())), (lay.btn_event, "ads" in fresh)):
+            if on:
+                ui.circ(rect[0] + rect[2] - 3, rect[1] + 4, 2, c.YELLOW)
         if self.game.has_2f:
             self._button(lay.btn_floor, t.BTN_FLOOR[self.floor], "primary" if self.floor else "normal")
         else:

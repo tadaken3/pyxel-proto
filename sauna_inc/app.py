@@ -131,7 +131,9 @@ class App:
             location = scene.tap(ux, uy) if tapped else None
             if location:  # 開店の前に、お店の名前を決める
                 audio.play("ok")
-                self.scene = Naming(self.ui_w, self.font, Game(location=location))
+                game = Game(location=location)
+                game.guided = not self.meta["cleared"]  # まだ受賞していない人には、できることを少しずつ開く
+                self.scene = Naming(self.ui_w, self.font, game)
         elif isinstance(scene, Memories):
             if tapped and scene.tap(ux, uy):
                 self._show_title()

@@ -42,6 +42,28 @@ def current(game):
     return GOALS[game.goal] if game.goal < len(GOALS) else None
 
 
+# 目標を進めるごとに、できることが増える: (機能, 目標をいくつ達成したら開くか)。新しく足したものはなく、
+# もとからある機能を出す順番を決めただけ。案内つき（game.guided）で始めた店でだけ効く。画面（view）が見て隠す
+#   staff: 経営のスタッフ / items: 部屋の小物 / styles: 部屋のこだわり / decor: 飾りと内装・外観
+#   ads: 宣伝 / policy: 経営の方針（客層・営業時間・ルール）/ brand: 経営のブランド（ロゴ・グッズ）
+FEATURES = (("staff", 1), ("items", 2), ("styles", 3), ("decor", 4), ("ads", 5), ("policy", 6), ("brand", 7))
+
+
+def is_open(game, feature):
+    need = dict(FEATURES).get(feature, 0)
+    return not game.guided or game.goal >= need
+
+
+def opened_by(index):
+    """目標を index 個達成したときに開く機能。"""
+    return [f for f, need in FEATURES if need == index]
+
+
+def needs(feature):
+    """その機能を開くために達成する目標のキー。"""
+    return GOALS[dict(FEATURES)[feature] - 1][0]
+
+
 def reward(game):
     goal = current(game)
     return goal[2] if goal else 0

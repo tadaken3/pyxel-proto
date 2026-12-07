@@ -361,6 +361,12 @@ GOAL_HINTS = {  # やり方（下の帯の目標をタップしたとき・評�
     "hat1": "熱・冷・休・場・個性の5つの点を上げよう",
     "rank1": "あと少し。弱いところを直して1位へ",
 }
+FEATURES = {  # 目標を進めると開く機能の名前
+    "staff": "スタッフ", "items": "部屋の小物", "styles": "部屋のこだわり", "decor": "飾りと内装・外観",
+    "ads": "宣伝", "policy": "方針", "brand": "ブランド",
+}
+MSG_FEATURE_OPEN = "『{name}』ができるようになった！"
+MSG_FEATURE_LOCKED = "目標『{goal}』を達成すると開く"
 MSG_GOAL_GUIDE = "{hint}（ごほうび {reward}）"
 BAR_GOAL = "目標: {name}"
 MSG_GOAL_NEXT = "次の目標: {name}"

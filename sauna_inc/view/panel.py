@@ -14,6 +14,7 @@ import const as c
 import device
 import text_ja as t
 from sim import facilities as fa
+from sim import goals
 from view import uikit
 from view.layout import hit
 
@@ -259,12 +260,14 @@ class Panel:
             g = self.game
             outdoor = bool(g.stage.get("outdoor")) and floor == 0
             looks = [("theme", "theme"), ("facade", "facade")] if floor == 0 else [("theme", "theme")]
+            if not goals.is_open(g, "decor"):  # 飾りと内装・外観は、目標を進めてから
+                looks = []
             builds = [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
                       if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
                       and (outdoor or not fa.outdoor_only(k))]
             here = [card for card in builds if self._fits_here(card[1])]  # えらんだ場所に置けるものを先に
             rest = [card for card in builds if card not in here]
-            return here + looks + rest + [("decor", k) for k in c.DECOR_ORDER]
+            return here + looks + rest + ([("decor", k) for k in c.DECOR_ORDER] if goals.is_open(g, "decor") else [])
         room = self.game.room(self.room_id)
         kind = room["kind"]
         cards = [("info", kind)]
@@ -277,8 +280,10 @@ class Panel:
             cards += [("expand_w", kind)]  # 奥行きは決まっている
         # 安くできること（小物・こだわり）を先に。もう置いた小物は後ろへ
         items = [("item:" + key, kind) for key in c.ITEMS_ORDER if kind in c.ITEMS[key]["rooms"]]
+        if not goals.is_open(self.game, "items"):  # 小物・こだわりは、目標を進めてから
+            items = []
         cards += [card for card in items if card[0][5:] not in self.game.items]
-        if kind in c.STYLE_ROOMS:  # 部屋ごとのこだわり（サウナ: 木・音… / 水風呂: 深さ… / 休憩: イス・景色）
+        if kind in c.STYLE_ROOMS and goals.is_open(self.game, "styles"):  # 部屋ごとのこだわり（木・音… / 深さ… / イス・景色）
             cards += [("style:" + part, kind) for part in self.game.style_parts(self.room_id)  # 選べるものだけ
                       if len(self.game.style_choices(self.room_id, part)) > 1]
             if kind == "loyly":  # ロウリュサウナ: 熱波師（名前・ファン）

@@ -2306,3 +2306,28 @@ def test_goal_guide_points_to_where_the_goal_can_be_done():
     assert goals.guide(g) == ("score",)
     g.goal = len(keys)
     assert goals.guide(g) is None
+
+
+def test_features_open_step_by_step_in_a_guided_shop():
+    """案内つきの店では、目標を進めるごとに機能が開く。案内なし（古いセーブ・受賞した人）は、はじめから全部。"""
+    g = Game(1, "lab")
+    assert not g.guided and all(goals.is_open(g, f) for f, _ in goals.FEATURES)
+    g.guided = True
+    assert not any(goals.is_open(g, f) for f, _ in goals.FEATURES)
+    keys = [k for k, _, _ in goals.GOALS]
+    for feature, need in goals.FEATURES:  # その機能を使う目標が出るときには、もう開いている
+        assert feature in _t.FEATURES and goals.needs(feature) == keys[need - 1]
+        g.goal = need - 1
+        assert not goals.is_open(g, feature)
+        g.goal = need
+        assert goals.is_open(g, feature) and feature in goals.opened_by(need)
+    for key, feature in (("cleaner", "staff"), ("item", "items"), ("style", "styles"), ("decor", "decor")):
+        g.goal = keys.index(key)
+        assert goals.is_open(g, feature)
+    # セーブ: 案内つきは残る。項目がない古いセーブは、案内なし
+    data = g.to_dict()
+    assert Game.from_dict(json.loads(json.dumps(data))).guided is True
+    old = dict(data)
+    del old["guided"]
+    assert Game.from_dict(old).guided is False
+    assert Game.from_dict(dict(data, guided=1)) is None

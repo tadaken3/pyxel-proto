@@ -7,6 +7,7 @@ import const as c
 import device
 import text_ja as t
 from sim import economy as eco
+from sim import goals
 from view import iso as isov
 from view import naming
 from view import uikit
@@ -17,6 +18,7 @@ SETTING_ICONS = {"price": "coin", "sauna_temp": "thermo", "water_temp": "water",
                  "loyly": "ladle"}
 
 TAB_WIDTHS = (28, 28, 28, 40, 28, 40, 32)  # 設定 / 方針 / 損益 / スタッフ / 銀行 / ブランド / その他
+TAB_FEATURES = {"方針": "policy", "スタッフ": "staff", "ブランド": "brand"}  # 目標を進めると開くタブ（sim/goals.FEATURES）
 CLOSE_W = 20
 BRAND_ROW = 14
 GOODS_ROW = 24
@@ -31,6 +33,7 @@ class Manage:
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.is_open = False
         self.tab = 0
+        self.fresh = set()   # 目標を進めて開いたばかりで、まだ見ていない機能（黄色い点を出す）
         self.armed = None  # 2 タップで確定するボタン（研修・解雇）のうち、1 回押されたもの
         self.to_title = False  # 「タイトルにもどる」が押された（app が見て処理する）
         self.share_requested = False  # 「お店をシェア」が押された（MainView が見て、閉じてから画像を作る）
@@ -94,7 +97,11 @@ class Manage:
             return self.close()
         for i in range(len(t.TABS)):
             if hit(self._tab_rect(i), px, py):
+                feature = TAB_FEATURES.get(t.TABS[i])
+                if feature and not goals.is_open(self.game, feature):  # まだ開いていないタブ
+                    return self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs(feature)]))
                 self.tab, self.armed, self.pick = i, None, None
+                self.fresh.discard(feature)
                 return
         (self._tap_settings, self._tap_policy, self._tap_pl, self._tap_staff, self._tap_bank,
          self._tap_brand, self._tap_other)[self.tab](px, py)
@@ -345,7 +352,12 @@ class Manage:
         pyxel.rect(0, c.BAR_Y, self.lay.w, c.BAR_H, c.BLACK)
         for i, name in enumerate(t.TABS):
             x, y, w, h = self._tab_rect(i)
-            uikit.button((x, y + 1, w, h - 1), name, self.font.font, "tab_on" if i == self.tab else "tab")
+            feature = TAB_FEATURES.get(name)
+            locked = bool(feature) and not goals.is_open(g, feature)
+            uikit.button((x, y + 1, w, h - 1), name, self.font.font,
+                         "disabled" if locked else ("tab_on" if i == self.tab else "tab"))
+            if feature in self.fresh:  # 開いたばかりのタブ: 黄色い点
+                pyxel.circ(x + w - 3, y + 4, 2, c.YELLOW)
         x, y, w, h = self._close_rect()
         uikit.button((x, y + 1, w, h - 1), t.TAB_CLOSE, self.font.font, "primary")
         if message:  # 資金不足などの知らせ
