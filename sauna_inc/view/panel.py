@@ -240,9 +240,12 @@ class Panel:
             g = self.game
             outdoor = bool(g.stage.get("outdoor")) and floor == 0
             looks = [("theme", "theme"), ("facade", "facade")] if floor == 0 else [("theme", "theme")]
-            return looks + [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
-                    if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
-                    and (outdoor or not fa.outdoor_only(k))] + [("decor", k) for k in c.DECOR_ORDER]
+            builds = [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
+                      if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
+                      and (outdoor or not fa.outdoor_only(k))]
+            here = [card for card in builds if self._fits_here(card[1])]  # えらんだ場所に置けるものを先に
+            rest = [card for card in builds if card not in here]
+            return here + looks + rest + [("decor", k) for k in c.DECOR_ORDER]
         room = self.game.room(self.room_id)
         kind = room["kind"]
         cards = [("info", kind)]
@@ -263,6 +266,18 @@ class Panel:
         if kind not in ("reception", "locker"):
             cards += [("demolish", kind)]
         return cards
+
+    def _fits_here(self, kind):
+        """建てる一覧を開いた場所（ロビー / 浴場の屋内 / 屋外）に、その種類を置けるか。
+
+        ロビーをタップしたら食事処・売店・休憩ラウンジ、浴場の奥ならサウナやお風呂、手前なら外気浴や露天風呂が先に並ぶ。
+        「建てる」ボタンから開いたとき（側がない）は、画面の真ん中の列で見る。
+        """
+        floor, cx, side = self.empty
+        if cx is None:
+            return False
+        sides = (side,) if side in c.ZONES else tuple(c.ZONES)
+        return any(self.game.zone_ok(kind, floor, cx, sd, 1) for sd in sides)
 
     def _pages(self):
         return (len(self._cards()) + PER_PAGE - 1) // PER_PAGE

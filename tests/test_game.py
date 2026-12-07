@@ -579,6 +579,29 @@ def test_cook_needs_a_restaurant_and_rooms_can_shrink():
     assert len(g.reviews) > 0
 
 
+def test_build_list_starts_with_what_fits_the_tapped_place():
+    """建てる一覧は、タップした場所（ロビー / 浴場の屋内 / 屋外）に置けるものから並ぶ。"""
+    from view.panel import Panel
+    g = rich()
+    g.unlocked = list(const.UNLOCK_RATING)
+    panel = Panel.__new__(Panel)
+    panel.game, panel.room_id, panel.place = g, None, None
+
+    def first(cx, side, n):
+        panel.empty = (0, cx, side)
+        return [k for action, k in panel._cards() if action == "build"][:n]
+    assert set(first(1, "down", 3)) == {"restaurant", "shop", "lounge"}          # ロビー: 食事・売店・休憩ラウンジ
+    indoor = first(g.gate[1] + 1, "up", 4)
+    assert "sauna" in indoor and all(fa.zone(k) == "bath" for k in indoor)       # 浴場の奥: サウナ・お風呂
+    yard = [k for k in first(g.gate[1] + 1, "down", 4) if fa.zone(k) == "open" or k in g.stage.get("yard", ())]
+    assert "rest" in yard and "open_bath" in yard                                # 浴場の手前: 外気浴・露天風呂
+    panel.empty = (0, 1, "down")
+    kinds = [k for action, k in panel._cards() if action == "build"]
+    panel.empty = (0, g.gate[0], "up")                                           # 更衣室の上: いつもの順
+    assert sorted(kinds) == sorted(k for action, k in panel._cards() if action == "build")
+    assert [k for action, k in panel._cards() if action == "build"] == [k for k in fa.BUILDABLE if g.buildable(k)]
+
+
 def test_hire_train_fire():
     g = rich()
     g.candidates["clean"] = [{"level": 2, "ask": 1200, "trait": "thorough"}]
