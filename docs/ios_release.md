@@ -47,7 +47,7 @@ TODO のままの URL・著作権・連絡先は飛ばす。「このバージ�
 ## 公開の前に決めること（TODO）
 
 - [x] サポート URL と宣伝用の URL: `https://the-sauna.app`（問い合わせ先がページにあることを確かめる）
-- [ ] プライバシーポリシーの URL（`privacy_url.txt`）。`docs/privacy_policy.md` をどこかに公開する
+- [x] プライバシーポリシーの URL: `https://the-sauna.app`（サイトの中にプライバシーポリシーと問い合わせ先がある。専用のページがあれば、その URL に替える）
 - [ ] 著作権の表記（`store/app.json` の `copyright`。例: `2026 名前`）
 - [ ] 審査の連絡先（`store/app.json` の `review`。名前・電話・メール。公開されない）
 - [ ] 価格（無料か有料か）と、配信する国
