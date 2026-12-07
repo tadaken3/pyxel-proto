@@ -55,7 +55,7 @@ PLANS = {
             ("up", "water"), ("train", "clean"), ("train", "aufguss")],
     "idle": [],
     "play": [("wide", "rest"), ("hire", "clean"), ("deep", "rest"), ("build", "loyly"), ("hire", "aufguss"),
-             ("wide", "water"), ("build", "restaurant"), ("hire", "cook"), ("wide", "sauna"), ("build", "lounge"),
+             ("build", "restaurant"), ("hire", "cook"), ("wide", "water"), ("build", "lounge"), ("wide", "sauna"),
              ("deep", "sauna"), ("build", "shop"), ("up", "reception"), ("wide", "loyly"), ("train", "aufguss"),
              ("train", "clean"), ("up", "sauna"), ("deep", "loyly"), ("up", "loyly"), ("train", "aufguss"),
              ("wide", "rest"), ("up", "rest"), ("deep", "water"), ("up", "water"),
@@ -87,6 +87,15 @@ def _size(action):
     return max(min_w, round(w * d / const.ROOM_D)), None
 
 
+def _can_grow(room):
+    return room["kind"] not in ("reception", "locker") and room["w"] < fa.size_limits(room["kind"])[1][0]
+
+
+def _wider_spot(game, room):
+    """その部屋を 1 列広げて置ける空き (x, side)。なければ None。"""
+    return game.find_space(room["kind"], room["floor"], room["w"] + 1, room["d"])
+
+
 def cost_of(game, action):
     """必要な資金。もうできない操作なら None。"""
     kind = action[0]
@@ -94,6 +103,8 @@ def cost_of(game, action):
         w, d = _size(action)
         floor = action[4] if len(action) > 4 else 0
         if floor and not game.has_2f:
+            return None
+        if not game.buildable(action[1]):  # このステージでは建てられない（都心のテントサウナなど）: 飛ばす
             return None
         if game.find_space(action[1], floor, w, d) is None:  # 空きがなければ、まず増築（できなければあきらめる）
             return None if floor or game.extend_cost() is None else game.extend_cost()
@@ -106,7 +117,12 @@ def cost_of(game, action):
             return 0
         if kind == "up":
             return game.upgrade_cost(room["id"])
-        return game.expand_cost(room["id"], "w")  # 奥へ広げる（deep）も、いまは横に広げる
+        cost = game.expand_cost(room["id"], "w")  # 奥へ広げる（deep）も、いまは横に広げる
+        if cost is None and _can_grow(room):  # となりがふさがっている: 空いている所へ動かしてから広げる
+            if _wider_spot(game, room) is None:
+                return None if room["floor"] else game.extend_cost()  # 空きがなければ、まず増築
+            return game.move_cost(room["id"]) + const.MOVE_COST_MIN
+        return cost
     if kind == "need":
         if action[1] in game.kinds:
             return None
@@ -161,6 +177,13 @@ def do(game, action):
             return game.upgrade(room_id)
         if kind == "demolish":
             return game.demolish(room_id)
+        if game.expand_cost(room_id, "w") is None:  # となりがふさがっている: 空きへ動かしてから広げる
+            spot = _wider_spot(game, game.room(room_id))
+            if spot is None:
+                game.extend()
+                return False
+            if not game.move_room(room_id, spot[0], spot[1]):
+                return False
         return game.expand(room_id, "w")
     if kind == "loyly":
         game.loyly = action[1]

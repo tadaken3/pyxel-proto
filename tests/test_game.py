@@ -223,6 +223,18 @@ def test_locker_widens_by_pushing_the_bath():
     assert g._valid_rooms()
 
 
+def test_lobby_room_widens_by_pushing_the_locker():
+    """更衣室のすぐ左のロビーの部屋は、更衣室と浴場を右へずらして広げられる。"""
+    g = G(1)
+    g.funds = 10 ** 9
+    shop = g.build("shop", 0, 0, "down", 4)
+    assert shop and g.gate == (4, 6)
+    assert g.expand(shop, "w") and g.room(shop)["w"] == 5 and g.gate == (5, 7)
+    assert g.room(SAUNA)["x"] == 7 and g.room(RECEPTION)["x"] == 0 and g._valid_rooms()
+    run(g, MONTH * 3)                                         # ずらしても店は回る
+    assert len(g.reviews) > 0
+
+
 def test_customers_change_before_bathing_and_eat_after_changing_back():
     from sim.customer import _plan, _with_locker
     import random
@@ -517,7 +529,7 @@ def test_loan_borrow_repay_and_monthly_payment():
 
 def test_debt_for_three_months_means_bankruptcy():
     g = G(1)
-    g.funds = -1_000_000
+    g.funds = -5_000_000
     run(g, MONTH * 2)
     assert not g.bankrupt
     run(g, MONTH)
@@ -588,7 +600,7 @@ def test_stages_differ_in_width_rent_and_customers():
     tokyo, city, mountain = G(1, "tokyo"), G(1, "city"), G(1, "mountain")
     wide = {k: s["width"] for k, s in loc.STAGES.items()}  # 増築で広げられる幅
     assert wide["tokyo"] < wide["mountain"] < wide["city"]
-    assert (tokyo.width, city.width, mountain.width) == (15, 21, 13)   # 開業時の広さもステージごと（銭湯は広い）
+    assert (tokyo.width, city.width, mountain.width) == (17, 23, 15)   # 開業時の広さもステージごと（銭湯は広い）
     for g in (tokyo, city, mountain):                                  # 開業時の間取りもステージごと。どれも収まっている
         assert g._valid_rooms() and max(r["x"] + r["w"] for r in g.rooms) <= g.width
     assert {"bath", "wash"} <= set(city.kinds) and "bath" not in tokyo.kinds   # 地方都市は銭湯を継ぐ
@@ -1344,7 +1356,7 @@ def test_money_is_in_real_yen():
     front = const.ROLE_CREW * 1_300 * 12 * 30                 # 受付（東京の時給、12 時間 × 30 日）
     attendants = 0.5 * 4 * 1_300 * 12 * 30                     # 4 部屋の係
     assert costs["wages"] == front + attendants
-    cells = sum(r["w"] * r["d"] for r in g.rooms)             # 家賃は借りている広さに比例
+    cells = sum(r["w"] * min(r["d"], const.ROOM_D) for r in g.rooms)  # 家賃は借りている広さに比例（更衣室も奥行き 3 で数える）
     base = round(loc.STAGES["tokyo"]["rent"] * g.width / loc.STAGES["tokyo"]["width"] / 1000) * 1000  # 基本は建物の幅に比例
     assert costs["rent"] == base + loc.STAGES["tokyo"]["rent_cell"] * cells
     assert 100_000 < costs["electric"] < 1_000_000

@@ -152,7 +152,8 @@ class Game:
     @property
     def rent(self):
         """月の家賃 = 基本（ロビー・廊下。建物の幅に比例）＋ 部屋のマス数 × マスあたり。広げるほど高くなる。"""
-        cells = sum(r["w"] * r["d"] for r in self.rooms)
+        # 更衣室は建物を横切るが、家賃はほかの部屋と同じ奥行きで数える（通路ぶんは基本の家賃に入っている）
+        cells = sum(r["w"] * min(r["d"], const.ROOM_D) for r in self.rooms)
         base = self.stage["rent"] * self.width / self.stage["width"]
         return round(base / 1000) * 1000 + self.stage["rent_cell"] * cells
 
@@ -906,9 +907,10 @@ class Game:
         for x, w, d in options:
             if self.can_place(room["kind"], room["floor"], x, side, w, d, ignore=room["id"]):
                 return x, w, d
-        # 更衣室: 浴場をまるごと 1 列ずらして広げる
-        if room["kind"] == "locker" and room["w"] < fa.size_limits("locker")[1][0] \
-                and self._can_shift(room["x"] + room["w"], 1):
+        # 更衣室と、更衣室のすぐ左のロビーの部屋: 右側をまるごと 1 列ずらして広げる
+        right = room["x"] + room["w"]
+        pushes = room["kind"] == "locker" or (room["floor"] == 0 and fa.zone(room["kind"]) == "front" and right == self.gate[0])
+        if pushes and room["w"] < fa.size_limits(room["kind"])[1][0] and self._can_shift(right, 1):
             return room["x"], room["w"] + 1, room["d"]
         return None
 
@@ -967,7 +969,7 @@ class Game:
         new = self._expanded(room, axis)
         moved = []
         if not self.can_place(room["kind"], room["floor"], new[0], side, new[1], new[2], ignore=room_id):
-            moved = self._shift(room["x"] + room["w"], 1)  # 更衣室が浴場を押す
+            moved = self._shift(room["x"] + room["w"], 1)  # 右どなり（更衣室・浴場）を押す
         room["x"], room["w"], room["d"] = new
         room["y"] = self.place_y(side, room["d"])
         self.funds -= cost

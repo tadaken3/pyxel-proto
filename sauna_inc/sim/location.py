@@ -17,20 +17,20 @@ from sim.business import TYPES
 # outdoor: 1 階の屋外の列（浴場の手前）が自然の庭。森の外気浴・川の水風呂・テントサウナ（アウトドアサウナ）
 # yard: 屋内のものだが、このステージでは屋外の列にも置ける種類（山あいの川の水風呂）
 STAGES = {
-    # 都心: 狭いビルの 1 フロア。開業時は 15 列（浴場の手前の列はビルのテラス）
-    "tokyo": dict(start=15, rent=300_000, rent_cell=25_000, wage=1_300, price=1.3, width=21, extend=5_000_000, brand=dict(name_a=4, name_b=0, mark=5), mix=(1.2, 0.9, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.05),
+    # 都心: 狭いビルの 1 フロア。開業時は 17 列（浴場の手前の列はビルのテラス）
+    "tokyo": dict(start=17, rent=300_000, rent_cell=25_000, wage=1_300, price=1.3, width=23, extend=5_000_000, brand=dict(name_a=4, name_b=0, mark=5), mix=(1.2, 0.9, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.05),
                   channels=dict(walk=0.5, word=0.35, sns=0.1, regular=0.05),
                   staff=(3, 4, 2), applicant=1.0, water=0.0, snow=0.0),
     # 地方都市: 街の銭湯を継ぐ。更衣室の先に洗い場・大きな内湯・小さめのサウナ・水風呂、坪庭に外気浴
     "city": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 3, 8),
-                        ("wash", 0, 7, "up", 2, 3), ("bath", 0, 9, "up", 4, 3), ("sauna", 0, 13, "up", 3, 3),
-                        ("water", 0, 16, "up", 2, 3), ("rest", 0, 13, "down", 2, 3)), start=21, rent=100_000, rent_cell=9_000, wage=1_100, price=1.15, width=27, extend=2_500_000, brand=dict(name_a=1, name_b=2, mark=4, frame=2), mix=(0.9, 1.4, 1.6, 0.9), season=(1.0, 0.9, 1.0, 1.1),
+                        ("wash", 0, 7, "up", 3, 3), ("bath", 0, 10, "up", 5, 3), ("sauna", 0, 15, "up", 3, 3),
+                        ("water", 0, 18, "up", 2, 3), ("rest", 0, 15, "down", 2, 3)), start=23, rent=100_000, rent_cell=7_500, wage=1_100, price=1.15, width=29, extend=2_500_000, brand=dict(name_a=1, name_b=2, mark=4, frame=2), mix=(0.9, 1.4, 1.6, 0.9), season=(1.0, 0.9, 1.0, 1.1),
                  channels=dict(walk=0.3, word=0.1, sns=0.05, regular=0.55), regulars=1.0, regular_rate=1.3,
                  staff=(5, 3, 1), applicant=0.9, water=0.0, snow=0.0),
     # 山あい: 丸太小屋のサウナ。更衣室の先の庭（手前）に川の水風呂と森の外気浴（薪ストーブは自分で入れる）
     "mountain": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 2, 8),
                             ("sauna", 0, 6, "up", 3, 3), ("water", 0, 6, "down", 2, 3), ("rest", 0, 8, "down", 2, 3)),
-                     start=13, yard=("water",), theme="cabin", rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=23, extend=2_000_000, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 0.9),
+                     start=15, yard=("water",), theme="cabin", rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=25, extend=2_000_000, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 0.9),
                      channels=dict(walk=0.0, word=0.5, sns=0.45, regular=0.05),
                      staff=(6, 2, 1), applicant=0.45, water=0.1, snow=0.25, outdoor=True),
 }

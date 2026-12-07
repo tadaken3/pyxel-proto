@@ -48,8 +48,8 @@ def monthly_costs(game):
     electric = round(kw * c.ELECTRIC["base_per_kw"] + kwh * c.ELECTRIC["per_kwh"])
     gas = round((c.GAS["base"] if m3 else 0) + m3 * c.GAS["per_m3"]) + wood
     water = round(c.WATER_PER_GUEST * c.GROUP * game.month_served)
-    # 設備の保守: グレードと広さに比例し、傷んでいるほど手間がかかる
-    maintenance = round(sum((c.MAINTENANCE_PER_LEVEL * r["level"] + c.MAINTENANCE_PER_CELL * r["w"] * r["d"])
+    # 設備の保守: グレードと広さに比例し、傷んでいるほど手間がかかる（建物を横切る更衣室も、ほかの部屋と同じ奥行きで数える）
+    maintenance = round(sum((c.MAINTENANCE_PER_LEVEL * r["level"] + c.MAINTENANCE_PER_CELL * r["w"] * min(r["d"], c.ROOM_D))
                             * (1 + r["wear"] / 100) for r in game.rooms))
     wages = c.ROLE_CREW * sum(monthly_wage(s["wage"], game.hours) for s in game.staff.values() if s)
     # 部屋の係（ステージの基本の時給）。更衣室は受付の係が見る
