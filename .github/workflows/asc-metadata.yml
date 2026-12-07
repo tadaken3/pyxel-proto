@@ -1,0 +1,54 @@
+# ストアに出す文（store/）を App Store Connect に送る。手で起動するときだけ動く。
+# はじめは「送らずに確かめる」（既定）で動かし、ログの「送る予定」を見てから、チェックを外して送る。
+# 送るもの: 名前・サブタイトル・説明・キーワード・宣伝文・URL・著作権・カテゴリ（tools/asc_metadata.py）
+# 送らないもの（App Store Connect の画面で入れる）: 価格と国、審査の連絡先とメモ、年齢制限、プライバシー、スクリーンショット
+#   Secrets: ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8（配信のワークフローと同じ）
+name: ストアの文を送る
+run-name: "ストアの文${{ inputs.dry_run && '（送らずに確かめる）' || '（送る）' }} ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "送らずに確かめる（送る予定の内容をログに出すだけ）"
+        type: boolean
+        default: true
+
+concurrency:
+  group: asc-metadata
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 文字数と、決めていない所をたしかめる（通信しない）
+        run: python3 tools/asc_metadata.py check
+
+      - name: 鍵があるかをたしかめる
+        run: |
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            eval "value=\${$name}"
+            [ -n "$value" ] || { echo "::error::Secrets に $name がありません"; exit 1; }
+          done
+
+      - name: 通信に要るものを入れる
+        run: python3 -m pip install --quiet pyjwt cryptography
+
+      - name: 送らずに確かめる
+        if: ${{ inputs.dry_run }}
+        run: python3 tools/asc_metadata.py push --dry-run
+
+      - name: 送る
+        if: ${{ !inputs.dry_run }}
+        run: python3 tools/asc_metadata.py push

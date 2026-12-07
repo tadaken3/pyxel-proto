@@ -44,6 +44,14 @@ TODO のままの URL・著作権は飛ばす。審査の連絡先とメモは�
 
 **注意**: `push` は、まだ本物の App Store Connect に対して動かしていない。はじめは `--dry-run` で確かめること。
 
+GitHub Actions から動かすとき（鍵は Secrets のものを使う。ワークフローが `main` に入ってから起動できる）:
+
+```bash
+gh api -X POST repos/tadaken3/pyxel-proto/actions/workflows/asc-metadata.yml/dispatches -f ref=main -F 'inputs[dry_run]=true'
+```
+
+`dry_run=true`（既定）は送らずに確かめるだけ。ログの「送る予定」を見てから、`false` にして送る。GitHub の画面（Actions →「ストアの文を送る」→ Run workflow）からも起動できる。
+
 ## 公開の前に決めること（TODO）
 
 - [x] サポート URL と宣伝用の URL: `https://the-sauna.app`（問い合わせ先がページにあることを確かめる）
