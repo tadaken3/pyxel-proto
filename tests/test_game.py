@@ -503,6 +503,8 @@ def test_applicants_have_traits_and_you_choose():
 
     def with_trait(role, trait):
         game = rich()
+        if role == "cook":                                        # 調理は、食事処が建ってから
+            assert game.build("restaurant", 0, 0, "down", 4)
         game.candidates[role] = [{"level": 2, "ask": 1300, **({"trait": trait} if trait else {})}]
         assert game.hire(role)
         return game
@@ -556,6 +558,25 @@ def test_month_bill_and_running_cost_help_decide():
     paid = g2.history[-1]["costs"]                                # 月初の見こみと、月末に実際に払った額
     assert all(bill[k] == paid[k] for k in ("wages", "electric", "gas", "rent"))
     assert bill["repair"] <= paid["repair"] <= bill["repair"] * 1.1   # 保守は、月のあいだの傷みのぶんだけ増える
+
+
+def test_cook_needs_a_restaurant_and_rooms_can_shrink():
+    g = rich()
+    g.candidates["cook"] = [{"level": 1, "ask": 1100, "trait": "chef"}]
+    assert not g.can_recruit("cook") and not g.hire("cook") and g.can_recruit("clean")
+    shop = g.build("shop", 0, 0, "down", 4)                     # 売店をロビーいっぱいに広げてしまった
+    assert shop and g.find_space("restaurant", w=4) == (4, "up")   # 更衣室を押さないと置けない
+    funds = g.funds
+    assert g.shrink(shop) and g.shrink(shop) and not g.shrink(shop)   # いちばんせまい幅まで。お金は戻らない
+    assert g.room(shop)["w"] == 2 and g.funds == funds and not g.can_shrink(RECEPTION) and not g.shrink(RECEPTION)
+    assert g.build("restaurant", 0, 2, "down", 4) and g.gate == (6, 8)   # あいた所から、更衣室を押して食事処
+    assert g.can_recruit("cook") and g.hire("cook") and g.trait("cook") == "chef"
+    assert g.expand(LOCKER, "w") and g.gate == (6, 9)
+    sauna_x = g.room(SAUNA)["x"]
+    assert g.shrink(LOCKER) and g.gate == (6, 8) and g.room(SAUNA)["x"] == sauna_x - 1   # 更衣室は、浴場ごとつめる
+    assert not g.shrink(LOCKER) and g._valid_rooms()
+    run(g, MONTH * 3)
+    assert len(g.reviews) > 0
 
 
 def test_hire_train_fire():

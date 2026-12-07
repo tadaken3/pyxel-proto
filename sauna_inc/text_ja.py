@@ -42,6 +42,9 @@ FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げる
 EMPTY_LOT = ("空きスペース", "建てるものをえらぶ")
 CARD_EXPAND_W = "横に広げる"
 CARD_EXPAND_D = "奥へ広げる"
+CARD_SHRINK_W = "横をせまく"
+CARD_SHRINK_MIN = "これ以上むり"
+MSG_SHRUNK = "{name}をせまくした"
 CARD_NO_ROOM = "広げられない"
 PLACE_W = "幅"
 PLACE_D = "奥行き"
@@ -667,6 +670,7 @@ PACKS = {}  # 追加パックの名前（sim/location.PACKS と同じ id）
 SELECT_BEST = "最高順位 {rank}位"
 MSG_VIRAL = "SNSでバズった！"
 STAFF_NO_APPLICANT = "今月は応募なし"
+STAFF_NEEDS = {"restaurant": "食事処を建てると募集できます"}
 SELECT_START = "ここではじめる"
 
 WIN_TITLE = "人気ランキング 1位！"

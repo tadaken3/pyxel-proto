@@ -594,10 +594,15 @@ class Game:
             out.append({"level": level, "ask": self._ask(level), "trait": trait, **({} if i is None else {"who": i})})
         return out
 
+    def can_recruit(self, role):
+        """その役職を募集できるか（調理は、食事処が建ってから）。"""
+        need = const.ROLE_NEEDS.get(role)
+        return need is None or need in self.kinds
+
     def hire(self, role, index=0):
         """応募者（index 番目）を雇う。"""
         cands = self.candidates.get(role) or []
-        if self.staff[role] or not 0 <= index < len(cands):
+        if self.staff[role] or not 0 <= index < len(cands) or not self.can_recruit(role):
             return False
         cand = cands[index]
         self.staff[role] = self._new_staff(cand["level"], cand["ask"], cand.get("trait"))
@@ -1031,6 +1036,25 @@ class Game:
         for r in moved:
             self._rewalk(self.world.by_id[r["id"]])
         self.admit_next(self.world.by_id[room_id])  # 増えた席に、待っている客を入れる
+        return True
+
+    def can_shrink(self, room_id):
+        """その部屋を横に 1 マスせまくできるか（受付はそのまま。いちばんせまい幅まで）。"""
+        room = self.room(room_id)
+        return bool(room) and room["kind"] != "reception" and room["w"] > fa.size_limits(room["kind"])[0][0]
+
+    def shrink(self, room_id):
+        """部屋を横に 1 マスせまくする（右はしをけずる。お金は戻らない）。広げすぎて、となりに建てられないときに。"""
+        if not self.can_shrink(room_id):
+            return False
+        room = self.room(room_id)
+        room["w"] -= 1
+        moved = []
+        if room["kind"] == "locker":  # 更衣室のすぐ右は浴場: すき間ができないように、右側を 1 列つめる
+            moved = self._shift(room["x"] + room["w"] + 1, -1)
+        self._rooms_changed()
+        for r in moved:
+            self._rewalk(self.world.by_id[r["id"]])
         return True
 
     def move_cost(self, room_id):

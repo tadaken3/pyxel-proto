@@ -252,7 +252,7 @@ class Panel:
                 cards += [("stove", kind)]
         cards += [("upgrade", kind)]
         if kind != "reception":
-            cards += [("expand_w", kind)]  # 奥行きは決まっている
+            cards += [("expand_w", kind), ("shrink_w", kind)]  # 奥行きは決まっている
         cards += [("repair", kind)]
         if kind in c.STYLE_ROOMS:  # 部屋ごとのこだわり（サウナ: 木・音… / 水風呂: 深さ… / 休憩: イス・景色）
             if kind == "loyly":  # ロウリュサウナ: 熱波師（名前・ファン）
@@ -280,6 +280,8 @@ class Panel:
             return g.stove_cost(self.room_id, g.next_stove(self.room_id))
         if action == "repair":
             return g.repair_cost(self.room_id)
+        if action == "shrink_w":  # せまくするのは無料（お金は戻らない）
+            return 0 if g.can_shrink(self.room_id) else None
         if action.startswith("item:"):
             return g.item_cost(action[5:])
         if action.startswith("style:"):
@@ -493,6 +495,8 @@ class Panel:
             self.flash(t.MSG_UPGRADED.format(name=t.FACILITIES[kind][2]))
         elif action in ("expand_w", "expand_d") and game.expand(self.room_id, action[-1]):
             self.flash(t.MSG_EXPANDED.format(name=name))
+        elif action == "shrink_w" and game.shrink(self.room_id):
+            self.flash(t.MSG_SHRUNK.format(name=name))
         elif action.startswith("item:") and game.buy_item(action[5:]):
             self.flash(t.MSG_ITEM_BOUGHT.format(name=t.ITEMS[action[5:]][0]))
         elif action.startswith("style:"):
@@ -729,6 +733,8 @@ class Panel:
         elif action in ("expand_w", "expand_d"):
             label = t.CARD_EXPAND_W if action == "expand_w" else t.CARD_EXPAND_D
             lines = [label, t.CARD_NO_ROOM if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)), ""]
+        elif action == "shrink_w":
+            lines = [t.CARD_SHRINK_W, t.CARD_SHRINK_MIN if cost is None else t.CARD_NO_REFUND, ""]
         elif action in ("temp_down", "temp_up"):
             low, high, step = c.SAUNA_RANGE
             now = room["temp"]

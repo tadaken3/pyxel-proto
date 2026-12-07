@@ -278,7 +278,7 @@ class Manage:
         for row, role in enumerate(c.STAFF_ROLES):
             b = self._staff_buttons(row)
             if not game.staff[role]:
-                if hit(b["hire"], px, py) and game.candidates.get(role):
+                if hit(b["hire"], px, py) and game.candidates.get(role) and game.can_recruit(role):
                     self.pick, self.armed = role, None  # 応募者の特徴を見て、えらぶ
                 continue
             if hit(b["minus"], px, py):
@@ -511,6 +511,10 @@ class Manage:
             if not s:
                 cands = g.candidates.get(role) or []
                 self._text(ox + 40, y + 2, t.STAFF_VACANT, c.GRAY)
+                if not g.can_recruit(role):  # 調理は、食事処が建ってから
+                    self._text(ox + 6, y + 14, t.STAFF_NEEDS[c.ROLE_NEEDS[role]], c.GRAY)
+                    self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
+                    continue
                 if not cands:  # 人の集まりにくいステージでは、応募のない月がある
                     self._text(ox + 6, y + 14, t.STAFF_NO_APPLICANT, c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
