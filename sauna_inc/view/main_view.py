@@ -967,8 +967,15 @@ class MainView:
             sx, sy = iso.plan(*isov.feet(cu), z)
             nxt = cu.path[0] if cu.path else None
             face = -1 if nxt and isinstance(nxt[0], (int, float)) and nxt[0] < cu.x else 1
+            own = isov.customer_goods(self.game, cu)
+            if own.get("hat") is not None and pose in ("sit", "stand", "walk") and cu.facility is not None \
+                    and cu.facility.group == "warm" and cu.state == "use":
+                hat = True  # 店のハットを持っている人は、サウナでかぶる
             isov.person(sx, sy, cu.look, pose, hat, face, clothed=not getattr(cu, "changed", True),
-                        kind=cu.ctype, mood=isov.customer_mood(cu))
+                        kind=cu.ctype, mood=isov.customer_mood(cu), own=own)
+            bought = getattr(cu, "bought", None)
+            if bought and pose in ("stand", "walk"):
+                isov.shopping_bag(sx, sy, self.game, bought)
 
     def _pick_customer(self, hx, hy):
         """廊下を歩いている客のうち、タップに近い人をえらぶ。施設の中の客は区画のタップを優先。"""

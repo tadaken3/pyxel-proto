@@ -112,7 +112,7 @@ BATH_REPEAT = 0.3           # 同じ種類のお風呂に 2 回目に入った�
 MAX_BATHS = {"bather": 4, "family": 2, "worker": 1}
 CUSTOMER = {
     #          お風呂 1 種  セットの倍率  ラウンジ  食事   食事/売店/ラウンジに寄る確率
-    "sauner": dict(bath=0, set=1.0, lounge=12, meal=10, p_meal=0.35, p_shop=0.25, p_lounge=0.2),
+    "sauner": dict(bath=0, set=1.0, lounge=12, meal=10, p_meal=0.35, p_shop=0.4, p_lounge=0.2),
     "bather": dict(bath=30, set=1.0, lounge=12, meal=10, p_meal=0.4, p_shop=0.25, p_lounge=0.4),
     "family": dict(bath=22, set=1.0, lounge=25, meal=25, p_meal=0.85, p_shop=0.3, p_lounge=0.8),
     "worker": dict(bath=65, set=2.2, lounge=12, meal=10, p_meal=0.15, p_shop=0.1, p_lounge=0.05),
@@ -440,9 +440,12 @@ STORAGE_PER_ITEM = 30               # 在庫 1 個あたり、毎月の保管代
 # 仕入れる量: (名前, 個数の倍率, 1 個の仕入れ値の倍率)。少なく買うと割高で売り切れやすく、たくさん買うと安いが売れ残る
 GOODS_LOTS = (("small", 0.4, 1.25), ("normal", 1.0, 1.0), ("large", 3.0, 0.8))
 # グッズの売れ行き（売店に寄った客が買う確率）: 基本 ＋ ★ ＋ SNS の話題 ＋ 熱波師のファン。人気が出るほどよく売れる
-GOODS_APPEAL = dict(base=0.35, rating=0.25, buzz=0.2, fans=0.2, rating_from=2.5, rating_span=2.0, fans_full=300)
+# サウナーは売店にもよく寄る（CUSTOMER の p_shop）
+GOODS_APPEAL = dict(base=0.35, rating=0.25, buzz=0.2, fans=0.2, rating_from=2.5, rating_span=2.0, fans_full=300,
+                    sauner=0.2, gachi=0.35)  # サウナーはよく買う（ガチ勢はさらに）
 GOODS_SEASONAL = ("hat", "tshirt")  # 年度が替わる（4 月）と型落ち: 残りは仕入れ値の GOODS_CLEARANCE 倍で処分する
 GOODS_CLEARANCE = 0.5
+GOODS_OWNERS = dict(full=4_000, max=0.4)  # 売れた数がたまると、店のグッズを身につけて来る客がふえる（見た目だけ）
 GOODS_SPOIL = {"drink": 0.1}        # 月末に、残りのこの割合が期限切れで捨てられる
 GOODS_BUZZ = 0.0001                 # 売れたグッズ 1 個（ドリンクを除く）で、月末に SNS の話題が増える量
 GOODS_CHARACTER = (2, 2)            # 在庫のあるグッズが a 種類以上で、審査の個性 ＋b

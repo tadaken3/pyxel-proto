@@ -1339,7 +1339,7 @@ def test_goods_are_ordered_in_lots_and_sold_at_the_shop():
     before = g.funds
     assert g.order("hat") and g.stock["hat"] == const.GOODS["hat"]["lot"] and g.funds == before - cost
     sales = g.sales["shop"]
-    g.goods_appeal = lambda: 1.0   # かならず買う（売れ行きは別のテストで見る）
+    g.goods_appeal = lambda customer=None: 1.0   # かならず買う（売れ行きは別のテストで見る）
     assert g.sell_goods(_shopper(g, skill=2)) == "hat"
     # グループの人数ぶん買う
     assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] * const.GROUP and g.goods_sold == const.GROUP
@@ -2388,6 +2388,9 @@ def test_goods_sell_better_as_the_shop_gets_popular():
     g.buzz = const.BUZZ_MAX
     high = g.goods_appeal()
     assert 0 < low < high <= 1.0
+    g.buzz = 0.0   # サウナーはよく買う。ガチ勢はさらに
+    assert g.goods_appeal(_shopper(g, "family")) < g.goods_appeal(_shopper(g, "sauner", 0)) < g.goods_appeal(_shopper(g, "sauner", 2))
+    assert const.CUSTOMER["sauner"]["p_shop"] > const.CUSTOMER["bather"]["p_shop"]
     g.order("towel")
     sold = sum(g.sell_goods(_shopper(g)) is not None for _ in range(40))
     assert 0 < sold <= 40 and g.goods_month["towel"] == const.GOODS["towel"]["lot"] - g.stock["towel"]
@@ -2413,7 +2416,7 @@ def test_leftover_goods_lose_money():
 
 def test_goods_stats_and_missed_sales_are_tracked_and_saved():
     g = rich()
-    g.goods_appeal = lambda: 1.0
+    g.goods_appeal = lambda customer=None: 1.0
     if "shop" not in g.kinds:
         x, side = g.find_space("shop")
         assert g.build("shop", 0, x, side) is not None
@@ -2437,3 +2440,18 @@ def test_goods_stats_and_missed_sales_are_tracked_and_saved():
     assert g3 is not None and g3.goods_last == dict.fromkeys(const.GOODS_ORDER, 0)
     assert Game.from_dict(dict(data, goods_last={"hat": -1})) is not None   # おかしな値は 0 から
     assert Game.from_dict(dict(data, goods_last={"hat": -1})).goods_last["hat"] == 0
+
+
+def test_sold_goods_show_up_on_customers():
+    """売れた数がたまると、店のグッズを身につけて来る客がふえる（見た目だけ）。買った人は、買ったものを持っている。"""
+    g = rich()
+    assert g.goods_owners("hat") == 0
+    g.goods_appeal = lambda customer=None: 1.0
+    g.order("hat")
+    cu = _shopper(g, skill=2)
+    assert g.sell_goods(cu) == "hat" and g.goods_total["hat"] == const.GROUP
+    assert 0 < g.goods_owners("hat") < const.GOODS_OWNERS["max"]
+    g.goods_total["hat"] = 10 ** 6
+    assert g.goods_owners("hat") == const.GOODS_OWNERS["max"]
+    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert g2.goods_total == g.goods_total

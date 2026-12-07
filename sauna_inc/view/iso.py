@@ -306,8 +306,10 @@ KIND_SHIRT = {"sauner": ("plant0", "hatred", "accent0", "roof1"), "family": ("to
               "bather": ("house1", "metal2", "stone1", "roof1"), "worker": ("bldg1", "metal0", "bldg1", "metal1")}
 
 
-def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=None, mood=None):
+def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=None, mood=None, own=None):
     """足もとが (sx, sy)。pose: stand / walk / sit / lie / bath。clothed: 着替える前（服を着ている）。
+
+    own: 店のグッズ {"hat": 色, "tshirt": (地の色, マークの色), "towel": 色}（ある分だけ。その色で身につける）。
 
     kind: 客層（sauner / bather / family / worker）で見た目が変わる。
     mood: 表情（sweat 汗 / cold 水風呂 / relax お風呂 / totonou ととのう / sad 不満）。
@@ -316,7 +318,12 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=No
     hairs = KIND_HAIR.get(kind, HAIRS)
     hr = C[hairs[(look >> 3) % len(hairs)]]
     tw = C[TOWELS[(look >> 6) % len(TOWELS)]]
+    own = own or {}
     hat_col = C[HATS[(look >> 9) % len(HATS)]] if hat else None
+    if hat and own.get("hat") is not None:
+        hat_col = own["hat"]
+    if own.get("towel") is not None:
+        tw = own["towel"]
     child = kind == "family" and (look >> 12) % 2 == 0   # 家族連れの半分は子ども（背が低い）
     if pose == "bath":  # 湯の中: 頭と肩だけ
         pyxel.rect(sx - 4, sy - 6, 9, 4, sk)
@@ -352,6 +359,8 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=No
     if clothed:  # 服: シャツ（長そで）とズボン。客層で色と形が変わる
         shirts = KIND_SHIRT.get(kind, SHIRTS)
         shirt, pants = C[shirts[(look >> 4) % len(shirts)]], C[PANTS[(look >> 11) % len(PANTS)]]
+        if own.get("tshirt") is not None and kind != "worker":  # 店の T シャツ（胸にマークの色）
+            shirt = own["tshirt"][0]
         pyxel.rect(sx - 4, top, 9, body, shirt)
         pyxel.rect(sx - 6, top + 1, 2, body - 3, shirt)
         pyxel.rect(sx + 5, top + 1, 2, body - 3, shirt)
@@ -368,6 +377,10 @@ def person(sx, sy, look, pose="stand", hat=False, face=1, clothed=False, kind=No
             pyxel.rect(sx + 1, sy - legs + 1 - step, 2, max(1, legs - 2 + step - short), pants)
         else:
             pyxel.rect(sx - 3, sy - legs, 7, 2, pants)
+    if clothed and own.get("tshirt") is not None and kind != "worker":
+        pyxel.rect(sx - 1, top + 2, 3, 3, own["tshirt"][1])
+    if clothed:
+        pass
     elif kind == "sauner" and pose != "sit":  # サウナー: 首にタオル
         pyxel.rect(sx - 4, top, 9, 2, C["towel0"])
         pyxel.rect(sx - 4, top + 2, 2, 3, C["towel0"])
@@ -1281,14 +1294,38 @@ def _restaurant(iso, game, fac, x0, y0, x1, y1, font):
 
 
 def _shop(iso, game, fac, x0, y0, x1, y1, font):
+    """売店: 棚にならぶ品は、在庫のあるグッズだけ（店の色）。多いほどたくさん並び、何もなければ空の棚。"""
     iso.pfloor(x0, y0, x1, y1, C["floor2"])
     fy = _far_edge(fac, y0, y1)
     sy0 = fy + 1 if fac.side == "up" else fy - 6
     iso.pbox(x0 + 2, sy0, x1 - 10, sy0 + 5, 0, 16, C["cedar2"], C["cedar1"], C["cedar2"], C["cedar0"])
-    for k in range(int((x1 - x0 - 12) / 4)):
-        a = iso.plan(x0 + 4 + k * 4, sy0 + 5, 4 + (k % 3) * 5)
-        pyxel.rect(a[0] - 1, a[1] - 3, 3, 3, C[("bottle0", "hatred", "towel1")[k % 3]])
+    bg, fg = brand_colors(game)
+    slots = int((x1 - x0 - 12) / 4)
+    items = [k for k in c.GOODS_ORDER if game.stock[k] > 0]
+    for k in range(slots):
+        if not items:
+            break
+        item = items[k % len(items)]
+        rows = 1 + (game.stock[item] >= c.GOODS[item]["lot"] // 2) + (game.stock[item] >= c.GOODS[item]["lot"] * 2)
+        for row in range(rows):  # 在庫が多いほど、上の段まで並ぶ
+            a = iso.plan(x0 + 4 + k * 4, sy0 + 5, 4 + row * 5)
+            if item == "hat":
+                pyxel.rect(a[0] - 1, a[1] - 3, 3, 2, fg)
+                pyxel.line(a[0] - 2, a[1] - 1, a[0] + 2, a[1] - 1, fg)
+            elif item == "tshirt":
+                pyxel.rect(a[0] - 1, a[1] - 3, 3, 3, bg)
+                pyxel.pset(a[0], a[1] - 2, fg)
+            elif item == "towel":
+                pyxel.rect(a[0] - 1, a[1] - 3, 3, 3, C["towel0"])
+                pyxel.line(a[0] - 1, a[1] - 2, a[0] + 1, a[1] - 2, fg)
+            else:
+                pyxel.rect(a[0], a[1] - 4, 2, 4, C["bottle0"])
     iso.pbox(x1 - 9, sy0, x1 - 2, sy0 + 6, 0, 20, C["fridge"], C["tile1"], C["fridge"], C["tile0"])
+    if not items:  # 何もない: 「品切れ」の札
+        a = iso.plan((x0 + x1) / 2 - 4, sy0 + 5, 12)
+        pyxel.rect(a[0] - 7, a[1] - 4, 15, 7, C["towel0"])
+        pyxel.rectb(a[0] - 7, a[1] - 4, 15, 7, C["hatred"])
+        pyxel.line(a[0] - 4, a[1] - 1, a[0] + 4, a[1] - 1, C["hatred"])
 
 
 def _reception(iso, game, fac, x0, y0, x1, y1, font):
@@ -1417,6 +1454,38 @@ _POSES = {"wash": "sit", "warm": "sit", "water": "bath", "bath": "bath", "rest":
           "restaurant": "sit"}
 
 
+def brand_colors(game):
+    """店の色: (地の色, マークの色)。グッズ（ハット・T シャツ・タオル・袋）の色になる。"""
+    fg, bg = c.LOGO_COLORS[game.brand["color"]]
+    return C[bg], C[fg]
+
+
+def customer_goods(game, cu):
+    """そのお客さんが身につけている店のグッズ（person の own）。売れた数が多いほど、身につけて来る人がふえる。"""
+    bg, fg = brand_colors(game)
+    own = {}
+    for k, (item, value) in enumerate((("hat", fg), ("tshirt", (bg, fg)), ("towel", fg))):
+        if ((cu.look >> (2 + 3 * k)) * 37 + k * 11) % 100 < game.goods_owners(item) * 100:
+            own[item] = value
+    bought = getattr(cu, "bought", None)  # いま買った人は、帰りにそれを身につける
+    if bought in ("hat", "tshirt", "towel"):
+        own[bought] = {"hat": fg, "tshirt": (bg, fg), "towel": fg}[bought]
+    return own
+
+
+def shopping_bag(sx, sy, game, item):
+    """買ったグッズの袋（ドリンクはびん）を手に。"""
+    bg, fg = brand_colors(game)
+    if item == "drink":
+        pyxel.rect(sx + 7, sy - 12, 2, 5, C["bottle0"])
+        pyxel.pset(sx + 7, sy - 13, C["towel0"])
+        return
+    pyxel.rect(sx + 6, sy - 9, 5, 5, bg)
+    pyxel.rectb(sx + 6, sy - 9, 5, 5, C["line"])
+    pyxel.pset(sx + 8, sy - 7, fg)
+    pyxel.line(sx + 7, sy - 10, sx + 9, sy - 10, C["line"])
+
+
 def customer_pose(cu):
     """(姿勢, 高さ z, ハットをかぶるか)。"""
     fac = cu.facility
@@ -1427,7 +1496,7 @@ def customer_pose(cu):
         else:
             z = 4 if pose in ("bath", "lie", "sit") else 0
         return pose, z, fac.group == "warm" and cu.skill == 2
-    return ("walk" if cu.path else "stand"), 0, False
+    return ("walk" if cu.path else "stand"), 0, getattr(cu, "bought", None) == "hat"  # 買ったハットは、かぶって帰る
 
 
 def customer_mood(cu):

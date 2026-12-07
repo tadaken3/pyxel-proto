@@ -115,6 +115,7 @@ class Customer:
         self.sets_log = []     # 終えたセットごとの (あたため, ひやし, やすみ) の質（審査用）
         self.bath_log = []     # 入ったお風呂ごとの湯の質（審査用）
         self.meal_quality = 0.0  # 食べた料理の質（審査用。食べなければ 0）
+        self.bought = None     # 売店で買ったグッズ（帰りに手に持つ。見た目用）
         self.shopped = None    # 売店の品ぞろえ（0〜1。寄らなければ None。審査用）
         self.fun = 0.0         # 楽しかったこと（0〜1。アウフグース・イベント・休憩処。審査用）
         self.bathed = set()    # 入ったお風呂の種類
@@ -293,7 +294,8 @@ class Customer:
         elif fac.group == "shop":  # 在庫のあるグッズを 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
             self.shopped = sum(game.stock[k] > 0 for k in c.GOODS_ORDER) / len(c.GOODS_ORDER)
-            if game.sell_goods(self):
+            self.bought = game.sell_goods(self)
+            if self.bought:
                 self.liked.add("goods")
         self.step += 1
         self.next_step(game)

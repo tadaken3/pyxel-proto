@@ -98,6 +98,7 @@ class Game:
         self.goods_month = dict.fromkeys(const.GOODS_ORDER, 0)  # 今月売れた数（品ごと）
         self.goods_last = dict.fromkeys(const.GOODS_ORDER, 0)   # 先月売れた数（品ごと）
         self.goods_missed = 0    # 今月、売店に何もなくて売り逃した人数
+        self.goods_total = dict.fromkeys(const.GOODS_ORDER, 0)  # これまでに売れた数（品ごと。身につけて来る客の多さ）
         self.goods_missed_last = 0
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
         self.rival_bonus = rivals.start_state(location)  # ライバルが設備を新しくして上がった点
@@ -310,13 +311,24 @@ class Game:
         self.stock[item] += self.order_units(item, size)
         return True
 
-    def goods_appeal(self):
-        """売店に寄った客がグッズを買う確率（0〜1）。★・SNS の話題・熱波師のファンが多いほど高い。"""
+    def goods_appeal(self, customer=None):
+        """売店に寄った客がグッズを買う確率（0〜1）。★・SNS の話題・熱波師のファンが多いほど高い。
+
+        customer を渡すと、その人の買いやすさ（サウナーはよく買う）をふくめる。なければ店の売れ行き（画面に出す値）。
+        """
         a = const.GOODS_APPEAL
         rating = max(0.0, min(1.0, (self.rating - a["rating_from"]) / a["rating_span"]))
         buzz = max(0.0, min(1.0, self.buzz / const.BUZZ_MAX))
         fans = max(0.0, min(1.0, self.fans / a["fans_full"])) if self.staff["aufguss"] else 0.0
-        return min(1.0, a["base"] + a["rating"] * rating + a["buzz"] * buzz + a["fans"] * fans)
+        extra = 0.0
+        if customer is not None and customer.ctype == "sauner":
+            extra = a["gachi"] if customer.skill == 2 else a["sauner"]
+        return min(1.0, a["base"] + a["rating"] * rating + a["buzz"] * buzz + a["fans"] * fans + extra)
+
+    def goods_owners(self, item):
+        """その品を身につけて来る客の割合（0〜const.GOODS_OWNERS["max"]）。これまでに売れた数で決まる。見た目だけ。"""
+        o = const.GOODS_OWNERS
+        return min(o["max"], o["max"] * self.goods_total[item] / o["full"])
 
     def goods_margin(self, item):
         """その品が 1 個売れたときのもうけ（ふつうの量で仕入れたとして）。"""
@@ -337,7 +349,7 @@ class Game:
             if "shop" in self.kinds:
                 self.goods_missed += const.GROUP
             return None
-        if self.rng.random() >= self.goods_appeal():
+        if self.rng.random() >= self.goods_appeal(customer):
             return None
         gachi = customer.ctype == "sauner" and customer.skill == 2
         weight = {"hat": 3 if gachi else (1 if customer.ctype == "sauner" else 0.3), "tshirt": 1,
@@ -346,6 +358,7 @@ class Game:
         units = min(self.stock[item], const.GROUP)  # グループの人数ぶん買う（在庫が足りなければあるだけ）
         self.stock[item] -= units
         self.goods_month[item] += units
+        self.goods_total[item] += units
         if item != "drink":
             self.goods_sold += units
         if self.stock[item] == 0:
@@ -1683,7 +1696,7 @@ class Game:
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
-                 "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last")
+                 "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -1885,7 +1898,7 @@ class Game:
             ok = False
         game.quotes = [list(q) for q in game.quotes] if ok else []
         game.ever_loan = bool(game.ever_loan) or game.loan > 0 or game.shark > 0 if "ever_loan" in data else True
-        for name in ("goods_month", "goods_last"):  # 品ごとの売れた数: 形がおかしければ 0 から
+        for name in ("goods_month", "goods_last", "goods_total"):  # 品ごとの売れた数: 形がおかしければ 0 から
             v = getattr(game, name)
             if not (set(v) == set(const.GOODS_ORDER) and all(type(n) is int and n >= 0 for n in v.values())):
                 setattr(game, name, dict.fromkeys(const.GOODS_ORDER, 0))
