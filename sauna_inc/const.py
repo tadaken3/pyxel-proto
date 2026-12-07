@@ -158,6 +158,8 @@ TRAIT = dict(
     steady=0.5,     # まじめ: やる気の下がり方の倍率
     learner=0.5,    # のびしろ: 研修費の倍率
 )
+# 熱波師の応募者は名前のある人（text_ja.MASTER_NAMES と同じ順）。人ごとに特徴が決まっている
+MASTER_TRAITS = ("power", "show", "show", "learner", "steady", "power", "show", "steady", "learner")
 CANDIDATES_MAX = 2          # 1 つの役職に同時に来る応募者の数
 CANDIDATE_SECOND = 0.6      # 応募が来た月に、2 人目も来る確率
 WAGE_LEVEL_STEP = 200       # レベルが 1 つ上がると、希望の時給がこれだけ上がる（Lv1 はステージの時給）

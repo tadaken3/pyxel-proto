@@ -488,6 +488,14 @@ def test_applicants_have_traits_and_you_choose():
             assert all(cd["trait"] in const.STAFF_TRAITS[role] for cd in cands)
             seen |= {(role, cd["trait"]) for cd in cands}
     assert len(seen) == sum(len(v) for v in const.STAFF_TRAITS.values())   # どの特徴も出る
+    g._refresh_candidates()
+    while len(g.candidates["aufguss"]) < 2:
+        g._refresh_candidates()
+    first, second = g.candidates["aufguss"]                       # 熱波師は名前のある人。特徴は人ごとに決まっている
+    assert first["who"] != second["who"] and all(cd["trait"] == const.MASTER_TRAITS[cd["who"]] for cd in (first, second))
+    assert len(_t.MASTER_NAMES) == len(_t.MASTER_PROFILES) == len(const.MASTER_TRAITS)
+    assert set(const.MASTER_TRAITS) == set(const.STAFF_TRAITS["aufguss"])
+    assert g.hire("aufguss", 1) and _t.master_name(g.staff["aufguss"]) == _t.MASTER_NAMES[second["who"]]
     g.candidates["clean"] = [{"level": 1, "ask": 1100, "trait": "steady"}, {"level": 2, "ask": 1300, "trait": "thorough"}]
     assert not g.hire("clean", 2) and g.hire("clean", 1)
     assert g.staff["clean"]["level"] == 2 and g.trait("clean") == "thorough" and g.candidates["clean"] == []
@@ -518,6 +526,11 @@ def test_applicants_have_traits_and_you_choose():
     back = Game.from_dict(saved)
     assert back.trait("aufguss") is None and back.candidates["clean"] == [{"level": 2, "ask": 1200}]
     assert back.candidates["cook"] == [{"level": 1, "ask": 1100, "trait": "chef"}] and back.candidates["front"] == []
+    saved["candidates"] = {"aufguss": [{"level": 1, "ask": 1300, "trait": "power", "who": 0}, {"level": 1, "ask": 1300, "who": 99}],
+                           "clean": [{"level": 1, "ask": 1100, "who": 1}]}
+    back = Game.from_dict(saved)
+    assert back.candidates["aufguss"] == [{"level": 1, "ask": 1300, "trait": "power", "who": 0}, {"level": 1, "ask": 1300}]
+    assert back.candidates["clean"] == [{"level": 1, "ask": 1100}]
 
 
 def test_month_bill_and_running_cost_help_decide():

@@ -580,11 +580,18 @@ class Game:
 
     def _applicants(self, role, weights, n):
         """その役職の応募者 n 人（腕・希望の時給・特徴。特徴は重ならない）。"""
-        traits = self.rng.sample(const.STAFF_TRAITS[role], min(n, const.CANDIDATES_MAX))
+        n = min(n, const.CANDIDATES_MAX)
+        if role == "aufguss":  # 熱波師は名前のある人が来る（特徴は人ごとに決まっている。2 人の特徴は重ならない）
+            who = [self.rng.randrange(len(const.MASTER_TRAITS))]
+            others = [i for i, tr in enumerate(const.MASTER_TRAITS) if tr != const.MASTER_TRAITS[who[0]]]
+            who += self.rng.sample(others, n - 1)
+            picks = [(const.MASTER_TRAITS[i], i) for i in who]
+        else:
+            picks = [(trait, None) for trait in self.rng.sample(const.STAFF_TRAITS[role], n)]
         out = []
-        for trait in traits:
+        for trait, i in picks:
             level = self.rng.choices((1, 2, 3), weights)[0]
-            out.append({"level": level, "ask": self._ask(level), "trait": trait})
+            out.append({"level": level, "ask": self._ask(level), "trait": trait, **({} if i is None else {"who": i})})
         return out
 
     def hire(self, role, index=0):
@@ -596,7 +603,8 @@ class Game:
         self.staff[role] = self._new_staff(cand["level"], cand["ask"], cand.get("trait"))
         self.candidates[role] = []
         if role == "aufguss":  # 熱波師には呼び名がつく（あとで変えられる）
-            self.staff[role].update(nick=self.rng.randrange(1000), name="")
+            who = cand.get("who")
+            self.staff[role].update(nick=self.rng.randrange(1000) if who is None else who, name="")
             self.fans = 0.0
         return True
 
@@ -1589,8 +1597,11 @@ class Game:
                 if not (1 <= cand["level"] <= const.STAFF_MAX_LEVEL and cand["ask"] > 0):
                     continue
                 trait = cand.get("trait")
+                who = cand.get("who")
+                named = role == "aufguss" and type(who) is int and 0 <= who < len(const.MASTER_TRAITS)
                 good.append({"level": cand["level"], "ask": cand["ask"],
-                             **({"trait": trait} if trait in const.STAFF_TRAITS[role] else {})})
+                             **({"trait": trait} if trait in const.STAFF_TRAITS[role] else {}),
+                             **({"who": who} if named else {})})
             out[role] = good
         return out
 

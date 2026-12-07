@@ -482,9 +482,16 @@ class Manage:
             x, y, w, h = b["cards"][i]
             uikit.panel((x, y, w, h), shadow=False)
             name, effect = t.TRAITS.get(cand.get("trait"), (t.STAFF_NO_TRAIT, ""))
-            self._text(x + 6, y + 5, name, c.YELLOW)
-            self._text(x + 6, y + 19, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
-            self._text(x + 6, y + 33, effect, c.LBLUE)
+            who = cand.get("who")
+            if who is None:
+                self._text(x + 6, y + 5, name, c.YELLOW)
+                self._text(x + 6, y + 19, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
+                self._text(x + 6, y + 33, effect, c.LBLUE)
+            else:  # 熱波師: 名前・人となり・腕と時給・特徴
+                self._text(x + 6, y + 4, t.MASTER_NAMES[who], c.YELLOW)
+                self._text(x + 6, y + 16, t.MASTER_PROFILES[who], c.GRAY)
+                self._text(x + 6, y + 28, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
+                self._text(x + 6, y + 40, t.STAFF_TRAIT_LINE.format(name=name, effect=effect), c.LBLUE)
             self._button(b["hire"][i], t.BTN_HIRE)
 
     def _draw_staff(self):
@@ -507,7 +514,8 @@ class Manage:
                     self._text(ox + 6, y + 14, t.STAFF_NO_APPLICANT, c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
                     continue
-                names = "・".join(t.TRAITS.get(cd.get("trait"), (t.STAFF_NO_TRAIT,))[0] for cd in cands)
+                names = "・".join(t.MASTER_NAMES[cd["who"]] if cd.get("who") is not None
+                                 else t.TRAITS.get(cd.get("trait"), (t.STAFF_NO_TRAIT,))[0] for cd in cands)
                 self._text(ox + 6, y + 14, t.STAFF_APPLICANTS.format(n=len(cands)), c.LBLUE)
                 self._text(ox + 46, y + 14, names, c.YELLOW)
                 self._button(b["hire"], t.BTN_CHOOSE)
