@@ -64,6 +64,24 @@ def needs(feature):
     return GOALS[dict(FEATURES)[feature] - 1][0]
 
 
+def steps(game):
+    """「できること」の一覧: [(種類, キー, 状態, 条件)]。
+
+    種類 "feature"（機能。条件は目標のキー）/ "facility"（★で解放する施設。条件は★）。
+    状態 "open"（できる）/ "next"（次に開く。条件を見せる）/ "later"（その先。名前はまだ見せない）。
+    """
+    rows, first = [], True
+    for feature, _ in FEATURES:
+        if is_open(game, feature):
+            state = "open"
+        else:
+            state, first = ("next" if first else "later"), False
+        rows.append(("feature", feature, state, needs(feature)))
+    for kind, rating in sorted(c.UNLOCK_RATING.items(), key=lambda kv: kv[1]):
+        rows.append(("facility", kind, "open" if game.is_unlocked(kind) else "next", rating))
+    return rows
+
+
 def reward(game):
     goal = current(game)
     return goal[2] if goal else 0

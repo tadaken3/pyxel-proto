@@ -2331,3 +2331,23 @@ def test_features_open_step_by_step_in_a_guided_shop():
     del old["guided"]
     assert Game.from_dict(old).guided is False
     assert Game.from_dict(dict(data, guided=1)) is None
+
+
+def test_steps_list_shows_open_next_and_later():
+    """「できること」の一覧: 開いたもの・次に開くもの（条件つき）・その先。文はすべてある。"""
+    g = Game(1, "lab")
+    g.guided = True
+    rows = goals.steps(g)
+    features = [r for r in rows if r[0] == "feature"]
+    assert [r[1] for r in features] == [f for f, _ in goals.FEATURES]
+    assert [r[2] for r in features] == ["next"] + ["later"] * (len(features) - 1)
+    assert features[0][3] == "chairs"
+    g.goal = 3
+    states = [r[2] for r in goals.steps(g) if r[0] == "feature"]
+    assert states == ["open"] * 3 + ["next"] + ["later"] * 3
+    g.guided = False
+    assert all(r[2] == "open" for r in goals.steps(g) if r[0] == "feature")
+    facilities = [r for r in goals.steps(g) if r[0] == "facility"]
+    assert all(r[2] == ("open" if g.is_unlocked(r[1]) else "next") for r in facilities)
+    for feature, _ in goals.FEATURES:
+        assert len(_t.FEATURE_NOTES[feature]) == 2

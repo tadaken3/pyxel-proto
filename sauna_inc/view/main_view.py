@@ -140,6 +140,14 @@ class MainView:
                     self.overlay_data["result"] = self.game.resolve_incident(i)
                     audio.play("ok")
             return None
+        if self.overlay == "feature":  # できることが増えた: 「やってみる」か「あとで」
+            go, later = self._feature_buttons()
+            if hit(go, px, py) or hit(later, px, py):
+                feature = self.overlay_data
+                self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
+                if hit(go, px, py) and not self.overlay:
+                    self._open_feature(feature)
+            return None
         if self.overlay == "report" and hit(self._report_share_button(), px, py):
             self._share_report()
             return None
@@ -383,7 +391,11 @@ class MainView:
                 opened = goals.opened_by(done) if self.game.guided else []
                 if opened:  # できることが増えた
                     self.manage.fresh.update(opened)
-                    text += " " + t.MSG_FEATURE_OPEN.format(name="・".join(t.FEATURES[f] for f in opened))
+                    if self.tutorial is None:  # カードで知らせる（研修の途中は、じゃましないように 1 行で）
+                        for feature in opened:
+                            self._show_overlay("feature", feature)
+                    else:
+                        text += " " + t.MSG_FEATURE_OPEN.format(name="・".join(t.FEATURES[f] for f in opened))
                 elif nxt:  # 次にやることを続けて知らせる
                     text += " " + t.MSG_GOAL_NEXT.format(name=t.GOALS[nxt[0]])
                 self.flash(text, 180)
@@ -1232,7 +1244,34 @@ class MainView:
             uikit.button(rect, label, self.font.font, "normal")
         return None
 
+    def _feature_buttons(self):
+        x, y, w, h = self._overlay_rect()
+        return (x + w // 2 + 3, y + h - 24, 80, 18), (x + w // 2 - 83, y + h - 24, 80, 18)
+
+    def _open_feature(self, feature):
+        """開いたばかりの機能の画面へ（いまの目標がその機能なら、目標の案内で）。"""
+        if feature == "ads":
+            self.manage.fresh.discard("ads")
+            self.ads.open()
+        elif feature in ("policy", "brand"):
+            self.manage.open()
+            self.manage.tab = t.TABS.index(t.FEATURES[feature])
+            self.manage.fresh.discard(feature)
+        else:
+            self.goal_guide()
+
+    def _draw_feature(self, x, y, w, h, feature):
+        title = t.FEATURE_TITLE.format(name=t.FEATURES[feature])
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 10, title, c.YELLOW)
+        for i, line in enumerate(t.FEATURE_NOTES[feature]):
+            self._text(x + (w - self.font.text_width(line)) // 2, y + 28 + i * 12, line, c.WHITE if i == 0 else c.LBLUE)
+        go, later = self._feature_buttons()
+        uikit.button(go, t.FEATURE_TRY, self.font.font, "primary")
+        uikit.button(later, t.FEATURE_LATER, self.font.font, "normal")
+
     def _overlay_rect(self):
+        if self.overlay == "feature":
+            return self.lay.ox + 14, 28, 228, 88
         if self.overlay == "incident":
             return self.lay.ox + 18, 24, 220, 100
         if self.overlay in ("ceremony", "rivals", "panel", "report"):
@@ -1250,9 +1289,11 @@ class MainView:
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report", "feature")
         uikit.panel((x, y, w, h), border="gold" if good else "red")
         label = t.WIN_CONTINUE
+        if self.overlay == "feature":
+            return self._draw_feature(x, y, w, h, self.overlay_data)
         if self.overlay == "incident":
             label = self._draw_incident(x, y, w, h, self.overlay_data)
             if label is None:  # まだ選んでいない: ボタンは 2 つの対応

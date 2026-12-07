@@ -365,6 +365,24 @@ FEATURES = {  # 目標を進めると開く機能の名前
     "staff": "スタッフ", "items": "部屋の小物", "styles": "部屋のこだわり", "decor": "飾りと内装・外観",
     "ads": "宣伝", "policy": "方針", "brand": "ブランド",
 }
+FEATURE_NOTES = {  # 開いたときのカードに出す 2 行: 何ができるか / どこにあるか・なぜ要るか
+    "staff": ("清掃・熱波師・調理のスタッフをやとえる", "まずは清掃。汚れると★が下がる"),
+    "items": ("部屋に小物を置ける（5万円から）", "安いわりに、質や接客が少し上がる"),
+    "styles": ("部屋ごとに、香り・音・木などをえらべる", "お客さんの好みに合うと、満足が上がる"),
+    "decor": ("空いた列に飾りを置ける。内装と外観も変えられる", "『建てる』の一覧の、右のほうにある"),
+    "ads": ("チラシやSNS広告で、お客さんを呼べる", "下の『宣伝』ボタンから"),
+    "policy": ("客層の方針・営業時間・ルールを決められる", "『経営』→『方針』"),
+    "brand": ("お店のロゴを作り、グッズを仕入れて売れる", "『経営』→『ブランド』"),
+}
+FEATURE_TITLE = "『{name}』ができるようになった！"
+FEATURE_TRY = "やってみる"
+FEATURE_LATER = "あとで"
+STEPS_TITLE = "できること（目標を進めると増える）"
+STEPS_FACILITIES = "★が上がると建てられる施設"
+STEPS_NEXT = "次: {name}"
+STEPS_NEED_GOAL = "目標『{goal}』で開く"
+STEPS_NEED_RATING = "★{v}"
+STEPS_SECRET = "？？？"
 MSG_FEATURE_OPEN = "『{name}』ができるようになった！"
 MSG_FEATURE_LOCKED = "目標『{goal}』を達成すると開く"
 MSG_GOAL_GUIDE = "{hint}（ごほうび {reward}）"
@@ -513,7 +531,7 @@ ADS_DONE = "{name}を出した！"
 
 # --- 店の評価カード（上の帯の★をタップ）-------------------------------------------
 SCORE_TITLE = "店の評価"
-SCORE_TABS = (("todo", "やること"), ("score", "評価"), ("numbers", "数字"), ("quotes", "迷言"))
+SCORE_TABS = (("todo", "やること"), ("steps", "できること"), ("score", "評価"), ("numbers", "数字"), ("quotes", "迷言"))
 # 口コミの名言・迷言（sim/quotes.py）
 QUOTES = {
     "wallet": "ととのいすぎて財布を忘れた", "three_hours": "気づいたら3時間たっていた",
