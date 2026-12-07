@@ -433,10 +433,116 @@ def staff(sx, sy):
     pyxel.rect(sx - 5, sy - 21, 11, 2, C["towel0"])
 
 
-def _master(sx, sy, move):
-    """熱波師。得意技でかかげる物が変わる（タオル / うちわ / 演舞の旗）。"""
+# 熱波師の見た目（text_ja.MASTER_NAMES と同じ順）。hair: short / long / bun / spiky / none / pony、
+# band: はちまきの色、hat: サウナハットの色、extra: beard（ひげ）/ ears（クマ耳のフード）/ cheek（ほほ）/ calm（目を閉じる）
+MASTER_LOOKS = (
+    dict(skin="skin1", hair="short", hair_col="hair1", shirt="red", band="towel0", wide=True),            # 猪上マサ
+    dict(skin="skin0", hair="long", hair_col="hair0", shirt="pink", neck="towel0", extra=("cheek",)),      # 鱒山みなみ
+    dict(skin="skin0", hair="bun", hair_col="hair1", shirt="noren1", band="gold", extra=("cheek",)),       # 六塔あつ子
+    dict(skin="skin0", hair="spiky", hair_col="hair0", shirt="water2", band="towel0"),                     # 箸置サトル
+    dict(skin="skin1", hair="none", hair_col="hair1", shirt="plant1", hat="felt1", extra=("calm",)),       # 林ねつろう
+    dict(skin="skin1", hair="short", hair_col="hair0", shirt="fire1", band="red", wide=True, extra=("beard",)),  # バーン足立
+    dict(skin="skin0", hair="pony", hair_col="hair3", shirt="gold", band="water2"),                        # マッキー山上
+    dict(skin="skin1", hair="short", hair_col="hair2", shirt="noren0", neck="towel0", extra=("beard",)),   # 伝説のユウ
+    dict(skin="skin0", hair="none", hair_col="hair0", shirt="sky2", extra=("ears", "cheek")),              # 熱クマ
+)
+
+
+def master_look(who):
+    return MASTER_LOOKS[who % len(MASTER_LOOKS)]
+
+
+def master_portrait(x, y, who, u=3):
+    """熱波師の顔の絵（16×16 マス。1 マス u px。左上が x, y）。応募者の札に出す。"""
+    look = master_look(who)
+    extra = look.get("extra", ())
+
+    def box(cx, cy, w, h, col):
+        pyxel.rect(x + cx * u, y + cy * u, w * u, h * u, C[col])
+    sk, hr = look["skin"], look["hair_col"]
+    box(0, 0, 16, 16, "ui1")
+    wide = 2 if look.get("wide") else 0
+    box(3 - wide // 2, 12, 10 + wide, 4, look["shirt"])   # 肩と胸
+    box(2 - wide // 2, 13, 12 + wide, 3, look["shirt"])
+    box(6, 10, 4, 2, sk)                                  # 首
+    if look.get("neck"):                                  # 首のタオル
+        box(4, 12, 8, 1, look["neck"])
+        box(4, 13, 2, 2, look["neck"])
+        box(10, 13, 2, 2, look["neck"])
+    if "ears" in extra:                                   # クマ耳のフード
+        box(2, 1, 3, 3, "hair0")
+        box(11, 1, 3, 3, "hair0")
+        box(3, 2, 10, 9, "hair0")
+        box(3, 2, 1, 1, "skin2")
+        box(12, 2, 1, 1, "skin2")
+    if look["hair"] == "long":                            # うしろ髪は顔より先に
+        box(3, 3, 10, 9, hr)
+    elif look["hair"] == "pony":
+        box(12, 5, 2, 6, hr)
+    box(4, 3, 8, 8, sk)                                   # 顔
+    if look["hair"] in ("short", "long", "bun", "pony"):
+        box(4, 2, 8, 2, hr)
+        box(4, 4, 1, 2, hr)
+        box(11, 4, 1, 2, hr)
+    elif look["hair"] == "spiky":
+        box(4, 3, 8, 1, hr)
+        for cx in (4, 6, 8, 10):
+            box(cx, 1, 1, 2, hr)
+        box(5, 2, 6, 1, hr)
+    if look["hair"] == "bun":                             # おだんご
+        box(7, 0, 3, 2, hr)
+    if look.get("hat"):                                   # サウナハット
+        box(5, 0, 6, 2, look["hat"])
+        box(4, 2, 8, 2, look["hat"])
+        box(3, 4, 10, 1, look["hat"])
+    if look.get("band"):                                  # はちまき
+        box(4, 4, 8, 1, look["band"])
+        box(12, 4, 1, 2, look["band"])
+    if "calm" in extra:                                   # 目を閉じる
+        box(5, 7, 2, 1, "line")
+        box(9, 7, 2, 1, "line")
+    else:
+        box(6, 6, 1, 2, "line")
+        box(9, 6, 1, 2, "line")
+    if "cheek" in extra:
+        box(5, 8, 1, 1, "pink")
+        box(10, 8, 1, 1, "pink")
+    if "beard" in extra:                                  # ひげ
+        box(4, 9, 8, 2, hr)
+        box(5, 8, 1, 1, hr)
+        box(10, 8, 1, 1, hr)
+        box(7, 9, 2, 1, sk)
+    else:
+        box(7, 9, 2, 1, "line")                           # 口
+
+
+def _master(sx, sy, move, who=None):
+    """熱波師。得意技でかかげる物が変わる（タオル / うちわ / 演舞の旗）。who: 名前のある人の見た目。"""
     staff(sx, sy)
     pyxel.rect(sx - 5, sy - 21, 11, 2, C["red"])  # 赤いはちまき
+    if who is not None:  # その人の服・肌・髪・はちまきの色に
+        look = master_look(who)
+        sk = C[look["skin"]]
+        pyxel.rect(sx - 4, sy - 16, 9, 9, C[look["shirt"]])
+        pyxel.rect(sx - 6, sy - 15, 2, 5, sk)
+        pyxel.rect(sx + 5, sy - 15, 2, 5, sk)
+        pyxel.circ(sx, sy - 20, 4, sk)
+        top = look.get("hat") or ("hair0" if "ears" in look.get("extra", ()) else None)
+        if top:  # サウナハット・フード
+            pyxel.rect(sx - 4, sy - 25, 9, 4, C[top])
+        elif look["hair"] != "none":
+            pyxel.rect(sx - 4, sy - 25, 9, 3, C[look["hair_col"]])
+        if look["hair"] in ("long", "pony"):
+            pyxel.rect(sx + 4, sy - 23, 2, 6, C[look["hair_col"]])
+        elif look["hair"] == "bun":
+            pyxel.rect(sx - 1, sy - 27, 3, 2, C[look["hair_col"]])
+        band = look.get("band") or look.get("neck")
+        if look.get("band"):
+            pyxel.rect(sx - 5, sy - 21, 11, 2, C[band])
+        elif look.get("neck"):
+            pyxel.rect(sx - 4, sy - 16, 9, 2, C[band])
+        pyxel.pset(sx - 1, sy - 19, C["line"])
+        pyxel.pset(sx + 2, sy - 19, C["line"])
     if move == "fan":  # 大うちわ
         pyxel.line(sx + 6, sy - 14, sx + 9, sy - 26, C["cedar0"])
         pyxel.circ(sx + 10, sy - 29, 5, C["fire1"])
@@ -1005,7 +1111,8 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
     _stove(iso, fac.stove, x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5)  # 右のはし、真ん中
     _warm_extras(iso, st, fac, x0, y0, x1, y1)
     if fac.kind == "loyly" and getattr(game, "staff", {}).get("aufguss"):  # 熱波師（ストーブの前でタオルをかかげる）
-        _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _style(game, fac).get("move", "towel"))
+        _master(*iso.plan(x1 - fa.STOVE_W - 2, (y0 + y1) / 2 + 3), _style(game, fac).get("move", "towel"),
+                game.staff["aufguss"].get("nick"))
     if fac.side == "up":  # 奥の壁に温度の札（ストーブの上。左の入口の看板とかさならないように）。手前の部屋は手前の低い壁に
         _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "fire1", "line")
     else:

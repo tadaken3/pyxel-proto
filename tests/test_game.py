@@ -493,7 +493,8 @@ def test_applicants_have_traits_and_you_choose():
         g._refresh_candidates()
     first, second = g.candidates["aufguss"]                       # 熱波師は名前のある人。特徴は人ごとに決まっている
     assert first["who"] != second["who"] and all(cd["trait"] == const.MASTER_TRAITS[cd["who"]] for cd in (first, second))
-    assert len(_t.MASTER_NAMES) == len(_t.MASTER_PROFILES) == len(const.MASTER_TRAITS)
+    from view import iso as _iso
+    assert len(_t.MASTER_NAMES) == len(_t.MASTER_PROFILES) == len(const.MASTER_TRAITS) == len(_iso.MASTER_LOOKS)
     assert set(const.MASTER_TRAITS) == set(const.STAFF_TRAITS["aufguss"])
     assert g.hire("aufguss", 1) and _t.master_name(g.staff["aufguss"]) == _t.MASTER_NAMES[second["who"]]
     g.candidates["clean"] = [{"level": 1, "ask": 1100, "trait": "steady"}, {"level": 2, "ask": 1300, "trait": "thorough"}]

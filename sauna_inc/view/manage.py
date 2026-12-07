@@ -488,6 +488,7 @@ class Manage:
                 self._text(x + 6, y + 19, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
                 self._text(x + 6, y + 33, effect, c.LBLUE)
             else:  # 熱波師: 名前・人となり・腕と時給・特徴
+                isov.master_portrait((x + w - 28) * c.UI_SCALE, (y + 4) * c.UI_SCALE, who)  # 顔の絵（右上）
                 self._text(x + 6, y + 4, t.MASTER_NAMES[who], c.YELLOW)
                 self._text(x + 6, y + 16, t.MASTER_PROFILES[who], c.GRAY)
                 self._text(x + 6, y + 28, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
