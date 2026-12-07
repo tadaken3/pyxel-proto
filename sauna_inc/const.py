@@ -436,7 +436,14 @@ GOODS = {
 }
 GOODS_ORDER = ("hat", "tshirt", "towel", "drink")
 STOCK_MAX = 20_000                  # 1 種類あたりの在庫の上限
-STORAGE_PER_ITEM = 5                # 在庫 1 個あたり、毎月の保管代
+STORAGE_PER_ITEM = 30               # 在庫 1 個あたり、毎月の保管代
+# 仕入れる量: (名前, 個数の倍率, 1 個の仕入れ値の倍率)。少なく買うと割高で売り切れやすく、たくさん買うと安いが売れ残る
+GOODS_LOTS = (("small", 0.4, 1.25), ("normal", 1.0, 1.0), ("large", 3.0, 0.8))
+# グッズの売れ行き（売店に寄った客が買う確率）: 基本 ＋ ★ ＋ SNS の話題 ＋ 熱波師のファン。人気が出るほどよく売れる
+GOODS_APPEAL = dict(base=0.35, rating=0.25, buzz=0.2, fans=0.2, rating_from=2.5, rating_span=2.0, fans_full=300)
+GOODS_SEASONAL = ("hat", "tshirt")  # 年度が替わる（4 月）と型落ち: 残りは仕入れ値の GOODS_CLEARANCE 倍で処分する
+GOODS_CLEARANCE = 0.5
+GOODS_SPOIL = {"drink": 0.1}        # 月末に、残りのこの割合が期限切れで捨てられる
 GOODS_BUZZ = 0.0001                 # 売れたグッズ 1 個（ドリンクを除く）で、月末に SNS の話題が増える量
 GOODS_CHARACTER = (2, 2)            # 在庫のあるグッズが a 種類以上で、審査の個性 ＋b
 

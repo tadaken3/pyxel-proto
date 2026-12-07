@@ -22,6 +22,7 @@ TAB_FEATURES = {"方針": "policy", "スタッフ": "staff", "ブランド": "br
 CLOSE_W = 20
 BRAND_ROW = 14
 GOODS_ROW = 24
+GOODS_VIEW_ROW = 16  # グッズの画面の 1 行（2 行の字とボタン）
 ROW_H = 16
 PL_ROW = 8   # 損益の 1 行（売上 3 行・費用 8 行・利益を 1 画面に収める）
 STAFF_ROW_H = 27
@@ -42,10 +43,12 @@ class Manage:
         self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
+        self.goods = False            # グッズの仕入れ・売れ行きの画面を開いている（ブランドのタブ）
+        self.lot = "normal"           # 仕入れる量（const.GOODS_LOTS）
         self.bill = False             # 損益のタブ: 先月の損益のかわりに、今月末の支払いの見こみを出している
 
     def open(self):
-        self.is_open, self.armed, self.pick = True, None, None
+        self.is_open, self.armed, self.pick, self.goods = True, None, None, False
 
     def close(self):
         self.is_open = False
@@ -100,7 +103,7 @@ class Manage:
                 feature = TAB_FEATURES.get(t.TABS[i])
                 if feature and not goals.is_open(self.game, feature):  # まだ開いていないタブ
                     return self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs(feature)]))
-                self.tab, self.armed, self.pick = i, None, None
+                self.tab, self.armed, self.pick, self.goods = i, None, None, False
                 self.fresh.discard(feature)
                 return
         (self._tap_settings, self._tap_policy, self._tap_pl, self._tap_staff, self._tap_bank,
@@ -165,15 +168,13 @@ class Manage:
         x, y = self.lay.ox, TOP + 30 + row * BRAND_ROW
         return (x + 46, y, 14, BRAND_ROW - 1), (x + 106, y, 14, BRAND_ROW - 1)
 
-    def _order_button(self, row):
-        x, y = self.lay.ox, TOP + 2 + row * GOODS_ROW
-        return x + 196, y + 2, 58, GOODS_ROW - 4
-
     def _name_button(self):
         return self.lay.ox + 34, TOP + 14, 64, 13
 
     def _tap_brand(self, px, py):
         g = self.game
+        if self.goods:
+            return self._tap_goods(px, py)
         if device.can_type() and hit(self._name_button(), px, py):
             note = naming.ask_name(g)
             if note:
@@ -185,10 +186,33 @@ class Manage:
                 g.change_brand(part, -1)
             elif hit(plus, px, py):
                 g.change_brand(part, 1)
-        for row, item in enumerate(c.GOODS_ORDER):
-            if not hit(self._order_button(row), px, py):
+        if hit(self._goods_open_button(), px, py):
+            self.goods, self.armed = True, None
+
+    def _goods_open_button(self):
+        return self.lay.ox + 132, TOP + 88, 122, 20
+
+    def _goods_buttons(self):
+        """グッズの画面: もどる、仕入れる量の 3 つ、品ごとの発注。"""
+        x = self.lay.ox
+        return {"back": (x + 206, TOP + 1, 48, 15),
+                "lots": [(x + 62 + i * 40, TOP + 17, 38, 14) for i in range(len(c.GOODS_LOTS))],
+                "order": [(x + 190, TOP + 34 + row * GOODS_VIEW_ROW, 64, GOODS_VIEW_ROW - 2)
+                          for row in range(len(c.GOODS_ORDER))]}
+
+    def _tap_goods(self, px, py):
+        g, b = self.game, self._goods_buttons()
+        if hit(b["back"], px, py):
+            self.goods, self.armed = False, None
+            return
+        for (size, _, _), rect in zip(c.GOODS_LOTS, b["lots"]):
+            if hit(rect, px, py):
+                self.lot, self.armed = size, None
+                return
+        for item, rect in zip(c.GOODS_ORDER, b["order"]):
+            if not hit(rect, px, py):
                 continue
-            cost = g.order_cost(item)
+            cost = g.order_cost(item, self.lot)
             if cost is None:
                 return
             if cost > g.funds:
@@ -198,8 +222,63 @@ class Manage:
                 self.armed = ("order", item)
                 return
             self.armed = None
-            if g.order(item):
+            if g.order(item, self.lot):
                 self.flash(t.MSG_ORDERED.format(name=t.GOODS_NAMES[item]))
+            return
+        self.armed = None
+
+    def _goods_hint(self, item):
+        """その品の、いま気をつけること（品切れ・型落ち・期限切れ・あと何か月ぶん）と色。"""
+        g = self.game
+        if g.stock[item] == 0:
+            return t.GOODS_EMPTY, c.PINK
+        if item in c.GOODS_SEASONAL:
+            left = 12 - g.month % 12
+            if left <= 3:
+                return t.GOODS_SEASONAL.format(n=left), c.PINK
+        months = g.goods_months_left(item)
+        if item in c.GOODS_SPOIL and (months is None or months > 3):
+            return t.GOODS_SPOIL, c.PINK
+        if months is None:
+            return (t.GOODS_SEASONAL.format(n=12 - g.month % 12), c.GRAY) if item in c.GOODS_SEASONAL else ("", c.GRAY)
+        return t.GOODS_MONTHS.format(v=f"{months:.1f}" if months < 10 else "10"), c.LBLUE
+
+    def _draw_goods(self):
+        g, ox = self.game, self.lay.ox
+        b = self._goods_buttons()
+        self._text(ox + 6, TOP + 3, t.GOODS_TITLE, c.WHITE)
+        if "shop" in g.kinds:
+            self._text(ox + 40, TOP + 3, t.GOODS_APPEAL.format(v=round(g.goods_appeal() * 100)), c.YELLOW)
+        else:
+            self._text(ox + 40, TOP + 3, t.GOODS_NO_SHOP, c.PINK)
+        self._button(b["back"], t.BTN_BACK)
+        self._text(ox + 6, TOP + 20, t.GOODS_LOT_LABEL, c.WHITE)
+        for (size, _, _), rect in zip(c.GOODS_LOTS, b["lots"]):
+            uikit.button(rect, t.GOODS_LOTS[size], self.font.font, "tab_on" if size == self.lot else "tab")
+        self._text(ox + 186, TOP + 20, t.GOODS_LOT_NOTES[self.lot], c.LBLUE)
+        for row, (item, rect) in enumerate(zip(c.GOODS_ORDER, b["order"])):
+            y = TOP + 34 + row * GOODS_VIEW_ROW
+            self._text(ox + 6, y, t.GOODS_NAMES[item], c.WHITE)
+            self._text(ox + 6, y + 8, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.LBLUE if g.stock[item] else c.GRAY)
+            sold = g.goods_last[item]
+            if sold:
+                self._text(ox + 78, y, t.GOODS_LAST.format(n=sold, profit="+" + t.yen(sold * g.goods_margin(item))), c.LIME)
+            else:
+                self._text(ox + 78, y, t.GOODS_LAST_NONE, c.GRAY)
+            hint, col = self._goods_hint(item)
+            self._text(ox + 78, y + 8, hint, col)
+            cost = g.order_cost(item, self.lot)
+            armed = self.armed == ("order", item)
+            if cost is None:
+                self._button(rect, t.GOODS_FULL, enabled=False)
+            else:
+                label = t.BTN_AGAIN if armed else t.BTN_ORDER.format(n=g.order_units(item, self.lot), cost=t.yen_short(cost))
+                self._button(rect, label, cost <= g.funds, armed)
+        y = TOP + 34 + 4 * GOODS_VIEW_ROW
+        storage = c.STORAGE_PER_ITEM * sum(g.stock.values())
+        self._text(ox + 6, y + 1, t.GOODS_STORAGE.format(cost=t.yen(storage)), c.PINK if storage else c.GRAY)
+        if g.goods_missed_last:
+            self._text(ox + 100, y + 1, t.GOODS_MISSED.format(n=g.goods_missed_last), c.PINK)
 
     def _brand_value(self, part):
         b = self.game.brand
@@ -208,6 +287,8 @@ class Manage:
 
     def _draw_brand(self):
         g, ox, S = self.game, self.lay.ox, c.UI_SCALE
+        if self.goods:
+            return self._draw_goods()
         uikit.logo((ox + 6) * S, (TOP + 2) * S, 48, g.brand)  # 見本
         self._text(ox + 34, TOP + 4, isov.store_name(g), c.YELLOW)
         if device.can_type():
@@ -225,20 +306,13 @@ class Manage:
             else:
                 self._center((ox + 60, y, 46, BRAND_ROW - 1), self._brand_value(part), c.YELLOW)
         pyxel.line(ox + 126, TOP, ox + 126, c.BAR_Y - 4, c.NAVY)
-        for row, item in enumerate(c.GOODS_ORDER):
-            y = TOP + 2 + row * GOODS_ROW
-            info = c.GOODS[item]
+        for row, item in enumerate(c.GOODS_ORDER):  # グッズ: 在庫と先月の売れた数だけ。くわしくは下のボタンから
+            y = TOP + 2 + row * 20
             self._text(ox + 132, y + 1, t.GOODS_NAMES[item], c.WHITE)
-            self._text(ox + 132, y + 11, t.GOODS_STOCK.format(n=g.stock[item]) + " " +
-                       t.GOODS_PRICE.format(v=info["price"]), c.LBLUE if g.stock[item] else c.GRAY)
-            cost = g.order_cost(item)
-            armed = self.armed == ("order", item)
-            if cost is None:
-                self._button(self._order_button(row), t.GOODS_FULL, enabled=False)
-            else:
-                label = t.BTN_AGAIN if armed else t.BTN_ORDER.format(n=info["lot"], cost=t.yen(cost))
-                self._button(self._order_button(row), label, cost <= g.funds, armed)
-        self._text(ox + 132, TOP + 2 + 4 * GOODS_ROW, t.GOODS_NOTE, c.GRAY)
+            hint, col = self._goods_hint(item)
+            self._text(ox + 132, y + 10, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.LBLUE if g.stock[item] else c.GRAY)
+            self._text(ox + 180, y + 10, hint, col)
+        self._button(self._goods_open_button(), t.GOODS_OPEN, armed=False)
 
     def _tap_other(self, px, py):
         b = self._other_buttons()
@@ -424,7 +498,7 @@ class Manage:
         bill = g.month_bill()
         y = TOP + 10
         for key, label in t.PL_COSTS:
-            if key == "ads" or (key == "repay" and not bill["repay"]):  # 広告費は払ったときに引いてある
+            if key in ("ads", "goods") or (key == "repay" and not bill["repay"]):  # 広告費・仕入れは払ったときに引いてある
                 continue
             self._text(ox + 10, y, label, c.WHITE)
             self._right(ox + 126, y, t.yen(-bill[key]), c.PINK)
@@ -474,7 +548,7 @@ class Manage:
                 self._right(ox + 126, y, t.yen(last['sales'][key]), c.WHITE)
                 y += PL_ROW
             for key, label in t.PL_COSTS:
-                if key in ("ads", "repay") and not last['costs'].get(key):  # ない月は行を出さない（画面に収める）
+                if key in ("ads", "repay", "goods") and not last['costs'].get(key):  # ない月は行を出さない（画面に収める）
                     continue
                 self._text(ox + 10, y, label, c.WHITE)
                 self._right(ox + 126, y, t.yen(-last['costs'].get(key, 0)), c.PINK)

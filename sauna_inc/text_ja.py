@@ -187,7 +187,8 @@ BTN_PL_LAST = "先月の損益"
 PLACE_RUNNING = "月+{cost}"  # 建てると毎月ふえる費用
 PL_SALES = (("bath", "入浴料"), ("meal", "食事"), ("shop", "売店"))
 PL_COSTS = (("wages", "人件費"), ("electric", "電気代"), ("gas", "ガス・薪代"), ("water", "水道代"),
-            ("rent", "家賃"), ("repair", "修繕費"), ("supplies", "消耗品・雑費"), ("ads", "広告費"), ("repay", "返済"))
+            ("rent", "家賃"), ("repair", "修繕費"), ("supplies", "消耗品・雑費"), ("ads", "広告費"), ("goods", "グッズ仕入れ"),
+            ("repay", "返済"))
 CARD_REPAIR = "修繕する"
 CARD_WEAR = "傷み {v}%"
 MSG_REPAIRED = "{name}を修繕した！"
@@ -794,6 +795,24 @@ GOODS_PRICE = "売値¥{v:,}"  # 1 個
 BTN_ORDER = "{n:,}個 {cost}"
 GOODS_FULL = "在庫いっぱい"
 GOODS_NOTE = "売店で売れる。在庫には保管代"
+GOODS_OPEN = "仕入れ・売れ行き"
+GOODS_TITLE = "グッズ"
+GOODS_APPEAL = "売れ行き {v}%（★・話題・ファンで上がる）"
+GOODS_NO_SHOP = "売店を建てると、売れはじめる"
+GOODS_LOT_LABEL = "仕入れる量"
+GOODS_LOTS = {"small": "少なめ", "normal": "ふつう", "large": "大量"}
+GOODS_LOT_NOTES = {"small": "割高。売れ残りにくい", "normal": "ふつうの値段", "large": "2割安い。売れ残ると損"}
+GOODS_LAST = "先月 {n:,}個 {profit}"
+GOODS_LAST_NONE = "先月 売れていない"
+GOODS_MONTHS = "あと{v}か月ぶん"
+GOODS_EMPTY = "品切れ！"
+GOODS_SEASONAL = "4月に型落ち（あと{n}か月）"
+GOODS_SPOIL = "月末に1割が期限切れ"
+GOODS_MISSED = "先月の売り逃し {n:,}人（品切れ）"
+GOODS_STORAGE = "保管代 月{cost}"
+MSG_SOLD_OUT = "{name}が売り切れた！"
+MSG_GOODS_REPORT = "先月は{name}が{n:,}個売れた（もうけ {profit}）"
+MSG_CLEARANCE = "型落ちのハットとTシャツを処分した（{cost}もどる）"
 MSG_ORDERED = "{name}を発注した！"
 
 # --- M15: ライバル店（名前は架空）-----------------------------------------------

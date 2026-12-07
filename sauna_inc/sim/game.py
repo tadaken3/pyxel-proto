@@ -94,6 +94,11 @@ class Game:
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
         self.goods_sold = 0      # 今月売れたグッズ（ドリンクを除く。SNS の話題用）
+        self.month_goods = 0     # 今月のグッズの仕入れ代（払ったときに引いてある。決算に出す。処分で戻ったぶんは引く）
+        self.goods_month = dict.fromkeys(const.GOODS_ORDER, 0)  # 今月売れた数（品ごと）
+        self.goods_last = dict.fromkeys(const.GOODS_ORDER, 0)   # 先月売れた数（品ごと）
+        self.goods_missed = 0    # 今月、売店に何もなくて売り逃した人数
+        self.goods_missed_last = 0
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
         self.rival_bonus = rivals.start_state(location)  # ライバルが設備を新しくして上がった点
         self.pressure = 1.0      # ライバルの 2 号店に取られて減った来店の倍率
@@ -279,25 +284,60 @@ class Game:
         self.shop_name = self.clean_name(name)
         return self.shop_name
 
-    def order_cost(self, item):
+    @staticmethod
+    def _lot(item, size):
+        """その量で仕入れる (個数, 1 個の値段)。"""
+        _, units, price = next(row for row in const.GOODS_LOTS if row[0] == size)
         g = const.GOODS[item]
-        if self.stock[item] + g["lot"] > const.STOCK_MAX:
-            return None
-        return g["cost"] * g["lot"]
+        return int(g["lot"] * units), int(round(g["cost"] * price))
 
-    def order(self, item):
-        """グッズをまとめて発注する（すぐ届く）。"""
-        cost = self.order_cost(item)
+    def order_units(self, item, size="normal"):
+        return self._lot(item, size)[0]
+
+    def order_cost(self, item, size="normal"):
+        units, unit_cost = self._lot(item, size)
+        if self.stock[item] + units > const.STOCK_MAX:
+            return None
+        return unit_cost * units
+
+    def order(self, item, size="normal"):
+        """グッズをまとめて発注する（すぐ届く）。size: 少なめ・ふつう・大量（const.GOODS_LOTS）。"""
+        cost = self.order_cost(item, size)
         if cost is None or cost > self.funds:
             return False
         self.funds -= cost
-        self.stock[item] += const.GOODS[item]["lot"]
+        self.month_goods += cost
+        self.stock[item] += self.order_units(item, size)
         return True
 
+    def goods_appeal(self):
+        """売店に寄った客がグッズを買う確率（0〜1）。★・SNS の話題・熱波師のファンが多いほど高い。"""
+        a = const.GOODS_APPEAL
+        rating = max(0.0, min(1.0, (self.rating - a["rating_from"]) / a["rating_span"]))
+        buzz = max(0.0, min(1.0, self.buzz / const.BUZZ_MAX))
+        fans = max(0.0, min(1.0, self.fans / a["fans_full"])) if self.staff["aufguss"] else 0.0
+        return min(1.0, a["base"] + a["rating"] * rating + a["buzz"] * buzz + a["fans"] * fans)
+
+    def goods_margin(self, item):
+        """その品が 1 個売れたときのもうけ（ふつうの量で仕入れたとして）。"""
+        return const.GOODS[item]["price"] - const.GOODS[item]["cost"]
+
+    def goods_months_left(self, item):
+        """いまの在庫が、先月の売れ行きであと何か月もつか。先月売れていなければ None。"""
+        sold = self.goods_last[item]
+        return self.stock[item] / sold if sold > 0 else None
+
     def sell_goods(self, customer):
-        """売店に寄った客が、在庫のあるグッズを好みで 1 つ買う。買ったものを返す（なければ None）。"""
+        """売店に寄った客が、在庫のあるグッズを好みで 1 つ買う。買ったものを返す（なければ None）。
+
+        買うかどうかは店の人気しだい（goods_appeal）。何も置いていなければ、売り逃しに数える。
+        """
         items = [k for k in const.GOODS_ORDER if self.stock[k] > 0]
         if not items:
+            if "shop" in self.kinds:
+                self.goods_missed += const.GROUP
+            return None
+        if self.rng.random() >= self.goods_appeal():
             return None
         gachi = customer.ctype == "sauner" and customer.skill == 2
         weight = {"hat": 3 if gachi else (1 if customer.ctype == "sauner" else 0.3), "tshirt": 1,
@@ -305,10 +345,32 @@ class Game:
         item = self.rng.choices(items, [weight[k] for k in items])[0]
         units = min(self.stock[item], const.GROUP)  # グループの人数ぶん買う（在庫が足りなければあるだけ）
         self.stock[item] -= units
+        self.goods_month[item] += units
         if item != "drink":
             self.goods_sold += units
+        if self.stock[item] == 0:
+            self.events.append(("sold_out", 0, 0, item))
         self.pay(const.GOODS[item]["price"] * units, customer.x, customer.y, "shop", const.GOODS[item]["price"])
         return item
+
+    def _close_goods(self):
+        """月末: 売れた数をしめる。ドリンクは期限切れ、4 月はハットと T シャツが型落ち（仕入れ値の半分で処分）。"""
+        if any(self.goods_month.values()):
+            best = max(const.GOODS_ORDER, key=lambda k: self.goods_month[k] * self.goods_margin(k))
+            self.events.append(("goods_report", self.goods_month[best], self.goods_month[best] * self.goods_margin(best), best))
+        self.goods_last, self.goods_month = self.goods_month, dict.fromkeys(const.GOODS_ORDER, 0)
+        self.goods_missed_last, self.goods_missed = self.goods_missed, 0
+        for item, rate in const.GOODS_SPOIL.items():
+            self.stock[item] -= int(self.stock[item] * rate)
+        if self.month % 12 == 0:  # 年度替わり
+            back = 0
+            for item in const.GOODS_SEASONAL:
+                back += int(self.stock[item] * const.GOODS[item]["cost"] * const.GOODS_CLEARANCE)
+                self.stock[item] = 0
+            if back:
+                self.funds += back
+                self.month_goods -= back
+                self.events.append(("clearance", 0, 0, back))
 
     def goods_kinds(self):
         """在庫のあるグッズの種類の数（ドリンクを除く）。"""
@@ -1469,6 +1531,9 @@ class Game:
         self.month_repairs = 0
         costs["ads"] = self.month_ads  # 今月の広告費（払ったときに引いてある）
         self.month_ads = 0
+        self._close_goods()
+        costs["goods"] = self.month_goods  # 今月のグッズの仕入れ（払ったときに引いてある。処分で戻ったぶんは引く）
+        self.month_goods = 0
         self.ads = {k: m - 1 for k, m in self.ads.items() if m > 1}  # 宣伝は 1 か月ずつ切れていく
         self.history = (self.history + [{
             "sales": dict(self.sales), "costs": costs, "sales_total": sales_total,
@@ -1617,7 +1682,8 @@ class Game:
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
-                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided")
+                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
+                 "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -1819,6 +1885,11 @@ class Game:
             ok = False
         game.quotes = [list(q) for q in game.quotes] if ok else []
         game.ever_loan = bool(game.ever_loan) or game.loan > 0 or game.shark > 0 if "ever_loan" in data else True
+        for name in ("goods_month", "goods_last"):  # 品ごとの売れた数: 形がおかしければ 0 から
+            v = getattr(game, name)
+            if not (set(v) == set(const.GOODS_ORDER) and all(type(n) is int and n >= 0 for n in v.values())):
+                setattr(game, name, dict.fromkeys(const.GOODS_ORDER, 0))
+        game.goods_missed, game.goods_missed_last = max(0, game.goods_missed), max(0, game.goods_missed_last)
         fresh = cls._new_year_stats()
         ys = game.year_stats
         if not (isinstance(ys, dict) and set(ys) == set(fresh) and isinstance(ys["rooms"], dict)

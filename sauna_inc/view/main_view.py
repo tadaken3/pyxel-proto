@@ -413,6 +413,12 @@ class MainView:
                 self.flash(t.MSG_WORN.format(name=name, cost=t.yen(amount)), 150)
             elif kind == "noise":
                 self.flash(t.MSG_NOISE.format(cost=t.yen(amount)), 150)
+            elif kind == "sold_out":
+                self.flash(t.MSG_SOLD_OUT.format(name=t.GOODS_NAMES[amount]), 120)
+            elif kind == "goods_report":
+                self.flash(t.MSG_GOODS_REPORT.format(name=t.GOODS_NAMES[amount], n=x, profit=t.yen(y)), 150)
+            elif kind == "clearance":
+                self.flash(t.MSG_CLEARANCE.format(cost=t.yen(amount)), 180)
             elif kind == "viral":
                 self.flash(t.MSG_VIRAL, 120)
             elif kind == "inspector":

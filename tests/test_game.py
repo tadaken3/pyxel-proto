@@ -1339,6 +1339,7 @@ def test_goods_are_ordered_in_lots_and_sold_at_the_shop():
     before = g.funds
     assert g.order("hat") and g.stock["hat"] == const.GOODS["hat"]["lot"] and g.funds == before - cost
     sales = g.sales["shop"]
+    g.goods_appeal = lambda: 1.0   # かならず買う（売れ行きは別のテストで見る）
     assert g.sell_goods(_shopper(g, skill=2)) == "hat"
     # グループの人数ぶん買う
     assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] * const.GROUP and g.goods_sold == const.GROUP
@@ -2362,3 +2363,77 @@ def test_totonou_is_counted_from_the_start():
         g.step()
     assert 0 < g.stats["totonou"] <= g.stats["served"]
     assert g.year_stats["totonou"] == g.stats["totonou"]
+
+
+def test_goods_lot_sizes_trade_unit_cost_for_leftover_risk():
+    """仕入れる量: 少なめは割高、大量は割安。払ったお金は、その月の決算の「グッズ仕入れ」に出る。"""
+    g = rich()
+    small, normal, large = (g.order_cost("hat", size) / g.order_units("hat", size) for size in ("small", "normal", "large"))
+    assert small > normal > large and normal == const.GOODS["hat"]["cost"]
+    assert g.order_units("hat", "small") < const.GOODS["hat"]["lot"] < g.order_units("hat", "large")
+    cost = g.order_cost("hat", "large")
+    before = g.funds
+    assert g.order("hat", "large") and g.funds == before - cost and g.month_goods == cost
+    g.month = 5   # 年度替わり（型落ちの処分）ではない月
+    g._close_month()
+    assert g.history[-1]["costs"]["goods"] == cost and g.month_goods == 0
+
+
+def test_goods_sell_better_as_the_shop_gets_popular():
+    g = rich()
+    g.buzz, g.fans = 0.0, 0.0
+    g.reviews = [2] * 20
+    low = g.goods_appeal()
+    g.reviews = [5] * 20
+    g.buzz = const.BUZZ_MAX
+    high = g.goods_appeal()
+    assert 0 < low < high <= 1.0
+    g.order("towel")
+    sold = sum(g.sell_goods(_shopper(g)) is not None for _ in range(40))
+    assert 0 < sold <= 40 and g.goods_month["towel"] == const.GOODS["towel"]["lot"] - g.stock["towel"]
+
+
+def test_leftover_goods_lose_money():
+    """売れ残り: ドリンクは月末に期限切れ、4 月はハットと T シャツが型落ち（仕入れ値の半分で処分）。"""
+    g = rich()
+    for item in ("hat", "tshirt", "towel", "drink"):
+        g.order(item)
+    drink = g.stock["drink"]
+    g.month = 5
+    g._close_goods()
+    assert g.stock["drink"] == drink - int(drink * const.GOODS_SPOIL["drink"]) and g.stock["hat"] > 0
+    g.month, before = 12, g.funds
+    back = int((g.stock["hat"] * const.GOODS["hat"]["cost"] + g.stock["tshirt"] * const.GOODS["tshirt"]["cost"])
+               * const.GOODS_CLEARANCE)
+    g.events.clear()
+    g._close_goods()
+    assert g.stock["hat"] == 0 and g.stock["tshirt"] == 0 and g.stock["towel"] > 0
+    assert g.funds == before + back and ("clearance", 0, 0, back) in g.events
+
+
+def test_goods_stats_and_missed_sales_are_tracked_and_saved():
+    g = rich()
+    g.goods_appeal = lambda: 1.0
+    if "shop" not in g.kinds:
+        x, side = g.find_space("shop")
+        assert g.build("shop", 0, x, side) is not None
+    assert g.sell_goods(_shopper(g)) is None and g.goods_missed == const.GROUP   # 何もない: 売り逃し
+    g.order("towel", "small")
+    g.events.clear()
+    while g.stock["towel"]:
+        g.sell_goods(_shopper(g))
+    assert ("sold_out", 0, 0, "towel") in g.events
+    sold = g.goods_month["towel"]
+    g._close_goods()
+    assert g.goods_last["towel"] == sold and g.goods_month["towel"] == 0 and g.goods_missed_last == const.GROUP
+    assert any(e[0] == "goods_report" and e[3] == "towel" for e in g.events)
+    g.order("towel")
+    assert g.goods_months_left("towel") == g.stock["towel"] / sold and g.goods_months_left("hat") is None
+    data = g.to_dict()
+    g2 = Game.from_dict(json.loads(json.dumps(data)))
+    assert g2.goods_last == g.goods_last and g2.goods_missed_last == g.goods_missed_last
+    old = {k: v for k, v in data.items() if not k.startswith("goods_m") and k not in ("goods_last", "month_goods")}
+    g3 = Game.from_dict(old)
+    assert g3 is not None and g3.goods_last == dict.fromkeys(const.GOODS_ORDER, 0)
+    assert Game.from_dict(dict(data, goods_last={"hat": -1})) is not None   # おかしな値は 0 から
+    assert Game.from_dict(dict(data, goods_last={"hat": -1})).goods_last["hat"] == 0
