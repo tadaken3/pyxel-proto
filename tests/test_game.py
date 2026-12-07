@@ -530,10 +530,10 @@ def test_applicants_have_traits_and_you_choose():
     assert back.trait("aufguss") is None and back.candidates["clean"] == [{"level": 2, "ask": 1200}]
     assert back.candidates["cook"] == [{"level": 1, "ask": 1100, "trait": "chef"}] and back.candidates["front"] == []
     saved["candidates"] = {"aufguss": [{"level": 1, "ask": 1300, "trait": "power", "who": 0}, {"level": 1, "ask": 1300, "who": 99}],
-                           "clean": [{"level": 1, "ask": 1100, "who": 1}]}
+                           "clean": [{"level": 1, "ask": 1100, "who": 1}, {"level": 1, "ask": 1100, "who": 99}]}
     back = Game.from_dict(saved)
     assert back.candidates["aufguss"] == [{"level": 1, "ask": 1300, "trait": "power", "who": 0}, {"level": 1, "ask": 1300}]
-    assert back.candidates["clean"] == [{"level": 1, "ask": 1100}]
+    assert back.candidates["clean"] == [{"level": 1, "ask": 1100, "who": 1}, {"level": 1, "ask": 1100}]  # 名前の番号は範囲の中だけ
 
 
 def test_month_bill_and_running_cost_help_decide():
@@ -2455,3 +2455,19 @@ def test_sold_goods_show_up_on_customers():
     assert g.goods_owners("hat") == const.GOODS_OWNERS["max"]
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert g2.goods_total == g.goods_total
+
+
+def test_other_staff_have_names_too():
+    """受付・清掃・調理の応募者にも名前と顔の番号がつき、雇ったあとも同じ名前。"""
+    g = Game(1, "lab")
+    for role in ("front", "clean", "cook"):
+        assert len(_t.STAFF_NAMES[role]) == const.STAFF_FACES
+        cands = g._applicants(role, (1, 1, 1), 2)
+        assert len({cd["who"] for cd in cands}) == 2 and all(0 <= cd["who"] < const.STAFF_FACES for cd in cands)
+        assert _t.staff_name(role, cands[0]["who"]) in _t.STAFF_NAMES[role]
+    g.staff["clean"] = None
+    g.candidates["clean"] = [{"level": 1, "ask": 1100, "trait": "thorough", "who": 3}]
+    assert g.hire("clean") and g.staff["clean"]["nick"] == 3
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.staff["clean"]["nick"] == 3
+    assert _t.staff_name("clean", None) == "" and _t.staff_name("aufguss", 1) == ""

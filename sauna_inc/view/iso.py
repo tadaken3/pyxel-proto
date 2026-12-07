@@ -465,9 +465,31 @@ def master_look(who):
     return MASTER_LOOKS[who % len(MASTER_LOOKS)]
 
 
-def master_portrait(x, y, who, u=3):
-    """熱波師の顔の絵（16×16 マス。1 マス u px。左上が x, y）。応募者の札に出す。"""
-    look = master_look(who)
+# 受付・清掃・調理の顔: 番号から肌・髪・小物を決める。役職ごとに服の色と、かぶり物が決まっている
+_STAFF_HAIR = ("short", "long", "bun", "pony", "short", "spiky", "long", "short")
+_STAFF_HAIR_COL = ("hair1", "hair0", "hair2", "hair3")
+_STAFF_EXTRA = ((), ("cheek",), (), ("cheek",), ("calm",), (), ("beard",), ())
+_ROLE_LOOK = {"front": dict(shirt="noren1", neck="gold"), "clean": dict(shirt="water2", band="towel0"),
+              "cook": dict(shirt="towel0", chef=True)}
+
+
+def staff_look(role, who):
+    """受付・清掃・調理のスタッフの見た目（master_portrait と同じ形）。"""
+    look = dict(skin=("skin0", "skin1")[(who // 2) % 2], hair=_STAFF_HAIR[who % len(_STAFF_HAIR)],
+                hair_col=_STAFF_HAIR_COL[(who * 3 + len(role)) % len(_STAFF_HAIR_COL)],
+                extra=_STAFF_EXTRA[who % len(_STAFF_EXTRA)])
+    look.update(_ROLE_LOOK.get(role, {}))
+    return look
+
+
+def staff_portrait(x, y, role, who, u=3):
+    """受付・清掃・調理の顔の絵。"""
+    master_portrait(x, y, who, u, staff_look(role, who))
+
+
+def master_portrait(x, y, who, u=3, look=None):
+    """熱波師の顔の絵（16×16 マス。1 マス u px。左上が x, y）。応募者の札に出す。look を渡すと、その見た目で描く。"""
+    look = look or master_look(who)
     extra = look.get("extra", ())
 
     def box(cx, cy, w, h, col):
@@ -508,6 +530,10 @@ def master_portrait(x, y, who, u=3):
         box(5, 0, 6, 2, look["hat"])
         box(4, 2, 8, 2, look["hat"])
         box(3, 4, 10, 1, look["hat"])
+    if look.get("chef"):                                  # コック帽
+        box(4, 0, 8, 3, "towel0")
+        box(5, 3, 6, 1, "towel0")
+        box(4, 3, 8, 1, "tile0")
     if look.get("band"):                                  # はちまき
         box(4, 4, 8, 1, look["band"])
         box(12, 4, 1, 2, look["band"])

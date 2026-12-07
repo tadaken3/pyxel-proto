@@ -663,7 +663,8 @@ class Game:
             who += self.rng.sample(others, n - 1)
             picks = [(const.MASTER_TRAITS[i], i) for i in who]
         else:
-            picks = [(trait, None) for trait in self.rng.sample(const.STAFF_TRAITS[role], n)]
+            faces = self.rng.sample(range(const.STAFF_FACES), n)  # 名前と顔（特徴とは別に決まる）
+            picks = list(zip(self.rng.sample(const.STAFF_TRAITS[role], n), faces))
         out = []
         for trait, i in picks:
             level = self.rng.choices((1, 2, 3), weights)[0]
@@ -687,6 +688,8 @@ class Game:
             who = cand.get("who")
             self.staff[role].update(nick=self.rng.randrange(1000) if who is None else who, name="")
             self.fans = 0.0
+        elif cand.get("who") is not None:  # 受付・清掃・調理: 応募のときの名前と顔のまま
+            self.staff[role]["nick"] = cand["who"]
         return True
 
     def fire(self, role):
@@ -1714,7 +1717,8 @@ class Game:
                     continue
                 trait = cand.get("trait")
                 who = cand.get("who")
-                named = role == "aufguss" and type(who) is int and 0 <= who < len(const.MASTER_TRAITS)
+                faces = len(const.MASTER_TRAITS) if role == "aufguss" else const.STAFF_FACES
+                named = type(who) is int and not isinstance(who, bool) and 0 <= who < faces
                 good.append({"level": cand["level"], "ask": cand["ask"],
                              **({"trait": trait} if trait in const.STAFF_TRAITS[role] else {}),
                              **({"who": who} if named else {})})

@@ -569,7 +569,13 @@ class Manage:
             uikit.panel((x, y, w, h), shadow=False)
             name, effect = t.TRAITS.get(cand.get("trait"), (t.STAFF_NO_TRAIT, ""))
             who = cand.get("who")
-            if who is None:
+            if who is not None and self.pick != "aufguss":  # 受付・清掃・調理: 名前と顔、腕と時給、特徴
+                isov.staff_portrait((x + w - 28) * c.UI_SCALE, (y + 4) * c.UI_SCALE, self.pick, who)
+                self._text(x + 6, y + 4, t.staff_name(self.pick, who), c.YELLOW)
+                self._text(x + 6, y + 18, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
+                self._text(x + 6, y + 32, name, c.LBLUE)
+                self._text(x + 6, y + 44, effect, c.LBLUE)
+            elif who is None:
                 self._text(x + 6, y + 5, name, c.YELLOW)
                 self._text(x + 6, y + 19, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
                 self._text(x + 6, y + 33, effect, c.LBLUE)
@@ -605,7 +611,8 @@ class Manage:
                     self._text(ox + 6, y + 14, t.STAFF_NO_APPLICANT, c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
                     continue
-                names = "・".join(t.MASTER_NAMES[cd["who"]] if cd.get("who") is not None
+                names = "・".join((t.MASTER_NAMES[cd["who"]] if role == "aufguss" else t.staff_name(role, cd["who"]))
+                                 if cd.get("who") is not None
                                  else t.TRAITS.get(cd.get("trait"), (t.STAFF_NO_TRAIT,))[0] for cd in cands)
                 self._text(ox + 6, y + 14, t.STAFF_APPLICANTS.format(n=len(cands)), c.LBLUE)
                 self._text(ox + 46, y + 14, names, c.YELLOW)
@@ -614,6 +621,8 @@ class Manage:
             self._text(ox + 44, y + 2, t.STAFF_LEVEL.format(level=s["level"]), c.YELLOW)
             if role == "aufguss":  # 熱波師は呼び名も
                 self._text(ox + 62, y + 2, t.master_name(s)[:6], c.LBLUE)
+            elif s.get("nick") is not None:  # 受付・清掃・調理: 応募のときの名前
+                self._text(ox + 62, y + 2, t.staff_name(role, s["nick"]).replace(" ", "")[:6], c.LBLUE)
             self._text(ox + 6, y + 14, t.STAFF_MORALE, c.GRAY)
             m = s["morale"]
             trait = t.TRAITS.get(s.get("trait"))
