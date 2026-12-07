@@ -114,7 +114,8 @@ def load_meta():
     asked = meta.get("review")  # App Store の評価をもうお願いした場面
     asked = [k for k in rating_ask.MOMENTS if isinstance(asked, list) and k in asked]
     return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
-            "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked}
+            "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
+            "awake": meta.get("awake") is True}  # 画面を消さない（古い記録にはない: オフ）
 
 
 def save_meta(meta):
@@ -214,6 +215,22 @@ def share(png, text):
         return "saved"
     except Exception:
         return None
+
+
+awake_on = False  # 画面を消さない設定（経営 → その他）
+
+
+def set_keep_awake(on):
+    """遊んでいる間、端末の画面が自動で消えないようにする（アプリは iOS の設定、ブラウザは Wake Lock）。"""
+    global awake_on
+    awake_on = bool(on)
+    if js is None:
+        return False
+    try:
+        js.window.saunaKeepAwake(awake_on)
+        return True
+    except Exception:
+        return False
 
 
 def request_review():

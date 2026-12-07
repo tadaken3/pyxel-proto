@@ -740,6 +740,7 @@ RIVALS_YOU = "あなた"
 RIVALS_NOTE = "緑=勝ち　桃=負け"
 OTHER_BGM = "音楽"
 OTHER_SE = "効果音"
+OTHER_AWAKE = "画面を消さない"  # 端末の自動スリープを止める
 ON, OFF = "オン", "オフ"
 BTN_TO_TITLE = "タイトルにもどる"
 OTHER_NOTE = "あそんでいる間、自動でセーブします。"

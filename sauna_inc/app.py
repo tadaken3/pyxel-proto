@@ -38,6 +38,7 @@ class App:
         self.review_pending = None  # 発表の画面を閉じたら、App Store の評価をお願いする場面
         self.archive = plat.load_archive()  # 思い出: これまでに開いたお店の記録
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
+        plat.set_keep_awake(self.meta.get("awake", False))
         self.game = None
         self.scene = None  # Title / Select / MainView のどれか
         self.waiting = False  # アプリが裏から戻った。タップされるまで止めておく
@@ -213,7 +214,7 @@ class App:
             game.action_events.clear()
         if view.manage.sound_changed:
             view.manage.sound_changed = False
-            self.meta["bgm"], self.meta["se"] = audio.bgm_on, audio.se_on
+            self.meta["bgm"], self.meta["se"], self.meta["awake"] = audio.bgm_on, audio.se_on, plat.awake_on
             plat.save_meta(self.meta)
         if view.manage.show_achievements:  # 経営 → その他 → 実績
             view.manage.show_achievements = False

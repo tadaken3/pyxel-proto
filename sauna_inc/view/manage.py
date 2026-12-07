@@ -37,7 +37,7 @@ class Manage:
         self.show_achievements = False  # 「実績」が押された（app が見て、実績の画面を出す）
         self.show_licenses = False    # 「ライセンス」が押された（app が見て、ライセンスの画面を出す）
         self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
-        self.sound_changed = False
+        self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
 
     def open(self):
         self.is_open, self.armed = True, None
@@ -52,10 +52,10 @@ class Manage:
 
     def _other_buttons(self):
         x = self.lay.ox
-        return {"bgm": (x + 150, TOP + 2, 60, 18), "se": (x + 150, TOP + 24, 60, 18),
-                "share": (x + 58, TOP + 46, 140, 20), "title": (x + 58, TOP + 70, 140, 20),
-                "licenses": (x + 202, TOP + 70, 52, 20), "tutorial": (x + 202, TOP + 46, 52, 20),
-                "achievements": (x + 2, TOP + 46, 52, 20)}
+        return {"bgm": (x + 150, TOP + 1, 60, 16), "se": (x + 150, TOP + 18, 60, 16), "awake": (x + 150, TOP + 35, 60, 16),
+                "share": (x + 58, TOP + 54, 140, 18), "title": (x + 58, TOP + 74, 140, 18),
+                "licenses": (x + 202, TOP + 74, 52, 18), "tutorial": (x + 202, TOP + 54, 52, 18),
+                "achievements": (x + 2, TOP + 54, 52, 18)}
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
@@ -227,6 +227,9 @@ class Manage:
         elif hit(b["se"], px, py):
             audio.se_on = not audio.se_on
             self.sound_changed = True
+        elif hit(b["awake"], px, py):  # 画面を消さない（放っておいても店を眺めていられる）
+            device.set_keep_awake(not device.awake_on)
+            self.sound_changed = True
         elif hit(b["share"], px, py):
             self.share_requested = True
         elif hit(b["title"], px, py):
@@ -331,15 +334,16 @@ class Manage:
     def _draw_other(self):
         ox = self.lay.ox
         b = self._other_buttons()
-        for key, label, on in (("bgm", t.OTHER_BGM, audio.bgm_on), ("se", t.OTHER_SE, audio.se_on)):
-            self._text(ox + 46, b[key][1] + 4, label, c.WHITE)
+        for key, label, on in (("bgm", t.OTHER_BGM, audio.bgm_on), ("se", t.OTHER_SE, audio.se_on),
+                               ("awake", t.OTHER_AWAKE, device.awake_on)):
+            self._text(ox + 46, b[key][1] + 3, label, c.WHITE)
             self._button(b[key], t.ON if on else t.OFF, enabled=on)
         self._button(b["share"], t.BTN_SHARE)
         self._button(b["title"], t.BTN_TO_TITLE)
         self._button(b["licenses"], t.LICENSES_BUTTON)
         self._button(b["achievements"], t.BTN_ACHIEVEMENTS)
         self._button(b["tutorial"], t.TUTORIAL_BUTTON)
-        self._text(ox + 6, TOP + 94, t.OTHER_NOTE, c.GRAY)
+        self._text(ox + 6, TOP + 95, t.OTHER_NOTE, c.GRAY)
 
     def _value_text(self, name):
         g = self.game

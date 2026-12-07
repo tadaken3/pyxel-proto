@@ -75,7 +75,7 @@ class MainView:
         self.pay_sum, self.pay_next, self.pay_at, self.totonou_next = 0, 0, None, 0  # 倍速のときにまとめる金額の札
         self.scene_labels = []        # お店の絵にのせる札（温度・看板）。拡大のあとで等倍に描く
         import device
-        self.zoom_buttons = not device.is_touch()  # ［＋］［－］は PC だけ（指で触る端末はピンチ）
+        self.zoom_buttons = True      # ［＋］［－］［もどす］。ピンチがうまく効かないときのために、指で触る端末にも出す
         self.zoom_free = None         # ピンチで決めた拡大（段階の間の値）。None なら段階どおり
         self.pinch_last = None        # 前のコマのピンチ (何回目か, 開き具合, 指の真ん中 x, y)。急な飛びを見つける
         self.pinching = None          # ピンチ中: (何回目か, 始めの拡大, 始めに指の真ん中にあったお店の絵の点)
@@ -185,6 +185,8 @@ class MainView:
             return self.change_zoom(1)
         if self.zoom_buttons and hit(zb["out"], px, py):
             return self.change_zoom(-1)
+        if self.zoom_buttons and hit(zb["reset"], px, py):
+            return self.reset_zoom()
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
         if hit(lay.btn_speed, px, py):
@@ -652,10 +654,19 @@ class MainView:
         if c.ZOOMS[self.zoom_index] <= 1.0:  # いちばん小さくしたら、建物の真ん中にもどす
             self.center = None
 
+    def reset_zoom(self):
+        """拡大と見る場所を、はじめ（建物が画面に収まる大きさ・建物の真ん中）にもどす。"""
+        self.zoom_free = self.zoom_index = self.center = None
+        self.pinching = self.pinch_last = None
+
+    def zoom_changed(self):
+        """はじめの見え方から、拡大か見る場所を変えているか。"""
+        return self.zoom_free is not None or self.zoom_index is not None or self.center is not None
+
     def _zoom_buttons(self):
-        """右はしの［＋］［－］（部品の座標）。"""
+        """右はしの［＋］［－］［もどす］（部品の座標）。"""
         x = self.lay.ox + c.CORE_W - 19
-        return {"in": (x, c.HUD_H + 4, 16, 16), "out": (x, c.HUD_H + 22, 16, 16)}
+        return {"in": (x, c.HUD_H + 4, 16, 16), "out": (x, c.HUD_H + 22, 16, 16), "reset": (x, c.HUD_H + 40, 16, 16)}
 
     def _present_world(self):
         """描いたお店の絵を、拡大して見せる範囲に写す。"""
@@ -672,12 +683,20 @@ class MainView:
         pyxel.blt(round(tx), round(ty), self.world_img, 0, 0, W, H, WORLD_KEY, scale=z)
 
     def _draw_zoom_buttons(self):
-        if not self.zoom_buttons:  # 指で触る端末は 2 本指で拡大する
+        if not self.zoom_buttons:
             return
         b = self._zoom_buttons()
         i = self.fit_index() if self.zoom_index is None else self.zoom_index
         uikit.button(b["in"], "+", self.font.font, "normal" if i < len(c.ZOOMS) - 1 else "disabled")
         uikit.button(b["out"], "-", self.font.font, "normal" if i > 0 else "disabled")
+        style = "normal" if self.zoom_changed() else "disabled"
+        uikit.button(b["reset"], "", self.font.font, style)
+        # もどすの印: 四すみのかぎ（全体を画面に収める）
+        col = uikit.C[uikit.STYLES[style][3]]
+        x, y = b["reset"][0] * c.UI_SCALE + 9, b["reset"][1] * c.UI_SCALE + 8
+        for cx, cy, dx, dy in ((x, y, 1, 1), (x + 13, y, -1, 1), (x, y + 13, 1, -1), (x + 13, y + 13, -1, -1)):
+            pyxel.rect(min(cx, cx + dx * 4), cy if dy > 0 else cy - 1, 5, 2, col)
+            pyxel.rect(cx if dx > 0 else cx - 1, min(cy, cy + dy * 4), 2, 5, col)
 
     def start_tutorial(self, index=0):
         self.tutorial = tutorialv.Tutorial(self, index)

@@ -832,7 +832,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": [], "review": []}
+                                  "achievements": [], "review": [], "awake": False}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -840,7 +840,13 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
                       "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"], "review": ["year"]}
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False}
+    device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
+    assert device.load_meta()["awake"] is True
+    device.save_meta({"best_rank": 12, "awake": "yes"})
+    assert device.load_meta()["awake"] is False
+    assert device.set_keep_awake(True) is False and device.awake_on   # PC では覚えるだけ
+    device.set_keep_awake(False)
     device.clear_save()
     assert device.load() is None and device.load_meta()["best_rank"] == 12
     (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
