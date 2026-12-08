@@ -25,8 +25,9 @@ def _water_pref(game, fac, skill):
     return game.water_temp, c.PREF_WATER[skill], c.TEMP_SPAN_WATER
 
 
-def _plan(rng, ctype, kinds, inner=()):
-    """来店時に、店にある施設を見て行き先を決める。inner: 更衣室の先（2 階）にもある食堂・休憩所。"""
+def _plan(rng, ctype, kinds, inner=(), meal_draw=1.0):
+    """来店時に、店にある施設を見て行き先を決める。inner: 更衣室の先（2 階）にもある食堂・休憩所。
+    meal_draw: 食事処に寄る確率の倍率（相性のよいサ飯があると上がる）。"""
     prof = c.CUSTOMER[ctype]
     steps = ["reception"]
     baths = [k for k in BATH_KINDS if k in kinds]
@@ -46,7 +47,7 @@ def _plan(rng, ctype, kinds, inner=()):
         steps += list(SET_STEPS)
     extras = []
     for kind, p in (("lounge", "p_lounge"), ("restaurant", "p_meal"), ("shop", "p_shop")):
-        if kind in kinds and rng.random() < prof[p]:
+        if kind in kinds and rng.random() < prof[p] * (meal_draw if kind == "restaurant" else 1.0):
             extras.append(kind)
     return _with_locker(steps, kinds, extras, inner)
 
@@ -81,7 +82,7 @@ def _judge_route(route, kinds, inner=()):
 
 
 class Customer:
-    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS, inner=()):
+    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS, inner=(), meal_draw=1.0):
         self.ctype = ctype
         self.counter = None  # 入った部屋を数える先（game.year_stats["rooms"]）
         self.profile = c.CUSTOMER[ctype]
@@ -91,7 +92,7 @@ class Customer:
         self.look = rng.randrange(1 << 16)  # 見た目（髪と服の色）の種
         self.lane_y = rng.uniform(*c.LANE_Y)
         self.x, self.y = float(c.ENTRANCE_X), self.lane_y
-        self.steps = _plan(rng, ctype, kinds, inner)
+        self.steps = _plan(rng, ctype, kinds, inner, meal_draw)
         if inspector:  # ムシュランの審査員: 専門ごとに決まった慣れと順路で回る
             from sim import judging
             spec = judging.judge_spec(inspector)
@@ -283,10 +284,13 @@ class Customer:
             self.fun = max(self.fun, c.FUN_LOUNGE)
             self.unhappy = max(0.0, self.unhappy - c.LOUNGE_RELIEF)
         elif fac.group == "restaurant":
-            self.satisfaction += prof["meal"] * game.meal_factor()
-            self.meal_quality = game.meal_factor() * fac.quality
-            self.liked.add("meal")
-            game.pay(game.extra_price(fac) * c.GROUP, self.x, self.y, "meal", game.extra_price(fac))
+            dish = game.serve_sameshi(self)  # サ飯を頼むか（頼まなければ通常メニュー）
+            gain = game.sameshi_gain(dish, self.ctype) if dish else 1.0
+            self.satisfaction += prof["meal"] * game.meal_factor() * gain
+            self.meal_quality = game.meal_factor() * fac.quality * (game.sameshi_judge(dish, self.ctype) if dish else 1.0)
+            self.liked.add("sameshi" if dish else "meal")
+            price = game.sameshi_price(dish, fac) if dish else game.extra_price(fac)
+            game.pay(price * c.GROUP, self.x, self.y, "sameshi" if dish else "meal", price)
         elif fac.group == "locker":  # 着替える（来たときは湯着に、帰るときは服に）
             self.changed = not self.changed
         elif fac.group == "wash":  # 体を洗う

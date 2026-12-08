@@ -99,6 +99,7 @@ class MainView:
         self.popups = []          # [x, y, 文, 色, 残りフレーム, 階]
         self.panel = Panel(game, self.lay, font, self.flash)
         self.panel.on_move = self.start_move
+        self.panel.on_sameshi = self.open_sameshi
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
         self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
@@ -413,6 +414,22 @@ class MainView:
                 self.flash(t.MSG_WORN.format(name=name, cost=t.yen(amount)), 150)
             elif kind == "noise":
                 self.flash(t.MSG_NOISE.format(cost=t.yen(amount)), 150)
+            elif kind == "sameshi_open":  # 調理スタッフが育って、サ飯でできることが増えた
+                k = c.SAMESHI
+                if amount == k["level"]:
+                    if self.tutorial is None:  # 研修はスタッフのタブで行うので、経営メニューを閉じてカードを出す
+                        self.manage.close()
+                        self._show_overlay("feature", "sameshi")
+                    else:
+                        self.flash(t.MSG_FEATURE_OPEN.format(name=t.FEATURES["sameshi"]), 180)
+                else:
+                    self.flash(t.MSG_SAMESHI_EXTRA if amount == k["extra_level"] else t.MSG_SAMESHI_SECOND, 180)
+            elif kind == "sameshi_stage":
+                dish = self.game.sameshi[x] if x < len(self.game.sameshi) else None
+                if dish:
+                    self.flash(t.MSG_SAMESHI_STAGE.format(name=t.sameshi_name(dish), stage=t.SAMESHI_STAGES[amount],
+                                                          price=t.yen(self.game.sameshi_price(dish))), 180)
+                    self.celebrate(30)
             elif kind == "sold_out":
                 self.flash(t.MSG_SOLD_OUT.format(name=t.GOODS_NAMES[amount]), 120)
             elif kind == "goods_report":
@@ -670,6 +687,11 @@ class MainView:
         self.moving = {"id": room["id"], "x": room["x"], "side": side, "ok": False}
         self.flash(t.MSG_MOVE_HINT.format(cost=t.yen(self.game.move_cost(room["id"]))), 120)
         return True
+
+    def open_sameshi(self):
+        """サ飯の画面へ（食事処のパネル・『サ飯の開発』のカードから）。"""
+        self._close_panels()
+        self.manage.open_sameshi()
 
     def start_move(self, room_id):
         """部屋のパネルの「場所を動かす」: 持ち上げておく。次に画面をなぞると動き、指をはなすと決まる。"""
@@ -1266,6 +1288,8 @@ class MainView:
         if feature == "ads":
             self.manage.fresh.discard("ads")
             self.ads.open()
+        elif feature == "sameshi":
+            self.open_sameshi()
         elif feature in ("policy", "brand"):
             self.manage.open()
             self.manage.tab = t.TABS.index(t.FEATURES[feature])

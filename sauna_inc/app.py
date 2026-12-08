@@ -18,7 +18,7 @@ from view.select import Select
 from view.title import Title
 
 # sim のできごと → 効果音
-_EVENT_SOUNDS = {"pay": "pay", "totonou": "totonou", "goal": "goal", "win": "win", "viral": "goal",
+_EVENT_SOUNDS = {"pay": "pay", "totonou": "totonou", "goal": "goal", "win": "win", "viral": "goal", "sameshi_stage": "goal",
                  "business": "build", "quit": "error", "breakdown": "error", "stove": "error", "noise": "error", "rival": "error", "worn": "error", "ending": "win"}
 
 

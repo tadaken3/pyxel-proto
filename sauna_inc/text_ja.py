@@ -168,7 +168,7 @@ COMPLAINT_NONE = "多い不満: とくになし"
 
 COMMENTS = {
     "totonou": "ととのった～！", "loyly": "熱波がすごい！", "water_cold": "水風呂がキンキン！",
-    "sauna_hot": "サウナがちょうどいい", "baths": "湯めぐりが楽しい", "meal": "サ飯がうまい…",
+    "sauna_hot": "サウナがちょうどいい", "baths": "湯めぐりが楽しい", "meal": "ごはんがうまい…", "sameshi": "名物のサ飯が最高！",
     "lounge": "ラウンジでのんびり", "goods": "グッズを買っちゃった", "good": "いい店だった",
     "crowded": "混みすぎ…", "pricey": "ちょっと高い", "dirty": "そうじが気になる",
     "sauna_cool": "サウナがぬるい", "sauna_too_hot": "サウナが熱すぎる",
@@ -185,7 +185,7 @@ PL_BILL_NOTE = "水道・消耗品は客が来るぶん増えます"
 BTN_PL_BILL = "月末の支払い"
 BTN_PL_LAST = "先月の損益"
 PLACE_RUNNING = "月+{cost}"  # 建てると毎月ふえる費用
-PL_SALES = (("bath", "入浴料"), ("meal", "食事"), ("shop", "売店"))
+PL_SALES = (("bath", "入浴料"), ("meal", "食事"), ("sameshi", "サ飯"), ("shop", "売店"))
 PL_COSTS = (("wages", "人件費"), ("electric", "電気代"), ("gas", "ガス・薪代"), ("water", "水道代"),
             ("rent", "家賃"), ("repair", "修繕費"), ("supplies", "消耗品・雑費"), ("ads", "広告費"), ("goods", "グッズ仕入れ"),
             ("repay", "返済"))
@@ -365,6 +365,7 @@ GOAL_HINTS = {  # やり方（下の帯の目標をタップしたとき・評�
 FEATURES = {  # 目標を進めると開く機能の名前
     "staff": "スタッフ", "items": "部屋の小物", "styles": "部屋のこだわり", "decor": "飾りと内装・外観",
     "ads": "宣伝", "policy": "方針", "brand": "ブランド",
+    "sameshi": "サ飯の開発",  # 目標ではなく、調理スタッフが育つと開く
 }
 FEATURE_NOTES = {  # 開いたときのカードに出す 2 行: 何ができるか / どこにあるか・なぜ要るか
     "staff": ("清掃・熱波師・調理のスタッフをやとえる", "まずは清掃。汚れると★が下がる"),
@@ -374,7 +375,61 @@ FEATURE_NOTES = {  # 開いたときのカードに出す 2 行: 何ができる
     "ads": ("チラシやSNS広告で、お客さんを呼べる", "下の『宣伝』ボタンから"),
     "policy": ("客層の方針・営業時間・ルールを決められる", "『経営』→『方針』"),
     "brand": ("お店のロゴを作り、グッズを仕入れて売れる", "『経営』→『ブランド』"),
+    "sameshi": ("この店だけの名物を作れる。客層の好みに合うと、よく売れる", "食事処をタップ →『サ飯』"),
 }
+# --- サ飯（通常メニューとは別の、この店だけの名物）---
+SAMESHI_TITLE = "サ飯"
+SAMESHI_SUB = "この店だけの名物。高く売れて、満足も大きい"
+SAMESHI_MAINS = {"curry": "カレー", "ramen": "ラーメン", "teishoku": "定食", "don": "丼"}
+SAMESHI_TASTES = {"spicy": "辛口", "salty": "塩", "light": "さっぱり", "rich": "こってり"}
+SAMESHI_EXTRAS = {"none": "なし", "large": "大盛り", "cold": "冷やし", "local": "ご当地"}
+SAMESHI_STAGES = ("新作", "名物", "看板", "伝説")
+SAMESHI_ROWS = (("main", "主役"), ("taste", "味"), ("extra", "ひと工夫"))
+SAMESHI_TYPES = {"sauner": "サウナー", "bather": "風呂好き", "family": "家族", "worker": "仕事"}
+SAMESHI_HINTS = {  # 好みのヒント（味だけ見せる。主役は、頼まれ方から探る）
+    "sauner": "サウナー: 塩気がほしい", "bather": "風呂好き: さっぱりが好き",
+    "family": "家族: 辛いものは苦手", "worker": "仕事帰り: 辛口でがっつり",
+}
+SAMESHI_NO_RESTAURANT = "食事処を建てると、サ飯を作れる"
+SAMESHI_NO_COOK = "調理スタッフをやとって、Lv{level} に育てると開発できる"
+SAMESHI_NEED_LEVEL = "調理スタッフを Lv{level} に育てると開発できる（いま Lv{now}）"
+SAMESHI_SLOT_LOCKED = "調理 Lv{level} で、2 品目を持てる"
+SAMESHI_EXTRA_LOCKED = "調理 Lv{level} から"
+SAMESHI_WEAK = "調理スタッフがいない・育っていない: 味が落ちている"
+SAMESHI_STAGE = "{stage}"
+SAMESHI_NEXT = "{stage}まで あと{n}食"
+SAMESHI_TOP = "伝説のサ飯！"
+SAMESHI_LAST = "先月 {n}食 +{sales}"
+SAMESHI_LAST_NONE = "先月は出ていない"
+SAMESHI_PRICE = "1 食 {price}"
+SAMESHI_MARKS = ((0.7, "◎"), (0.55, "○"), (0.4, "△"), (0.0, "×"))  # 頼まれやすさ（すすめて頼んだ割合）の印
+SAMESHI_MARK_UNKNOWN = "？"
+SAMESHI_SLOT = "{n} 品目: まだない"
+SAMESHI_EXTRA_NOTE = "ひと工夫は、調理 Lv{level} から"
+SAMESHI_NEW = "開発する {cost}"
+SAMESHI_REDO = "作り直す"
+SAMESHI_RENAME = "名前"
+SAMESHI_PROMPT = "サ飯の名前（{n} 字まで。空にすると元の名前）"
+SAMESHI_DEVELOP = "開発する {cost}"
+SAMESHI_REDO_NOTE = "作り直すと 0 からやり直し"
+SAMESHI_SAME = "同じものが、もうある"
+SAMESHI_CARD = "サ飯"
+SAMESHI_CARD_NONE = "まだない"
+SAMESHI_CARD_OPEN = "ひらく"
+MSG_SAMESHI_DONE = "サ飯『{name}』ができた！"
+MSG_SAMESHI_STAGE = "『{name}』が{stage}になった！（1 食 {price}）"
+MSG_SAMESHI_EXTRA = "調理スタッフが育った。サ飯に『ひと工夫』を足せる"
+MSG_SAMESHI_SECOND = "調理スタッフが育った。サ飯を 2 品まで持てる"
+
+
+def sameshi_name(dish):
+    """サ飯の名前（自分で付けた名前があればそれ。なければ ひと工夫 + 味 + 主役）。"""
+    if dish.get("name"):
+        return dish["name"]
+    extra = "" if dish["extra"] == "none" else SAMESHI_EXTRAS[dish["extra"]]
+    return extra + SAMESHI_TASTES[dish["taste"]] + SAMESHI_MAINS[dish["main"]]
+
+
 FEATURE_TITLE = "『{name}』ができるようになった！"
 FEATURE_TRY = "やってみる"
 FEATURE_LATER = "あとで"

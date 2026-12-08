@@ -13,6 +13,7 @@ from view import gfx as pyxel
 import const as c
 import device
 import text_ja as t
+from sim import sameshi
 from sim import facilities as fa
 from sim import goals
 from view import uikit
@@ -38,6 +39,7 @@ class Panel:
         self.page = 0
         self.armed = None     # 1 回目のタップでえらんだカード・ボタン
         self.pointed = None   # 目標の案内でさしているカード（黄色い枠が点滅する）
+        self.on_sameshi = None  # 食事処の「サ飯」をえらんだとき（メイン画面が入れる）
         self.on_move = None   # 「場所を動かす」をえらんだとき（メイン画面が入れる。引数は部屋の id）
 
     @property
@@ -275,6 +277,8 @@ class Panel:
             cards += [("temp_down", kind), ("temp_up", kind)]
             if self.game.next_stove(self.room_id):  # テントは薪ストーブだけ
                 cards += [("stove", kind)]
+        if kind == "restaurant":  # 食事処: サ飯（この店だけの名物）の画面へ
+            cards += [("sameshi", kind)]
         cards += [("upgrade", kind)]
         if kind != "reception":
             cards += [("expand_w", kind)]  # 奥行きは決まっている
@@ -326,6 +330,8 @@ class Panel:
             return g.repair_cost(self.room_id)
         if action == "move":
             return g.move_cost(self.room_id)
+        if action == "sameshi":
+            return 0
         if action == "shrink_w":  # せまくするのは無料（お金は戻らない）
             return 0 if g.can_shrink(self.room_id) else None
         if action.startswith("item:"):
@@ -522,6 +528,10 @@ class Panel:
                 return self.flash(t.MSG_NO_FUNDS)
             if not self._start_place(kind):
                 self.flash(t.MSG_NO_SPACE)
+            return
+        if action == "sameshi":  # サ飯の画面へ
+            if self.on_sameshi:
+                self.on_sameshi()
             return
         if action == "move":  # パネルを閉じて、部屋を持ち上げる（お金は置いたときに払う）
             if self.on_move:
@@ -798,6 +808,10 @@ class Panel:
                      "" if cost is None else self._capacity_to(room, fac, -1)]
         elif action == "move":
             lines = [t.CARD_MOVE, t.CARD_PRICE.format(cost=t.yen(cost)), t.CARD_MOVE_HOW]
+        elif action == "sameshi":
+            dish = game.sameshi[0] if game.sameshi else None
+            lines = [t.SAMESHI_CARD, t.sameshi_name(dish) if dish else t.SAMESHI_CARD_NONE,
+                     t.SAMESHI_STAGES[sameshi.stage(dish)] if dish else t.SAMESHI_CARD_OPEN]
         elif action in ("temp_down", "temp_up"):
             low, high, step = c.SAUNA_RANGE
             now = room["temp"]

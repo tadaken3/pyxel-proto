@@ -28,6 +28,7 @@ RESERVE = 4_000_000  # これだけは手元に残して買う
 #   hire 役職 / train 役職 / floor（2 階）/ demolish 種類
 #   policy 番号（客層の方針）/ hours 番号（営業時間）/ rule 名前 オンか（マナーのルール）
 #   stove 種類 ストーブ / temp 種類 温度（その部屋の温度）/ water 温度（水風呂）/ order グッズ
+#   sameshi 主役 味（サ飯を開発）
 #   loyly 番号（ロウリュの間隔。const.LOYLY_MINUTES の何番目か）
 #   need 種類（その種類がまだなければ建てる。地方都市ははじめから内湯がある）
 PLANS = {
@@ -158,6 +159,10 @@ def cost_of(game, action):
         return None if first_room(game, action[1]) is None else 0
     if kind == "order":
         return game.order_cost(action[1])
+    if kind == "sameshi":  # サ飯を開発: (sameshi, 主役, 味)。調理のレベルが足りるまで待つ
+        if game.sameshi or "restaurant" not in game.kinds:
+            return None
+        return game.sameshi_cost()
     return 0
 
 
@@ -223,6 +228,8 @@ def do(game, action):
         return True
     if kind == "order":
         return game.order(action[1])
+    if kind == "sameshi":
+        return game.develop_sameshi(0, action[1], action[2])
     if kind == "train":
         ok = game.train(action[1])
         staff = game.staff[action[1]]
@@ -251,6 +258,9 @@ EXTRA = {
              ("decor", "lantern"), ("decor", "jar"), ("decor", "plant"), ("decor", "bench")],
     "moves": [("style", "loyly", "ladle", "heavy"), ("style", "loyly", "move", "fan")],
 }
+if os.environ.get("SAMESHI") and ("hire", "cook") in plan:  # 環境変数 SAMESHI（主役,味）: 調理を育ててサ飯を開発する
+    _i = plan.index(("hire", "cook")) + 1
+    plan[_i:_i] = [("train", "cook"), ("sameshi", *os.environ["SAMESHI"].split(","))]
 for _name in filter(None, os.environ.get("LOOKS", "").split(",")):
     plan[8:8] = EXTRA[_name]
 if len(sys.argv) > 4:  # 温度を「ガチ勢向け」に寄せる
@@ -303,5 +313,7 @@ for r in game.judgments:
     s = r["scores"]
     print(f"ムシュラン {r['year']}年目: 熱{s['heat']} 冷{s['cold']} 休{s['rest']} 場{s['place']} 個性{s['character']}"
           f" = {r['total']}点 ハット{r['hats']} 部門賞{r['awards']} 調査{r['visits']}回")
+for d in game.sameshi:
+    print("サ飯:", d["main"], d["taste"], d["extra"], "売れた数", d["sold"], "先月", d["last"], "客層ごと", d["orders"])
 if game.ending:
     print("エンディング:", game.ending)

@@ -2471,3 +2471,118 @@ def test_other_staff_have_names_too():
     back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert back.staff["clean"]["nick"] == 3
     assert _t.staff_name("clean", None) == "" and _t.staff_name("aufguss", 1) == ""
+
+
+def _shop_with_cook(level=2):
+    """食事処があり、調理スタッフ（その Lv）がいる店。"""
+    g = rich()
+    x, side = g.find_space("restaurant")
+    assert g.build("restaurant", 0, x, side) is not None
+    g.candidates["cook"] = [{"level": level, "ask": 1500}]
+    assert g.hire("cook")
+    return g
+
+
+def test_sameshi_opens_with_the_cook_level():
+    """サ飯は、調理スタッフが育つと開く: Lv2 で 1 品、Lv3 でひと工夫、Lv5 で 2 品目。"""
+    from sim import sameshi
+    g = rich()
+    assert g.sameshi_slots() == 0 and g.sameshi_block(0, "curry", "spicy") == "restaurant"
+    g = _shop_with_cook(1)
+    assert g.sameshi_slots() == 0 and not g.develop_sameshi(0, "curry", "spicy")
+    g.action_events.clear()
+    assert g.train("cook")
+    assert ("sameshi_open", 0, 0, 2) in g.action_events  # 画面に知らせる
+    assert g.sameshi_slots() == 1
+    assert g.sameshi_block(0, "curry", "spicy", "large") == "extra"  # ひと工夫は Lv3 から
+    funds = g.funds
+    assert g.develop_sameshi(0, "curry", "spicy")
+    assert g.funds == funds - g.sameshi_cost() and sameshi.stage(g.sameshi[0]) == 0
+    assert not g.develop_sameshi(1, "ramen", "salty")  # 2 品目は Lv5 から
+    assert g.train("cook") and g.sameshi_block(0, "curry", "spicy", "large") is None
+    assert g.sameshi_block(0, "curry", "spicy") == "same"  # 同じものは作れない
+    while g.train("cook"):
+        pass
+    assert g.sameshi_slots() == 2 and g.develop_sameshi(1, "ramen", "salty", "cold")
+    g.sameshi[0]["sold"] = 5000
+    assert g.develop_sameshi(0, "don", "rich") and g.sameshi[0]["sold"] == 0  # 作り直すと 0 から
+
+
+def test_sameshi_sells_to_the_customers_it_suits():
+    """相性のよい客層ほどサ飯を頼む。頼んだ客は通常メニューより多く払い、売上は「サ飯」に分かれる。"""
+    from sim import sameshi
+    import random
+    from sim.customer import Customer
+    assert sameshi.fit(sameshi.new("ramen", "salty"), "sauner") > sameshi.fit(sameshi.new("teishoku", "light"), "sauner")
+    assert sameshi.fit(sameshi.new("curry", "spicy"), "family") < sameshi.fit(sameshi.new("curry", "rich"), "family")
+    counts = {}
+    for main, taste in (("ramen", "salty"), ("teishoku", "light")):
+        g = _shop_with_cook(2)
+        assert g.develop_sameshi(0, main, taste)
+        for i in range(300):
+            g.serve_sameshi(Customer(random.Random(i), "sauner", g.world.kinds()))
+        d = g.sameshi[0]
+        counts[main] = d["sold"]
+        assert d["seen"]["sauner"] == 300 * const.GROUP and d["orders"]["sauner"] == d["sold"] == d["month"]
+        assert sameshi.order_rate(d, "sauner") == d["sold"] / d["seen"]["sauner"] and sameshi.order_rate(d, "family") is None
+    assert counts["ramen"] > counts["teishoku"] * 1.2
+    g = _shop_with_cook(2)
+    fac = next(f for f in g.world.facilities if f.kind == "restaurant")
+    assert g.serve_sameshi(Customer(random.Random(1), "sauner", g.world.kinds())) is None  # サ飯がなければ通常メニュー
+    assert g.develop_sameshi(0, "ramen", "salty")
+    d = g.sameshi[0]
+    assert g.sameshi_price(d, fac) > g.extra_price(fac) and g.sameshi_gain(d, "sauner") > 1.0
+    assert g.sameshi_draw("sauner") > 1.0  # 相性のよい客層は、食事処に寄りやすくなる
+    for _ in range(const.TICKS_PER_MONTH * 2):
+        g.step()
+    assert g.history[-1]["sales"]["sameshi"] > 0 and d["last"] > 0  # 損益で「食事」と分かれる
+
+
+def test_sameshi_grows_with_sales_and_weakens_without_a_cook():
+    """売れるほど 新作 → 名物 → 看板 → 伝説 と上がり、値段も上がる。調理スタッフがいないと味が落ちる。"""
+    from sim import sameshi
+    import random
+    from sim.customer import Customer
+    g = _shop_with_cook(2)
+    assert g.develop_sameshi(0, "ramen", "salty")
+    d = g.sameshi[0]
+    prices = []
+    for i, sold in enumerate(const.SAMESHI["stages"]):
+        d["sold"] = sold
+        assert sameshi.stage(d) == i
+        prices.append(g.sameshi_price(d))
+    assert prices == sorted(prices) and len(set(prices)) == len(prices) and sameshi.to_next(d) is None
+    d["sold"] = const.SAMESHI["stages"][1] - const.GROUP
+    g.events.clear()
+    g._in_step = True
+    rng = 0
+    while sameshi.stage(d) == 0:  # あと 1 組で名物
+        rng += 1
+        g.serve_sameshi(Customer(random.Random(rng), "sauner", g.world.kinds()))
+    g._in_step = False
+    assert ("sameshi_stage", 0, 0, 1) in g.events
+    strong = g.sameshi_gain(d, "sauner")
+    assert g.sameshi_power() == 1.0
+    g.fire("cook")
+    assert g.sameshi_power() == const.SAMESHI["weak"] and g.sameshi_gain(d, "sauner") < strong
+    assert g.sameshi_slots() == 0 and len(g.sameshi) == 1  # レシピは残る。作り直しはできない
+
+
+def test_sameshi_is_saved_and_old_saves_still_load():
+    """サ飯はセーブに入る。サ飯ができる前のセーブ（売上にサ飯の行がない）も読める。こわれた品は捨てる。"""
+    g = _shop_with_cook(3)
+    assert g.develop_sameshi(0, "curry", "rich", "local")
+    g.rename_sameshi(0, "ととのいカレー")
+    g.sameshi[0]["sold"] = 9000
+    data = json.loads(json.dumps(g.to_dict()))
+    back = Game.from_dict(data)
+    assert back.sameshi == g.sameshi and _t.sameshi_name(back.sameshi[0]) == "ととのいカレー"
+    old = json.loads(json.dumps(g.to_dict()))
+    del old["sameshi"]
+    del old["sales"]["sameshi"]
+    back = Game.from_dict(old)
+    assert back is not None and back.sameshi == [] and back.sales["sameshi"] == 0
+    bad = json.loads(json.dumps(g.to_dict()))
+    bad["sameshi"] = [dict(bad["sameshi"][0], main="sushi"), {"main": "curry"}, 3]
+    assert Game.from_dict(bad).sameshi == []
+    assert _t.sameshi_name({"main": "ramen", "taste": "salty", "extra": "cold", "name": ""}) == "冷やし塩ラーメン"

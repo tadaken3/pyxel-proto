@@ -8,6 +8,7 @@ import device
 import text_ja as t
 from sim import economy as eco
 from sim import goals
+from sim import sameshi
 from view import iso as isov
 from view import naming
 from view import uikit
@@ -24,6 +25,7 @@ BRAND_ROW = 14
 GOODS_ROW = 24
 GOODS_VIEW_ROW = 16  # グッズの画面の 1 行（2 行の字とボタン）
 ROW_H = 16
+SAMESHI_ROW = 44  # サ飯の画面の 1 品（4 行の字とボタン）
 PL_ROW = 8   # 損益の 1 行（売上 3 行・費用 8 行・利益を 1 画面に収める）
 STAFF_ROW_H = 27
 TOP = c.HUD_H + 2
@@ -45,10 +47,16 @@ class Manage:
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
         self.goods = False            # グッズの仕入れ・売れ行きの画面を開いている（ブランドのタブ）
         self.lot = "normal"           # 仕入れる量（const.GOODS_LOTS）
+        self.meal = None              # サ飯の画面: None（閉じている）/ "list" / 開発中の {"slot", "main", "taste", "extra"}
         self.bill = False             # 損益のタブ: 先月の損益のかわりに、今月末の支払いの見こみを出している
 
     def open(self):
-        self.is_open, self.armed, self.pick, self.goods = True, None, None, False
+        self.is_open, self.armed, self.pick, self.goods, self.meal = True, None, None, False, None
+
+    def open_sameshi(self):
+        """サ飯の画面を開く（食事処のパネル・『サ飯の開発』のカードから）。"""
+        self.open()
+        self.meal = "list"
 
     def close(self):
         self.is_open = False
@@ -103,9 +111,11 @@ class Manage:
                 feature = TAB_FEATURES.get(t.TABS[i])
                 if feature and not goals.is_open(self.game, feature):  # まだ開いていないタブ
                     return self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs(feature)]))
-                self.tab, self.armed, self.pick, self.goods = i, None, None, False
+                self.tab, self.armed, self.pick, self.goods, self.meal = i, None, None, False, None
                 self.fresh.discard(feature)
                 return
+        if self.meal:
+            return self._tap_sameshi(px, py)
         (self._tap_settings, self._tap_policy, self._tap_pl, self._tap_staff, self._tap_bank,
          self._tap_brand, self._tap_other)[self.tab](px, py)
 
@@ -280,6 +290,182 @@ class Manage:
         if g.goods_missed_last:
             self._text(ox + 100, y + 1, t.GOODS_MISSED.format(n=g.goods_missed_last), c.PINK)
 
+    # --- サ飯（通常メニューとは別の、この店だけの名物。sim/sameshi.py）-----
+    def _sameshi_buttons(self):
+        x = self.lay.ox
+        out = {"back": (x + 206, TOP + 1, 48, 15),
+               "new": [(x + 130, TOP + 34 + i * SAMESHI_ROW, 124, 18) for i in range(2)],
+               "redo": [(x + 200, TOP + 23 + i * SAMESHI_ROW, 54, 16) for i in range(2)],
+               "name": [(x + 200, TOP + 41 + i * SAMESHI_ROW, 54, 14) for i in range(2)],
+               "develop": (x + 124, TOP + 92, 130, 18)}
+        for row, (part, _) in enumerate(t.SAMESHI_ROWS):
+            out[part] = [(x + 46 + i * 52, TOP + 18 + row * 17, 50, 15) for i in range(4)]
+        return out
+
+    @staticmethod
+    def _sameshi_choices(part):
+        return {"main": c.SAMESHI_MAINS, "taste": c.SAMESHI_TASTES, "extra": c.SAMESHI_EXTRAS}[part]
+
+    def _tap_sameshi(self, px, py):
+        g, b = self.game, self._sameshi_buttons()
+        if hit(b["back"], px, py):
+            self.armed = None
+            if self.meal == "list":
+                return self.close()  # 店の画面から開いたので、店にもどる
+            self.meal = "list"
+            return
+        if self.meal == "list":
+            for slot in range(2):
+                if slot < len(g.sameshi):
+                    if hit(b["redo"][slot], px, py) and slot < g.sameshi_slots():
+                        d = g.sameshi[slot]
+                        self.meal = {"slot": slot, "main": d["main"], "taste": d["taste"], "extra": d["extra"]}
+                    elif hit(b["name"][slot], px, py) and device.can_type():
+                        d = g.sameshi[slot]
+                        answer = device.ask_name(t.SAMESHI_PROMPT.format(n=c.SAMESHI_NAME_MAX), d["name"])
+                        if answer is not None:
+                            kept, dropped = naming.fit_font(g.clean_name(answer))
+                            g.rename_sameshi(slot, kept)
+                            if dropped:
+                                self.flash(t.NAMING_DROPPED)
+                elif slot == len(g.sameshi) and slot < g.sameshi_slots() and hit(b["new"][slot], px, py):
+                    self.meal = {"slot": slot, "main": c.SAMESHI_MAINS[0], "taste": c.SAMESHI_TASTES[0], "extra": "none"}
+            return
+        m = self.meal
+        for part, _ in t.SAMESHI_ROWS:
+            for key, rect in zip(self._sameshi_choices(part), b[part]):
+                if hit(rect, px, py):
+                    if part == "extra" and key != "none" and not g.sameshi_extras_open():
+                        return self.flash(t.SAMESHI_EXTRA_LOCKED.format(level=c.SAMESHI["extra_level"]))
+                    m[part], self.armed = key, None
+                    return
+        if hit(b["develop"], px, py):
+            block = g.sameshi_block(m["slot"], m["main"], m["taste"], m["extra"])
+            if block:
+                self.armed = None
+                return self.flash(t.MSG_NO_FUNDS if block == "funds" else t.SAMESHI_SAME)
+            if self.armed != "sameshi":  # 1 回目: えらぶだけ
+                self.armed = "sameshi"
+                return
+            self.armed = None
+            if g.develop_sameshi(m["slot"], m["main"], m["taste"], m["extra"]):
+                self.flash(t.MSG_SAMESHI_DONE.format(name=t.sameshi_name(g.sameshi[m["slot"]])))
+                self.meal = "list"
+            return
+        self.armed = None
+
+    def _dish_icon(self, x, y, dish):
+        """サ飯の小さな絵（16×12）: 主役で器が、味で具の色が変わる。"""
+        food = {"spicy": c.RED, "salty": c.WHITE, "light": c.LIME, "rich": c.ORANGE}[dish["taste"]]
+        main = dish["main"]
+        if main == "curry":  # 皿にごはんとルー
+            pyxel.rect(x, y + 8, 16, 3, c.GRAY)
+            pyxel.rect(x + 1, y + 4, 7, 4, c.WHITE)
+            pyxel.rect(x + 8, y + 4, 7, 4, c.BROWN)
+            pyxel.rect(x + 10, y + 5, 2, 1, food)
+        elif main == "teishoku":  # お盆に、ごはん・汁・おかず
+            pyxel.rect(x, y + 2, 16, 10, c.BROWN)
+            pyxel.rect(x + 1, y + 7, 5, 4, c.WHITE)
+            pyxel.rect(x + 7, y + 7, 4, 4, c.RED)
+            pyxel.rect(x + 2, y + 3, 12, 3, food)
+        else:  # ラーメン・丼: どんぶり
+            pyxel.rect(x + 1, y + 4, 14, 5, c.RED if main == "ramen" else c.NAVY)
+            pyxel.rect(x + 3, y + 9, 10, 2, c.RED if main == "ramen" else c.NAVY)
+            pyxel.rect(x + 2, y + 3, 12, 2, c.YELLOW if main == "ramen" else c.WHITE)
+            pyxel.rect(x + 5, y + 2, 6, 2, food)
+        if dish["extra"] == "cold":  # 冷やし: 氷
+            pyxel.rect(x + 13, y, 3, 3, c.LBLUE)
+        elif dish["extra"] == "large":  # 大盛り: 湯気
+            pyxel.rect(x + 7, y, 2, 2, c.WHITE)
+        elif dish["extra"] == "local":  # ご当地: 葉
+            pyxel.rect(x + 13, y, 3, 2, c.TEAL)
+
+    def _sameshi_marks(self, dish):
+        """客層ごとの頼まれやすさの印（◎○△×。まだ数が少なければ ？）。"""
+        out = []
+        for ctype in sameshi.TYPES:
+            rate = sameshi.order_rate(dish, ctype)
+            mark = t.SAMESHI_MARK_UNKNOWN if rate is None else next(m for low, m in t.SAMESHI_MARKS if rate >= low)
+            out.append(t.SAMESHI_TYPES[ctype] + mark)
+        return " ".join(out)
+
+    def _draw_sameshi(self):
+        g, ox = self.game, self.lay.ox
+        b = self._sameshi_buttons()
+        self._text(ox + 6, TOP + 3, t.SAMESHI_TITLE, c.YELLOW)
+        self._button(b["back"], t.BTN_BACK)
+        if self.meal != "list":
+            return self._draw_sameshi_editor(b)
+        k, level = c.SAMESHI, g.cook_level()
+        self._text(ox + 30, TOP + 3, t.SAMESHI_SUB, c.LBLUE)
+        if "restaurant" not in g.kinds:
+            self._text(ox + 6, TOP + 13, t.SAMESHI_NO_RESTAURANT, c.PINK)
+        elif level == 0:
+            self._text(ox + 6, TOP + 13, t.SAMESHI_WEAK if g.sameshi else t.SAMESHI_NO_COOK.format(level=k["level"]), c.PINK)
+        elif level < k["level"]:
+            self._text(ox + 6, TOP + 13, t.SAMESHI_WEAK if g.sameshi
+                       else t.SAMESHI_NEED_LEVEL.format(level=k["level"], now=level), c.PINK)
+        for slot in range(2):
+            y = TOP + 23 + slot * SAMESHI_ROW
+            pyxel.line(ox + 4, y - 2, ox + c.CORE_W - 5, y - 2, c.NAVY)
+            if slot < len(g.sameshi):
+                d = g.sameshi[slot]
+                stage = sameshi.stage(d)
+                self._dish_icon(ox + 6, y + 2, d)
+                name = t.sameshi_name(d)
+                self._text(ox + 26, y, name, c.YELLOW)
+                self._text(ox + 30 + self.font.text_width(name), y, t.SAMESHI_STAGES[stage], c.LIME)
+                self._right(ox + 196, y, t.SAMESHI_PRICE.format(price=t.yen(g.sameshi_price(d))), c.WHITE)
+                left = sameshi.to_next(d)
+                if left is None:
+                    self._text(ox + 26, y + 10, t.SAMESHI_TOP, c.YELLOW)
+                else:
+                    self._text(ox + 26, y + 10, t.SAMESHI_NEXT.format(stage=t.SAMESHI_STAGES[stage + 1], n=f"{left:,}"), c.LBLUE)
+                if d["last"]:
+                    sales = t.yen(d["last"] * g.sameshi_price(d))
+                    self._text(ox + 26, y + 20, t.SAMESHI_LAST.format(n=f"{d['last']:,}", sales=sales), c.LIME)
+                else:
+                    self._text(ox + 26, y + 20, t.SAMESHI_LAST_NONE, c.GRAY)
+                self._text(ox + 6, y + 30, self._sameshi_marks(d), c.WHITE)
+                self._button(b["redo"][slot], t.SAMESHI_REDO, slot < g.sameshi_slots())
+                if device.can_type():
+                    self._button(b["name"][slot], t.SAMESHI_RENAME)
+            elif slot < g.sameshi_slots():
+                self._text(ox + 6, y + 15, t.SAMESHI_SLOT.format(n=slot + 1), c.WHITE)
+                cost = g.sameshi_cost()
+                self._button(b["new"][slot], t.SAMESHI_NEW.format(cost=t.yen(cost)), cost <= g.funds)
+            elif slot == 1:
+                self._text(ox + 6, y + 15, t.SAMESHI_SLOT_LOCKED.format(level=k["second_level"]), c.GRAY)
+            elif "restaurant" in g.kinds:
+                self._text(ox + 6, y + 15, t.SAMESHI_SLOT.format(n=1), c.GRAY)
+
+    def _draw_sameshi_editor(self, b):
+        g, ox, m = self.game, self.lay.ox, self.meal
+        names = {"main": t.SAMESHI_MAINS, "taste": t.SAMESHI_TASTES, "extra": t.SAMESHI_EXTRAS}
+        for row, (part, label) in enumerate(t.SAMESHI_ROWS):
+            self._text(ox + 6, TOP + 21 + row * 17, label, c.WHITE)
+            for key, rect in zip(self._sameshi_choices(part), b[part]):
+                locked = part == "extra" and key != "none" and not g.sameshi_extras_open()
+                uikit.button(rect, names[part][key], self.font.font,
+                             "disabled" if locked else ("tab_on" if m[part] == key else "tab"))
+        for i, ctype in enumerate(sameshi.TYPES):  # 好みのヒント（味だけ。主役は、頼まれ方から探る）
+            self._text(ox + 6 + (i % 2) * 124, TOP + 70 + (i // 2) * 10, t.SAMESHI_HINTS[ctype], c.LBLUE)
+        dish = sameshi.new(m["main"], m["taste"], m["extra"])
+        self._dish_icon(ox + 6, TOP + 94, dish)
+        self._text(ox + 26, TOP + 92, t.sameshi_name(dish), c.YELLOW)
+        if not g.sameshi_extras_open():
+            note, col = t.SAMESHI_EXTRA_NOTE.format(level=c.SAMESHI["extra_level"]), c.GRAY
+        else:
+            note, col = "", c.GRAY
+        if m["slot"] < len(g.sameshi):
+            note, col = t.SAMESHI_REDO_NOTE, c.PINK
+        self._text(ox + 26, TOP + 102, note, col)
+        cost = g.sameshi_cost()
+        armed = self.armed == "sameshi"
+        block = g.sameshi_block(m["slot"], m["main"], m["taste"], m["extra"])
+        label = t.BTN_AGAIN if armed else (t.SAMESHI_SAME if block == "same" else t.SAMESHI_DEVELOP.format(cost=t.yen(cost)))
+        self._button(b["develop"], label, block is None, armed)
+
     def _brand_value(self, part):
         b = self.game.brand
         return {"mark": t.LOGO_MARKS, "frame": t.LOGO_FRAMES, "name_a": t.NAME_A, "name_b": t.NAME_B}.get(
@@ -421,15 +607,18 @@ class Manage:
         uikit.icon("coin", (ox + 76) * c.UI_SCALE, 6)
         self._text(ox + 84, 2, t.HUD_FUNDS.format(funds=t.yen(g.funds)), c.YELLOW)
         self._right(ox + c.CORE_W - 3, 2, t.date(g), c.LBLUE)
-        (self._draw_settings, self._draw_policy, self._draw_pl, self._draw_staff, self._draw_bank,
-         self._draw_brand, self._draw_other)[self.tab]()
+        if self.meal:
+            self._draw_sameshi()
+        else:
+            (self._draw_settings, self._draw_policy, self._draw_pl, self._draw_staff, self._draw_bank,
+             self._draw_brand, self._draw_other)[self.tab]()
         pyxel.rect(0, c.BAR_Y, self.lay.w, c.BAR_H, c.BLACK)
         for i, name in enumerate(t.TABS):
             x, y, w, h = self._tab_rect(i)
             feature = TAB_FEATURES.get(name)
             locked = bool(feature) and not goals.is_open(g, feature)
             uikit.button((x, y + 1, w, h - 1), name, self.font.font,
-                         "disabled" if locked else ("tab_on" if i == self.tab else "tab"))
+                         "disabled" if locked else ("tab_on" if i == self.tab and not self.meal else "tab"))
             if feature in self.fresh:  # 開いたばかりのタブ: 黄色い点
                 pyxel.circ(x + w - 3, y + 4, 2, c.YELLOW)
         x, y, w, h = self._close_rect()
@@ -543,20 +732,24 @@ class Manage:
         else:
             last = g.history[-1]
             y = TOP + 10
+            rows = []  # (名前, 額, 色)。ない月は行を出さない（画面に収める）
             for key, label in t.PL_SALES:
-                self._text(ox + 10, y, label, c.WHITE)
-                self._right(ox + 126, y, t.yen(last['sales'][key]), c.WHITE)
-                y += PL_ROW
+                value = last['sales'].get(key, 0)  # サ飯ができる前の月には、サ飯の行がない
+                if value or key in ("bath", "meal"):
+                    rows.append((label, value, c.WHITE))
             for key, label in t.PL_COSTS:
-                if key in ("ads", "repay", "goods") and not last['costs'].get(key):  # ない月は行を出さない（画面に収める）
+                if key in ("ads", "repay", "goods") and not last['costs'].get(key):
                     continue
+                rows.append((label, -last['costs'].get(key, 0), c.PINK))
+            pitch = min(PL_ROW, (c.BAR_Y - 11 - y) // len(rows))  # 行が多い月は、少し詰める
+            for label, value, col in rows:
                 self._text(ox + 10, y, label, c.WHITE)
-                self._right(ox + 126, y, t.yen(-last['costs'].get(key, 0)), c.PINK)
-                y += PL_ROW
-            pyxel.line(ox + 6, y, ox + 126, y, c.GRAY)
+                self._right(ox + 126, y, t.yen(value), col)
+                y += pitch
+            pyxel.line(ox + 6, y + 1, ox + 126, y + 1, c.GRAY)
             profit = last["profit"]
-            self._text(ox + 10, y + 1, t.PL_PROFIT, c.YELLOW)
-            self._right(ox + 126, y + 1, t.yen(profit), c.YELLOW if profit >= 0 else c.RED)
+            self._text(ox + 10, y + 2, t.PL_PROFIT, c.YELLOW)
+            self._right(ox + 126, y + 2, t.yen(profit), c.YELLOW if profit >= 0 else c.RED)
 
     def _draw_pick(self):
         """応募者をえらぶ画面: 1 人ずつの札に、特徴・腕・希望の時給・効き目。"""

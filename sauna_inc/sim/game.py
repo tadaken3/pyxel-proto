@@ -14,10 +14,11 @@ from sim import judging
 from sim import location as loc
 from sim import review
 from sim import rivals
+from sim import sameshi
 from sim.customer import Customer
 from sim.world import World, room_side
 
-SALES_KEYS = ("bath", "meal", "shop")  # 入浴料 / 食事 / 売店
+SALES_KEYS = ("bath", "meal", "sameshi", "shop")  # 入浴料 / 食事（通常メニュー）/ サ飯 / 売店
 
 
 def _step_value(value, rng, direction):
@@ -100,6 +101,7 @@ class Game:
         self.goods_missed = 0    # 今月、売店に何もなくて売り逃した人数
         self.goods_total = dict.fromkeys(const.GOODS_ORDER, 0)  # これまでに売れた数（品ごと。身につけて来る客の多さ）
         self.goods_missed_last = 0
+        self.sameshi = []        # 開発したサ飯（sim/sameshi.py。2 品まで）
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
         self.rival_bonus = rivals.start_state(location)  # ライバルが設備を新しくして上がった点
         self.pressure = 1.0      # ライバルの 2 号店に取られて減った来店の倍率
@@ -384,6 +386,108 @@ class Game:
                 self.funds += back
                 self.month_goods -= back
                 self.events.append(("clearance", 0, 0, back))
+
+    # --- サ飯（sim/sameshi.py）-----------------------------------------
+    def cook_level(self):
+        s = self.staff["cook"]
+        return s["level"] if s else 0
+
+    def sameshi_slots(self):
+        """いま持てるサ飯の数（調理のレベルで決まる。食事処がなければ 0）。"""
+        if "restaurant" not in self.kinds:
+            return 0
+        k, level = const.SAMESHI, self.cook_level()
+        return 2 if level >= k["second_level"] else (1 if level >= k["level"] else 0)
+
+    def sameshi_extras_open(self):
+        return self.cook_level() >= const.SAMESHI["extra_level"]
+
+    def sameshi_cost(self):
+        return int(round(const.SAMESHI["cost"] * self.stage["price"] / 10_000) * 10_000)
+
+    def sameshi_block(self, slot, main, taste, extra="none"):
+        """その枠にその品を開発できない理由（"restaurant" / "level" / "extra" / "same" / "funds"）。できるなら None。"""
+        if "restaurant" not in self.kinds:
+            return "restaurant"
+        if (main not in const.SAMESHI_MAINS or taste not in const.SAMESHI_TASTES or extra not in const.SAMESHI_EXTRAS
+                or not 0 <= slot <= len(self.sameshi) or slot >= self.sameshi_slots()):
+            return "level"
+        if extra != "none" and not self.sameshi_extras_open():
+            return "extra"
+        if any((d["main"], d["taste"], d["extra"]) == (main, taste, extra) for d in self.sameshi):
+            return "same"
+        if self.funds < self.sameshi_cost():
+            return "funds"
+        return None
+
+    def develop_sameshi(self, slot, main, taste, extra="none"):
+        """サ飯を開発する（slot 番目。もうあれば作り直しで、売れた数は 0 から）。"""
+        if self.sameshi_block(slot, main, taste, extra):
+            return False
+        self.funds -= self.sameshi_cost()
+        self.month_repairs += self.sameshi_cost()  # 決算では修繕費（設備）に入れる
+        dish = sameshi.new(main, taste, extra)
+        if slot < len(self.sameshi):
+            self.sameshi[slot] = dish
+        else:
+            self.sameshi.append(dish)
+        return True
+
+    def rename_sameshi(self, slot, name):
+        """サ飯の名前を自分で決める。空なら組み合わせの名前にもどる。"""
+        text = self.clean_name(name)[:const.SAMESHI_NAME_MAX]
+        self.sameshi[slot]["name"] = text
+        return text
+
+    def sameshi_power(self):
+        """サ飯の出来（1.0）。調理スタッフがいない・レベルが足りないと、味が落ちる。"""
+        return 1.0 if self.cook_level() >= const.SAMESHI["level"] else const.SAMESHI["weak"]
+
+    def sameshi_draw(self, ctype):
+        """その客層が食事処に寄る確率の倍率（相性のよいサ飯があると上がる。段階が上がるほど効く）。"""
+        dish = sameshi.best(self.sameshi, ctype)
+        if dish is None:
+            return 1.0
+        k = const.SAMESHI
+        steps = len(k["stages"])
+        return 1.0 + k["draw"] * sameshi.fit(dish, ctype) * (sameshi.stage(dish) + 1) / steps * self.sameshi_power()
+
+    def sameshi_price(self, dish, fac=None):
+        """サ飯 1 人前の値段（通常メニュー + 段階ごとの上乗せ）。"""
+        base = self.extra_price(fac) if fac else fa.FACILITIES["restaurant"]["price"]
+        return base + const.SAMESHI["premium"][sameshi.stage(dish)]
+
+    def serve_sameshi(self, customer):
+        """食事処に来た客が、サ飯を頼むか決める。頼んだ品を返す（頼まなければ None。通常メニューを食べる）。"""
+        dish = sameshi.best(self.sameshi, customer.ctype)
+        if dish is None:
+            return None
+        a, b = const.SAMESHI["order"]
+        dish["seen"][customer.ctype] += const.GROUP
+        if self.rng.random() >= (a + b * sameshi.fit(dish, customer.ctype)) * self.sameshi_power():
+            return None
+        before = sameshi.stage(dish)
+        dish["sold"] += const.GROUP
+        dish["month"] += const.GROUP
+        dish["orders"][customer.ctype] += const.GROUP
+        if sameshi.stage(dish) > before:
+            self.events.append(("sameshi_stage", self.sameshi.index(dish), 0, sameshi.stage(dish)))
+        return dish
+
+    def sameshi_gain(self, dish, ctype):
+        """サ飯を食べた客の、満足の上乗せの倍率（通常メニューの満足にかける）。"""
+        return 1.0 + const.SAMESHI["gain"][sameshi.stage(dish)] * sameshi.fit(dish, ctype) * self.sameshi_power()
+
+    def sameshi_judge(self, dish, ctype):
+        """審査の「サ飯」の質にかける倍率。"""
+        steps = len(const.SAMESHI["stages"])
+        return 1.0 + (const.SAMESHI["judge"] * sameshi.fit(dish, ctype) * (sameshi.stage(dish) + 1) / steps
+                      * self.sameshi_power())
+
+    def _close_sameshi(self):
+        """月末: サ飯の売れた数をしめる。"""
+        for dish in self.sameshi:
+            dish["last"], dish["month"] = dish["month"], 0
 
     def goods_kinds(self):
         """在庫のあるグッズの種類の数（ドリンクを除く）。"""
@@ -713,6 +817,9 @@ class Game:
         self.funds -= cost
         s["level"] += 1
         s["ask"] += const.WAGE_LEVEL_STEP  # 腕が上がると希望の時給も上がる
+        if role == "cook" and s["level"] in (const.SAMESHI["level"], const.SAMESHI["extra_level"],
+                                             const.SAMESHI["second_level"]):
+            self.action_events.append(("sameshi_open", 0, 0, s["level"]))  # サ飯でできることが増えた（時間が止まっていても知らせる）
         return True
 
     def change_wage(self, role, direction):
@@ -1497,7 +1604,8 @@ class Game:
         else:
             ctype = self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
         customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.width),
-                            const.POLICY_SKILLS[self.policy], self.world.inner_kinds())
+                            const.POLICY_SKILLS[self.policy], self.world.inner_kinds(),
+                            self.sameshi_draw(ctype))
         customer.counter = self.year_stats["rooms"]
         self.customers.append(customer)
         self.stats["arrived"] += 1
@@ -1547,6 +1655,7 @@ class Game:
         self.month_repairs = 0
         costs["ads"] = self.month_ads  # 今月の広告費（払ったときに引いてある）
         self.month_ads = 0
+        self._close_sameshi()
         self._close_goods()
         costs["goods"] = self.month_goods  # 今月のグッズの仕入れ（払ったときに引いてある。処分で戻ったぶんは引く）
         self.month_goods = 0
@@ -1699,7 +1808,7 @@ class Game:
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
-                 "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total")
+                 "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -1921,6 +2030,9 @@ class Game:
         for role, s in game.staff.items():  # 知らない特徴は「特徴なし」として読む
             if isinstance(s, dict) and s.get("trait") not in const.STAFF_TRAITS.get(role, ()):
                 s.pop("trait", None)
+        if isinstance(game.sales, dict):  # サ飯ができる前のセーブには、サ飯の売上の行がない
+            game.sales.setdefault("sameshi", 0)
+        game.sameshi = [d for d in game.sameshi if sameshi.valid(d)][:2]  # 形がおかしい品は捨てる
         if set(game.staff) != set(const.STAFF_ROLES) or set(game.sales) != set(SALES_KEYS):
             return None
         if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):

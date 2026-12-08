@@ -312,6 +312,35 @@ ITEMS = {
 }
 ITEMS_ORDER = tuple(ITEMS)
 
+# --- サ飯（通常メニューとは別の、この店だけの名物。調理スタッフが育つと開発できる。sim/sameshi.py）---
+SAMESHI_MAINS = ("curry", "ramen", "teishoku", "don")     # 主役: カレー / ラーメン / 定食 / 丼
+SAMESHI_TASTES = ("spicy", "salty", "light", "rich")      # 味の方向: 辛い / しょっぱい / さっぱり / こってり
+SAMESHI_EXTRAS = ("none", "large", "cold", "local")       # ひと工夫: なし / 大盛り / 冷やし / 地元の食材
+SAMESHI = dict(
+    level=2, extra_level=3, second_level=5,   # 調理のレベル: 1 品目を開発 / ひと工夫 / 2 品目
+    cost=500_000,                             # 開発費（作り直しも同じ。売れた数は 0 からやり直し）
+    order=(0.1, 0.8),                         # 食事に来た客がサ飯を頼む確率 = a + b × 相性
+    draw=0.3,                                 # 相性のよい客層が食事処に寄る確率の上乗せ（× 相性 × 段階）
+    weak=0.5,                                 # 調理スタッフがいない・レベルが足りないとき（味が落ちる）の倍率
+    stages=(0, 8_000, 30_000, 80_000),        # 売れた数（人）: 新作 / 名物 / 看板 / 伝説
+    premium=(300, 500, 700, 1_000),           # 通常メニューに上乗せする値段（段階ごと）
+    gain=(0.3, 0.4, 0.5, 0.7),                # 満足の上乗せ（× 相性。段階ごと）
+    seen_min=1_000,                           # 頼まれやすさを画面に出すのに要る、すすめた数（人）
+    judge=0.25,                               # 審査の「サ飯」の質の上乗せ（伝説・相性 1 のとき）
+)
+# 客層ごとの好み（0〜1）。相性 = (主役 + 味) / 2 + ひと工夫
+SAMESHI_LIKES = {
+    "sauner": dict(curry=0.8, ramen=0.7, teishoku=0.5, don=0.6, spicy=0.7, salty=1.0, light=0.4, rich=0.5),
+    "bather": dict(curry=0.4, ramen=0.5, teishoku=1.0, don=0.7, spicy=0.3, salty=0.6, light=1.0, rich=0.4),
+    "family": dict(curry=1.0, ramen=0.6, teishoku=0.7, don=0.5, spicy=0.1, salty=0.5, light=0.7, rich=1.0),
+    "worker": dict(curry=0.6, ramen=1.0, teishoku=0.5, don=0.9, spicy=1.0, salty=0.7, light=0.3, rich=0.8),
+}
+SAMESHI_EXTRA_LIKES = {  # ひと工夫が効く客層（相性に足す）
+    "none": {}, "large": dict(worker=0.15, sauner=0.1), "cold": dict(sauner=0.15, bather=0.1),
+    "local": dict(bather=0.15, family=0.1),
+}
+SAMESHI_NAME_MAX = 10
+
 # 宣伝（宣伝メニュー）: 費用はステージの相場（STAGES の price）をかける。months: 効く月数（そのあいだは同じ宣伝を出せない）
 ADS = {
     "flyer": dict(cost=300_000, months=1, boost={"walk": 1.6}),                    # チラシ配り: 通りすがり
