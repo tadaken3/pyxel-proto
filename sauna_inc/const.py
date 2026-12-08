@@ -475,6 +475,7 @@ GOODS_APPEAL = dict(base=0.35, rating=0.25, buzz=0.2, fans=0.2, rating_from=2.5,
                     sauner=0.2, gachi=0.35)  # サウナーはよく買う（ガチ勢はさらに）
 GOODS_SEASONAL = ("hat", "tshirt")  # 年度が替わる（4 月）と型落ち: 残りは仕入れ値の GOODS_CLEARANCE 倍で処分する
 GOODS_CLEARANCE = 0.5
+GOODS_HISTORY = 12  # グッズの売れた数を残す月数（売れ行きのグラフ）
 GOODS_OWNERS = dict(full=4_000, max=0.4)  # 売れた数がたまると、店のグッズを身につけて来る客がふえる（見た目だけ）
 GOODS_SPOIL = {"drink": 0.1}        # 月末に、残りのこの割合が期限切れで捨てられる
 GOODS_BUZZ = 0.0001                 # 売れたグッズ 1 個（ドリンクを除く）で、月末に SNS の話題が増える量

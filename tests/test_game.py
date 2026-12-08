@@ -2586,3 +2586,19 @@ def test_sameshi_is_saved_and_old_saves_still_load():
     bad["sameshi"] = [dict(bad["sameshi"][0], main="sushi"), {"main": "curry"}, 3]
     assert Game.from_dict(bad).sameshi == []
     assert _t.sameshi_name({"main": "ramen", "taste": "salty", "extra": "cold", "name": ""}) == "冷やし塩ラーメン"
+
+
+def test_goods_history_keeps_monthly_sales_for_the_chart():
+    """グッズの売れた数は月ごとに残る（グラフ用。const.GOODS_HISTORY か月ぶん）。前のセーブ・おかしな値は空から。"""
+    g = rich()
+    for n in range(const.GOODS_HISTORY + 3):
+        g.goods_month["towel"] = n * const.GROUP
+        g._close_goods()
+    assert len(g.goods_history) == const.GOODS_HISTORY
+    assert g.goods_history[-1]["towel"] == (const.GOODS_HISTORY + 2) * const.GROUP and g.goods_history[0]["towel"] == 3 * const.GROUP
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).goods_history == g.goods_history
+    old = dict(data)
+    del old["goods_history"]
+    assert Game.from_dict(old).goods_history == []
+    assert Game.from_dict(dict(data, goods_history=[{"hat": 1}])).goods_history == []

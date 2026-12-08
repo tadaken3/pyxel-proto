@@ -101,6 +101,7 @@ class Game:
         self.goods_missed = 0    # 今月、売店に何もなくて売り逃した人数
         self.goods_total = dict.fromkeys(const.GOODS_ORDER, 0)  # これまでに売れた数（品ごと。身につけて来る客の多さ）
         self.goods_missed_last = 0
+        self.goods_history = []  # 月ごとの売れた数（品ごと。新しい月がうしろ。const.GOODS_HISTORY か月ぶん）
         self.sameshi = []        # 開発したサ飯（sim/sameshi.py。2 品まで）
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
         self.rival_bonus = rivals.start_state(location)  # ライバルが設備を新しくして上がった点
@@ -374,6 +375,7 @@ class Game:
             best = max(const.GOODS_ORDER, key=lambda k: self.goods_month[k] * self.goods_margin(k))
             self.events.append(("goods_report", self.goods_month[best], self.goods_month[best] * self.goods_margin(best), best))
         self.goods_last, self.goods_month = self.goods_month, dict.fromkeys(const.GOODS_ORDER, 0)
+        self.goods_history = (self.goods_history + [dict(self.goods_last)])[-const.GOODS_HISTORY:]
         self.goods_missed_last, self.goods_missed = self.goods_missed, 0
         for item, rate in const.GOODS_SPOIL.items():
             self.stock[item] -= int(self.stock[item] * rate)
@@ -1808,7 +1810,8 @@ class Game:
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
-                 "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi")
+                 "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
+                 "goods_history")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2015,6 +2018,14 @@ class Game:
             v = getattr(game, name)
             if not (set(v) == set(const.GOODS_ORDER) and all(type(n) is int and n >= 0 for n in v.values())):
                 setattr(game, name, dict.fromkeys(const.GOODS_ORDER, 0))
+        try:  # 月ごとの売れた数: 形がおかしければ空から
+            ok = (len(game.goods_history) <= const.GOODS_HISTORY
+                  and all(set(m) == set(const.GOODS_ORDER) and all(type(n) is int and n >= 0 for n in m.values())
+                          for m in game.goods_history))
+        except (TypeError, AttributeError):
+            ok = False
+        if not ok:
+            game.goods_history = []
         game.goods_missed, game.goods_missed_last = max(0, game.goods_missed), max(0, game.goods_missed_last)
         fresh = cls._new_year_stats()
         ys = game.year_stats

@@ -25,6 +25,7 @@ BRAND_ROW = 14
 GOODS_ROW = 24
 GOODS_VIEW_ROW = 16  # グッズの画面の 1 行（2 行の字とボタン）
 ROW_H = 16
+GOODS_CHART_ROW = 18  # グッズのグラフの 1 品
 SAMESHI_ROW = 44  # サ飯の画面の 1 品（4 行の字とボタン）
 PL_ROW = 8   # 損益の 1 行（売上 3 行・費用 8 行・利益を 1 画面に収める）
 STAFF_ROW_H = 27
@@ -46,6 +47,7 @@ class Manage:
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
         self.goods = False            # グッズの仕入れ・売れ行きの画面を開いている（ブランドのタブ）
+        self.chart = False            # グッズの画面: 仕入れのかわりに、月ごとの売れた数のグラフを出している
         self.lot = "normal"           # 仕入れる量（const.GOODS_LOTS）
         self.meal = None              # サ飯の画面: None（閉じている）/ "list" / 開発中の {"slot", "main", "taste", "extra"}
         self.bill = False             # 損益のタブ: 先月の損益のかわりに、今月末の支払いの見こみを出している
@@ -205,7 +207,7 @@ class Manage:
     def _goods_buttons(self):
         """グッズの画面: もどる、仕入れる量の 3 つ、品ごとの発注。"""
         x = self.lay.ox
-        return {"back": (x + 206, TOP + 1, 48, 15),
+        return {"back": (x + 206, TOP + 1, 48, 15), "chart": (x + 156, TOP + 1, 48, 15),
                 "lots": [(x + 62 + i * 40, TOP + 17, 38, 14) for i in range(len(c.GOODS_LOTS))],
                 "order": [(x + 190, TOP + 34 + row * GOODS_VIEW_ROW, 64, GOODS_VIEW_ROW - 2)
                           for row in range(len(c.GOODS_ORDER))]}
@@ -213,7 +215,12 @@ class Manage:
     def _tap_goods(self, px, py):
         g, b = self.game, self._goods_buttons()
         if hit(b["back"], px, py):
-            self.goods, self.armed = False, None
+            self.goods, self.armed, self.chart = False, None, False
+            return
+        if hit(b["chart"], px, py):  # 仕入れ ⇔ グラフ
+            self.chart, self.armed = not self.chart, None
+            return
+        if self.chart:
             return
         for (size, _, _), rect in zip(c.GOODS_LOTS, b["lots"]):
             if hit(rect, px, py):
@@ -262,6 +269,9 @@ class Manage:
         else:
             self._text(ox + 40, TOP + 3, t.GOODS_NO_SHOP, c.PINK)
         self._button(b["back"], t.BTN_BACK)
+        self._button(b["chart"], t.GOODS_CHART_OFF if self.chart else t.GOODS_CHART_ON)
+        if self.chart:
+            return self._draw_goods_chart()
         self._text(ox + 6, TOP + 20, t.GOODS_LOT_LABEL, c.WHITE)
         for (size, _, _), rect in zip(c.GOODS_LOTS, b["lots"]):
             uikit.button(rect, t.GOODS_LOTS[size], self.font.font, "tab_on" if size == self.lot else "tab")
@@ -465,6 +475,42 @@ class Manage:
         block = g.sameshi_block(m["slot"], m["main"], m["taste"], m["extra"])
         label = t.BTN_AGAIN if armed else (t.SAMESHI_SAME if block == "same" else t.SAMESHI_DEVELOP.format(cost=t.yen(cost)))
         self._button(b["develop"], label, block is None, armed)
+
+    def _draw_goods_chart(self):
+        """グッズの売れ行きのグラフ: 品ごとに、月ごとの売れた数の棒（左が古い月。右はしの明るい棒が今月の途中）。"""
+        g, ox = self.game, self.lay.ox
+        months = g.goods_history[-c.GOODS_HISTORY:]
+        self._text(ox + 6, TOP + 17, t.GOODS_CHART_NOTE.format(n=c.GOODS_HISTORY), c.LBLUE)
+        gx, bw = ox + 66, 9   # 棒の左はし、1 か月の幅
+        total_profit = 0
+        for row, item in enumerate(c.GOODS_ORDER):
+            y = TOP + 27 + row * GOODS_CHART_ROW
+            values = [m[item] for m in months]
+            now = g.goods_month[item]
+            top = max(values + [now, 1])
+            self._text(ox + 6, y, t.GOODS_NAMES[item], c.WHITE)
+            self._text(ox + 6, y + 8, t.GOODS_CHART_SUM.format(n=sum(values)), c.LBLUE if sum(values) else c.GRAY)
+            base, height = y + GOODS_CHART_ROW - 4, GOODS_CHART_ROW - 6
+            pyxel.line(gx, base, gx + (c.GOODS_HISTORY + 1) * bw - 1, base, c.NAVY)
+            first = c.GOODS_HISTORY - len(values)  # 月がまだ少ないときは、右に寄せる
+            for i, v in enumerate(values):
+                h = round(height * v / top)
+                if v and not h:
+                    h = 1
+                col = c.YELLOW if v == max(values) and v else c.ORANGE
+                pyxel.rect(gx + (first + i) * bw, base - h, bw - 2, h, col)
+            h = round(height * now / top)
+            pyxel.rect(gx + c.GOODS_HISTORY * bw, base - h, bw - 2, h, c.CYAN)  # 今月（途中）
+            profit = sum(values) * g.goods_margin(item)
+            total_profit += profit
+            last = values[-1] if values else 0
+            self._right(ox + c.CORE_W - 4, y, t.GOODS_CHART_LAST.format(n=last), c.LIME if last else c.GRAY)
+            self._right(ox + c.CORE_W - 4, y + 8, t.GOODS_CHART_BEST.format(n=max(values + [0])), c.YELLOW if values else c.GRAY)
+        y = TOP + 28 + 4 * GOODS_CHART_ROW
+        if months:
+            self._text(ox + 6, y, t.GOODS_CHART_PROFIT.format(profit=t.yen(total_profit)), c.LIME)
+        else:
+            self._text(ox + 6, y, t.GOODS_CHART_EMPTY, c.GRAY)
 
     def _brand_value(self, part):
         b = self.game.brand
