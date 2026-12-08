@@ -444,6 +444,7 @@ MSG_FEATURE_LOCKED = "目標『{goal}』を達成すると開く"
 MSG_GOAL_GUIDE = "{hint}（ごほうび {reward}）"
 BAR_GOAL = "目標: {name}"
 MSG_GOAL_NEXT = "次の目標: {name}"
+MSG_GUEST_AGAIN = "お客さんをえらんだ。もう一度タップで、部屋"
 MSG_GOAL = "目標達成！"
 MSG_GOAL_REWARD = "目標達成！+{reward}"
 

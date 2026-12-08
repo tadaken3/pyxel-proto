@@ -57,6 +57,9 @@ CROWD_CELL = 12       # 廊下でこの幅（平面図の px）に描く人数�
 PAY_MERGE_FRAMES = 45  # 倍速のとき、金額の札をまとめる間隔
 WORLD_KEY = 0  # お店の絵のすき間（背景を見せるところ）の色の番号。お店の絵では使わない
 
+GUEST_HIT_W, GUEST_HIT_H = 5, 20  # 客の体の当たり（画面の px。足もとから左右と上）
+
+
 class MainView:
     def __init__(self, game, screen_w, font, small_font):
         self.game = game
@@ -220,14 +223,34 @@ class MainView:
             self._tap_floor()
         elif hit(lay.msg_area, px, py) and not self.panel.is_open:  # 下の帯の目標: やり方を出して、そこへ
             self.goal_guide()
+        elif not self.panel.is_open and self._tap_guest(hx, hy):
+            pass  # 体をタップした客をえらぶ（部屋の中の人も）。同じ人をもう一度タップすると、その人のいる部屋
         elif not self.panel.is_open and not self._room_under(hx, hy) and self._pick_customer(hx, hy):
-            self.selected = None  # 部屋の中をタップしたときは部屋を優先し、廊下の客だけえらぶ
+            self.selected = None  # 廊下では、近くをタップしただけでもえらぶ
         elif self._on_extension(hx, hy):
             self._tap_extend()
         else:
             self.focus.close()
             self._tap_floor_cell(hx, hy)
         return None
+
+    def _tap_guest(self, hx, hy):
+        """客の体をタップしたら、その人をえらぶ。もうえらんでいる人をもう一度タップしたら、その人のいる部屋をえらぶ。"""
+        cu = self._customer_on(hx, hy)
+        if cu is None:
+            return False
+        if cu is not self.focus.customer:
+            self.focus.select(cu)
+            self.selected = None
+            if cu.lot is not None:  # 部屋の中の人: 部屋をえらびたいときのやり方を出す
+                self.flash(t.MSG_GUEST_AGAIN, 90)
+            return True
+        if cu.lot is None or self.game.room(cu.lot.id) is None:
+            return False
+        self.focus.close()
+        self.selected = cu.lot.id
+        self.panel.open_room(cu.lot.id)
+        return True
 
     def _on_extension(self, hx, hy):
         """建物の右どなりの、増築できる区画をタップしたか（1 階を見ていて、建てる枠を出していないとき）。"""
@@ -981,9 +1004,24 @@ class MainView:
             shown.append(cu)
         return shown
 
+    def arranging(self):
+        """建てる・動かす作業の最中か（建てる一覧を開いている、枠を出している、部屋を持ち上げている）。
+
+        この間は客を半透明に描いて床を見やすくし、客はタップでえらばない。
+        """
+        return self.panel.empty is not None or bool(self.panel.place) or self.moving is not None
+
     def _draw_guests(self):
         iso = self.iso
         here = self._visible_guests()
+        faint = self.arranging()
+        if faint:  # 床と部屋が見えるように、客は市松で半透明に
+            pyxel.dither(0.5)
+        self._draw_guest_list(iso, here)
+        if faint:
+            pyxel.dither(1.0)
+
+    def _draw_guest_list(self, iso, here):
         for cu in sorted(here, key=lambda cu: sum(isov.feet(cu))):
             pose, z, hat = isov.customer_pose(cu)
             sx, sy = iso.plan(*isov.feet(cu), z)
@@ -998,6 +1036,18 @@ class MainView:
             bought = getattr(cu, "bought", None)
             if bought and pose in ("stand", "walk"):
                 isov.shopping_bag(sx, sy, self.game, bought)
+
+    def _customer_on(self, hx, hy):
+        """指の下に体がある客（部屋の中の人もふくむ）。手前に描かれている人を優先。いなければ None。"""
+        best, best_key = None, None
+        for cu in self._visible_guests():
+            _, z, _ = isov.customer_pose(cu)
+            sx, sy = self.iso.plan(*isov.feet(cu), z)
+            if abs(hx - sx) <= GUEST_HIT_W and sy - GUEST_HIT_H <= hy <= sy + 2:
+                key = sum(isov.feet(cu))
+                if best is None or key > best_key:
+                    best, best_key = cu, key
+        return best
 
     def _pick_customer(self, hx, hy):
         """廊下を歩いている客のうち、タップに近い人をえらぶ。施設の中の客は区画のタップを優先。"""
