@@ -2606,6 +2606,7 @@ def test_goods_history_keeps_monthly_sales_for_the_chart():
 
 def test_guest_card_tells_who_they_are_and_what_they_think():
     """客のカード: 人物像は同じ人ならいつも同じ。思っていることは、いまの状態から決まり、文がある。"""
+    from types import SimpleNamespace
     from sim import persona
     g = G(5)
     seen = set()
@@ -2617,16 +2618,24 @@ def test_guest_card_tells_who_they_are_and_what_they_think():
             seen.add(key)
             jobs = text_ja.PERSONA_CHILD if persona.is_child(cu) else text_ja.PERSONA_JOBS[cu.ctype]
             assert 0 <= persona.job(cu) < len(jobs) and 0 <= persona.visits(cu) < len(text_ja.PERSONA_VISITS)
-            lo, hi = persona.CHILD_AGES if persona.is_child(cu) else persona.AGES[cu.ctype]
+            lo, hi = (persona.CHILD_AGES if persona.is_child(cu) else persona.JOB_AGES[cu.ctype])[persona.job(cu)]
             assert lo <= persona.age(cu) <= hi and len(persona.likes(cu)) in text_ja.PERSONA_LIKES
     assert {"next", "wait"} & seen and len(seen) >= 5
     assert set(persona.THOUGHTS) <= set(text_ja.THOUGHTS)
-    for key, n in list(persona.JOKES.items()) + [("kid", persona.KID_JOKES)]:   # 小ネタの数が合っている
+    kid = [(f"kid_{k}", n) for k, n in persona.KID_JOKES.items()]
+    for key, n in list(persona.JOKES.items()) + kid:                             # 小ネタの数が合っている
         assert all(f"{key}_{i}" in text_ja.THOUGHTS for i in range(n)) and f"{key}_{n}" not in text_ja.THOUGHTS
     assert any("_" in k and k.rsplit("_", 1)[1].isdigit() for k in seen)        # 小ネタも出る
     assert persona.thought(g.customers[0], g) == persona.thought(g.customers[0], g)
-    assert {k: len(v) for k, v in text_ja.PERSONA_JOBS.items()} == persona.JOBS
-    assert len(text_ja.PERSONA_CHILD) == persona.CHILD_JOBS and len(text_ja.PERSONA_VISITS) == persona.VISITS
+    assert {k: len(v) for k, v in text_ja.PERSONA_JOBS.items()} == {k: len(v) for k, v in persona.JOB_AGES.items()}
+    assert len(text_ja.PERSONA_CHILD) == len(persona.CHILD_AGES) and len(text_ja.PERSONA_VISITS) == persona.VISITS
+    ages = dict(zip(text_ja.PERSONA_JOBS["bather"], persona.JOB_AGES["bather"]))
+    assert ages["ご隠居"][0] >= 60 and persona.JOB_AGES["sauner"][text_ja.PERSONA_JOBS["sauner"].index("大学生")][1] <= 25
+    assert persona.CHILD_AGES[text_ja.PERSONA_CHILD.index("園児")][1] <= 6      # 職業と年がちぐはぐにならない
+    child = next(cu for look in range(1 << 16) for cu in [SimpleNamespace(ctype="family", look=look, step=0)]
+                 if persona.is_child(cu) and persona._joke(cu, "eating") != "eating")
+    assert persona._joke(child, "eating").startswith("kid_eating_")             # 子どもの一言も場面に合う
+    assert persona._joke(child, "totonotta") == "totonotta"                     # 子どもの文がない場面は、ふつうの一言
     cu = g.customers[0]
     cu.facility, cu.state, cu.path = next(f for f in g.world.facilities if f.group == "warm"), "use", []
     cu.facility.temp = const.PREF_SAUNA[cu.skill] - 10

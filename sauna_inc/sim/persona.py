@@ -8,10 +8,14 @@ import const as c
 from sim import review
 from sim.customer import LEAVE, USE, WAIT, _water_pref
 
-JOBS = {"sauner": 8, "bather": 8, "family": 5, "worker": 8}  # 客層ごとの職業の数（名前は text_ja.PERSONA_JOBS）
-CHILD_JOBS = 3
-AGES = {"sauner": (22, 58), "bather": (35, 78), "family": (28, 45), "worker": (23, 55)}
-CHILD_AGES = (5, 12)
+# 職業ごとの年の範囲（ならびは text_ja.PERSONA_JOBS / PERSONA_CHILD と同じ。「ご隠居・35さい」にならないように）
+JOB_AGES = {
+    "sauner": ((23, 58), (23, 50), (21, 45), (18, 24), (22, 60), (23, 50), (20, 35), (35, 65)),
+    "bather": ((65, 85), (40, 78), (40, 75), (40, 72), (30, 68), (25, 60), (60, 88), (30, 65)),
+    "family": ((28, 45), (28, 45), (25, 45), (28, 48), (28, 45)),
+    "worker": ((23, 55), (20, 60), (20, 55), (22, 58), (28, 55), (30, 60), (23, 50), (25, 50)),
+}
+CHILD_AGES = ((7, 12), (4, 6), (7, 12))
 VISITS = 4       # 通い方の数（text_ja.PERSONA_VISITS）
 THOUGHTS = ("no_entry", "wait", "wait_long", "warm_good", "water_good", "rest", "rest_totonou",
             "bath_good", "bath_hot", "bath_cool", "lounge_use", "eating", "eating_sameshi", "shopping",
@@ -20,18 +24,19 @@ THOUGHTS = ("no_entry", "wait", "wait_long", "warm_good", "water_good", "rest", 
 # 温度や混雑への文句（店を直すヒント）は差しかえない
 JOKES = {"warm_good": 6, "water_good": 4, "rest": 4, "rest_totonou": 4, "bath_good": 4, "lounge_use": 3,
          "eating": 4, "shopping": 3, "changing": 3, "washing": 2, "arrive": 4, "wait": 3, "next": 4, "totonotta": 2}
-KID_JOKES = 5    # 子どもの一言（kid_番号）
+# 子どもの一言も場面ごと（kid_キー_番号）。ここにない場面では、子どもはふつうの一言のまま
+KID_JOKES = {"warm_good": 2, "water_good": 2, "rest": 2, "bath_good": 3, "lounge_use": 2, "eating": 3,
+             "shopping": 2, "changing": 1, "washing": 2, "arrive": 2, "wait": 2, "next": 2}
 JOKE_EVERY = 3
 
 
 def _joke(cu, key):
     """小ネタに差しかえるか。同じ人の同じ場面では変わらない（毎フレームちらつかない）。"""
     h = cu.look * 31 + cu.step * 17
-    if h % JOKE_EVERY or key not in JOKES:
+    table, prefix = (KID_JOKES, "kid_") if is_child(cu) else (JOKES, "")
+    if h % JOKE_EVERY or key not in table:
         return key
-    if is_child(cu):
-        return f"kid_{h // JOKE_EVERY % KID_JOKES}"
-    return f"{key}_{h // JOKE_EVERY % JOKES[key]}"
+    return f"{prefix}{key}_{h // JOKE_EVERY % table[key]}"
 
 
 def is_child(cu):
@@ -39,13 +44,18 @@ def is_child(cu):
     return cu.ctype == "family" and (cu.look >> 12) % 2 == 0
 
 
+def _job_ages(cu):
+    return CHILD_AGES if is_child(cu) else JOB_AGES[cu.ctype]
+
+
 def job(cu):
     """職業の番号（text_ja.PERSONA_CHILD / PERSONA_JOBS[客層] の何番めか）。"""
-    return (cu.look >> 4) % (CHILD_JOBS if is_child(cu) else JOBS[cu.ctype])
+    return (cu.look >> 4) % len(_job_ages(cu))
 
 
 def age(cu):
-    lo, hi = CHILD_AGES if is_child(cu) else AGES[cu.ctype]
+    """年は、その職業の範囲の中で決める。"""
+    lo, hi = _job_ages(cu)[job(cu)]
     return lo + (cu.look >> 7) % (hi - lo + 1)
 
 
