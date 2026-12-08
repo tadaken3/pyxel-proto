@@ -8,7 +8,7 @@ import const as c
 from sim import review
 from sim.customer import LEAVE, USE, WAIT, _water_pref
 
-JOBS = {"sauner": 6, "bather": 6, "family": 4, "worker": 6}  # 客層ごとの職業の数（名前は text_ja.PERSONA_JOBS）
+JOBS = {"sauner": 8, "bather": 8, "family": 5, "worker": 8}  # 客層ごとの職業の数（名前は text_ja.PERSONA_JOBS）
 CHILD_JOBS = 3
 AGES = {"sauner": (22, 58), "bather": (35, 78), "family": (28, 45), "worker": (23, 55)}
 CHILD_AGES = (5, 12)
@@ -16,6 +16,22 @@ VISITS = 4       # 通い方の数（text_ja.PERSONA_VISITS）
 THOUGHTS = ("no_entry", "wait", "wait_long", "warm_good", "water_good", "rest", "rest_totonou",
             "bath_good", "bath_hot", "bath_cool", "lounge_use", "eating", "eating_sameshi", "shopping",
             "changing", "washing", "arrive", "grumpy", "totonotta", "next")
+# 小ネタ: ふつうの一言を、ときどき（3 回に 1 回）こちらに差しかえる。数は text_ja.THOUGHTS の「キー_番号」と合わせる。
+# 温度や混雑への文句（店を直すヒント）は差しかえない
+JOKES = {"warm_good": 6, "water_good": 4, "rest": 4, "rest_totonou": 4, "bath_good": 4, "lounge_use": 3,
+         "eating": 4, "shopping": 3, "changing": 3, "washing": 2, "arrive": 4, "wait": 3, "next": 4, "totonotta": 2}
+KID_JOKES = 5    # 子どもの一言（kid_番号）
+JOKE_EVERY = 3
+
+
+def _joke(cu, key):
+    """小ネタに差しかえるか。同じ人の同じ場面では変わらない（毎フレームちらつかない）。"""
+    h = cu.look * 31 + cu.step * 17
+    if h % JOKE_EVERY or key not in JOKES:
+        return key
+    if is_child(cu):
+        return f"kid_{h // JOKE_EVERY % KID_JOKES}"
+    return f"{key}_{h // JOKE_EVERY % JOKES[key]}"
 
 
 def is_child(cu):
@@ -74,11 +90,11 @@ def thought(cu, game):
         fair = game.fair_price(cu.ctype)
         return review.comment(cu, cu.stars(game.price, fair), game, fair)
     if cu.state == WAIT:
-        return "wait_long" if cu.wait_ticks > c.PATIENCE_TICKS // 2 else "wait"
+        return "wait_long" if cu.wait_ticks > c.PATIENCE_TICKS // 2 else _joke(cu, "wait")
     if cu.state == USE and cu.facility is not None and not cu.path:
-        return _using(cu, game)
+        return _joke(cu, _using(cu, game))
     if cu.unhappy >= c.UNHAPPY_LIMIT * 0.5:
         return "crowded" if cu.wait_ticks > c.PATIENCE_TICKS // 2 or cu.gave_up else "grumpy"
     if cu.ctype == "sauner" and cu.satisfaction >= c.TOTONOU_AT:
-        return "totonotta"
-    return "next"
+        return _joke(cu, "totonotta")
+    return _joke(cu, "next")

@@ -2621,6 +2621,10 @@ def test_guest_card_tells_who_they_are_and_what_they_think():
             assert lo <= persona.age(cu) <= hi and len(persona.likes(cu)) in text_ja.PERSONA_LIKES
     assert {"next", "wait"} & seen and len(seen) >= 5
     assert set(persona.THOUGHTS) <= set(text_ja.THOUGHTS)
+    for key, n in list(persona.JOKES.items()) + [("kid", persona.KID_JOKES)]:   # 小ネタの数が合っている
+        assert all(f"{key}_{i}" in text_ja.THOUGHTS for i in range(n)) and f"{key}_{n}" not in text_ja.THOUGHTS
+    assert any("_" in k and k.rsplit("_", 1)[1].isdigit() for k in seen)        # 小ネタも出る
+    assert persona.thought(g.customers[0], g) == persona.thought(g.customers[0], g)
     assert {k: len(v) for k, v in text_ja.PERSONA_JOBS.items()} == persona.JOBS
     assert len(text_ja.PERSONA_CHILD) == persona.CHILD_JOBS and len(text_ja.PERSONA_VISITS) == persona.VISITS
     cu = g.customers[0]
@@ -2628,4 +2632,4 @@ def test_guest_card_tells_who_they_are_and_what_they_think():
     cu.facility.temp = const.PREF_SAUNA[cu.skill] - 10
     assert persona.thought(cu, g) == "sauna_cool"      # ぬるいサウナでは、そう思っている
     cu.facility.temp = const.PREF_SAUNA[cu.skill]
-    assert persona.thought(cu, g) == "warm_good"
+    assert persona.thought(cu, g).startswith("warm_good")
