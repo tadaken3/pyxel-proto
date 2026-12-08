@@ -57,6 +57,7 @@ CROWD_CELL = 12       # 廊下でこの幅（平面図の px）に描く人数�
 PAY_MERGE_FRAMES = 45  # 倍速のとき、金額の札をまとめる間隔
 WORLD_KEY = 0  # お店の絵のすき間（背景を見せるところ）の色の番号。お店の絵では使わない
 
+WALL_LIFTS = (6, 12, 18, 24)  # 奥の壁・上の段をタップしたとき、下にずらして部屋をさがす幅（画面の px）
 GUEST_HIT_W, GUEST_HIT_H = 5, 20  # 客の体の当たり（画面の px。足もとから左右と上）
 
 
@@ -86,6 +87,7 @@ class MainView:
         self.drag_ghost = None
         self.center = None            # 画面の真ん中に見せる、お店の絵の点（実際の px）。None なら建物の真ん中
         self.world_img = None         # 拡大する前のお店の絵（毎フレーム描いて、拡大して写す）
+        self.guests_hidden = False    # 右はしのボタンで客をうすくしている（タップは部屋だけに当たる）
         self.moving = None            # 長押しで持ち上げた部屋 {"id", "x", "side", "ok"}
         self.iso = isov.Iso(screen_w, gw=game.width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
@@ -200,6 +202,18 @@ class MainView:
             return self.change_zoom(-1)
         if self.zoom_buttons and hit(zb["reset"], px, py):
             return self.reset_zoom()
+        if self.zoom_buttons and hit(zb["guests"], px, py):  # 客をうすくする ⇔ もどす
+            self.guests_hidden = not self.guests_hidden
+            if self.guests_hidden:
+                self.focus.close()
+            return self.flash(t.MSG_GUESTS_HIDDEN if self.guests_hidden else t.MSG_GUESTS_SHOWN, 90)
+        room_button = self.focus.room_button() if self.focus.is_open else None
+        if room_button and hit(room_button, px, py):  # 客のカードの「（部屋）をひらく」
+            room_id = self.focus.customer.lot.id
+            self.focus.close()
+            self.selected = room_id
+            self.panel.open_room(room_id)
+            return None
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
         if hit(lay.btn_speed, px, py):
@@ -223,9 +237,10 @@ class MainView:
             self._tap_floor()
         elif hit(lay.msg_area, px, py) and not self.panel.is_open:  # 下の帯の目標: やり方を出して、そこへ
             self.goal_guide()
-        elif not self.panel.is_open and self._tap_guest(hx, hy):
-            pass  # 体をタップした客をえらぶ（部屋の中の人も）。同じ人をもう一度タップすると、その人のいる部屋
-        elif not self.panel.is_open and not self._room_under(hx, hy) and self._pick_customer(hx, hy):
+        elif not self.panel.is_open and not self.guests_hidden and self._tap_guest(hx, hy):
+            pass  # 体をタップした客をえらぶ（部屋の中の人も）。部屋へは、客のカードの「…をひらく」から
+        elif (not self.panel.is_open and not self.guests_hidden and not self._room_under(hx, hy)
+              and self._pick_customer(hx, hy)):
             self.selected = None  # 廊下では、近くをタップしただけでもえらぶ
         elif self._on_extension(hx, hy):
             self._tap_extend()
@@ -235,21 +250,12 @@ class MainView:
         return None
 
     def _tap_guest(self, hx, hy):
-        """客の体をタップしたら、その人をえらぶ。もうえらんでいる人をもう一度タップしたら、その人のいる部屋をえらぶ。"""
+        """客の体をタップしたら、その人をえらぶ（部屋の中の人も）。"""
         cu = self._customer_on(hx, hy)
         if cu is None:
             return False
-        if cu is not self.focus.customer:
-            self.focus.select(cu)
-            self.selected = None
-            if cu.lot is not None:  # 部屋の中の人: 部屋をえらびたいときのやり方を出す
-                self.flash(t.MSG_GUEST_AGAIN, 90)
-            return True
-        if cu.lot is None or self.game.room(cu.lot.id) is None:
-            return False
-        self.focus.close()
-        self.selected = cu.lot.id
-        self.panel.open_room(cu.lot.id)
+        self.focus.select(cu)
+        self.selected = None
         return True
 
     def _on_extension(self, hx, hy):
@@ -779,9 +785,10 @@ class MainView:
         return self.zoom_free is not None or self.zoom_index is not None or self.center is not None
 
     def _zoom_buttons(self):
-        """右はしの［＋］［－］［もどす］（部品の座標）。"""
+        """右はしの［＋］［－］［もどす］［客］（部品の座標）。"""
         x = self.lay.ox + c.CORE_W - 19
-        return {"in": (x, c.HUD_H + 4, 16, 16), "out": (x, c.HUD_H + 22, 16, 16), "reset": (x, c.HUD_H + 40, 16, 16)}
+        return {"in": (x, c.HUD_H + 4, 16, 16), "out": (x, c.HUD_H + 22, 16, 16), "reset": (x, c.HUD_H + 40, 16, 16),
+                "guests": (x, c.HUD_H + 58, 16, 16)}  # いちばん下は、客をうすくする切り替え
 
     def _present_world(self):
         """描いたお店の絵を、拡大して見せる範囲に写す。"""
@@ -812,6 +819,15 @@ class MainView:
         for cx, cy, dx, dy in ((x, y, 1, 1), (x + 13, y, -1, 1), (x, y + 13, 1, -1), (x + 13, y + 13, -1, -1)):
             pyxel.rect(min(cx, cx + dx * 4), cy if dy > 0 else cy - 1, 5, 2, col)
             pyxel.rect(cx if dx > 0 else cx - 1, min(cy, cy + dy * 4), 2, 5, col)
+        # 客の切り替え: 人の印。うすくしている間は、ボタンを明るくして印を市松に
+        uikit.button(b["guests"], "", self.font.font, "tab_on" if self.guests_hidden else "normal")
+        col = uikit.C[uikit.STYLES["tab_on" if self.guests_hidden else "normal"][3]]
+        x, y = b["guests"][0] * c.UI_SCALE + 16, b["guests"][1] * c.UI_SCALE + 7
+        if self.guests_hidden:
+            pyxel.dither(0.5)
+        pyxel.rect(x - 3, y, 6, 6, col)        # 頭
+        pyxel.rect(x - 5, y + 7, 10, 10, col)  # 体
+        pyxel.dither(1.0)
 
     def start_tutorial(self, index=0):
         self.tutorial = tutorialv.Tutorial(self, index)
@@ -886,7 +902,7 @@ class MainView:
         isov.LABELS = []
         isov.steam(self.iso, g, self.floor)
         if p["guests"]:
-            self._draw_guests()
+            self._draw_guests(solid=True)
         isov.scenery(self.iso, g, self.floor)
         isov.LABELS = None  # 行列の札などは写さない
         self._present_world()
@@ -913,7 +929,7 @@ class MainView:
         g = self.game
         self._draw_scene()
         isov.steam(self.iso, g, self.floor)
-        self._draw_guests()
+        self._draw_guests(solid=True)
         isov.scenery(self.iso, g, self.floor)
         keep = (self.zoom_free, self.center)
         self.zoom_free, self.center = 1.0, None  # シェアの絵は等倍・建物を真ん中に。背景も敷く
@@ -1011,10 +1027,11 @@ class MainView:
         """
         return self.panel.empty is not None or bool(self.panel.place) or self.moving is not None
 
-    def _draw_guests(self):
+    def _draw_guests(self, solid=False):
+        """solid: 撮影・シェアの絵（うすくしない）。"""
         iso = self.iso
         here = self._visible_guests()
-        faint = self.arranging()
+        faint = (self.arranging() or self.guests_hidden) and not solid
         if faint:  # 床と部屋が見えるように、客は市松で半透明に
             pyxel.dither(0.5)
         self._draw_guest_list(iso, here)
@@ -1084,6 +1101,12 @@ class MainView:
                 self.panel.move_place(cell[0], side, self.panel.place["w"] // 2)
                 return
         cell = self._cell_at(hx, hy)
+        if cell is None:  # 建物の奥の外: 奥の部屋の壁や、上の段をタップしたのかもしれない（絵は床より上にある）
+            for lift in WALL_LIFTS:
+                behind = self._cell_at(hx, hy + lift)
+                if behind and g.room_at(self.floor, *behind) is not None:
+                    cell = behind
+                    break
         room = g.room_at(self.floor, *cell) if cell else None
         side = self._zone_of(cell[1]) if cell else None
         decor = g.decor_at(self.floor, *cell) if cell else None

@@ -33,6 +33,14 @@ class Focus:
         y = c.BAR_Y - PANEL_H if top_half else c.HUD_H
         return self.lay.ox, y, c.CORE_W, PANEL_H
 
+    def room_button(self):
+        """「（その人のいる部屋）をひらく」ボタン。廊下にいる人なら None。"""
+        cu = self.customer
+        if cu is None or cu.lot is None or self.game.room(cu.lot.id) is None:
+            return None
+        x, y, w, _ = self.rect()
+        return x + w - 132, y + 2, 94, 12
+
     def _step_name(self, step):
         return t.STEP_NAMES.get(step) or t.FACILITIES[step][0]
 
@@ -60,6 +68,9 @@ class Focus:
             nxt = self._step_name(rest[0]) if rest else t.FOCUS_END
             self._text(x + 6, y + 14, t.FOCUS_NOW.format(now=self._step_name(cu.kind)), c.WHITE)
             self._text(x + 110, y + 14, t.FOCUS_NEXT.format(next=nxt), c.LBLUE)
+        rb = self.room_button()
+        if rb:  # 客の下にかくれた部屋を、ここから開ける
+            uikit.button(rb, t.FOCUS_ROOM.format(name=t.FACILITIES[cu.lot.kind][0]), self.font.font, "normal")
         label = t.FOCUS_TOTONOI if cu.ctype == "sauner" else t.FOCUS_SATISFACTION
         self._text(x + 6, y + 25, label, c.WHITE)
         self._bar(x + 62, y + 27, cu.satisfaction, "gold" if cu.satisfaction >= c.TOTONOU_AT else "lime")

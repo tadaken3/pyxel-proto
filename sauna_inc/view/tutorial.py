@@ -165,7 +165,7 @@ class Tutorial:
         zoom = None
         if getattr(view, "zoom_buttons", False) and not view.menu_open():
             zb = view._zoom_buttons()
-            zoom = (zb["in"][0], zb["in"][1], zb["in"][2], zb["reset"][1] + zb["reset"][3] - zb["in"][1])
+            zoom = (zb["in"][0], zb["in"][1], zb["in"][2], zb["guests"][1] + zb["guests"][3] - zb["in"][1])
         x, w = view.lay.ox + 8, c.CORE_W - 16
         top, bottom = c.HUD_H + 3, c.BAR_Y - CARD_H - 3
 
