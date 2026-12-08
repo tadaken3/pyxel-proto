@@ -257,6 +257,27 @@ FOCUS_END = "帰る"
 FOCUS_TOTONOI = "ととのい度"
 FOCUS_SATISFACTION = "満足度"
 FOCUS_UNHAPPY = "不満"
+FOCUS_THOUGHT = "「{text}」"
+# 人物像（見た目の種から決まる。数は sim/persona.py の JOBS と合わせる）
+PERSONA_JOBS = {
+    "sauner": ("会社員", "エンジニア", "美容師", "大学生", "料理人", "デザイナー"),
+    "bather": ("ご隠居", "農家", "商店主", "タクシー運転手", "大工", "看護師"),
+    "family": ("会社員", "公務員", "保育士", "パート"),
+    "worker": ("営業", "工場勤め", "配達員", "事務員", "店長", "現場監督"),
+}
+PERSONA_CHILD = ("小学生", "園児", "小学生")
+PERSONA_VISITS = ("はじめて", "月に1回", "週に1回", "ほぼ毎日")
+PERSONA = "{job}・{age}さい・{visits}"
+PERSONA_LIKES = {2: "好み: サウナ{0}℃ 水{1}℃", 1: "好み: お湯{0}℃"}
+THOUGHTS = dict(COMMENTS, **{  # いま思っていること（帰り道は、このあと書く口コミと同じ）
+    "no_entry": "入れなかった…", "wait": "まだかな…", "wait_long": "もう待てない…",
+    "warm_good": "いい熱さだ…", "water_good": "水風呂が気持ちいい", "rest": "風が気持ちいい…",
+    "rest_totonou": "ととのう～…", "bath_good": "いい湯だな～", "bath_hot": "お湯がちょっと熱い",
+    "bath_cool": "お湯がぬるいな", "lounge_use": "ごろごろ…", "eating": "いただきます！",
+    "eating_sameshi": "これが名物のサ飯か！", "shopping": "どれにしようかな", "changing": "着替え中…",
+    "washing": "まずは体を洗おう", "arrive": "今日は楽しむぞ", "grumpy": "なんだかなあ…",
+    "totonotta": "ととのった…つぎは{next}", "next": "つぎは{next}だ",
+})
 
 # --- M5: 2 階・立地・ランキング・イベント・目標 -------------------------
 BAR_RANK = "{business} {rank}位"

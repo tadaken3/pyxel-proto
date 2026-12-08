@@ -2602,3 +2602,30 @@ def test_goods_history_keeps_monthly_sales_for_the_chart():
     del old["goods_history"]
     assert Game.from_dict(old).goods_history == []
     assert Game.from_dict(dict(data, goods_history=[{"hat": 1}])).goods_history == []
+
+
+def test_guest_card_tells_who_they_are_and_what_they_think():
+    """客のカード: 人物像は同じ人ならいつも同じ。思っていることは、いまの状態から決まり、文がある。"""
+    from sim import persona
+    g = G(5)
+    seen = set()
+    for _ in range(MONTH):
+        g.step()
+        for cu in g.customers:
+            key = persona.thought(cu, g)
+            assert key in text_ja.THOUGHTS
+            seen.add(key)
+            jobs = text_ja.PERSONA_CHILD if persona.is_child(cu) else text_ja.PERSONA_JOBS[cu.ctype]
+            assert 0 <= persona.job(cu) < len(jobs) and 0 <= persona.visits(cu) < len(text_ja.PERSONA_VISITS)
+            lo, hi = persona.CHILD_AGES if persona.is_child(cu) else persona.AGES[cu.ctype]
+            assert lo <= persona.age(cu) <= hi and len(persona.likes(cu)) in text_ja.PERSONA_LIKES
+    assert {"next", "wait"} & seen and len(seen) >= 5
+    assert set(persona.THOUGHTS) <= set(text_ja.THOUGHTS)
+    assert {k: len(v) for k, v in text_ja.PERSONA_JOBS.items()} == persona.JOBS
+    assert len(text_ja.PERSONA_CHILD) == persona.CHILD_JOBS and len(text_ja.PERSONA_VISITS) == persona.VISITS
+    cu = g.customers[0]
+    cu.facility, cu.state, cu.path = next(f for f in g.world.facilities if f.group == "warm"), "use", []
+    cu.facility.temp = const.PREF_SAUNA[cu.skill] - 10
+    assert persona.thought(cu, g) == "sauna_cool"      # ぬるいサウナでは、そう思っている
+    cu.facility.temp = const.PREF_SAUNA[cu.skill]
+    assert persona.thought(cu, g) == "warm_good"
