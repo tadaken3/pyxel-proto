@@ -74,7 +74,7 @@ class App:
         self.game = game
         self.scene = MainView(game, self.w, self.font, self.small)
         progress = self.meta.get("tutorial")
-        if new and progress != "done":  # はじめての開店: 研修を受けるか聞く
+        if new and (progress != "done" or plat.is_dev()):  # はじめての開店: 研修を受けるか聞く（開発用のビルドでは毎回）
             self.scene.start_tutorial(0)
         elif type(progress) is int and progress > 0:  # 研修の途中でアプリを閉じた: その章から
             self.scene.start_tutorial(progress)

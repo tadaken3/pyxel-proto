@@ -2855,3 +2855,14 @@ def test_tutorial_frame_points_at_what_can_be_tapped():
     assert tut.allows_drag("ghost") and not tut.allows_drag("pan") and not tut.allows_drag("strip")
     tut.index = tv.KEYS.index("water")
     assert tut.allows_drag("strip")                                                          # 建てる一覧は、すべらせられる
+
+
+def test_dev_build_flag_is_off_in_the_repository(monkeypatch):
+    """リポジトリの build_info は App Store と同じ（開発用ではない）。手元では SAUNA_DEV=1 で開発用に。"""
+    import build_info
+    import device
+    assert build_info.DEV is False
+    monkeypatch.delenv("SAUNA_DEV", raising=False)
+    assert device.is_dev() is False
+    monkeypatch.setenv("SAUNA_DEV", "1")
+    assert device.is_dev() is True
