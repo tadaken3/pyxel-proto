@@ -550,6 +550,8 @@ class MainView:
                     self.celebrate(40 + 40 * result["hats"])
                 if result["hats"] or result["awards"] or result.get("selected"):  # 受賞: まず大きくお祝い
                     self._show_overlay("trophy", result)
+                if result["awards"]:  # 部門賞: どの賞で、何がほめられたか
+                    self._show_overlay("awards", result)
                 self._show_overlay("ceremony", result)
                 if result.get("panel"):  # 審査員の協議
                     self._show_overlay("panel", result)
@@ -1599,7 +1601,7 @@ class MainView:
     def _overlay_rect(self):
         if self.overlay == "incident":
             return self.lay.ox + 18, 24, 220, 100
-        if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy"):
+        if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy", "awards"):
             return self.lay.ox + 8, 12, 240, 120
         if self.overlay == "ending":
             return self.lay.ox + 12, 30, 232, 84
@@ -1607,14 +1609,14 @@ class MainView:
 
     def _overlay_button(self):
         x, y, w, h = self._overlay_rect()
-        if self.overlay in ("rivals", "panel", "ceremony", "report", "trophy"):
+        if self.overlay in ("rivals", "panel", "ceremony", "report", "trophy", "awards"):
             return x + w - 106, y + h - 22, 96, 18
         return x + (w - 100) // 2, y + h - 24, 100, 18
 
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report", "trophy")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report", "trophy", "awards")
         key = (self.overlay, id(self.overlay_data))  # 出てからのフレーム数（お祝いの動き用）
         self.overlay_age = self.overlay_age + 1 if key == self.overlay_key else 0
         self.overlay_key = key
@@ -1631,6 +1633,8 @@ class MainView:
                 return
         elif self.overlay == "ceremony":
             self._draw_ceremony(x, y, w, h, self.overlay_data)
+        elif self.overlay == "awards":
+            self._draw_awards(x, y, w, h, self.overlay_data)
         elif self.overlay == "rivals":
             self._draw_rivals(x, y, w, h, self.overlay_data)
         elif self.overlay == "report":
@@ -1785,6 +1789,20 @@ class MainView:
                 self._text(nx, ty + 20, names, c.LIME)
             bonus = t.TROPHY_BONUS.format(n=round((judging.fame(result) - 1) * 100))
             self._text(x + 8, y + h - 17, bonus, c.LBLUE)
+
+    def _draw_awards(self, x, y, w, h, result):
+        """部門賞の一覧: 10 の賞と、何がほめられる賞か。ことし取れた賞は金色（点は出さない）。"""
+        got = set(result["awards"])
+        title = t.AWARDS_TITLE.format(n=len(got))
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 4, title, c.YELLOW)
+        rows = (len(judging.AWARDS) + 1) // 2
+        for i, key in enumerate(judging.AWARDS):
+            ax, ay = x + 8 + (i // rows) * 116, y + 16 + (i % rows) * 16
+            on = key in got
+            uikit._hat((ax) * c.UI_SCALE, ay * c.UI_SCALE + 4, "gold" if on else "ui1")
+            self._text(ax + 10, ay - 1, t.AWARDS[key], c.YELLOW if on else c.GRAY)
+            self._text(ax + 10, ay + 7, t.AWARD_NOTES[key], c.WHITE if on else c.GRAY)
+        self._text(x + 8, y + h - 17, t.AWARDS_NOTE, c.GRAY)
 
     def _draw_ceremony(self, x, y, w, h, result):
         title = t.CEREMONY_TITLE.format(n=result["year"])

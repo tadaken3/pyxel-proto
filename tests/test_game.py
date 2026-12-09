@@ -3110,3 +3110,8 @@ def test_goods_score_follows_the_shelf():
     for item in const.GOODS_ORDER:
         g.set_shelf(item, True)
     assert g.goods_score() == const.ASPECT_MAX
+
+
+def test_every_award_says_what_it_praises():
+    for key in judging.AWARDS:
+        assert key in text_ja.AWARDS and 0 < len(text_ja.AWARD_NOTES[key]) <= 14
