@@ -2866,3 +2866,16 @@ def test_dev_build_flag_is_off_in_the_repository(monkeypatch):
     assert device.is_dev() is False
     monkeypatch.setenv("SAUNA_DEV", "1")
     assert device.is_dev() is True
+
+
+def test_extend_and_second_floor_tell_the_view():
+    """建物を広げる・2 階を足すと、画面の演出用に知らせる（広がった列の始めと終わり）。"""
+    g = Game(seed=1, location="tokyo")
+    g.funds = 10**10
+    before = g.lot_width
+    assert g.extend()
+    assert ("extended", before, 0, g.lot_width) in g.action_events and g.lot_width > before
+    assert g.buy_second_floor()
+    assert ("floor2", 0, 0, 0) in g.action_events
+    g.action_events.clear()
+    assert not g.buy_second_floor() and not g.action_events          # もうある: 知らせない

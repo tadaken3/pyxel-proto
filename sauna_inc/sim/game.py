@@ -187,8 +187,10 @@ class Game:
         if cost is None or self.funds < cost:
             return False
         self.funds -= cost
+        before = self.lot_width
         self.lot_width = min(self.stage["width"], self.lot_width + const.EXTEND_STEP)
         self._rooms_changed()
+        self._emit(("extended", before, 0, self.lot_width))  # 画面の演出用（広がったところが光る）
         return True
 
     def channels(self):
@@ -1444,6 +1446,7 @@ class Game:
         self.funds -= const.SECOND_FLOOR_COST
         self.has_2f = True
         self._rooms_changed()  # 2 階ができると業態が変わることがある
+        self._emit(("floor2", 0, 0, 0))  # 画面の演出用（2 階のふちが光って、紙ふぶき）
         return True
 
     # --- イベント -----------------------------------------------------

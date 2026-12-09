@@ -463,6 +463,15 @@ class MainView:
             elif kind == "built":  # 建てた・広げた・グレードを上げた: 部屋を光らせて、小さな紙ふぶき
                 self.glow = {"id": x, "left": GLOW_FRAMES}
                 self._burst(x)
+            elif kind == "extended":  # 建物を右へ広げた: 広がった列を光らせて、紙ふぶき
+                area = (x * c.CELL, 0, amount * c.CELL, c.GRID_H * c.CELL)
+                self.glow = {"area": area, "floor": self.floor, "left": GLOW_FRAMES}
+                self._bring_into_view(area)  # 広がったところが画面の外なら、見えるところへ
+                self._burst_at(area, 36)
+            elif kind == "floor2":  # 2 階ができた: 2 階のふちを光らせて、大きめの紙ふぶき
+                area = (0, 0, self.game.lot_width * c.CELL, c.GRID_H * c.CELL)
+                self.glow = {"area": area, "floor": 1, "left": GLOW_FRAMES * 2}
+                self.celebrate(40)
             elif kind == "cash_low":
                 self.flash(t.MSG_CASH_LOW.format(cost=t.yen(amount)), 180, "bad")
             elif kind == "low_morale":
@@ -918,13 +927,17 @@ class MainView:
         self.scorecard.close()
         self.ads.close()
         if show is not None:
-            x0, y0, x1, y1 = isov.room_rect(show)
-            wx, wy = self.iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 12)
-            sx, sy = self.to_screen(wx, wy)
-            _, top, w, h = self._view_area()
-            if not (40 <= sx <= w - 40 and top + 30 <= sy <= top + h - 30):  # はしに寄りすぎ・画面の外
-                left, up, right, down = self._bounds()
-                self.center = (max(left, min(right, wx)), max(up, min(down, wy)))
+            self._bring_into_view(isov.room_rect(show))
+
+    def _bring_into_view(self, area):
+        """平面図の範囲（px）のまん中が、画面のはしに寄りすぎ・画面の外なら、そこへ寄せる。"""
+        x0, y0, x1, y1 = area
+        wx, wy = self.iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 12)
+        sx, sy = self.to_screen(wx, wy)
+        _, top, w, h = self._view_area()
+        if not (40 <= sx <= w - 40 and top + 30 <= sy <= top + h - 30):
+            left, up, right, down = self._bounds()
+            self.center = (max(left, min(right, wx)), max(up, min(down, wy)))
 
     def select_nearest_guest(self, sx, sy):
         """研修: タップした点にいちばん近いお客さんをえらぶ（部屋の中の人も。遠くてもえらぶ）。"""
@@ -985,26 +998,35 @@ class MainView:
         room = self.game.room(room_id)
         if room is None or room["floor"] != self.floor:
             return
-        x0, y0, x1, y1 = isov.room_rect(room)
+        self._burst_at(isov.room_rect(room), n)
+
+    def _burst_at(self, area, n=24):
+        """平面図の範囲（px）の上に、小さな紙ふぶき。"""
+        import random
+        x0, y0, x1, y1 = area
         sx, sy = self.to_screen(*self.iso.plan((x0 + x1) / 2, (y0 + y1) / 2))
-        rng = random.Random(ui.frame_count + room_id)
+        rng = random.Random(ui.frame_count + int(x0))
         cols = ("gold", "pink", "lime", "water2", "text")
         for _ in range(n):
             self.confetti.append([sx + rng.uniform(-20, 20), sy - rng.uniform(20, 40), rng.uniform(-1.0, 1.0),
                                   rng.uniform(0.6, 1.6), isov.C[rng.choice(cols)], rng.randrange(30, 50)])
 
     def _draw_glow(self):
-        """建てた・広げた部屋のふちを、金色で数回光らせる（お店の絵の上）。"""
+        """建てた・広げた部屋（建物を広げた列・できた 2 階）のふちを、金色で数回光らせる（お店の絵の上）。"""
         if self.glow is None:
             return
         self.glow["left"] -= 1
-        room = self.game.room(self.glow["id"])
-        if self.glow["left"] <= 0 or room is None:
+        if "area" in self.glow:  # 広げた列・2 階ぜんぶ
+            area, floor = self.glow["area"], self.glow["floor"]
+        else:
+            room = self.game.room(self.glow["id"])
+            area, floor = (isov.room_rect(room), room["floor"]) if room is not None else (None, None)
+        if self.glow["left"] <= 0 or area is None:
             self.glow = None
             return
-        if room["floor"] != self.floor or (self.glow["left"] // 6) % 2:
+        if floor != self.floor or (self.glow["left"] // 6) % 2:
             return
-        x0, y0, x1, y1 = isov.room_rect(room)
+        x0, y0, x1, y1 = area
         iso = self.iso
         corners = [iso.plan(x0, y0), iso.plan(x1, y0), iso.plan(x1, y1), iso.plan(x0, y1)]
         col = isov.C["gold"]
