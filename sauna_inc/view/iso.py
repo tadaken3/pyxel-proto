@@ -1320,20 +1320,20 @@ def _restaurant(iso, game, fac, x0, y0, x1, y1, font):
 
 
 def _shop(iso, game, fac, x0, y0, x1, y1, font):
-    """売店: 棚にならぶ品は、在庫のあるグッズだけ（店の色）。多いほどたくさん並び、何もなければ空の棚。"""
+    """売店: 棚にならぶ品は、置くと決めたグッズだけ（店の色）。先月よく売れた品ほど上の段まで並び、何もなければ空の棚。"""
     iso.pfloor(x0, y0, x1, y1, C["floor2"])
     fy = _far_edge(fac, y0, y1)
     sy0 = fy + 1 if fac.side == "up" else fy - 6
     iso.pbox(x0 + 2, sy0, x1 - 10, sy0 + 5, 0, 16, C["cedar2"], C["cedar1"], C["cedar2"], C["cedar0"])
     bg, fg = brand_colors(game)
     slots = int((x1 - x0 - 12) / 4)
-    items = [k for k in c.GOODS_ORDER if game.stock[k] > 0]
+    items = game.on_shelf()
     for k in range(slots):
         if not items:
             break
         item = items[k % len(items)]
-        rows = 1 + (game.stock[item] >= c.GOODS[item]["lot"] // 2) + (game.stock[item] >= c.GOODS[item]["lot"] * 2)
-        for row in range(rows):  # 在庫が多いほど、上の段まで並ぶ
+        rows = 1 + (game.goods_last[item] > 0) + (game.goods_last[item] >= 1_000)
+        for row in range(rows):  # 先月よく売れた品ほど、上の段まで並ぶ
             a = iso.plan(x0 + 4 + k * 4, sy0 + 5, 4 + row * 5)
             if item == "hat":
                 pyxel.rect(a[0] - 1, a[1] - 3, 3, 2, fg)

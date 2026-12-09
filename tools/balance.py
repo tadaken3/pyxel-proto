@@ -157,8 +157,9 @@ def cost_of(game, action):
         return game.stove_cost(room["id"], action[2])
     if kind == "temp":
         return None if first_room(game, action[1]) is None else 0
-    if kind == "order":
-        return game.order_cost(action[1])
+    if kind == "order":  # もう置いてある・棚がいっぱい: とばす
+        full = sum(game.shelf.values()) >= game.shelf_slots() > 0
+        return None if game.shelf[action[1]] or full else 0
     if kind == "sameshi":  # サ飯を開発: (sameshi, 主役, 味)。調理のレベルが足りるまで待つ
         if game.sameshi or "restaurant" not in game.kinds:
             return None
@@ -226,8 +227,8 @@ def do(game, action):
         while game.water_temp != action[1]:
             game.change("water_temp", 1 if action[1] > game.water_temp else -1)
         return True
-    if kind == "order":
-        return game.order(action[1])
+    if kind == "order":  # 棚に置く（在庫を持っていたころは、仕入れ）
+        return game.set_shelf(action[1], True)
     if kind == "sameshi":
         return game.develop_sameshi(0, action[1], action[2])
     if kind == "train":
@@ -288,13 +289,14 @@ for _ in range(years * 4):
                 cost = game.repair_cost(room["id"])
                 if room["wear"] > 40 and cost is not None and game.funds >= cost + RESERVE:
                     game.repair(room["id"])
-        if plan is not None and tick % 30 == 0 and "shop" in game.kinds:  # 売店があればグッズを切らさない
-            for item in ("drink", "hat", "towel"):
-                cost = game.order_cost(item)
-                if game.stock[item] < 5 and cost is not None and game.funds >= cost + RESERVE:
-                    game.order(item)
+        if plan is not None and tick % 30 == 0 and "shop" in game.kinds:  # 売店があれば、棚に入るだけ置く
+            for item in ("drink", "hat", "towel", "tshirt"):
+                if not game.shelf[item]:
+                    game.set_shelf(item, True)
         if plan and tick % 30 == 0 and plan[0][0] in ("build", "need") and not game.is_unlocked(plan[0][1]):
             plan.append(plan.pop(0))  # 評判でまだ解放していない: あとまわし
+        elif plan and tick % 30 == 0 and plan[0][0] == "order" and not game.shelf_slots():
+            plan.append(plan.pop(0))  # 売店がまだない: あとまわし
         elif plan and tick % 30 == 0:
             cost = cost_of(game, plan[0])
             if cost is None:

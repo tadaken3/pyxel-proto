@@ -523,12 +523,15 @@ class MainView:
                     self.flash(t.MSG_SAMESHI_STAGE.format(name=t.sameshi_name(dish), stage=t.SAMESHI_STAGES[amount],
                                                           price=t.yen(self.game.sameshi_price(dish))), 180)
                     self.celebrate(30)
-            elif kind == "sold_out":
-                self.flash(t.MSG_SOLD_OUT.format(name=t.GOODS_NAMES[amount]), 120, "warn")
+            elif kind == "limited_offer":  # 限定品を作れる機会
+                self.flash(t.MSG_LIMITED_OFFER.format(name=t.LIMITED_KINDS[amount]), 210, "info")
+            elif kind == "limited_sold_out":
+                self.flash(t.MSG_LIMITED_SOLD_OUT.format(name=t.LIMITED_KINDS[amount]), 210, "good")
+                self.celebrate(40)
+            elif kind == "limited_left":
+                self.flash(t.MSG_LIMITED_LEFT.format(n=amount), 210, "warn")
             elif kind == "goods_report":
                 self.flash(t.MSG_GOODS_REPORT.format(name=t.GOODS_NAMES[amount], n=x, profit=t.yen(y)), 150)
-            elif kind == "clearance":
-                self.flash(t.MSG_CLEARANCE.format(cost=t.yen(amount)), 180, "warn")
             elif kind == "viral":
                 self.flash(t.MSG_VIRAL, 120, "good")
             elif kind == "inspector":
