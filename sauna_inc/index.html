@@ -21,9 +21,25 @@
       try {
         var mod = window.pyxelContext && window.pyxelContext.pyodide && window.pyxelContext.pyodide._module;
         var ctx = mod && mod.SDL2 && mod.SDL2.audioContext;
-        if (ctx && ctx.state !== "running") ctx.resume();
+        if (ctx && ctx.state !== "running") {
+          var p = ctx.resume();  // 鳴らせないとき（ほかのアプリが音を使っている、通話中など）は失敗する。次のタップでまた試す
+          if (p && p.catch) p.catch(function () {});
+        }
       } catch (e) {}
     }
+    // 音を鳴らし始められなかった、という失敗は、ゲームを止めるほどのことではない。
+    // そのままにすると Pyxel が画面いっぱいにエラーの字を出すので、ここで受け止める（音なしで続く）
+    function saunaIsAudioError(r) {
+      var text = r ? String(r.name || "") + " " + String(r.message || r) : "";
+      return /audio/i.test(text) && /InvalidStateError|NotAllowedError|Failed to start/i.test(text);
+    }
+    window.addEventListener("unhandledrejection", function (e) {
+      if (saunaIsAudioError(e.reason)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        console.log("audio could not start: " + (e.reason && e.reason.message));
+      }
+    }, true);
     document.addEventListener("touchend", saunaResumeAudio, true);
     document.addEventListener("click", saunaResumeAudio, true);
     // 追加パック（有料の追加ステージ）の窓口。ゲーム側は device.py の owned_packs / request_purchase から使う。
