@@ -2642,3 +2642,31 @@ def test_guest_card_tells_who_they_are_and_what_they_think():
     assert persona.thought(cu, g) == "sauna_cool"      # ぬるいサウナでは、そう思っている
     cu.facility.temp = const.PREF_SAUNA[cu.skill]
     assert persona.thought(cu, g).startswith("warm_good")
+
+
+def test_tutorial_frame_points_at_what_can_be_tapped():
+    """研修の枠: 画面の外にはみ出さない。関係のないメニューを開いていたら、その「とじる」を指す。"""
+    from types import SimpleNamespace
+    from view import tutorial as tv
+    assert tv._clip((10, 100, 60, 55), (0, 14, 320, 114)) == (10, 100, 60, 28)       # 操作バーにはみ出したぶんは切る
+    assert tv._clip((10, 200, 60, 55), (0, 14, 320, 114)) is None                   # 見えていなければ、枠にしない
+    g = G(1)
+    off = SimpleNamespace(is_open=False)
+    lay = SimpleNamespace(w=320, ox=32, btn_speed=(246, 128, 40, 16), btn_build=(64, 128, 32, 16))
+    manage = SimpleNamespace(is_open=False, tab=0, _close_rect=lambda: (266, 128, 20, 16), _tab_rect=lambda i: (90, 128, 28, 16))
+    view = SimpleNamespace(game=g, lay=lay, manage=manage, scorecard=off, ads=off, speed_index=0,
+                           focus=SimpleNamespace(is_open=False))
+    tut = tv.Tutorial(view, tv.KEYS.index("speed"))
+    assert tut._target(view) == lay.btn_speed
+    manage.is_open = True                                                           # 経営メニューが下のボタンをかくしている
+    assert tut._target(view) == manage._close_rect()
+    tut.index = tv.KEYS.index("money")                                              # 経営メニューの中を案内する章は、そのまま
+    assert tut._target(view) == manage._tab_rect(tv.PL_TAB)
+    view.scorecard = SimpleNamespace(is_open=True, _close_button=lambda: (242, 19, 36, 13))
+    assert tut._target(view) == (242, 19, 36, 13)
+    # 口コミは新しい 50 件だけ残る。数が変わらなくても、入れかわっていれば「来た」とわかる
+    g.reviews = [3] * const.REVIEW_WINDOW
+    snap = (len(g.reviews), g.reviews)
+    assert not tv._new_review(view, snap)
+    g.reviews = (g.reviews + [5])[-const.REVIEW_WINDOW:]
+    assert tv._new_review(view, snap)

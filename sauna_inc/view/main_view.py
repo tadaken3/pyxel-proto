@@ -511,6 +511,8 @@ class MainView:
     # --- 描画 ---------------------------------------------------------
     def _sync_panel_side(self):
         """建てる枠がパネルに隠れないよう、枠が画面の下半分ならパネルを上に出す。"""
+        tut = self.tutorial
+        self.panel.force_top = self.focus.force_top = tut.panel_side(self) if tut is not None else None
         p = self.panel.place
         if not p:
             self.panel.prefer_top = None

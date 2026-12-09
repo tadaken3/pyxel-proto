@@ -21,6 +21,7 @@ class Focus:
         self.game, self.lay, self.font = game, lay, font
         self.customer = None
         self.face = None  # 姿をのばす前の絵
+        self.force_top = None  # 研修が決める、カードを上に出すか（おまかせなら None）
 
     @property
     def is_open(self):
@@ -37,6 +38,8 @@ class Focus:
 
     def rect(self):
         top_half = self.customer.y < c.CORRIDOR_Y + c.CORRIDOR_H // 2
+        if self.force_top is not None:  # 研修: 見せたい部屋をかくさない側に
+            top_half = not self.force_top
         y = c.BAR_Y - PANEL_H if top_half else c.HUD_H
         return self.lay.ox, y, c.CORE_W, PANEL_H
 

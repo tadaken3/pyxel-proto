@@ -34,6 +34,7 @@ class Panel:
         self.place = None     # 建てる前の枠 {"kind", "x", "w", "d", "side"}
         self.scroll = 0       # 建てる一覧をすべらせた量（部品の px）
         self.prefer_top = None  # 建てる枠の位置からメイン画面が決める、パネルを上に出すか
+        self.force_top = None   # 研修が決める、部屋のパネルを上に出すか（おまかせなら None）
         self.look = None      # テーマ・外観をえらんでいる {"what": "theme"/"facade", "option"}（絵はためしに変わる）
         self.decor_index = None  # タップした飾り（game.decor の何番目か）
         self.page = 0
@@ -75,6 +76,8 @@ class Panel:
     @property
     def top_side(self):
         """パネルを画面の上に出すか（えらんだ場所が隠れない側）。上の部屋（画面の右上）なら下に出す。"""
+        if self.force_top is not None and not self.place:  # 研修: 見せたい部屋をかくさない側に
+            return self.force_top
         if self.room_id is not None:
             room = self.game.room(self.room_id)
             return room is not None and room["y"] >= c.ZONES["down"][0]
