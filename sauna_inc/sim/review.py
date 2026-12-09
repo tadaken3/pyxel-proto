@@ -2,7 +2,7 @@
 
 import const as c
 
-POSITIVE = ("totonou", "loyly", "water_cold", "sauna_hot", "baths", "meal", "lounge")
+POSITIVE = ("totonou", "loyly", "water_cold", "sauna_hot", "baths", "sameshi", "meal", "lounge", "goods")
 NEGATIVE = ("crowded", "pricey", "dirty", "sauna_cool", "sauna_too_hot",
             "water_warm", "water_too_cold", "few_baths", "nothing_to_do")
 
@@ -21,7 +21,7 @@ def comment(customer, stars, game, fair_price):
     if game.dirt > 50:
         bad.add("dirty")
     if cu.used_warm:
-        diff = game.sauna_temp - c.PREF_SAUNA[cu.skill]
+        diff = cu.warm_temp - c.PREF_SAUNA[cu.skill]
         if diff <= -5:
             bad.add("sauna_cool")
         elif diff >= 5:

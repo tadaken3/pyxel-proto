@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>SAUNA Inc.</title>
+  <title>THE SAUNA</title>
   <style>
     /* アプリとして動かすとき、長押しの選択やスクロールのはね返りが出ないようにする */
     html, body { margin: 0; height: 100%; overflow: hidden; background: #202224;
@@ -21,11 +21,161 @@
       try {
         var mod = window.pyxelContext && window.pyxelContext.pyodide && window.pyxelContext.pyodide._module;
         var ctx = mod && mod.SDL2 && mod.SDL2.audioContext;
-        if (ctx && ctx.state !== "running") ctx.resume();
+        if (ctx && ctx.state !== "running") {
+          var p = ctx.resume();  // 鳴らせないとき（ほかのアプリが音を使っている、通話中など）は失敗する。次のタップでまた試す
+          if (p && p.catch) p.catch(function () {});
+        }
       } catch (e) {}
     }
+    // 音を鳴らし始められなかった、という失敗は、ゲームを止めるほどのことではない。
+    // そのままにすると Pyxel が画面いっぱいにエラーの字を出すので、ここで受け止める（音なしで続く）
+    function saunaIsAudioError(r) {
+      var text = r ? String(r.name || "") + " " + String(r.message || r) : "";
+      return /audio/i.test(text) && /InvalidStateError|NotAllowedError|Failed to start/i.test(text);
+    }
+    window.addEventListener("unhandledrejection", function (e) {
+      if (saunaIsAudioError(e.reason)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        console.log("audio could not start: " + (e.reason && e.reason.message));
+      }
+    }, true);
     document.addEventListener("touchend", saunaResumeAudio, true);
     document.addEventListener("click", saunaResumeAudio, true);
+    // 追加パック（有料の追加ステージ）の窓口。ゲーム側は device.py の owned_packs / request_purchase から使う。
+    // いまは決済のプラグインを入れていないので、何も買っていない状態を返す。売るときに、ここを
+    // Capacitor の課金プラグイン（StoreKit）につなぐ: buy で購入画面を出し、買えたら owned に id を足す
+    window.saunaStore = window.saunaStore || {
+      owned: [],
+      buy: function (packId) {},
+      restore: function () {}
+    };
+    // お店のシェア（device.py の share から呼ぶ）。png は base64。
+    // アプリ: Capacitor の Filesystem で一時フォルダに書き、Share で iOS の共有シートを出す。
+    // ブラウザ: Web Share API（画像つき）、なければ画像をダウンロードする
+    window.saunaShare = function (png, text) {
+      var P = window.Capacitor && window.Capacitor.Plugins;
+      if (P && P.Share && P.Filesystem && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+        P.Filesystem.writeFile({ path: "thesauna-share.png", data: png, directory: "CACHE" })
+          .then(function (r) { return P.Share.share({ text: text, files: [r.uri], dialogTitle: "THE SAUNA" }); })
+          .catch(function (e) { console.log("share failed: " + e); });
+        return;
+      }
+      var bin = atob(png), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var blob = new Blob([bytes], { type: "image/png" });
+      var file = new File([blob], "thesauna-share.png", { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ text: text, files: [file] }).catch(function () {});
+        return;
+      }
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "thesauna-share.png";
+      a.click();
+    };
+    // App Store の評価のお願い（device.py の request_review から呼ぶ）。アプリの中の ReviewPlugin が
+    // 星のダイアログを出す。出すかどうかは iOS が決める。ブラウザでは何もしない
+    window.saunaReview = function () {
+      var P = window.Capacitor && window.Capacitor.Plugins;
+      if (P && P.Review && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+        P.Review.request().catch(function (e) { console.log("review failed: " + e); });
+      }
+    };
+    // 画面を消さない（device.py の set_keep_awake から呼ぶ）。アプリの中では KeepAwakePlugin が iOS の
+    // 自動スリープを止める。ブラウザでは Wake Lock（使えなければ何もしない）。画面にもどったら取り直す
+    (function () {
+      var want = false, lock = null;
+      function apply() {
+        var P = window.Capacitor && window.Capacitor.Plugins;
+        if (P && P.KeepAwake && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+          P.KeepAwake.set({ on: want }).catch(function (e) { console.log("keep awake failed: " + e); });
+          return;
+        }
+        if (!want) {
+          if (lock) { lock.release().catch(function () {}); lock = null; }
+        } else if (!lock && navigator.wakeLock && document.visibilityState === "visible") {
+          navigator.wakeLock.request("screen").then(function (l) {
+            lock = l;
+            l.addEventListener("release", function () { if (lock === l) lock = null; });
+            if (!want) { l.release().catch(function () {}); }
+          }).catch(function (e) { console.log("wake lock failed: " + e); });
+        }
+      }
+      window.saunaKeepAwake = function (on) { want = !!on; apply(); };
+      document.addEventListener("visibilitychange", function () { if (want && document.visibilityState === "visible") apply(); });
+    })();
+    // 2 本指のピンチ: ゲーム（device.pinch）が毎フレーム読む。scale は指を置いたときからの開き具合、
+    // x・y は 2 本の指の真ん中（画面の左上 0 〜 右下 1）
+    window.saunaPinch = { active: false, scale: 1, x: 0.5, y: 0.5, id: 0 };
+    (function () {
+      var start = 0, pair = null;  // pair: 追っている 2 本の指の番号（identifier）
+      function find(touches, id) {
+        for (var i = 0; i < touches.length; i++) if (touches[i].identifier === id) return touches[i];
+        return null;
+      }
+      function measure(a, b) {
+        var canvas = document.querySelector("canvas") || document.body;
+        var r = canvas.getBoundingClientRect();
+        var dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        var mx = ((a.clientX + b.clientX) / 2 - r.left) / Math.max(1, r.width);
+        var my = ((a.clientY + b.clientY) / 2 - r.top) / Math.max(1, r.height);
+        return { dist: dist, x: mx, y: my };
+      }
+      function update(e) {
+        var p = window.saunaPinch;
+        if (e.touches.length < 2) { p.active = false; pair = null; return; }
+        // 同じ 2 本の指を追い続ける。3 本目（手のひらなど）が触れても、測る組を入れ替えない
+        var a = pair && find(e.touches, pair[0]), b = pair && find(e.touches, pair[1]);
+        if (!a || !b) {  // はじめて、または追っていた指が離れた: いまの 2 本でやり直す（新しいピンチ）
+          a = e.touches[0]; b = e.touches[1];
+          pair = [a.identifier, b.identifier];
+          start = Math.max(1, measure(a, b).dist);
+          p.id += 1;
+        }
+        var m = measure(a, b);
+        p.active = true;
+        p.scale = m.dist / start;
+        p.x = m.x; p.y = m.y;
+      }
+      ["touchstart", "touchmove", "touchend", "touchcancel"].forEach(function (name) {
+        document.addEventListener(name, update, { capture: true, passive: true });
+      });
+    })();
+  </script>
+  <script>
+    // 画面をくっきり出す。Pyxel は下書きを CSS の単位の大きさで作るので、iPhone（1 単位 = 3px）では
+    // 下書きが粗く、半端な倍率で拡大されてドットの太さがそろわない（文字がにじむ）。
+    // 1) ページの表示倍率を 1/端末の倍率 にして、CSS の 1 単位 = 画面の 1px にする
+    // 2) 下書き（canvas）を「ゲームの画面のちょうど整数倍」の大きさにして真ん中に置く
+    // ゲームの画面の大きさは device.py の screen_size と同じ式で出す（高さ 288、幅は縦横比で 512〜640）。
+    (function () {
+      var dpr = window.devicePixelRatio || 1;
+      var meta = document.querySelector('meta[name="viewport"]');
+      if (meta && dpr > 1) {
+        var s = 1 / dpr;
+        var width = Math.round(window.innerWidth * dpr);
+        meta.setAttribute("content", "width=" + width + ", initial-scale=" + s + ", minimum-scale=" + s +
+                          ", maximum-scale=" + s + ", user-scalable=no, viewport-fit=cover");
+      }
+    })();
+    function saunaFitCanvas() {
+      var canvas = document.querySelector("canvas#canvas");
+      if (!canvas) return;
+      var vw = window.innerWidth, vh = window.innerHeight;
+      var ui = (vh <= 0 || vw <= vh) ? 256 : Math.max(256, Math.min(320, Math.round(144 * vw / vh)));
+      var w = ui * 2, h = 288;
+      var k = Math.floor(Math.min(vw / w, vh / h));
+      // 2 倍以上の整数倍にできないとき（表示倍率の指定が効かなかった端末など）は、Pyxel のふつうの表示のままにする
+      if (k < 2) return;
+      var set = function (name, value) { canvas.style.setProperty(name, value, "important"); };
+      set("width", (w * k) + "px");
+      set("height", (h * k) + "px");
+      set("left", Math.floor((vw - w * k) / 2) + "px");
+      set("top", Math.floor((vh - h * k) / 2) + "px");
+    }
+    new MutationObserver(saunaFitCanvas).observe(document.documentElement, { childList: true, subtree: true });
+    window.addEventListener("resize", function () { setTimeout(saunaFitCanvas, 150); });
   </script>
   <script src="vendor/pyxel.js"></script>
 </head>

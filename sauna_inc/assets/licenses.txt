@@ -1,0 +1,380 @@
+THE SAUNA - Licenses / ライセンス
+
+このアプリは、次のソフトウェアとフォントを使っています。
+This app uses the following software and fonts.
+
+------------------------------------------------------------
+Pyxel 3.0.5 - https://github.com/kitao/pyxel
+------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2018-2026 Takashi Kitao
+
+This license applies to Pyxel - https://github.com/kitao/pyxel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------
+Capacitor 8.6.3 - https://capacitorjs.com
+------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2017-present Drifty Co.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------
+Capacitor iOS 8.6.3 - https://capacitorjs.com
+------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2017-present Drifty Co.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------
+@capacitor/share 8.0.3 - https://capacitorjs.com
+------------------------------------------------------------
+
+Copyright 2020-present Ionic
+https://ionic.io
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------
+@capacitor/filesystem 8.1.5 - https://capacitorjs.com
+------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2025 Ionic
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------
+Pyodide 314.0.8 - https://github.com/pyodide/pyodide
+------------------------------------------------------------
+
+Pyodide is licensed under the Mozilla Public License 2.0 (MPL-2.0).
+The full license text: https://www.mozilla.org/en-US/MPL/2.0/
+The source code of Pyodide is available at https://github.com/pyodide/pyodide
+
+------------------------------------------------------------
+Python (CPython standard library, included in Pyodide) - https://www.python.org
+------------------------------------------------------------
+
+Copyright (c) 2001-2025 Python Software Foundation. All Rights Reserved.
+Licensed under the Python Software Foundation License Version 2.
+The full license text: https://docs.python.org/3/license.html
+
+------------------------------------------------------------
+Umplus fonts (umplus_j10r / umplus_j12r)
+------------------------------------------------------------
+
+Copyright (C) 2002-2004 COZ (M+ BITMAP FONTS)
+This font is a free software.
+Unlimited permission is granted to use, copy, and distribute it,
+with or without modification, either commercially and noncommercially.
+THIS FONT IS PROVIDED "AS IS" WITHOUT WARRANTY.
+
+------------------------------------------------------------
+Components included in Pyxel (from its SBOM)
+------------------------------------------------------------
+
+Pyxel is built with the following components. Their license texts are
+available in each project's source distribution.
+
+adler2 2.0.1 (0BSD OR MIT OR Apache-2.0)
+aho-corasick 1.1.5 (Unlicense OR MIT)
+aligned 0.4.3 (MIT OR Apache-2.0)
+aligned-vec 0.6.4 (MIT)
+allocator-api2 0.2.21 (MIT OR Apache-2.0)
+anyhow 1.0.104 (MIT OR Apache-2.0)
+arg_enum_proc_macro 0.3.4 (MIT)
+arrayvec 0.7.8 (MIT OR Apache-2.0)
+as-slice 0.2.1 (MIT OR Apache-2.0)
+autocfg 1.5.1 (Apache-2.0 OR MIT)
+av-scenechange 0.14.1 (MIT)
+av1-grain 0.2.5 (BSD-2-Clause)
+avif-serialize 0.8.9 (BSD-3-Clause)
+base64 0.13.1 (MIT OR Apache-2.0)
+bindgen 0.73.2 (BSD-3-Clause)
+bit_field 0.10.4 (MIT OR Apache-2.0)
+bitflags 2.13.2 (MIT OR Apache-2.0)
+bitstream-io 4.10.0 (MIT OR Apache-2.0)
+blip_buf 0.2.1 (MIT)
+block-buffer 0.12.1 (MIT OR Apache-2.0)
+built 0.8.1 (MIT)
+bumpalo 3.20.4 (MIT OR Apache-2.0)
+bytemuck 1.25.2 (Zlib OR Apache-2.0 OR MIT)
+byteorder 1.5.0 (Unlicense OR MIT)
+byteorder-lite 0.1.0 (Unlicense OR MIT)
+cc 1.11.2 (MIT OR Apache-2.0)
+cexpr 0.6.0 (Apache-2.0 OR MIT)
+cfg-if 1.0.5 (MIT OR Apache-2.0)
+chacha20 0.10.2 (MIT OR Apache-2.0)
+chrono 0.4.45 (MIT OR Apache-2.0)
+clang-sys 1.9.1 (Apache-2.0)
+cmake 0.1.58 (MIT OR Apache-2.0)
+color_quant 1.1.0 (MIT)
+const-oid 0.10.3 (Apache-2.0 OR MIT)
+constant_time_eq 0.6.1 (CC0-1.0 OR MIT-0 OR Apache-2.0)
+core_maths 0.1.1 (MIT)
+crc32fast 1.5.5 (MIT OR Apache-2.0)
+crossbeam-deque 0.8.8 (MIT OR Apache-2.0)
+crossbeam-epoch 0.9.21 (MIT OR Apache-2.0)
+crossbeam-utils 0.8.23 (MIT OR Apache-2.0)
+crypto-common 0.2.2 (MIT OR Apache-2.0)
+digest 0.11.3 (MIT OR Apache-2.0)
+directories 6.0.0 (MIT OR Apache-2.0)
+dirs-sys 0.5.0 (MIT OR Apache-2.0)
+either 1.19.0 (MIT OR Apache-2.0)
+equator 0.4.2 (MIT)
+equator-macro 0.4.2 (MIT)
+equivalent 1.0.3 (Apache-2.0 OR MIT)
+exr 1.74.3 (BSD-3-Clause)
+extended 0.1.0 (MIT)
+fax 0.2.7 (MIT)
+fdeflate 0.3.7 (MIT OR Apache-2.0)
+filetime 0.2.30 (MIT OR Apache-2.0)
+find-msvc-tools 0.1.15 (MIT OR Apache-2.0)
+flate2 1.1.11 (MIT OR Apache-2.0)
+foldhash 0.1.5 (Zlib)
+fontdue 0.9.5 (MIT OR Apache-2.0 OR Zlib)
+getrandom 0.4.3 (MIT OR Apache-2.0)
+gif 0.14.2 (MIT OR Apache-2.0)
+glob 0.3.4 (MIT OR Apache-2.0)
+glow 0.18.0 (MIT OR Apache-2.0 OR Zlib)
+gltf 1.4.1 (MIT OR Apache-2.0)
+gltf-derive 1.4.1 (MIT OR Apache-2.0)
+gltf-json 1.4.1 (MIT OR Apache-2.0)
+half 2.7.1 (MIT OR Apache-2.0)
+hashbrown 0.15.5 (MIT OR Apache-2.0)
+hashbrown 0.17.1 (MIT OR Apache-2.0)
+heck 0.5.0 (MIT OR Apache-2.0)
+hound 3.5.1 (Apache-2.0)
+hybrid-array 0.4.15 (MIT OR Apache-2.0)
+iana-time-zone 0.1.65 (MIT OR Apache-2.0)
+image 0.25.10 (MIT OR Apache-2.0)
+image-webp 0.2.4 (MIT OR Apache-2.0)
+imgref 1.12.3 (CC0-1.0 OR Apache-2.0)
+indexmap 2.14.2 (Apache-2.0 OR MIT)
+inflections 1.1.1 (MIT)
+inventory 0.3.25 (MIT OR Apache-2.0)
+itertools 0.14.0 (MIT OR Apache-2.0)
+itoa 1.0.19 (MIT OR Apache-2.0)
+jobserver 0.1.35 (MIT OR Apache-2.0)
+lazy_static 1.5.1 (MIT OR Apache-2.0)
+lebe 0.5.3 (BSD-3-Clause)
+libc 0.2.191 (MIT OR Apache-2.0)
+libloading 0.8.9 (ISC)
+libm 0.2.16 (MIT)
+log 0.4.35 (MIT OR Apache-2.0)
+loop9 0.1.5 (MIT)
+maybe-rayon 0.1.1 (MIT)
+memchr 2.8.3 (Unlicense OR MIT)
+minimal-lexical 0.2.1 (MIT OR Apache-2.0)
+miniz_oxide 0.8.9 (MIT OR Zlib OR Apache-2.0)
+miniz_oxide 0.9.1 (MIT OR Zlib OR Apache-2.0)
+moxcms 0.8.1 (BSD-3-Clause OR Apache-2.0)
+new_debug_unreachable 1.0.6 (MIT)
+no_std_io2 0.9.4 (Apache-2.0 OR MIT)
+noise 0.9.0 (Apache-2.0 OR MIT)
+nom 7.1.3 (MIT)
+nom 8.0.0 (MIT)
+noop_proc_macro 0.3.0 (MIT)
+num-bigint 0.4.8 (MIT OR Apache-2.0)
+num-complex 0.4.6 (MIT OR Apache-2.0)
+num-derive 0.4.2 (MIT OR Apache-2.0)
+num-integer 0.1.47 (MIT OR Apache-2.0)
+num-rational 0.4.2 (MIT OR Apache-2.0)
+num-traits 0.2.19 (MIT OR Apache-2.0)
+once_cell 1.21.4 (MIT OR Apache-2.0)
+option-ext 0.2.0 (MPL-2.0)
+paste 1.0.15 (MIT OR Apache-2.0)
+pastey 0.1.1 (MIT OR Apache-2.0)
+png 0.18.1 (MIT OR Apache-2.0)
+prettyplease 0.3.0 (MIT OR Apache-2.0)
+primal-check 0.3.4 (MIT OR Apache-2.0)
+proc-macro2 1.0.107 (MIT OR Apache-2.0)
+profiling 1.0.18 (MIT OR Apache-2.0)
+profiling-procmacros 1.0.18 (MIT OR Apache-2.0)
+pxfm 0.1.30 (BSD-3-Clause OR Apache-2.0)
+pyo3 0.30.1 (MIT OR Apache-2.0)
+pyo3-build-config 0.30.1 (MIT OR Apache-2.0)
+pyo3-ffi 0.30.1 (MIT OR Apache-2.0)
+pyo3-macros 0.30.1 (MIT OR Apache-2.0)
+pyo3-macros-backend 0.30.1 (MIT OR Apache-2.0)
+pyxel-core 3.0.5 (MIT)
+qoi 0.4.1 (MIT OR Apache-2.0)
+quick-error 2.0.1 (MIT OR Apache-2.0)
+quote 1.0.47 (MIT OR Apache-2.0)
+rand 0.10.4 (MIT OR Apache-2.0)
+rand 0.8.8 (MIT OR Apache-2.0)
+rand_core 0.10.1 (MIT OR Apache-2.0)
+rand_core 0.6.4 (MIT OR Apache-2.0)
+rand_xorshift 0.3.0 (MIT OR Apache-2.0)
+rand_xoshiro 0.8.2 (MIT OR Apache-2.0)
+rav1e 0.8.1 (BSD-2-Clause)
+ravif 0.13.0 (BSD-3-Clause)
+rayon 1.12.0 (MIT OR Apache-2.0)
+rayon-core 1.13.0 (MIT OR Apache-2.0)
+regex 1.13.2 (MIT OR Apache-2.0)
+regex-automata 0.4.19 (MIT OR Apache-2.0)
+regex-lite 0.1.9 (MIT OR Apache-2.0)
+regex-syntax 0.8.12 (MIT OR Apache-2.0)
+rgb 0.8.53 (MIT)
+rustc-hash 2.1.3 (Apache-2.0 OR MIT)
+rustfft 6.4.1 (MIT OR Apache-2.0)
+rustversion 1.0.23 (MIT OR Apache-2.0)
+serde 1.0.229 (MIT OR Apache-2.0)
+serde-xml-rs 0.8.2 (MIT)
+serde_core 1.0.229 (MIT OR Apache-2.0)
+serde_derive 1.0.229 (MIT OR Apache-2.0)
+serde_json 1.0.154 (MIT OR Apache-2.0)
+serde_spanned 1.1.3 (MIT OR Apache-2.0)
+sha2 0.11.1 (MIT OR Apache-2.0)
+shlex 2.0.1 (MIT OR Apache-2.0)
+simd-adler32 0.3.10 (MIT)
+simd_helpers 0.1.0 (MIT)
+smallvec 1.16.6 (MIT OR Apache-2.0)
+stable_deref_trait 1.2.1 (MIT OR Apache-2.0)
+strength_reduce 0.2.4 (MIT OR Apache-2.0)
+symphonia 0.6.1 (MPL-2.0)
+symphonia-bundle-flac 0.6.1 (MPL-2.0)
+symphonia-bundle-mp3 0.6.1 (MPL-2.0)
+symphonia-codec-aac 0.6.1 (MPL-2.0)
+symphonia-codec-adpcm 0.6.1 (MPL-2.0)
+symphonia-codec-alac 0.6.1 (MPL-2.0)
+symphonia-codec-pcm 0.6.1 (MPL-2.0)
+symphonia-codec-vorbis 0.6.1 (MPL-2.0)
+symphonia-common 0.6.1 (MPL-2.0)
+symphonia-core 0.6.1 (MPL-2.0)
+symphonia-format-mkv 0.6.1 (MPL-2.0)
+symphonia-format-ogg 0.6.1 (MPL-2.0)
+symphonia-format-riff 0.6.1 (MPL-2.0)
+symphonia-metadata 0.6.1 (MPL-2.0)
+syn 2.0.119 (MIT OR Apache-2.0)
+syn 3.0.10 (MIT OR Apache-2.0)
+tar 0.4.46 (MIT OR Apache-2.0)
+target-lexicon 0.13.6 (Apache-2.0 WITH LLVM-exception)
+thiserror 2.0.21 (MIT OR Apache-2.0)
+thiserror-impl 2.0.21 (MIT OR Apache-2.0)
+tiff 0.11.3 (MIT)
+toml 1.2.1+spec-1.1.0 (MIT OR Apache-2.0)
+toml_datetime 1.1.3+spec-1.1.0 (MIT OR Apache-2.0)
+toml_parser 1.1.5+spec-1.1.0 (MIT OR Apache-2.0)
+toml_writer 1.2.0+spec-1.1.0 (MIT OR Apache-2.0)
+transpose 0.2.3 (MIT OR Apache-2.0)
+ttf-parser 0.25.1 (MIT OR Apache-2.0)
+typed-path 0.13.0 (MIT OR Apache-2.0)
+typenum 1.20.1 (MIT OR Apache-2.0)
+unicode-ident 1.0.27 ((MIT OR Apache-2.0) AND Unicode-3.0)
+urlencoding 2.1.3 (MIT)
+v_frame 0.3.9 (BSD-2-Clause)
+wasm-bindgen 0.2.130 (MIT OR Apache-2.0)
+wasm-bindgen-macro 0.2.130 (MIT OR Apache-2.0)
+wasm-bindgen-macro-support 0.2.130 (MIT OR Apache-2.0)
+wasm-bindgen-shared 0.2.130 (MIT OR Apache-2.0)
+weezl 0.1.12 (MIT OR Apache-2.0)
+winnow 1.0.5 (MIT)
+xattr 1.7.0 (MIT OR Apache-2.0)
+xml 1.4.0 (MIT)
+y4m 0.8.0 (MIT)
+zerocopy 0.8.63 (BSD-2-Clause OR Apache-2.0 OR MIT)
+zerocopy-derive 0.8.63 (BSD-2-Clause OR Apache-2.0 OR MIT)
+zeroize 1.9.2 (Apache-2.0 OR MIT)
+zeroize_derive 1.5.0 (Apache-2.0 OR MIT)
+zip 9.8.0 (MIT)
+zlib-rs 0.6.8 (Zlib)
+zmij 1.0.23 (MIT)
+zopfli 0.8.4 (Apache-2.0)
+zune-core 0.5.3 (MIT OR Apache-2.0 OR Zlib)
+zune-inflate 0.2.54 (MIT OR Apache-2.0 OR Zlib)
+zune-jpeg 0.5.15 (MIT OR Apache-2.0 OR Zlib)

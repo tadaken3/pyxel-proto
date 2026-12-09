@@ -11,17 +11,32 @@ except ImportError:
 
 SAVE_KEY = "sauna_inc_save"
 META_KEY = "sauna_inc_meta"  # 何度遊んでも残るもの（最高順位）
+ARCHIVE_KEY = "sauna_inc_archive"  # 思い出: これまでに開いたお店の記録（sim/archive.py）
 
 
 def screen_size():
-    """高さ 144 を基準に、端末の縦横比に合わせた幅を決める。"""
+    """実際の画面の大きさ。高さ 288 を基準に、端末の縦横比に合わせた幅を決める（部品の座標の 2 倍）。"""
+    k = const.UI_SCALE
     if js is None:
-        return const.CORE_W, const.CORE_H
+        return const.CORE_W * k, const.SCREEN_H
     w, h = js.window.innerWidth, js.window.innerHeight
     if h <= 0 or w <= h:
-        return const.CORE_W, const.CORE_H
-    width = round(const.CORE_H * w / h)
-    return max(const.CORE_W, min(const.MAX_W, width)), const.CORE_H
+        return const.CORE_W * k, const.SCREEN_H
+    width = round(const.CORE_H * w / h)  # 部品の座標の単位で決めてから 2 倍する（幅が必ず偶数になる）
+    return max(const.CORE_W, min(const.MAX_W, width)) * k, const.SCREEN_H
+
+
+def pinch():
+    """2 本指のピンチ: (何回目のピンチか, 開き具合, 真ん中の x, y（0〜1）)。していなければ None。"""
+    if js is None:
+        return None
+    try:
+        p = js.window.saunaPinch
+        if not p.active:
+            return None
+        return int(p.id), float(p.scale), float(p.x), float(p.y)
+    except Exception:
+        return None
 
 
 def took_hidden():
@@ -79,18 +94,154 @@ def save(data, key=SAVE_KEY):
 
 
 def load_meta():
-    """やり直しても残るもの: 最高順位と音の設定。"""
+    """やり直しても残るもの: 最高順位、受賞したことのあるステージ、音の設定。"""
+    from sim import location
     meta = load(META_KEY)
     meta = meta if isinstance(meta, dict) else {}
     try:
         best = max(1, min(const.START_RANK, int(meta.get("best_rank", const.START_RANK))))
     except (TypeError, ValueError):
         best = const.START_RANK
-    return {"best_rank": best, "bgm": meta.get("bgm") is not False, "se": meta.get("se") is not False}
+    cleared = meta.get("cleared")
+    cleared = [s for s in location.ORDER if isinstance(cleared, list) and s in cleared]
+    tutorial = meta.get("tutorial")  # 研修の進み具合: なし / 章の番号 / "done"
+    if not (tutorial == "done" or (type(tutorial) is int and tutorial >= 0)):
+        tutorial = None
+    from sim import achievements
+    got = meta.get("achievements")
+    got = [k for k in achievements.KEYS if isinstance(got, list) and k in got]
+    from sim import rating_ask
+    asked = meta.get("review")  # App Store の評価をもうお願いした場面
+    asked = [k for k in rating_ask.MOMENTS if isinstance(asked, list) and k in asked]
+    return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
+            "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
+            "awake": meta.get("awake") is True}  # 画面を消さない（古い記録にはない: オフ）
 
 
 def save_meta(meta):
     save(meta, META_KEY)
+
+
+def load_archive():
+    data = load(ARCHIVE_KEY)
+    return [e for e in data if isinstance(e, dict)] if isinstance(data, list) else []
+
+
+def save_archive(archive):
+    save(archive, ARCHIVE_KEY)
+
+
+# --- 追加パック（有料の追加ステージ）----------------------------------
+# 決済はアプリ側（Capacitor の課金プラグイン → StoreKit）が受け持つ。index.html の window.saunaStore が窓口:
+#   owned: 買ったパックの id の配列 / buy(packId): 購入画面を出す / restore(): 購入を復元する
+# いまはプラグインを入れていないので、窓口はいつも「何も買っていない」を返す。
+
+def owned_packs():
+    """買った追加パックの id（知っているパックだけ）。PC やプラグインがないときは空。"""
+    from sim import location
+    if js is None:
+        return frozenset()
+    try:
+        store = js.window.saunaStore
+        owned = list(store.owned.to_py()) if store and store.owned else []
+    except Exception:
+        return frozenset()
+    return frozenset(p for p in owned if p in location.PACKS)
+
+
+def request_purchase(pack):
+    """そのパックの購入画面を出してもらう。窓口がなければ False。結果は owned_packs で読む。"""
+    from sim import location
+    if js is None or pack not in location.PACKS:
+        return False
+    try:
+        js.window.saunaStore.buy(pack)
+        return True
+    except Exception:
+        return False
+
+
+def restore_purchases():
+    """購入を復元してもらう（機種変更したとき。App Store の審査で必要）。窓口がなければ False。"""
+    if js is None:
+        return False
+    try:
+        js.window.saunaStore.restore()
+        return True
+    except Exception:
+        return False
+
+
+# --- お店の名前の入力 -----------------------------------------------------
+def can_type():
+    """文字を入力できるか（アプリとブラウザ。iOS では日本語のキーボードの入った入力欄が出る）。"""
+    return js is not None
+
+
+def ask_name(title, current):
+    """名前を入力してもらう。入力された文字列、やめたら None。
+
+    JavaScript の prompt を使う（iOS のアプリでは Capacitor が入力欄つきの確認画面を出す）。
+    入力している間、ゲームは止まる。
+    """
+    if js is None:
+        return None
+    try:
+        answer = js.window.prompt(title, current)
+    except Exception:
+        return None
+    return None if answer is None else str(answer)
+
+
+# --- シェア -----------------------------------------------------------------
+def share(png, text):
+    """画像（PNG のバイト列）と文をシェアする。
+
+    アプリでは index.html の window.saunaShare（Capacitor の Share / Filesystem で iOS の共有シート）、
+    PC では画像をセーブと同じフォルダに保存する。結果: "shared" / "saved" / None（できなかった）。
+    """
+    import base64
+    if js is not None:
+        try:
+            js.window.saunaShare(base64.b64encode(png).decode("ascii"), text)
+            return "shared"
+        except Exception:
+            return None
+    try:
+        import os
+        path = os.path.join(_data_dir(), "share.png")
+        with open(path, "wb") as f:
+            f.write(png)
+        return "saved"
+    except Exception:
+        return None
+
+
+awake_on = False  # 画面を消さない設定（経営 → その他）
+
+
+def set_keep_awake(on):
+    """遊んでいる間、端末の画面が自動で消えないようにする（アプリは iOS の設定、ブラウザは Wake Lock）。"""
+    global awake_on
+    awake_on = bool(on)
+    if js is None:
+        return False
+    try:
+        js.window.saunaKeepAwake(awake_on)
+        return True
+    except Exception:
+        return False
+
+
+def request_review():
+    """App Store の評価のお願いを出してもらう（アプリだけ。出すかどうかは iOS が決める）。"""
+    if js is None:
+        return False
+    try:
+        js.window.saunaReview()
+        return True
+    except Exception:
+        return False
 
 
 def clear_save():
