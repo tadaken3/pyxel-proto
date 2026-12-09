@@ -662,6 +662,8 @@ class Manage:
                         return self.flash(t.MSG_NO_FUNDS)
                 if self.armed != (action, role):
                     self.armed = (action, role)
+                    if action == "fire" and role == "aufguss" and int(game.fans):  # 失うものを、決める前に見せる
+                        self.flash(t.MSG_FIRE_MASTER.format(n=int(game.fans)))
                     return
                 self.armed = None
                 game.train(role) if action == "train" else game.fire(role)

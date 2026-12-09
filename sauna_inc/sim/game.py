@@ -643,6 +643,11 @@ class Game:
             return next(iter(const.STYLES[part].values()))
         return spec
 
+    def style_waiting(self, room_id, part):
+        """選んだものが、熱波師の腕が足りなくて効いていないとき、要る Lv。効いていれば 0。"""
+        need = const.STYLES[part][self.style(room_id)[part]].get("level", 0)
+        return need if need > self.staff_level("aufguss") else 0
+
     def staff_level(self, role):
         s = self.staff[role]
         return s["level"] if s else 0

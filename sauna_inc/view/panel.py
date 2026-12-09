@@ -814,8 +814,10 @@ class Panel:
         elif action.startswith("style:"):
             part = action[6:]
             now, nxt = game.style(self.room_id)[part], game.next_style(self.room_id, part)
+            waiting = game.style_waiting(self.room_id, part)  # 熱波師がいない・腕が足りない: いまは効いていない
             lines = [t.CARD_STYLE.format(part=t.STYLE_PARTS[part], now=t.STYLE_NAMES[part][now]),
-                     t.CARD_STYLE_NEXT.format(name=t.STYLE_NAMES[part][nxt]), t.yen(cost) if cost else "¥0"]
+                     t.CARD_STYLE_WAITING.format(n=waiting) if waiting else t.CARD_STYLE_NEXT.format(name=t.STYLE_NAMES[part][nxt]),
+                     t.yen(cost) if cost else "¥0"]
         elif action.startswith("item:"):
             key = action[5:]
             spec = c.ITEMS[key]
@@ -830,7 +832,7 @@ class Panel:
                 tips = "・".join(t.FANS_TIPS_SHORT[k] for k in game.fans_tips())  # まだ打てる手があれば、それを先に見せる
                 last = t.CARD_MASTER_GROW.format(tips=tips) if tips else (
                     t.CARD_MASTER_RENAME if device.can_type() else f"Lv{s['level']}")
-                lines = [t.CARD_MASTER.format(name=t.master_name(s)) + (" " + t.CARD_MASTER_STAR if game.star_master() else ""),
+                lines = [(t.CARD_MASTER_STAR if game.star_master() else t.CARD_MASTER).format(name=t.master_name(s)),
                          fans, last]
             else:
                 lines = [t.CARD_MASTER_NONE, t.CARD_MASTER_HIRE, ""]

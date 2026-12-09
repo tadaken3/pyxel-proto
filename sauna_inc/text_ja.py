@@ -636,7 +636,7 @@ CARD_MASTER_GROW = "のばす: {tips}"
 FANS_TIPS_SHORT = {"loyly": "回数", "train": "研修", "move": "技"}
 FANS_TIPS = {"loyly": "ロウリュの回数", "train": "研修", "move": "技"}
 MSG_FANS_STUCK = "ファンは{n}人で頭打ち。{tips}で伸びる"
-CARD_MASTER_STAR = "名物熱波師！"
+CARD_MASTER_STAR = "名物 {name}"
 CARD_MASTER_RENAME = "タップで名前を変える"
 MASTER_HINT = "盛り上がるロウリュでファン（指名客）がふえ、来店がふえる"
 CARD_MASTER_NONE = "熱波師がいない"
@@ -646,6 +646,8 @@ MSG_FANS = "熱波師 {name} のファンが {n} 人に！"
 MSG_FANS_STAR = "熱波師 {name} が名物に！指名客が来る（個性+2）"
 CARD_STYLE = "{part}: {now}"
 CARD_STYLE_NEXT = "→ {name}"
+CARD_STYLE_WAITING = "熱波師Lv{n}から効く"
+MSG_FIRE_MASTER = "解雇するとファン{n}人がいなくなる（技は部屋に残る）"
 MSG_STYLE_SET = "{part}を「{name}」にした！"
 
 # --- 小物（備品）。部屋のパネルで買う ---------------------------------------------

@@ -2999,3 +2999,26 @@ def test_fans_limit_and_tips_tell_how_to_grow_the_master():
     assert g.fans_tips() == ["loyly", "move"]
     for key in ("loyly", "train", "move"):
         assert key in text_ja.FANS_TIPS
+
+
+def test_move_style_stays_in_the_room_but_waits_for_a_skilled_master():
+    """技は部屋に残る。熱波師がいない・腕が足りないあいだは効かず、要る Lv が分かる。ファンは解雇で 0 に。"""
+    g = rich()
+    if not any(r["kind"] == "loyly" for r in g.rooms):
+        x, side = g.find_space("loyly")
+        g.build("loyly", 0, x, side)
+    room = next(r for r in g.rooms if r["kind"] == "loyly")
+    g.staff["aufguss"] = dict(level=3, wage=2000, ask=1000, morale=70, trait=None)
+    g.styles[str(room["id"])] = {"move": "show"}
+    g.fans = 400.0
+    assert g.style_waiting(room["id"], "move") == 0 and g.style_spec(room["id"], "move")["fun"] == const.STYLES["move"]["show"]["fun"]
+    assert g.fire("aufguss")
+    g._update_fans()
+    assert g.fans == 0 and g.style(room["id"])["move"] == "show"            # 技は残る
+    assert g.style_waiting(room["id"], "move") == const.STYLES["move"]["show"]["level"]
+    assert g.style_spec(room["id"], "move") == const.STYLES["move"]["towel"]  # いまは標準として数える
+    g.staff["aufguss"] = dict(level=1, wage=2000, ask=1000, morale=70, trait=None)
+    assert g.style_waiting(room["id"], "move") == 3
+    g.staff["aufguss"]["level"] = 3                                         # 育てれば、買い直さずに効く
+    assert g.style_waiting(room["id"], "move") == 0
+    assert g.style_waiting(room["id"], "wood") == 0
