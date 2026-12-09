@@ -1694,6 +1694,11 @@ class Game:
             for cu in self.customers:
                 if cu.facility is fac:
                     cu.evict(self)
+        for fac in self.world.by_id.values():  # せまくして席がなくなった客: 不満なしで次へ
+            for cu in fac.displaced:
+                if cu.facility is fac:
+                    cu.evict(self)
+            fac.displaced = []
         if self.business != self._business:
             self._business = self.business
             self._emit(("business", 0, 0, self._business))

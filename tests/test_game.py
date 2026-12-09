@@ -3022,3 +3022,30 @@ def test_move_style_stays_in_the_room_but_waits_for_a_skilled_master():
     g.staff["aufguss"]["level"] = 3                                         # 育てれば、買い直さずに効く
     assert g.style_waiting(room["id"], "move") == 0
     assert g.style_waiting(room["id"], "wood") == 0
+
+
+def test_shrinking_a_full_room_moves_the_guests_on():
+    """満席の部屋をせまくしても落ちない: なくなった席の客は次へ進み、席の数と名簿がそろう（実機で落ちた）。"""
+    g = rich()
+    room = next((r for r in g.rooms if r["kind"] == "restaurant"), None)
+    if room is None:
+        x, side = g.find_space("restaurant", w=4)
+        room = g.room(g.build("restaurant", 0, x, side, w=4))
+    while g.can_shrink(room["id"]) is False and g.expand(room["id"], "w"):
+        pass
+    fac = g.world.by_id[room["id"]]
+    guests = []
+    for i in range(len(fac.spots)):                                        # 満席にする
+        cu = _shopper(g)
+        cu.facility, cu.spot, cu.state = fac, i, "use"
+        fac.occupants[i] = cu
+        g.customers.append(cu)
+        guests.append(cu)
+    before = len(fac.spots)
+    assert g.shrink(room["id"])
+    assert len(fac.spots) < before and len(fac.occupants) == len(fac.spots)
+    moved = [cu for cu in guests if cu.facility is not fac]
+    assert len(moved) == before - len(fac.spots) and all(cu.spot is None or cu.facility is not fac for cu in moved)
+    assert fac.free_spot() is None or fac.free_spot() < len(fac.spots)
+    for _ in range(600):                                                   # そのまま進めても落ちない
+        g.step()
