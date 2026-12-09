@@ -3115,3 +3115,10 @@ def test_goods_score_follows_the_shelf():
 def test_every_award_says_what_it_praises():
     for key in judging.AWARDS:
         assert key in text_ja.AWARDS and 0 < len(text_ja.AWARD_NOTES[key]) <= 14
+
+
+def test_being_selected_brings_more_guests_next_year():
+    base = dict(hats=1, awards=["towel"])
+    plain = judging.fame(dict(base, selected=False))
+    assert plain == judging.fame(base) == 1 + const.FAME_PER_HAT + const.FAME_PER_AWARD   # 古い結果（selected なし）も読める
+    assert abs(judging.fame(dict(base, selected=True)) - (plain + const.FAME_SELECTED)) < 1e-9

@@ -221,7 +221,8 @@ def judge(game, visits):
 
 def fame(result):
     """受賞による、翌年の来店の倍率。"""
-    return 1 + c.FAME_PER_HAT * result["hats"] + c.FAME_PER_AWARD * len(result["awards"])
+    selected = c.FAME_SELECTED if result.get("selected") else 0.0  # 11 施設に選ばれた（古い結果にはない）
+    return 1 + c.FAME_PER_HAT * result["hats"] + c.FAME_PER_AWARD * len(result["awards"]) + selected
 
 
 def ending(results, funds):
