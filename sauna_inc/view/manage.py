@@ -18,7 +18,7 @@ from view.palette import C
 SETTING_ICONS = {"price": "coin", "sauna_temp": "thermo", "water_temp": "water", "bath_temp": "bath",
                  "loyly": "ladle"}
 
-TAB_WIDTHS = (28, 28, 28, 40, 28, 40, 32)  # 設定 / 方針 / 損益 / スタッフ / 銀行 / ブランド / その他
+TAB_WIDTHS = (44, 26, 26, 38, 26, 38, 26)  # 料金・温度 / 方針 / 損益 / スタッフ / 銀行 / ブランド / その他
 TAB_FEATURES = {"方針": "policy", "スタッフ": "staff", "ブランド": "brand"}  # 目標を進めると開くタブ（sim/goals.FEATURES）
 CLOSE_W = 20
 BRAND_ROW = 14
@@ -46,6 +46,7 @@ class Manage:
         self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
+        self.limited_tier = c.GOODS_TIER_START  # 限定品を作るときの売値の段（まだ作っていないあいだの選びかけ）
         self.goods = False            # グッズの仕入れ・売れ行きの画面を開いている（ブランドのタブ）
         self.chart = False            # グッズの画面: 仕入れのかわりに、月ごとの売れた数のグラフを出している
         self.meal = None              # サ飯の画面: None（閉じている）/ "list" / 開発中の {"slot", "main", "taste", "extra"}
@@ -211,6 +212,7 @@ class Manage:
                 "tiers": [[(x + 128 + i * 27, y, 26, GOODS_VIEW_ROW - 2) for i in range(len(c.GOODS_TIERS))] for y in rows],
                 "shelf": [(x + 212, y, 42, GOODS_VIEW_ROW - 2) for y in rows],
                 "limited": [(x + 6 + i * 56, TOP + 94, 54, 14) for i in range(len(c.GOODS_LIMITED["sizes"]))],
+                "limited_tiers": [(x + 128 + i * 27, TOP + 81, 26, 12) for i in range(len(c.GOODS_TIERS))],
                 "design": (x + 176, TOP + 94, 78, 14)}
 
     def _tap_goods(self, px, py):
@@ -241,6 +243,10 @@ class Manage:
                     self.flash(t.MSG_SHELF_FULL)
                 return
         if g.limited_ticket and not g.limited:
+            for i, rect in enumerate(b["limited_tiers"]):  # 限定品の売値の段（作るときに決まる）
+                if hit(rect, px, py):
+                    self.limited_tier, self.armed = i, None
+                    return
             for (size, units), rect in zip(c.GOODS_LIMITED["sizes"], b["limited"]):
                 if not hit(rect, px, py):
                     continue
@@ -254,7 +260,7 @@ class Manage:
                     self.armed = ("limited", size)
                     return
                 self.armed = None
-                if g.make_limited(size):
+                if g.make_limited(size, self.limited_tier):
                     self.flash(t.MSG_LIMITED_MADE.format(n=units))
                 return
         if hit(b["design"], px, py):
@@ -321,17 +327,26 @@ class Manage:
                 uikit.button(rect, t.GOODS_TIERS[tier], self.font.font, "tab_on" if g.goods_tier[item] == i else "tab")
             self._button(b["shelf"][row], t.BTN_SHELF_OFF if g.shelf[item] else t.BTN_SHELF_ON)
         y = TOP + 84
+        wind = "・".join(t.LIMITED_WIND[k] for k in g.limited_tailwind())
         if g.limited:
             lim = g.limited
             self._text(ox + 6, y, t.LIMITED_ON.format(name=t.LIMITED_KINDS[lim["kind"]], left=lim["left"], units=lim["units"],
-                                                     n=lim["months"]), c.YELLOW)
+                                                     n=lim["months"], price=g.limited_price(lim.get("tier", c.GOODS_TIER_START))),
+                       c.YELLOW)
+            if wind:
+                self._text(ox + 6, y + 13, t.LIMITED_WIND_NOTE.format(names=wind), c.LIME)
         elif g.limited_ticket:
             tk = g.limited_ticket
-            self._text(ox + 6, y, t.LIMITED_TICKET.format(name=t.LIMITED_KINDS[tk["kind"]], n=tk["months"]), c.YELLOW)
+            self._text(ox + 6, y, t.LIMITED_TICKET.format(name=t.LIMITED_KINDS[tk["kind"]], n=tk["months"],
+                                                         price=g.limited_price(self.limited_tier)), c.YELLOW)
+            for i, ((tier, *_), rect) in enumerate(zip(c.GOODS_TIERS, b["limited_tiers"])):
+                uikit.button(rect, t.GOODS_TIERS[tier], self.font.font, "tab_on" if self.limited_tier == i else "tab")
+            if wind:
+                self._text(ox + 212, y, wind[:5], c.LIME)
             for (size, units), rect in zip(c.GOODS_LIMITED["sizes"], b["limited"]):
                 armed = self.armed == ("limited", size)
                 label = t.BTN_AGAIN if armed else t.BTN_LIMITED.format(n=units, cost=t.yen_short(g.limited_cost(size)))
-                self._button(rect, label, g.can_make_limited(size), armed)
+                self._button(rect, label, g.can_make_limited(size, self.limited_tier), armed)
         else:
             self._text(ox + 6, y, t.LIMITED_NONE, c.GRAY)
             if g.goods_missed_last:
@@ -586,7 +601,8 @@ class Manage:
             self._text(ox + 132, y + 1, t.GOODS_NAMES[item], c.WHITE if on else c.GRAY)
             brief = t.GOODS_BRIEF_ON.format(n=g.goods_last[item]) if on else self._goods_line(item)[0]
             self._text(ox + 132, y + 10, brief, c.LBLUE if on else c.GRAY)
-        self._button(self._goods_open_button(), t.GOODS_OPEN, armed=False)
+        ticket = bool(g.limited_ticket) and not g.limited  # 限定品を作れるあいだは、ボタンを光らせて知らせる
+        self._button(self._goods_open_button(), t.GOODS_OPEN_LIMITED if ticket else t.GOODS_OPEN, armed=ticket)
 
     def _tap_other(self, px, py):
         b = self._other_buttons()

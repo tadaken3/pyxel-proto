@@ -76,7 +76,7 @@ def fix_place(game, kind, key):
         if key in ("dirty", "dirt_now"):
             return ("tab", "スタッフ")
         if key in ("pricey", "water_warm", "water_too_cold"):
-            return ("tab", "設定")
+            return ("tab", "料金・温度")
         if key == "manners":
             return ("tab", "方針")
         if key in ("sauna_cool", "sauna_too_hot"):

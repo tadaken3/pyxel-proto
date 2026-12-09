@@ -909,7 +909,7 @@ TITLE_ERASE = "いまの店は消えます"
 TITLE_SAUNA_TEMP = "SAUNA ROOM {v}℃"    # タイトルの表題欄
 TITLE_WATER_TEMP = "COLD BATH  {v}℃"
 
-TABS = ("設定", "方針", "損益", "スタッフ", "銀行", "ブランド", "その他")
+TABS = ("料金・温度", "方針", "損益", "スタッフ", "銀行", "ブランド", "その他")
 
 # --- M10・M11: 方針タブ ------------------------------------------------------
 POLICY_LABEL = "客層の方針"
@@ -951,6 +951,7 @@ LOGO_FRAMES = ("丸", "四角", "のれん")
 BRAND_PARTS = (("mark", "マーク"), ("color", "色"), ("frame", "枠"), ("name_a", "店名 前"), ("name_b", "店名 後"))
 GOODS_NAMES = {"hat": "サウナハット", "tshirt": "Tシャツ", "towel": "タオル", "drink": "ドリンク"}
 GOODS_OPEN = "棚・売れ行き"
+GOODS_OPEN_LIMITED = "限定品を作れる！"
 GOODS_TITLE = "グッズ"
 GOODS_CHART_ON = "グラフ"
 GOODS_CHART_OFF = "棚"
@@ -978,13 +979,15 @@ MSG_SHELF_NO_SHOP = "売店を建てると、棚に置ける"
 GOODS_MISSED = "先月、棚が空で買えなかった人 {n:,}人"
 GOODS_BRIEF_ON = "先月 {n:,}個"
 # 限定品（受賞・名物熱波師・周年の機会に、数を決めて作る）
-LIMITED_KINDS = {"award": "受賞記念", "collab": "熱波師コラボ", "anniv": "周年記念"}
-LIMITED_NONE = "限定品: 受賞・名物熱波師・周年のときに作れる"
-LIMITED_TICKET = "限定品（{name}）を作れる。あと{n}か月"
-LIMITED_ON = "限定品（{name}） のこり{left:,}/{units:,}個 あと{n}か月"
+LIMITED_KINDS = {"anniv": "周年", "summer": "夏", "autumn": "秋", "winter": "冬", "award": "受賞記念", "collab": "熱波師コラボ"}
+LIMITED_NONE = "限定品: 季節のはじめ（4・7・10・1月）に作れる"
+LIMITED_TICKET = "{name}の限定品 ¥{price:,} あと{n}か月"
+LIMITED_ON = "{name}の限定品 ¥{price:,} のこり{left:,}/{units:,} あと{n}か月"
+LIMITED_WIND = {"award": "受賞", "star": "名物熱波師"}
+LIMITED_WIND_NOTE = "追い風: {names}"
 BTN_LIMITED = "{n:,}個 {cost}"
 MSG_LIMITED_MADE = "限定品を{n:,}個作った！ 売り切れば話題に、余れば損"
-MSG_LIMITED_OFFER = "{name}の限定品を作れる（経営 → ブランド → グッズ）"
+MSG_LIMITED_OFFER = "{name}の限定品を作れる（経営 → ブランド → 棚・売れ行き）"
 MSG_LIMITED_SOLD_OUT = "{name}の限定品が完売！ 話題になっている"
 MSG_LIMITED_LEFT = "限定品が{n:,}個、売れ残った…"
 BTN_DESIGN = "新作デザイン {cost}"

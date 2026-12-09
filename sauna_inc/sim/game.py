@@ -341,10 +341,13 @@ class Game:
         rating = (self.rating - p["rating_from"]) / p["rating_span"]
         return max(p["floor"], min(1.0, max(fans, regulars, rating)))
 
-    def goods_buy_rate(self, item):
+    def tier_buy_rate(self, tier):
         """売値の段で、買う確率が何倍になるか（安いと数が出る。高いと、ファンと常連だけが買う）。"""
-        mult = const.GOODS_TIERS[self.goods_tier[item]][2]
+        mult = const.GOODS_TIERS[tier][2]
         return self.goods_following() if mult is None else mult
+
+    def goods_buy_rate(self, item):
+        return self.tier_buy_rate(self.goods_tier[item])
 
     @staticmethod
     def goods_like(item, customer):
@@ -383,13 +386,15 @@ class Game:
         仕入れ値は売れたときに払う（在庫は持たない）。
         """
         lim = const.GOODS_LIMITED
-        if self.limited and self.limited["left"] > 0 and self.rng.random() < min(1.0, self.goods_appeal(customer) * lim["appeal"]):
+        if self.limited and self.limited["left"] > 0 and self.rng.random() < self.limited_rate(customer):
+            tier = const.GOODS_TIERS[self.limited.get("tier", const.GOODS_TIER_START)]
+            price = self.limited_price(self.limited.get("tier", const.GOODS_TIER_START))
             units = min(self.limited["left"], const.GROUP)  # 作るときに払ってあるので、売上がそのまま入る
             self.limited["left"] -= units
-            self.goods_sold += units
-            self.pay(lim["price"] * units, customer.x, customer.y, "shop", lim["price"])
-            if self.limited["left"] == 0:  # 完売: 話題になる
-                self.buzz = min(const.BUZZ_MAX, self.buzz + lim["buzz"] * self.limited["units"] / 1000)
+            self.goods_sold += int(units * tier[3])
+            self.pay(price * units, customer.x, customer.y, "shop", price)
+            if self.limited["left"] == 0:  # 完売: 話題になる（安く売ったぶん、広がる）
+                self.buzz = min(const.BUZZ_MAX, self.buzz + lim["buzz"] * tier[3] * self.limited["units"] / 1000)
                 self.events.append(("limited_sold_out", 0, 0, self.limited["kind"]))
             return "limited"
         items = self.on_shelf()
@@ -411,25 +416,46 @@ class Game:
         self.pay(self.goods_price(item) * units, customer.x, customer.y, "shop", self.goods_price(item))
         return item
 
-    # 限定品: 受賞・名物熱波師・周年の機会に、数を決めて作る。売り切れば話題、余れば損
+    # 季節の限定品（7-118）: 季節のはじめに、数と売値を決めて作る。売り切れば話題、余れば損
     def limited_cost(self, size):
         units = dict(const.GOODS_LIMITED["sizes"]).get(size)
         return None if units is None else units * const.GOODS_LIMITED["cost"]
 
-    def can_make_limited(self, size):
+    def limited_price(self, tier=const.GOODS_TIER_START):
+        return int(round(const.GOODS_LIMITED["price"] * const.GOODS_TIERS[tier][1] / 100) * 100)
+
+    def limited_tailwind(self):
+        """限定品の追い風: 去年のムシュランでハットか部門賞を取った（award）・名物熱波師がいる（star）。"""
+        last = self.judgments[-1] if self.judgments else None
+        out = []
+        if last and (last.get("hats") or last.get("awards")):
+            out.append("award")
+        if self.star_master():
+            out.append("star")
+        return out
+
+    def limited_rate(self, customer=None, tier=None):
+        """売店に寄った客が、限定品を買う確率（0〜1）: 店の売れ行き × 限定品の強さ × 追い風 × 売値の段。"""
+        lim = const.GOODS_LIMITED
+        if tier is None:
+            tier = self.limited.get("tier", const.GOODS_TIER_START) if self.limited else const.GOODS_TIER_START
+        wind = 1 + sum(lim["tailwind"][k] for k in self.limited_tailwind())
+        return min(1.0, self.goods_appeal(customer) * lim["appeal"] * wind * self.tier_buy_rate(tier))
+
+    def can_make_limited(self, size, tier=const.GOODS_TIER_START):
         cost = self.limited_cost(size)
         return (bool(self.limited_ticket) and not self.limited and "shop" in self.kinds
-                and cost is not None and self.funds >= cost)
+                and 0 <= tier < len(const.GOODS_TIERS) and cost is not None and self.funds >= cost)
 
-    def make_limited(self, size):
-        """限定品を作る（お金はすぐ払う）。const.GOODS_LIMITED["months"] か月のあいだ売る。"""
-        if not self.can_make_limited(size):
+    def make_limited(self, size, tier=const.GOODS_TIER_START):
+        """限定品を作る（お金はすぐ払う）。const.GOODS_LIMITED["months"] か月のあいだ、えらんだ売値の段で売る。"""
+        if not self.can_make_limited(size, tier):
             return False
         lim, units = const.GOODS_LIMITED, dict(const.GOODS_LIMITED["sizes"])[size]
         cost = units * lim["cost"]
         self.funds -= cost
         self.month_goods += cost
-        self.limited = {"kind": self.limited_ticket["kind"], "units": units, "left": units, "months": lim["months"]}
+        self.limited = {"kind": self.limited_ticket["kind"], "units": units, "left": units, "months": lim["months"], "tier": tier}
         self.limited_ticket = {}
         return True
 
@@ -453,7 +479,7 @@ class Game:
         return True
 
     def _close_goods(self):
-        """月末: 売れた数をしめる。限定品は売る期間がすぎたら終わり（残りは損）。4 月は周年の限定品を作れる。"""
+        """月末: 売れた数をしめる。限定品は売る期間がすぎたら終わり（残りは損）。季節のはじめに、次の限定品を作れる。"""
         if any(self.goods_month.values()):
             best = max(const.GOODS_ORDER, key=lambda k: self.goods_month[k] * self.goods_margin(k))
             self.events.append(("goods_report", self.goods_month[best], self.goods_month[best] * self.goods_margin(best), best))
@@ -470,8 +496,8 @@ class Game:
             self.limited_ticket["months"] -= 1
             if self.limited_ticket["months"] <= 0:
                 self.limited_ticket = {}
-        if self.month % 12 == 0 and self.month > 0 and "shop" in self.kinds:  # 4 月: 開業の周年
-            self._offer_limited("anniv")
+        if self.month % 3 == 0 and self.month > 0 and "shop" in self.kinds:  # 季節のはじめ（4 月は周年）
+            self._offer_limited(const.GOODS_LIMITED["seasons"][self.month % 12 // 3])
 
     # --- サ飯（sim/sameshi.py）-----------------------------------------
     def cook_level(self):
@@ -770,8 +796,6 @@ class Game:
         for mark in const.FANS_MILESTONES:
             if before < mark <= self.fans:
                 self.events.append(("fans", 0, 0, mark))
-                if mark == const.FANS["star"] and "shop" in self.kinds:  # 名物熱波師: コラボの限定品を作れる
-                    self._offer_limited("collab")
 
     def rename_master(self, name):
         s = self.staff["aufguss"]
@@ -1751,8 +1775,6 @@ class Game:
         self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_PER_HAT * result["hats"]
                         + const.BUZZ_PER_AWARD * len(result["awards"]))
         self.visits = []
-        if (result["hats"] or result["awards"]) and "shop" in self.kinds:  # 受賞の記念に、限定品を作れる
-            self._offer_limited("award")
         self.events.append(("judging", 0, 0, len(self.judgments) - 1))
         if not self.ending and len(self.judgments) >= const.DEADLINE_YEARS:
             self.ending = judging.ending(self.judgments, self.funds)
@@ -2044,7 +2066,8 @@ class Game:
             game.goods_tier = dict.fromkeys(items, const.GOODS_TIER_START)
         kinds, sizes = const.GOODS_LIMITED["kinds"], [n for _, n in const.GOODS_LIMITED["sizes"]]
         lim = game.limited
-        if not (isinstance(lim, dict) and (not lim or (set(lim) == {"kind", "units", "left", "months"} and lim["kind"] in kinds
+        if not (isinstance(lim, dict) and (not lim or (set(lim) - {"tier"} == {"kind", "units", "left", "months"} and lim["kind"] in kinds
+                and type(lim.get("tier", 0)) is int and 0 <= lim.get("tier", 0) < len(const.GOODS_TIERS)
                 and lim["units"] in sizes and type(lim["left"]) is int and 0 <= lim["left"] <= lim["units"]
                 and type(lim["months"]) is int and 0 < lim["months"] <= const.GOODS_LIMITED["months"]))):
             game.limited = {}

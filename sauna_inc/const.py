@@ -476,11 +476,14 @@ GOODS_LIKES = {
     "towel": dict(bather=2.5, other=1.0),
     "drink": dict(other=2.0),
 }
-# 限定品: 受賞（award）・名物熱波師とのコラボ（collab）・周年（anniv）の機会に、数を決めて作る。
-# ticket_months か月のうちに作り、months か月のあいだ売る。完売すると 1,000 個につき buzz だけ話題が上がる。残りは損
-GOODS_LIMITED = dict(kinds=("award", "collab", "anniv"), cost=1_500, price=4_000,
+# 季節の限定品（7-118）: 季節のはじめ（4・7・10・1 月）に機会が来る。数と売値の段を決めて作り、months か月（1 季節）売る。
+# ticket_months か月のうちに作らなければ流れる。完売すると 1,000 個につき buzz だけ話題が上がる（安い段はさらに）。残りは損
+# tailwind: 追い風。去年のムシュランでハットか部門賞（award）・名物熱波師がいる（star）と、そのぶんよく売れる
+# kinds の award・collab は、機会が受賞・熱波師だったころのセーブ用
+GOODS_LIMITED = dict(kinds=("anniv", "summer", "autumn", "winter", "award", "collab"),
+                     seasons=("anniv", "summer", "autumn", "winter"), cost=1_500, price=4_000,
                      sizes=(("small", 500), ("normal", 1_500), ("large", 4_000)),
-                     months=3, ticket_months=2, appeal=1.3, buzz=0.1)
+                     months=3, ticket_months=2, appeal=1.3, buzz=0.1, tailwind=dict(award=0.3, star=0.3))
 GOODS_DESIGN = dict(cost=300_000, buzz=0.15)  # 年に 1 度の新作のデザイン
 # グッズの売れ行き（売店に寄った客が買う確率）: 基本 ＋ ★ ＋ SNS の話題 ＋ 熱波師のファン。人気が出るほどよく売れる
 # サウナーは売店にもよく寄る（CUSTOMER の p_shop）
