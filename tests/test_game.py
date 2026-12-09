@@ -1696,11 +1696,6 @@ def test_tutorial_steps_advance_on_the_asked_action():
     tut.update(view)
     assert tut.key == "totonou" and tut.pausing    # 説明の章は時間を止める
     tut.advance(view)
-    view.speed_index = c_speed = const.SPEEDS.index(2)
-    tut.update(view)
-    assert tut.key == "review" and c_speed
-    g.reviews.append(5)
-    tut.update(view)
     assert tut.key == "expand"
     g.funds = 10**10
     g.expand(REST, "w")
@@ -1708,15 +1703,16 @@ def test_tutorial_steps_advance_on_the_asked_action():
     assert tut.key == "build"
     add(g, "shop")
     tut.update(view)
-    assert tut.key == "money"
-    view.manage.is_open, view.manage.tab = True, tv.PL_TAB
+    assert tut.key == "staff"
+    g.staff["clean"] = g._new_staff(1, 1_000)
     tut.update(view)
-    assert tut.key == "costs"
-    g.staff["clean"] = g._new_staff(1, 1_000)       # もうやとっていれば、スタッフの章は飛ばす
+    assert tut.key == "end" and tut.pausing
     tut.advance(view)
-    assert tut.key == "mushulin"
-    tut.advance(view); tut.advance(view)
     assert tut.done and not tut.pausing
+    again = tv.Tutorial(view, tv.KEYS.index("build"))   # もうやとっていれば、スタッフの章は飛ばす
+    again.advance(view)
+    assert again.key == "end"
+    assert set(text_ja.TUTORIAL) == set(tv.KEYS)
     for key in tv.KEYS:
         assert len(text_ja.TUTORIAL[key]) == 2
 
@@ -2645,43 +2641,35 @@ def test_guest_card_tells_who_they_are_and_what_they_think():
 
 
 def test_tutorial_frame_points_at_what_can_be_tapped():
-    """研修の枠: 画面の外にはみ出さない。関係のないメニューを開いていたら、その「とじる」を指す。"""
+    """研修の枠: 画面の外にはみ出さない。関係のないメニューを開いていたら、その「とじる」を指す。枠の中しか押せない。"""
     from types import SimpleNamespace
     from view import tutorial as tv
     assert tv._clip((10, 100, 60, 55), (0, 14, 320, 114)) == (10, 100, 60, 28)       # 操作バーにはみ出したぶんは切る
     assert tv._clip((10, 200, 60, 55), (0, 14, 320, 114)) is None                   # 見えていなければ、枠にしない
     g = G(1)
     off = SimpleNamespace(is_open=False)
-    lay = SimpleNamespace(w=320, ox=32, btn_speed=(246, 128, 40, 16), btn_build=(64, 128, 32, 16))
-    manage = SimpleNamespace(is_open=False, tab=0, _close_rect=lambda: (266, 128, 20, 16), _tab_rect=lambda i: (90, 128, 28, 16))
-    view = SimpleNamespace(game=g, lay=lay, manage=manage, scorecard=off, ads=off, speed_index=0,
-                           focus=SimpleNamespace(is_open=False))
-    tut = tv.Tutorial(view, tv.KEYS.index("speed"))
-    assert tut._target(view) == lay.btn_speed
+    lay = SimpleNamespace(w=320, ox=32, btn_build=(64, 128, 32, 16), btn_manage=(34, 128, 28, 16))
+    manage = SimpleNamespace(is_open=False, tab=0, pick=None, _close_rect=lambda: (266, 128, 20, 16),
+                             _tab_rect=lambda i: (121, 128, 40, 16))
+    panel = SimpleNamespace(place=None, empty=None, is_open=False)
+    said = []
+    view = SimpleNamespace(game=g, lay=lay, manage=manage, scorecard=off, ads=off, panel=panel,
+                           focus=SimpleNamespace(is_open=False), flash=lambda text, frames=0: said.append(text))
+    tut = tv.Tutorial(view, tv.KEYS.index("build"))
+    assert tut._target(view) == lay.btn_build
     manage.is_open = True                                                           # 経営メニューが下のボタンをかくしている
     assert tut._target(view) == manage._close_rect()
-    tut.index = tv.KEYS.index("money")                                              # 経営メニューの中を案内する章は、そのまま
-    assert tut._target(view) == manage._tab_rect(tv.PL_TAB)
+    tut.index = tv.KEYS.index("staff")                                              # 経営メニューの中を案内する章は、そのまま
+    assert tut._target(view) == manage._tab_rect(tv.STAFF_TAB)
     view.scorecard = SimpleNamespace(is_open=True, _close_button=lambda: (242, 19, 36, 13))
     assert tut._target(view) == (242, 19, 36, 13)
     # 研修のあいだは、枠の中しか押せない
-    said = []
-    view.flash = lambda text, frames=0: said.append(text)
     view.scorecard, manage.is_open = off, False
-    tut.index = tv.KEYS.index("speed")
+    tut.index = tv.KEYS.index("build")
     assert tut.gate(view, 10, 60, 20, 120) == "block" and said == [text_ja.TUTORIAL_HINT]   # 枠の外: 受けずに、ひとこと
-    assert tut.gate(view, 250, 130, 500, 260) == "pass"                                      # 枠の中: ふつうに処理
-    tut.index = tv.KEYS.index("review")                                                      # 待つだけの章は、枠の中も押せない
-    lay.ox = 32
-    assert tut.gate(view, 260, 5, 520, 10) == "block" and len(said) == 1
-    tut.index = tv.KEYS.index("welcome")                                                     # 説明の章も、カードのボタンだけ
+    assert tut.gate(view, 70, 130, 140, 260) == "pass"                                       # 枠の中: ふつうに処理
+    tut.index = tv.KEYS.index("welcome")                                                     # 説明の章は、カードのボタンだけ
     assert tut.gate(view, 100, 5, 200, 10) == "block" and len(said) == 1
     assert tut.allows_drag("ghost") and not tut.allows_drag("pan") and not tut.allows_drag("strip")
     tut.index = tv.KEYS.index("build")
     assert tut.allows_drag("strip")                                                          # 建てる一覧は、すべらせられる
-    # 口コミは新しい 50 件だけ残る。数が変わらなくても、入れかわっていれば「来た」とわかる
-    g.reviews = [3] * const.REVIEW_WINDOW
-    snap = (len(g.reviews), g.reviews)
-    assert not tv._new_review(view, snap)
-    g.reviews = (g.reviews + [5])[-const.REVIEW_WINDOW:]
-    assert tv._new_review(view, snap)

@@ -17,9 +17,8 @@ from view import uikit
 from view.layout import hit
 from view.palette import C
 
-PL_TAB, STAFF_TAB = 2, 3          # 経営メニューのタブ（text_ja.TABS の順）
-MANAGE_STEPS = ("money", "costs", "staff")  # 経営メニューの中を案内する章
-WAIT_STEPS = ("review",)                    # 待つだけの章（枠は見てほしい所。押せない）
+STAFF_TAB = 3                     # 経営メニューのタブ（text_ja.TABS の順）
+MANAGE_STEPS = ("staff",)         # 経営メニューの中を案内する章
 CARD_H = 34
 TARGET_WEIGHT = 8                  # カードの置き場所: 見せるところにかぶる広さは、この倍の重さで数える
 MIN_SIDE = 6                       # 枠にする四角の、いちばん小さい辺
@@ -31,16 +30,8 @@ def _hud(view):
     return view.lay.ox, 0, c.CORE_W, c.HUD_H
 
 
-def _rating(view):
-    return view.lay.ox + c.CORE_W - 42, 0, 42, c.HUD_H
-
-
 def _msg(view):
     return view.lay.msg_area
-
-
-def _speed(view):
-    return view.lay.btn_speed
 
 
 def _scene(view):
@@ -128,12 +119,6 @@ def _build_target(view):
     return view.lay.btn_build
 
 
-def _manage_or_tab(tab):
-    def target(view):
-        return view.manage._tab_rect(tab) if view.manage.is_open else view.lay.btn_manage
-    return target
-
-
 def _staff_target(view):
     """経営 → スタッフ → 清掃の「えらぶ」→ 応募者の「やとう」と、押すところを順に見せる。"""
     m = view.manage
@@ -151,11 +136,6 @@ def _rest_cells(game):
     return sum(r["w"] * r["d"] for r in game.rooms if r["kind"] == "rest")
 
 
-def _new_review(view, snap):
-    """口コミが 1 つ来たか。口コミは新しい 50 件だけ残るので、数が変わらなくても、入れかわっていれば来ている。"""
-    return len(view.game.reviews) != snap[0] or view.game.reviews is not snap[1]
-
-
 # 章: (キー, 見せるところ, できたかの判定 or None（「次へ」で進む）, 時間を止めるか, 始めるときに取っておく値)
 STEPS = (
     ("ask", None, None, True, None),
@@ -163,14 +143,9 @@ STEPS = (
     ("goal", _msg, None, True, None),
     ("guest", _guests, lambda v, s: v.focus.is_open, False, None),
     ("totonou", _focus, None, True, None),
-    ("speed", _speed, lambda v, s: c.SPEEDS[v.speed_index] > 1, False, None),
-    ("review", _rating, _new_review, False, lambda v: (len(v.game.reviews), v.game.reviews)),
     ("expand", _rest_room, lambda v, s: _rest_cells(v.game) > s, False, lambda v: _rest_cells(v.game)),
     ("build", _build_target, lambda v, s: len(v.game.rooms) > s, False, lambda v: len(v.game.rooms)),
-    ("money", _manage_or_tab(PL_TAB), lambda v, s: v.manage.is_open and v.manage.tab == PL_TAB, False, None),
-    ("costs", None, None, True, None),
     ("staff", _staff_target, lambda v, s: v.game.staff["clean"] is not None, False, None),
-    ("mushulin", _msg, None, True, None),
     ("end", None, None, True, None),
 )
 KEYS = tuple(s[0] for s in STEPS)
@@ -327,8 +302,8 @@ class Tutorial:
         """研修のカード以外へのタップ（tx, ty は部品の座標、sx, sy は実際の画面の点）。
         "pass": 枠の中なので、ふつうに処理してよい。"done": ここで処理した。"block": 枠の外なので受けない。"""
         target, check = self._target(view), STEPS[self.index][2]
-        if target is None or check is None or self.key in WAIT_STEPS or not hit(target, tx, ty):
-            if target is not None and check is not None and self.key not in WAIT_STEPS:
+        if target is None or check is None or not hit(target, tx, ty):
+            if target is not None and check is not None:
                 view.flash(t.TUTORIAL_HINT, 60)
             return "block"
         if self.key == "guest" and target == _scene(view):  # どこをタップしても、いちばん近いお客さんをえらぶ
