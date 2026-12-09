@@ -148,16 +148,19 @@ class MainView:
             elif hit(b["shoot"], px, py):
                 self.photo["shoot"] = True
             return None
-        if self.overlay == "incident" and "result" not in self.overlay_data:  # 対応を 2 つから選ぶ
+        # 経営メニューを開いているあいだは、待っている知らせを受けない（メニューの裏にあって見えない。
+        # 資金の知らせの「銀行へ」で銀行を開いたとき、次の知らせがタップをぜんぶ取ってしまっていた）。閉じたら出る
+        showing = None if self.manage.is_open else self.overlay
+        if showing == "incident" and "result" not in self.overlay_data:  # 対応を 2 つから選ぶ
             for i, rect in enumerate(self._incident_buttons()):
                 if hit(rect, px, py):
                     self.overlay_data["result"] = self.game.resolve_incident(i)
                     audio.play("ok")
             return None
-        if self.overlay == "report" and hit(self._report_share_button(), px, py):
+        if showing == "report" and hit(self._report_share_button(), px, py):
             self._share_report()
             return None
-        if self.overlay:
+        if showing:
             if hit(self._overlay_button(), px, py):
                 kind = self.overlay
                 self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
