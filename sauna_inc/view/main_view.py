@@ -1716,16 +1716,13 @@ class MainView:
         """draw() が (x, y, w, h)（部品の座標）に描いたものを、その場で zoom 倍にして置く（大きな字・大きなハット用）。"""
         S = c.UI_SCALE
         X, Y, W, H = x * S, y * S, w * S, h * S
-        back = self.zoom_back if getattr(self, "zoom_back", None) and self.zoom_back.width >= W * zoom else pyxel.Image(512, 96)
-        self.zoom_back = back
         self.zoom_img = getattr(self, "zoom_img", None) or pyxel.Image(256, 48)
-        bw, bh = min(back.width, W * zoom), min(back.height, H * zoom)
-        bx, by = X - (bw - W) // 2, Y - (bh - H) // 2 + dy * S
-        back.blt(0, 0, pyxel.screen, bx, by, bw, bh)       # うしろの絵をとっておく
+        self.zoom_keep = getattr(self, "zoom_keep", None) or pyxel.Image(256, 48)
+        self.zoom_keep.blt(0, 0, pyxel.screen, X, Y, W, H)    # 描く場所の絵をとっておく
         pyxel.rect(X, Y, W, H, isov.C["line"])                # 抜き色の地に描いて、写し取る
         draw()
         self.zoom_img.blt(0, 0, pyxel.screen, X, Y, W, H)
-        pyxel.blt(bx, by, back, 0, 0, bw, bh)                 # うしろを戻して、大きくして置く
+        pyxel.blt(X, Y, self.zoom_keep, 0, 0, W, H)           # もとに戻して、大きくして置く
         pyxel.blt(X, Y + dy * S, self.zoom_img, 0, 0, W, H, isov.C["line"], scale=zoom)
 
     def _draw_trophy(self, x, y, w, h, result):
@@ -1756,6 +1753,7 @@ class MainView:
         self._zoom(tx, y + 15, tw, 10, lambda: self._text(tx, y + 15, title, pulse if age < 64 else c.YELLOW))
         # ハット: 取れた数だけ、1 つずつ上から飛びこむ
         if hats:
+            pyxel.clip((x + 2) * S, (y + 29) * S, (w - 4) * S, (h - 31) * S)  # 見出しの下から出てくる（字にかぶらない）
             for i in range(3):
                 hx, hy = x + w // 2 - 54 + i * 38, y + 33
                 start = 16 + i * 22
@@ -1770,6 +1768,7 @@ class MainView:
                     audio.play("goal" if i == hats - 1 else "ok")
                     self.celebrate(40)
                 self._zoom(hx + 8, hy + 6, 16, 13, lambda hx=hx, hy=hy: self._hat(hx + 8, hy + 6, c.YELLOW), dy=-drop)
+            pyxel.clip()
         ty = y + 68 if hats else y + 36
         done = 16 + hats * 22 + 6
         if age >= done or not hats:

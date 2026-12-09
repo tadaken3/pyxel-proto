@@ -147,8 +147,11 @@ def play(n, caption):
 
 def put(game, kind, w=None):
     """置ける場所（ロビー / 浴場の屋内 / 屋外）を左から探して建てる。"""
-    x, side = game.find_space(kind, w=w)
-    return game.build(kind, 0, x, side, w)
+    for width in ([w, w - 1, w - 2] if w else [None]):  # 入らなければ、少しせまくして置く
+        place = game.find_space(kind, w=width)
+        if place:
+            return game.build(kind, 0, place[0], place[1], width)
+    return None
 
 
 def zoom_to(z, center, n, caption):
@@ -171,6 +174,8 @@ b = a.scene._buttons()["new"]; click((b[0] + 5) * 2, (b[1] + 5) * 2, CAP1, 16)
 st = a.scene._start(); click((st[0] + 5) * 2, (st[1] + 5) * 2, "舞台をえらんで", 12)
 bx = a.scene._buttons()["start"]; click((bx[0] + 5) * 2, (bx[1] + 5) * 2, "名前をつけて、開店！", 4)
 v = a.scene; v.tutorial = None; g = a.game
+from sim import goals
+goals.is_open = lambda game, key: True   # 撮影では、目標で開く機能（内装・こだわり・飾りなど）を最初から使う
 
 # 2) 開店: 小さな店に、お客さんが来る
 CAP2 = "小さなサウナ小屋から、はじめよう"
@@ -182,8 +187,8 @@ play(100, CAP2)
 # 3) 建てる
 CAP3 = "指で置いて、建てる"
 g.funds += 400_000_000
-while g.width < 21:
-    g.extend()
+while g.extend():  # 舞台いっぱいまで広げておく
+    pass
 tapc(v.lay.btn_build, CAP3, 10)
 cards = v.panel._cards(); i = cards.index(("build", "loyly"))
 for _ in range(10):
@@ -200,8 +205,11 @@ play(30, CAP3)
 # 4) 内装とこだわり
 CAP4 = "内装も、こだわりも、自分好みに"
 tapc(v.lay.btn_build, CAP4, 8)
+cards = v.panel._cards(); i = cards.index(("theme", "theme"))   # 内装のテーマ
 v.panel.scroll = 0
-tapc(v.panel._pick_rect(0), CAP4, 12)          # 内装のテーマ
+for _ in range(8):
+    v.panel.scroll_by(-(i - 1) * 52 / 8); frames(1, CAP4)
+tapc(v.panel._pick_rect(i), CAP4, 12)
 for _ in range(4):
     tapc(v.panel._look_buttons()["next"], CAP4, 14)
 for _ in range(4):
@@ -277,11 +285,17 @@ v = a.scene; v.tutorial = None; g = a.game
 v.speed_index = 2
 for _ in range(30000):   # ハットを取る年の発表まで進める
     a.update()
-    if v.overlay == "ceremony" and (g.judgments[-1]["hats"] >= 1 or len(g.judgments) >= 5):
+    if v.overlay in ("trophy", "ceremony") and (g.judgments[-1]["hats"] >= 1 or len(g.judgments) >= 5):
         break
     skip_overlays()
 print("ceremony", g.year, [(r["total"], r["hats"]) for r in g.judgments])
-frames(80, "めざせ、ムシュラン「今行くべき11施設」", update=False)
+if v.overlay == "trophy":  # 受賞のお祝い（ハットが 1 つずつ飛びこむ）
+    frames(110, "めざせ、ムシュラン「今行くべき11施設」", update=False)
+    tapc(v._overlay_button(), "部門賞は、何がほめられたのかも分かる", 60)
+    if v.overlay == "awards":
+        tapc(v._overlay_button(), "10の観点で採点される", 50)
+else:
+    frames(80, "めざせ、ムシュラン「今行くべき11施設」", update=False)
 tapc(v._overlay_button(), "クセの強い審査員たち", 75)
 tapc(v._overlay_button(), "ライバルと比べ合う", 50)
 tapc(v._overlay_button(), "1年のまとめと、店の称号をシェア", 75)
