@@ -277,9 +277,10 @@ FOCUS_NOW = "いま: {now}"
 FOCUS_NEXT = "つぎ: {next}"
 FOCUS_LEAVING = "帰るところ"
 FOCUS_END = "帰る"
-FOCUS_TOTONOI = "ととのい度"
-FOCUS_SATISFACTION = "満足度"
-FOCUS_UNHAPPY = "不満"
+FOCUS_GOING = "いま: {now}へ"      # 向かっている途中
+FOCUS_WAITING = "いま: {now}まち"  # 列で待っている
+FOCUS_GOOD = "いやし"      # 良かったことがたまる（サウナーは、線をこえると「ととのった」）
+FOCUS_UNHAPPY = "イライラ"  # 待ち・汚れ・熱すぎなど、嫌だったことがたまる
 FOCUS_THOUGHT = "「{text}」"
 # 人物像（見た目の種から決まる。ならびと数は sim/persona.py の JOB_AGES と合わせる）
 PERSONA_JOBS = {

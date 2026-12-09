@@ -100,17 +100,18 @@ class Focus:
         if leaving:
             self._text(x + 6, y + 25, t.FOCUS_LEAVING, c.WHITE)
         else:
-            self._text(x + 6, y + 25, t.FOCUS_NOW.format(now=self._step_name(cu.kind)), c.WHITE)
+            fmt = {"use": t.FOCUS_NOW, "wait": t.FOCUS_WAITING}.get(cu.state, t.FOCUS_GOING)  # 使っている / 待っている / 向かっている
+            self._text(x + 6, y + 25, fmt.format(now=self._step_name(cu.kind)), c.WHITE)
             self._text(x + 110, y + 25, t.FOCUS_NEXT.format(next=nxt), c.LBLUE)
-        label = t.FOCUS_TOTONOI if cu.ctype == "sauner" else t.FOCUS_SATISFACTION
-        self._text(x + 6, y + 36, label, c.WHITE)
-        bx = x + 46
+        # 2 本のバー: いやし（良かったこと）と イライラ（嫌だったこと）。帰るときの★は、この 2 本で決まる
+        self._text(x + 6, y + 36, t.FOCUS_GOOD, c.WHITE)
+        bx = x + 34
         self._bar(bx, y + 38, cu.satisfaction, "gold" if cu.satisfaction >= c.TOTONOU_AT else "lime")
         if cu.ctype == "sauner":  # ここまで来たら「ととのった」の線
             mark = bx + c.TOTONOU_AT * BAR_W // 100
             pyxel.line(mark, y + 37, mark, y + 45, c.YELLOW)
         self._text(bx + BAR_W + 4, y + 36, f"{min(100, round(cu.satisfaction))}%", c.WHITE)
-        self._text(x + 134, y + 36, t.FOCUS_UNHAPPY, c.WHITE)
-        self._bar(x + 150, y + 38, cu.unhappy / c.UNHAPPY_LIMIT * 100, "red")
+        self._text(x + 118, y + 36, t.FOCUS_UNHAPPY, c.WHITE)
+        self._bar(x + 152, y + 38, cu.unhappy / c.UNHAPPY_LIMIT * 100, "red")
         think = t.THOUGHTS[persona.thought(cu, self.game)].format(next=nxt if leaving else self._step_name(cu.kind))
         self._text(x + 6, y + 48, t.FOCUS_THOUGHT.format(text=think), c.PINK)
