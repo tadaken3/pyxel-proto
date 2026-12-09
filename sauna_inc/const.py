@@ -380,7 +380,7 @@ PLACE_DIRT, PLACE_UNHAPPY, PLACE_MANNERS = 0.35, 0.35, 0.3  # 「場」の配分
 HAT_SCORES = (70, 82, 92)       # 合計がこれ以上でハット 1 / 2 / 3 個
 AWARD_ASPECT = 17               # 部門賞（熱・冷・場）に必要な観点の点
 BIB_RATIO, BIB_TOTAL = 0.9, 50  # ビブ・ロウリュ: 入浴料が「サウナーが納得する額」のこの割合以下で、合計がこれ以上
-ROOKIE_YEARS, ROOKIE_TOTAL = 2, 45  # 新人賞: この年までで、合計がこれ以上
+ROOKIE_YEARS, ROOKIE_TOTAL = 1, 55  # 新人賞: 1 回目の発表（この回まで）で、合計がこれ以上
 FAME_PER_HAT, FAME_PER_AWARD = 0.08, 0.03  # 受賞の翌年 1 年間の来店の上乗せ
 FAME_SELECTED = 0.10                        # 「今行くべき 11 施設」に選ばれた翌年 1 年間の来店の上乗せ
 

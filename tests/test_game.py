@@ -3122,3 +3122,10 @@ def test_being_selected_brings_more_guests_next_year():
     plain = judging.fame(dict(base, selected=False))
     assert plain == judging.fame(base) == 1 + const.FAME_PER_HAT + const.FAME_PER_AWARD   # 古い結果（selected なし）も読める
     assert abs(judging.fame(dict(base, selected=True)) - (plain + const.FAME_SELECTED)) < 1e-9
+
+
+def test_rookie_award_is_for_the_first_year_only():
+    assert const.ROOKIE_YEARS == 1 and const.ROOKIE_TOTAL > 50      # 何もしない店（1 年目 49～51 点）では取れない
+    g = rich()
+    first = judging.judge(g, []) if hasattr(judging, "judge") else None
+    assert first is None or "rookie" not in first["awards"]         # 調査員が来なければ点がなく、取れない
