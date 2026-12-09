@@ -2,6 +2,10 @@
 
 章のデータ（STEPS）と、画面へのかぶせ（見せるところ以外を暗くして、図面のメモ風のカードを出す）。
 判定はゲームと画面の状態を見るだけで、sim は変えない。進み具合（index）は app が meta に残す。
+
+研修のあいだは、枠の中（見せるところ）と研修のカードのボタンしか押せない。ほかの所を押したり、
+画面を動かしたり拡大したりできると、頼んだ場所がかくれたり、枠が別のものを指したりするため。
+章が始まるたびに、画面をはじめの見え方にもどす（MainView.tutorial_reset）。
 """
 
 import pyxel as px
@@ -15,6 +19,7 @@ from view.palette import C
 
 PL_TAB, STAFF_TAB = 2, 3          # 経営メニューのタブ（text_ja.TABS の順）
 MANAGE_STEPS = ("money", "costs", "staff")  # 経営メニューの中を案内する章
+WAIT_STEPS = ("review",)                    # 待つだけの章（枠は見てほしい所。押せない）
 CARD_H = 34
 TARGET_WEIGHT = 8                  # カードの置き場所: 見せるところにかぶる広さは、この倍の重さで数える
 MIN_SIDE = 6                       # 枠にする四角の、いちばん小さい辺
@@ -188,8 +193,21 @@ class Tutorial:
         return not self.done and STEPS[self.index][3]
 
     def _begin(self, view):
+        if hasattr(view, "tutorial_reset"):  # 画面をはじめの見え方に（前の章で開いたものを閉じる）
+            view.tutorial_reset(keep_focus=self.key == "totonou", keep_manage=self.key in MANAGE_STEPS,
+                                show=_rest(view) if self.key == "expand" else None)
         take = STEPS[self.index][4]
         self.snap = take(view) if take else None
+
+    def _cannot(self, view):
+        """この章の操作が、いまのお店ではできない（研修をやり直したときなど）。飛ばす。"""
+        g = view.game
+        if self.key == "staff":
+            return g.staff["clean"] is not None  # もうやとっている
+        if self.key == "expand" and hasattr(view, "floor"):
+            room = next((r for r in g.rooms if r["kind"] == "rest" and r["floor"] == 0), None)
+            return room is None or g.expand_cost(room["id"], "w") is None  # 外気浴がない・もう広げられない
+        return False
 
     def advance(self, view):
         if self.key == "totonou" and hasattr(view.focus, "close"):  # お客さんの説明を閉じて、画面をあける
@@ -198,9 +216,9 @@ class Tutorial:
             self.done = True
             return
         self.index += 1
+        if self._cannot(view):
+            return self.advance(view)
         self._begin(view)
-        if self.key == "staff" and view.game.staff["clean"] is not None:  # もうやとっていれば飛ばす
-            self.advance(view)
 
     def finish(self):
         self.done = True
@@ -221,14 +239,10 @@ class Tutorial:
         return self.key == "staff" and view.manage.is_open and view.manage.pick is not None
 
     def _card(self, view):
-        """カードは上・下・真ん中のうち、押すところ（見せるところ・開いているパネル・拡大のボタン）にかさならない所に。"""
+        """カードは上・下・真ん中のうち、押すところ（見せるところ・開いているパネル・客のカード）にかさならない所に。"""
         target = self._target(view)
         avoid = [r for r in (target, view.panel.rect() if view.panel.is_open else None,
                              view.focus.rect() if view.focus.is_open else None) if r]
-        zoom = None
-        if getattr(view, "zoom_buttons", False) and not view.menu_open():
-            zb = view._zoom_buttons()
-            zoom = (zb["in"][0], zb["in"][1], zb["in"][2], zb["guests"][1] + zb["guests"][3] - zb["in"][1])
         x, w = view.lay.ox + 8, c.CORE_W - 16
         top, bottom = c.HUD_H + 3, c.BAR_Y - CARD_H - 3
 
@@ -240,8 +254,6 @@ class Tutorial:
             return total
 
         y = min((bottom, top, (top + bottom) // 2), key=overlap)  # 同じなら下、次に上
-        if zoom and y < zoom[1] + zoom[3] and y + CARD_H > zoom[1]:  # 拡大のボタンの横では、幅をつめる
-            w = zoom[0] - 3 - x
         return x, y, w, CARD_H
 
     def _buttons(self, view):
@@ -310,6 +322,27 @@ class Tutorial:
         elif not hit(self._card(view), tx, ty):
             return False
         return True
+
+    def gate(self, view, tx, ty, sx, sy):
+        """研修のカード以外へのタップ（tx, ty は部品の座標、sx, sy は実際の画面の点）。
+        "pass": 枠の中なので、ふつうに処理してよい。"done": ここで処理した。"block": 枠の外なので受けない。"""
+        target, check = self._target(view), STEPS[self.index][2]
+        if target is None or check is None or self.key in WAIT_STEPS or not hit(target, tx, ty):
+            if target is not None and check is not None and self.key not in WAIT_STEPS:
+                view.flash(t.TUTORIAL_HINT, 60)
+            return "block"
+        if self.key == "guest" and target == _scene(view):  # どこをタップしても、いちばん近いお客さんをえらぶ
+            view.select_nearest_guest(sx, sy)
+            return "done"
+        room = _rest(view) if self.key == "expand" else None
+        if room is not None and view.panel.room_id != room["id"] and target == _room_on_screen(view, room):
+            view.open_room(room["id"])  # 外気浴の中のお客さんではなく、部屋を開く
+            return "done"
+        return "pass"
+
+    def allows_drag(self, mode):
+        """なぞる操作: 建てる枠を動かすのと、建てる一覧をすべらせるのだけ。画面は動かさない。"""
+        return mode == "ghost" or (mode == "strip" and self.key == "build")
 
     def draw(self, view):
         if self.done:

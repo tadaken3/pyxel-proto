@@ -2664,6 +2664,21 @@ def test_tutorial_frame_points_at_what_can_be_tapped():
     assert tut._target(view) == manage._tab_rect(tv.PL_TAB)
     view.scorecard = SimpleNamespace(is_open=True, _close_button=lambda: (242, 19, 36, 13))
     assert tut._target(view) == (242, 19, 36, 13)
+    # 研修のあいだは、枠の中しか押せない
+    said = []
+    view.flash = lambda text, frames=0: said.append(text)
+    view.scorecard, manage.is_open = off, False
+    tut.index = tv.KEYS.index("speed")
+    assert tut.gate(view, 10, 60, 20, 120) == "block" and said == [text_ja.TUTORIAL_HINT]   # 枠の外: 受けずに、ひとこと
+    assert tut.gate(view, 250, 130, 500, 260) == "pass"                                      # 枠の中: ふつうに処理
+    tut.index = tv.KEYS.index("review")                                                      # 待つだけの章は、枠の中も押せない
+    lay.ox = 32
+    assert tut.gate(view, 260, 5, 520, 10) == "block" and len(said) == 1
+    tut.index = tv.KEYS.index("welcome")                                                     # 説明の章も、カードのボタンだけ
+    assert tut.gate(view, 100, 5, 200, 10) == "block" and len(said) == 1
+    assert tut.allows_drag("ghost") and not tut.allows_drag("pan") and not tut.allows_drag("strip")
+    tut.index = tv.KEYS.index("build")
+    assert tut.allows_drag("strip")                                                          # 建てる一覧は、すべらせられる
     # 口コミは新しい 50 件だけ残る。数が変わらなくても、入れかわっていれば「来た」とわかる
     g.reviews = [3] * const.REVIEW_WINDOW
     snap = (len(g.reviews), g.reviews)

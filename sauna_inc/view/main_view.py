@@ -168,6 +168,9 @@ class MainView:
             return None
         if self.tutorial is not None and self.tutorial.tap(self, px, py):
             return None
+        if self.tutorial is not None and not self.tutorial.done:  # 研修のあいだは、枠の中しか押せない
+            if self.tutorial.gate(self, px, py, hx, hy) != "pass":
+                return None
         if self.scorecard.tap(px, py) or self.ads.tap(px, py):
             if self.scorecard.share_quote:  # 迷言のシェア: いまの画面（迷言の一覧）を画像にする
                 import device
@@ -209,10 +212,7 @@ class MainView:
             return self.flash(t.MSG_GUESTS_HIDDEN if self.guests_hidden else t.MSG_GUESTS_SHOWN, 90)
         room_button = self.focus.room_button() if self.focus.is_open else None
         if room_button and hit(room_button, px, py):  # 客のカードの「（部屋）をひらく」
-            room_id = self.focus.customer.lot.id
-            self.focus.close()
-            self.selected = room_id
-            self.panel.open_room(room_id)
+            self.open_room(self.focus.customer.lot.id)
             return None
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
@@ -616,6 +616,8 @@ class MainView:
 
     def pinch(self, pid, scale, nx, ny):
         """2 本指で広げる・つまむ。指の真ん中にあった点が、指の真ん中にあり続けるように拡大する。"""
+        if self.tutorial is not None:  # 研修のあいだは拡大しない（頼んだ場所が画面の外に出ないように）
+            return
         mx, my = nx * self.screen_w, ny * c.SCREEN_H
         last = self.pinch_last
         jumped = last is not None and last[0] == pid and (
@@ -680,6 +682,13 @@ class MainView:
         self.center = (max(left, min(right, cx - dx / z)), max(top, min(bottom, cy - dy / z)))
 
     def can_pan(self, sx, sy):
+        """そこからなぞれるか。研修のあいだは、建てる枠と建てる一覧だけ（画面は動かさない）。"""
+        ok = self._can_drag(sx, sy)
+        if ok and self.tutorial is not None and not self.tutorial.allows_drag(self.drag_mode):
+            return False
+        return ok
+
+    def _can_drag(self, sx, sy):
         """そこからなぞって絵を動かせるか: お店の絵の上で、パネルや知らせを開いていないとき。"""
         S = c.UI_SCALE
         self.drag_mode = "pan"
@@ -710,6 +719,8 @@ class MainView:
 
     def begin_move(self, sx, sy):
         """長押し: 指の下の部屋を持ち上げる。持ち上げたら True。"""
+        if self.tutorial is not None:  # 研修のあいだは持ち上げない
+            return False
         room = self._room_at_screen(sx, sy)
         if room is None:
             return False
@@ -807,7 +818,7 @@ class MainView:
         pyxel.blt(round(tx), round(ty), self.world_img, 0, 0, W, H, WORLD_KEY, scale=z)
 
     def _draw_zoom_buttons(self):
-        if not self.zoom_buttons:
+        if not self.zoom_buttons or self.tutorial is not None:  # 研修のあいだは出さない（押せない）
             return
         b = self._zoom_buttons()
         i = self.fit_index() if self.zoom_index is None else self.zoom_index
@@ -833,6 +844,48 @@ class MainView:
 
     def start_tutorial(self, index=0):
         self.tutorial = tutorialv.Tutorial(self, index)
+
+    def tutorial_reset(self, keep_focus=False, keep_manage=False, show=None):
+        """研修の章の始まり: 画面をはじめの見え方にもどす（1 階・拡大なし・パネルやメニューは閉じる）。
+        show に部屋を渡すと、その部屋が画面に入るように寄せる（広い店で、はじめの見え方に入らないとき）。"""
+        self.reset_zoom()
+        self.floor = 0
+        self.guests_hidden = False
+        self.moving = None
+        self.selected = None
+        self.panel.close()
+        if not keep_focus:
+            self.focus.close()
+        if not keep_manage:
+            self.manage.close()
+        self.scorecard.close()
+        self.ads.close()
+        if show is not None:
+            x0, y0, x1, y1 = isov.room_rect(show)
+            wx, wy = self.iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 12)
+            sx, sy = self.to_screen(wx, wy)
+            _, top, w, h = self._view_area()
+            if not (40 <= sx <= w - 40 and top + 30 <= sy <= top + h - 30):  # はしに寄りすぎ・画面の外
+                left, up, right, down = self._bounds()
+                self.center = (max(left, min(right, wx)), max(up, min(down, wy)))
+
+    def select_nearest_guest(self, sx, sy):
+        """研修: タップした点にいちばん近いお客さんをえらぶ（部屋の中の人も。遠くてもえらぶ）。"""
+        wx, wy = self.to_world(sx, sy)
+
+        def far(cu):
+            gx, gy = self.iso.plan(*isov.feet(cu), isov.customer_pose(cu)[1])
+            return (gx - wx) ** 2 + (gy - 10 - wy) ** 2
+        best = min(self._visible_guests(), key=far, default=None)
+        if best is not None:
+            self.focus.select(best)
+            self.selected = None
+
+    def open_room(self, room_id):
+        """部屋のパネルを開く（研修と、客のカードの「…をひらく」から）。"""
+        self.focus.close()
+        self.selected = room_id
+        self.panel.open_room(room_id)
 
     def _sparkle(self, px, py, floor):
         """ととのった瞬間: その人のまわりに、きらめきが立ちのぼる（お店の絵の座標）。"""
