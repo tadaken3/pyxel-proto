@@ -664,6 +664,45 @@ def test_room_panel_warns_before_buying_when_cash_runs_short():
     assert t.REPAY_NOTE.format(v=t.yen_short(g.repay_monthly())) in panel.description()
 
 
+def test_star_target_points_to_the_next_unlock_or_half_star(monkeypatch):
+    """店の評価の「次の目標 ★」: まだ建てられない施設の★が近ければそれ、なければ 0.5 きざみの次。"""
+    from sim import scorecard
+    monkeypatch.setattr(const, "UNLOCK_RATING", {"open_bath": 3.0, "jet": 3.0, "soda": 3.3, "single": 3.6})
+    g = G(1)
+    g.reviews = [3] * const.REVIEW_WINDOW                         # ★3.0 ちょうど
+    g.review_keys = ["so_so"] * const.REVIEW_WINDOW
+    target = scorecard.star_target(g)
+    assert target == (3.3, "soda")                                # ★3.0 にはもう届いているので、その次の施設
+    g.unlocked = set(const.UNLOCK_RATING)
+    assert scorecard.star_target(g) == (3.5, None)                # みな建てられるなら 0.5 きざみ
+    g.reviews = [5] * const.REVIEW_WINDOW
+    assert scorecard.star_target(g) is None
+
+
+def test_todo_rows_lead_to_the_place_to_fix_it():
+    """やることの行から、直せるところへ: 混雑 → その部屋の「横に広げる」、汚れ → スタッフ、高い → 設定。"""
+    from sim import scorecard
+    g = G(1)
+    assert scorecard.fix_place(g, "minus", "dirty") == ("tab", "スタッフ")
+    assert scorecard.fix_place(g, "minus", "pricey") == ("tab", "設定")
+    assert scorecard.fix_place(g, "minus", "manners") == ("tab", "方針")
+    assert scorecard.fix_place(g, "goal", "chairs") == ("goal",)
+    assert scorecard.fix_place(g, "want", "restaurant") == ("build", "restaurant")
+    assert scorecard.fix_place(g, "crowded", "rest") == ("room", REST, ("expand_w", "rest"))
+    assert scorecard.fix_place(g, "minus", "sauna_cool") == ("room", SAUNA, ("temp_up", "sauna"))
+    assert scorecard.fix_place(g, "aspect", "heat") == ("score", "heat")   # 観点は、評価のタブで上げ方を見せる
+
+
+def test_building_tells_the_screen_which_room_to_light_up():
+    """建てる・グレード・広げるは、どの部屋かを画面に知らせる（完成した部屋が光る）。"""
+    g = rich()
+    g.action_events.clear()
+    assert g.upgrade(SAUNA)
+    x, side = g.find_space("shop")
+    rid = g.build("shop", 0, x, side)
+    assert ("built", SAUNA, 0, "sauna") in g.action_events and ("built", rid, 0, "shop") in g.action_events
+
+
 def test_cook_needs_a_restaurant_and_rooms_can_shrink():
     g = rich()
     g.candidates["cook"] = [{"level": 1, "ask": 1100, "trait": "chef"}]

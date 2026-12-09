@@ -38,6 +38,59 @@ def minus(game, limit=5):
     return out[:limit]
 
 
+def star_target(game):
+    """次にめざす★: (目標の★, そこで建てられるようになる施設 or None)。★5 なら None。
+
+    まだ解放していない施設の★と、0.5 きざみの次の★のうち、近いほう。
+    """
+    rating = round(game.rating, 1)
+    if rating >= 5.0:
+        return None
+    step = min(5.0, (int(rating * 2) + 1) / 2)
+    pending = sorted((v, k) for k, v in const.UNLOCK_RATING.items() if v > rating and not game.is_unlocked(k))
+    if pending and pending[0][0] <= step:
+        return pending[0]
+    return step, None
+
+
+def fix_place(game, kind, key):
+    """やることの行をタップしたときに開く場所: ("room", 部屋の id, カード) / ("build", 種類 or None)
+    / ("tab", 経営メニューのタブ名) / ("score", キー) / ("goal",)。
+
+    kind・key は todo() の行。口コミの不満は、直せるところ（部屋・スタッフ・設定・方針）へ。
+    """
+    def room_of(kinds, pick=max, by=lambda r: 0):
+        rooms = [r for r in game.rooms if r["kind"] in kinds]
+        return pick(rooms, key=by) if rooms else None
+
+    if kind == "goal":
+        return ("goal",)
+    if kind == "want":
+        return ("build", key)
+    if kind == "crowded" or (kind == "minus" and key == "crowded"):
+        jam = bottleneck(game)
+        target = jam[0] if kind == "minus" and jam else key
+        room = room_of((target,), by=lambda r: len(game.world.by_id[r["id"]].queue))
+        return ("room", room["id"], ("expand_w", room["kind"])) if room else ("score", key)
+    if kind == "minus":
+        if key in ("dirty", "dirt_now"):
+            return ("tab", "スタッフ")
+        if key in ("pricey", "water_warm", "water_too_cold"):
+            return ("tab", "設定")
+        if key == "manners":
+            return ("tab", "方針")
+        if key in ("sauna_cool", "sauna_too_hot"):
+            room = room_of(("sauna", "loyly", "tent"))
+            card = "temp_up" if key == "sauna_cool" else "temp_down"
+            return ("room", room["id"], (card, room["kind"])) if room else ("score", key)
+        if key == "worn":
+            room = room_of([r["kind"] for r in game.rooms], by=lambda r: r["wear"])
+            return ("room", room["id"], ("repair", room["kind"]))
+        if key in ("few_baths", "nothing_to_do"):
+            return ("build", wants(game))
+    return ("score", key)
+
+
 def weakest(game):
     """いちばん低い観点（発表の前は None）。"""
     scored = [(v, k) for k, v in aspects(game) if v is not None]

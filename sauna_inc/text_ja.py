@@ -727,6 +727,9 @@ QUOTE_SHARE_TEXT = "『THE SAUNA』うちの店「{name}」に届いた口コミ
 MSG_QUOTE = "口コミ「{quote}」"
 MSG_FULL_HOUSE = "満員御礼！ 店じゅうが大にぎわい"
 TODO_NONE = "いまは とくになし。下の目標をめざそう"
+STAR_TARGET = "いま ★{now} → 次の目標 ★{v}"
+STAR_TARGET_UNLOCK = "いま ★{now} → ★{v}で{name}が建てられる"
+PL_PROFIT_MARK = "━ 利益"
 TODO_TITLES = {
     "minus": "{name}を直す（{v}）",
     "aspect": "{name}が{v}点（20点中）",

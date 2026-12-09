@@ -644,7 +644,8 @@ class Manage:
         style = "armed" if armed else ("normal" if enabled else "disabled")
         uikit.button(rect, label, self.font.font, style, sub=label2)
 
-    def draw(self, message):
+    def draw(self, message, look=("pink", c.PINK)):
+        """look: 知らせの (わくの色, 字の色)。メイン画面の知らせの重さに合わせる。"""
         g, ox = self.game, self.lay.ox
         pyxel.cls(C["ui4"])
         pyxel.rect(0, 0, self.lay.w, c.HUD_H, c.BLACK)
@@ -672,8 +673,8 @@ class Manage:
         if message:  # 資金不足などの知らせ
             tw = self.font.text_width(message)
             mx, my = ox + (c.CORE_W - tw) // 2, 1  # 上の帯に出す（ボタンや数字にかぶらない）
-            uikit.panel((mx - 5, my - 2, tw + 10, 14), border="pink", shadow=False)
-            self._text(mx, my, message, c.PINK)
+            uikit.panel((mx - 5, my - 2, tw + 10, 14), border=look[0], shadow=False)
+            self._text(mx, my, message, look[1])
 
     def _draw_other(self):
         ox = self.lay.ox
@@ -774,6 +775,15 @@ class Manage:
             h = round(v / top * (gh - 2))
             col = c.YELLOW if i == len(bars) - 1 else c.LBLUE  # 今月だけ金色
             pyxel.rect(gx + i * bw + 1, gy + gh - h, bw - 2, h, col)
+        for i, month in enumerate(g.history):  # 過去の月の利益: 黒字は棒の中に緑の線、赤字は軸の下に赤い印
+            profit = month["profit"]
+            if profit >= 0:
+                py = gy + gh - round(min(profit, top) / top * (gh - 2))
+                pyxel.rect(gx + i * bw + 1, py - 1, bw - 2, 2, c.LIME)
+            else:
+                pyxel.rect(gx + i * bw + 1, gy + gh + 1, bw - 2, 2, c.RED)
+        if g.history:
+            self._text(gx, TOP, t.PL_PROFIT_MARK, c.LIME)
 
     def _draw_last_month(self):
         g, ox = self.game, self.lay.ox

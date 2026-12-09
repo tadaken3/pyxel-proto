@@ -1182,6 +1182,7 @@ class Game:
         self.funds -= cost
         room = self._add_room(kind, floor, x, side, w, d)
         self._rooms_changed()
+        self._emit(("built", room["id"], 0, kind))  # 画面の演出用（完成した部屋が光る）
         for r in moved:
             self._rewalk(self.world.by_id[r["id"]])
         return room["id"]
@@ -1291,6 +1292,7 @@ class Game:
         for r in moved:
             self._rewalk(self.world.by_id[r["id"]])
         self.admit_next(self.world.by_id[room_id])  # 増えた席に、待っている客を入れる
+        self._emit(("built", room_id, 0, room["kind"]))
         return True
 
     def can_shrink(self, room_id):
@@ -1362,6 +1364,7 @@ class Game:
         self.funds -= cost
         self.room(room_id)["level"] += 1
         self._rooms_changed()
+        self._emit(("built", room_id, 0, self.room(room_id)["kind"]))
         self.admit_next(self.world.by_id[room_id])
         return True
 
