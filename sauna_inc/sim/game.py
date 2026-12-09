@@ -779,6 +779,10 @@ class Game:
             out.append({"level": level, "ask": self._ask(level), "trait": trait, **({} if i is None else {"who": i})})
         return out
 
+    def staff_monthly(self, hourly):
+        """その時給の人を 1 つの役職に入れたときの、月の人件費（いまの営業時間で。雇う前に見せる）。"""
+        return const.ROLE_CREW * eco.monthly_wage(hourly, self.hours)
+
     def can_recruit(self, role):
         """その役職を募集できるか（調理は、食事処が建ってから）。"""
         need = const.ROLE_NEEDS.get(role)

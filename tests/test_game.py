@@ -1719,7 +1719,7 @@ def test_mountain_yard_is_outdoor_with_tent_sauna():
     city_rest = next(f for f in G(1, "city").world.facilities if f.kind == "rest")
     assert city_rest.open and not city_rest.outdoor      # 坪庭は屋外だが、森の上乗せはない
     base = judging.character(G(1))
-    assert judging.character(g) >= base + 3 + 2   # テントサウナと森の外気浴は革新
+    assert judging.character(g) >= base + 3 + 2   # テントサウナと森の外気浴は個性（前の呼び名は革新）
 
 
 def test_building_starts_small_and_extends_to_the_right():
@@ -2879,3 +2879,14 @@ def test_extend_and_second_floor_tell_the_view():
     assert ("floor2", 0, 0, 0) in g.action_events
     g.action_events.clear()
     assert not g.buy_second_floor() and not g.action_events          # もうある: 知らせない
+
+
+def test_staff_monthly_matches_the_wage_bill():
+    """雇う前に見せる「月の人件費」は、雇ったあとに実際にふえる人件費と同じ。"""
+    g = G(1)
+    before = g.month_bill()["wages"]
+    cand = g._applicants("clean", g.stage["staff"], 1)[0]
+    g.candidates["clean"] = [cand]
+    shown = g.staff_monthly(cand["ask"])
+    assert g.hire("clean")
+    assert g.month_bill()["wages"] - before == shown > 0

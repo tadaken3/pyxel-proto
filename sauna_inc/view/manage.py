@@ -823,22 +823,26 @@ class Manage:
             uikit.panel((x, y, w, h), shadow=False)
             name, effect = t.TRAITS.get(cand.get("trait"), (t.STAFF_NO_TRAIT, ""))
             who = cand.get("who")
+            monthly = t.STAFF_MONTHLY.format(v=t.yen(g.staff_monthly(cand["ask"])))  # 雇うと毎月いくらかかるか
             if who is not None and self.pick != "aufguss":  # 受付・清掃・調理: 名前と顔、腕と時給、特徴
                 isov.staff_portrait((x + w - 28) * c.UI_SCALE, (y + 4) * c.UI_SCALE, self.pick, who)
                 self._text(x + 6, y + 4, t.staff_name(self.pick, who), c.YELLOW)
-                self._text(x + 6, y + 18, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
-                self._text(x + 6, y + 32, name, c.LBLUE)
-                self._text(x + 6, y + 44, effect, c.LBLUE)
+                self._text(x + 6, y + 16, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
+                self._text(x + 6, y + 27, monthly, c.GRAY)
+                self._text(x + 6, y + 38, name, c.LBLUE)
+                self._text(x + 6, y + 49, effect, c.LBLUE)
             elif who is None:
                 self._text(x + 6, y + 5, name, c.YELLOW)
-                self._text(x + 6, y + 19, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
-                self._text(x + 6, y + 33, effect, c.LBLUE)
+                self._text(x + 6, y + 17, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
+                self._text(x + 6, y + 28, monthly, c.GRAY)
+                self._text(x + 6, y + 39, effect, c.LBLUE)
             else:  # 熱波師: 名前・人となり・腕と時給・特徴
                 isov.master_portrait((x + w - 28) * c.UI_SCALE, (y + 4) * c.UI_SCALE, who)  # 顔の絵（右上）
                 self._text(x + 6, y + 4, t.MASTER_NAMES[who], c.YELLOW)
-                self._text(x + 6, y + 16, t.MASTER_PROFILES[who], c.GRAY)
-                self._text(x + 6, y + 28, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
-                self._text(x + 6, y + 40, t.STAFF_TRAIT_LINE.format(name=name, effect=effect), c.LBLUE)
+                self._text(x + 6, y + 15, t.MASTER_PROFILES[who], c.GRAY)
+                self._text(x + 6, y + 26, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
+                self._text(x + 6, y + 37, monthly, c.GRAY)
+                self._text(x + 6, y + 48, t.STAFF_TRAIT_LINE.format(name=name, effect=effect), c.LBLUE)
             self._button(b["hire"][i], t.BTN_HIRE)
 
     def _draw_staff(self):
@@ -861,6 +865,7 @@ class Manage:
                     self._text(ox + 6, y + 14, t.STAFF_NEEDS[c.ROLE_NEEDS[role]], c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
                     continue
+                self._text(ox + 80, y + 2, t.STAFF_TURNOVER, c.GRAY)  # いつ変わるか（月末）
                 if not cands:  # 人の集まりにくいステージでは、応募のない月がある
                     self._text(ox + 6, y + 14, t.STAFF_NO_APPLICANT, c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)

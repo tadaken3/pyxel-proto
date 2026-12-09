@@ -85,15 +85,15 @@ FACADE_NAMES = {
     "neon": ("ネオン看板", "都心に合う"),
 }
 DECOR_NAMES = {
-    "plant": ("観葉植物", "場 +0.5"), "bench": ("ベンチ", "場 +0.5"),
-    "lantern": ("ちょうちん", "場 +0.6。夜に灯る"), "jar": ("水がめ", "場 +0.6"),
-    "hats": ("ハットの棚", "場 +0.5"), "nobori": ("のぼり", "場 +0.4"),
+    "plant": ("観葉植物", "雰囲気 +0.5"), "bench": ("ベンチ", "雰囲気 +0.5"),
+    "lantern": ("ちょうちん", "雰囲気 +0.6。夜に灯る"), "jar": ("水がめ", "雰囲気 +0.6"),
+    "hats": ("ハットの棚", "雰囲気 +0.5"), "nobori": ("のぼり", "雰囲気 +0.4"),
 }
 LOOK_LABEL = {"theme": "内装", "facade": "外観"}
 LOOK_CHANGE = "かえる"
 LOOK_NOW = "いまの"
-LOOK_MATCH = "店に合う！ 場+"
-LOOK_PLAIN = "場 +1"
+LOOK_MATCH = "店に合う！ 雰囲気+"
+LOOK_PLAIN = "雰囲気 +1"
 DECOR_PLACE = "1列に置く飾り"
 DECOR_REMOVE = "片づける"
 MSG_LOOK_SET = "「{name}」にした！"
@@ -223,7 +223,8 @@ STAFF_ASK = "希望¥{v:,}"
 STAFF_VACANT = "（空き）"
 STAFF_CANDIDATE = "Lv{level} 時給¥{ask:,}"
 STAFF_APPLICANTS = "応募 {n}人"
-STAFF_PICK_TITLE = "{role}の応募者"
+STAFF_PICK_TITLE = "{role}の応募者（毎月入れかわる）"
+STAFF_MONTHLY = "月の人件費 {v}"
 STAFF_NO_TRAIT = "ふつう"
 BTN_CHOOSE = "えらぶ"
 # 応募者の特徴: 名前 / 効き目（const.STAFF_TRAITS・TRAIT）
@@ -575,23 +576,23 @@ STYLE_NAMES = {
 }
 STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択肢の説明）
     "sugi": "いちばん見慣れた、ふつうのサウナ", "hinoki": "やさしい香り。部屋の質が上がる",
-    "kelo": "立ち枯れの松。高いが質も革新も上がる", "silent": "ガチ勢が喜ぶ。会話も控えめに",
+    "kelo": "立ち枯れの松。高いが質も個性も上がる", "silent": "ガチ勢が喜ぶ。会話も控えめに",
     "tv": "ビギナー・家族・仕事帰りは喜ぶ。ガチ勢は嫌う", "bgm": "風呂好き・家族が少し喜ぶ",
-    "normal": "明るく、だれでも入りやすい", "dim": "慣れた人が集中できる。革新+1",
+    "normal": "明るく、だれでも入りやすい", "dim": "慣れた人が集中できる。個性+1",
     "window": "外が見える。家族・風呂好きが喜ぶ", "none": "香りなし",
-    "birch": "サウナーが喜ぶ森の香り。革新+1", "mint": "すっとする。ビギナー・家族が喜ぶ",
+    "birch": "サウナーが喜ぶ森の香り。個性+1", "mint": "すっとする。ビギナー・家族が喜ぶ",
     "deep": "肩までしずむ。ガチ勢が喜ぶ", "shallow": "こわくない。ビギナー・家族が喜ぶ",
-    "tap": "ふつうの水", "well": "やわらかい井戸水。質と革新が上がる", "still": "ためた水",
+    "tap": "ふつうの水", "well": "やわらかい井戸水。質と個性が上がる", "still": "ためた水",
     "kakenagashi": "いつも新しい水。サウナーが喜ぶ", "totonoi": "定番のととのい椅子",
     "infinity": "足まで伸ばせる。サウナーが喜ぶ", "lounger": "寝ころがれる。家族・風呂好きが喜ぶ",
-    "garden": "小さな坪庭。質と革新が上がる", "night": "ビルの夜景。仕事帰りが喜ぶ（都心）",
+    "garden": "小さな坪庭。質と個性が上がる", "night": "ビルの夜景。仕事帰りが喜ぶ（都心）",
     "forest": "森の中で外気浴（山あい）",
     "depth:normal": "ふつうの深さ", "view:none": "景色なし",
     "ladle:normal": "ふつうの量のロウリュ", "light": "やさしい蒸気。ビギナー・家族が喜ぶ",
     "heavy": "熱い蒸気。ガチ勢は喜び、ビギナーはつらい",
     "towel": "定番のタオル回し", "calm": "静かにあおぐ。慣れた人が喜ぶ（熱波師Lv1～）",
-    "fan": "大うちわの熱風。サウナーが喜ぶ。革新+1（Lv2～）",
-    "show": "音楽と演舞。ビギナーは大喜び、ガチ勢は苦手。革新+2（Lv3～）",
+    "fan": "大うちわの熱風。サウナーが喜ぶ。個性+1（Lv2～）",
+    "show": "音楽と演舞。ビギナーは大喜び、ガチ勢は苦手。個性+2（Lv3～）",
 }
 # 熱波師の名前（応募してくる人。実在の有名な熱波師のもじりで、実名は使わない。パネルで呼び名を変えられる）
 # const.MASTER_TRAITS と同じ順
@@ -635,7 +636,7 @@ CARD_MASTER_NONE = "熱波師がいない"
 CARD_MASTER_HIRE = "経営 → スタッフで雇う"
 MASTER_PROMPT = "熱波師の名前（{n}文字まで）"
 MSG_FANS = "熱波師 {name} のファンが {n} 人に！"
-MSG_FANS_STAR = "熱波師 {name} が名物に！指名客が来る（革新+2）"
+MSG_FANS_STAR = "熱波師 {name} が名物に！指名客が来る（個性+2）"
 CARD_STYLE = "{part}: {now}"
 CARD_STYLE_NEXT = "→ {name}"
 MSG_STYLE_SET = "{part}を「{name}」にした！"
@@ -655,7 +656,7 @@ ITEMS = {  # (名前, 一言)
     "manga": ("マンガの棚", "続きが気になって長居する"),
     "drink": ("サウナドリンク", "サウナのあとの、この一杯"),
 }
-ITEM_EFFECTS = {"quality": "質+{v}%", "hosp": "接客+{v}", "fun": "楽しさ+{v}", "place": "場+{v}", "meal": "料理+{v}%"}
+ITEM_EFFECTS = {"quality": "質+{v}%", "hosp": "接客+{v}", "fun": "楽しさ+{v}", "place": "雰囲気+{v}", "meal": "料理+{v}%"}
 CARD_ITEM_OWNED = "設置ずみ"
 MSG_ITEM_BOUGHT = "{name}を置いた！"
 
@@ -870,7 +871,8 @@ SHARE_TEXT = "サウナ経営ゲーム『THE SAUNA』で「{name}」を経営中
 PACKS = {}  # 追加パックの名前（sim/location.PACKS と同じ id）
 SELECT_BEST = "最高順位 {rank}位"
 MSG_VIRAL = "SNSでバズった！"
-STAFF_NO_APPLICANT = "今月は応募なし"
+STAFF_NO_APPLICANT = "今月は応募なし。宣伝の『求人広告』ですぐ来る"
+STAFF_TURNOVER = "応募者は毎月入れかわる"
 STAFF_NEEDS = {"restaurant": "食事処を建てると募集できます"}
 SELECT_START = "ここではじめる"
 
@@ -1011,8 +1013,8 @@ BAR_DEADLINE = "ムシュランの発表 あと{n}回"
 BAR_DEADLINE_LAST = "最後の審査の年！"
 MSG_INSPECTOR = "…あの客、メモを取っていたような"
 ASPECTS = {"heat": "熱", "cold": "冷", "rest": "休", "bath": "湯", "food": "食", "goods": "物",
-           "hosp": "接客", "fun": "楽しさ", "place": "場", "character": "革新"}
-ASPECTS_SHORT = dict(ASPECTS, hosp="接", fun="楽", character="革")  # ライバルの表の見出し
+           "hosp": "接客", "fun": "楽しさ", "place": "雰囲気", "character": "個性"}
+ASPECTS_SHORT = dict(ASPECTS, hosp="接", fun="楽", place="雰", character="個")  # ライバルの表の見出し
 AWARDS = {  # 部門賞（料理と映画の賞のもじり）
     "bib": "ビブ・ロウリュ",
     "stove": "ゴールデン・ストーブ賞",
