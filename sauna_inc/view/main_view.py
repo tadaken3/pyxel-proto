@@ -105,6 +105,7 @@ class MainView:
         self.glow = None          # 建てた・広げた部屋を光らせる {"id", "left"}
         self.confirm = None       # (ボタン名, 期限のフレーム): 1 回押されて確定待ち
         self.overlay = None       # "win" / "over" / "ceremony" / "ending": 画面全体に重ねる知らせ
+        self.overlay_key, self.overlay_age = None, 0  # いまの知らせと、出てからのフレーム数
         self.overlay_data = None  # ceremony なら発表の結果、ending ならエンディングのキー
         self.overlay_queue = []   # 重ねる順番を待っている知らせ [(種類, データ)]
         self.notice = None        # 「できるようになった」の帯 {"feature", "left": 見せる残りフレーム}（時間は止めない）
@@ -547,6 +548,8 @@ class MainView:
                     self.celebrate(160)
                 elif result["hats"] or result["awards"]:
                     self.celebrate(40 + 40 * result["hats"])
+                if result["hats"] or result["awards"] or result.get("selected"):  # 受賞: まず大きくお祝い
+                    self._show_overlay("trophy", result)
                 self._show_overlay("ceremony", result)
                 if result.get("panel"):  # 審査員の協議
                     self._show_overlay("panel", result)
@@ -1596,7 +1599,7 @@ class MainView:
     def _overlay_rect(self):
         if self.overlay == "incident":
             return self.lay.ox + 18, 24, 220, 100
-        if self.overlay in ("ceremony", "rivals", "panel", "report"):
+        if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy"):
             return self.lay.ox + 8, 12, 240, 120
         if self.overlay == "ending":
             return self.lay.ox + 12, 30, 232, 84
@@ -1604,16 +1607,24 @@ class MainView:
 
     def _overlay_button(self):
         x, y, w, h = self._overlay_rect()
-        if self.overlay in ("rivals", "panel", "ceremony", "report"):
+        if self.overlay in ("rivals", "panel", "ceremony", "report", "trophy"):
             return x + w - 106, y + h - 22, 96, 18
         return x + (w - 100) // 2, y + h - 24, 100, 18
 
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report", "trophy")
+        key = (self.overlay, id(self.overlay_data))  # 出てからのフレーム数（お祝いの動き用）
+        self.overlay_age = self.overlay_age + 1 if key == self.overlay_key else 0
+        self.overlay_key = key
         uikit.panel((x, y, w, h), border="gold" if good else "red")
         label = t.WIN_CONTINUE
+        if self.overlay == "trophy":
+            self._draw_trophy(x, y, w, h, self.overlay_data)
+            label = t.TROPHY_NEXT
+            uikit.button(self._overlay_button(), label, self.font.font, "primary")
+            return
         if self.overlay == "incident":
             label = self._draw_incident(x, y, w, h, self.overlay_data)
             if label is None:  # まだ選んでいない: ボタンは 2 つの対応
@@ -1696,6 +1707,82 @@ class MainView:
             tag = f"{t.RIVALS[r['key']]}: {t.RIVAL_TAGS[r['key']]}"
             self._text(x + 10, min(y + 36 + len(rows) * 14, y + h - 35), tag, c.LBLUE)  # 表の下、ボタンの上
         self._text(x + 10, y + h - 16, t.RIVALS_NOTE, c.GRAY)
+
+    def _zoom(self, x, y, w, h, draw, zoom=2, dy=0):
+        """draw() が (x, y, w, h)（部品の座標）に描いたものを、その場で zoom 倍にして置く（大きな字・大きなハット用）。"""
+        S = c.UI_SCALE
+        X, Y, W, H = x * S, y * S, w * S, h * S
+        back = self.zoom_back if getattr(self, "zoom_back", None) and self.zoom_back.width >= W * zoom else pyxel.Image(512, 96)
+        self.zoom_back = back
+        self.zoom_img = getattr(self, "zoom_img", None) or pyxel.Image(256, 48)
+        bw, bh = min(back.width, W * zoom), min(back.height, H * zoom)
+        bx, by = X - (bw - W) // 2, Y - (bh - H) // 2 + dy * S
+        back.blt(0, 0, pyxel.screen, bx, by, bw, bh)       # うしろの絵をとっておく
+        pyxel.rect(X, Y, W, H, isov.C["line"])                # 抜き色の地に描いて、写し取る
+        draw()
+        self.zoom_img.blt(0, 0, pyxel.screen, X, Y, W, H)
+        pyxel.blt(bx, by, back, 0, 0, bw, bh)                 # うしろを戻して、大きくして置く
+        pyxel.blt(X, Y + dy * S, self.zoom_img, 0, 0, W, H, isov.C["line"], scale=zoom)
+
+    def _draw_trophy(self, x, y, w, h, result):
+        """受賞のお祝い: 光の筋・大きな見出し・ハットが 1 つずつ飛びこむ・来年のごほうび。紙ふぶきは出ているあいだ降りつづく。"""
+        g, age, S = self.game, self.overlay_age, c.UI_SCALE
+        hats, awards = result["hats"], result["awards"]
+        if age == 0:
+            audio.play("win")
+        if age % 12 == 0:
+            self.celebrate(10)
+        # 光の筋（ゆっくり回る）
+        pyxel.clip((x + 2) * S, (y + 2) * S, (w - 4) * S, (h - 4) * S)
+        cx, cy = (x + w // 2) * S, (y + 46) * S
+        for i in range(12):
+            a0 = age * 0.012 + i * math.pi / 6
+            a1 = a0 + math.pi / 12
+            r = 400
+            pyxel.tri(cx, cy, cx + math.cos(a0) * r, cy + math.sin(a0) * r, cx + math.cos(a1) * r, cy + math.sin(a1) * r,
+                      isov.C["ui4"])
+        pyxel.clip()
+        # 大きな見出し（2 倍の字）
+        title = t.TROPHY_TITLES["selected" if result.get("selected") else ("hats" if hats else "awards")]
+        tw = self.font.text_width(title)
+        tx = x + (w - tw) // 2
+        pulse = c.YELLOW if age // 8 % 2 == 0 else c.WHITE
+        self._zoom(tx, y + 8, tw, 10, lambda: self._text(tx, y + 8, title, pulse if age < 64 else c.YELLOW))
+        # ハット: 取れた数だけ、1 つずつ上から飛びこむ
+        if hats:
+            for i in range(3):
+                hx, hy = x + w // 2 - 54 + i * 38, y + 30
+                start = 16 + i * 22
+                if i >= hats:
+                    self._zoom(hx + 8, hy + 6, 16, 13, lambda hx=hx, hy=hy: self._hat(hx + 8, hy + 6, c.NAVY))
+                    continue
+                if age < start:
+                    continue
+                k = age - start
+                drop = max(0, 10 - k) * 3 if k < 10 else (2 if k < 13 else 0)   # 落ちてきて、少しはねる
+                if k == 0:
+                    audio.play("goal" if i == hats - 1 else "ok")
+                    self.celebrate(40)
+                self._zoom(hx + 8, hy + 6, 16, 13, lambda hx=hx, hy=hy: self._hat(hx + 8, hy + 6, c.YELLOW), dy=-drop)
+        ty = y + 66 if hats else y + 34
+        done = 16 + hats * 22 + 6
+        if age >= done or not hats:
+            before = max((r["hats"] for r in g.judgments if r is not result), default=0)
+            earlier = any(r["hats"] for r in g.judgments if r is not result)
+            if hats:
+                note = t.TROPHY_FIRST if not earlier else (t.TROPHY_MORE if hats > before else t.TROPHY_KEEP).format(n=hats)
+                self._text(x + (w - self.font.text_width(note)) // 2, ty, note, c.YELLOW)
+            if "rank" in result:
+                line = t.TROPHY_SCORE.format(total=result["total"], rank=f"{result['rank']:,}")
+                self._text(x + (w - self.font.text_width(line)) // 2, ty + 10, line, c.WHITE)
+            names = "・".join(t.AWARDS[k] for k in awards[:2]) + (t.CEREMONY_MORE.format(n=len(awards) - 2) if len(awards) > 2 else "")
+            nx = x + (w - self.font.text_width(names)) // 2
+            if names and not hats and len(awards) == 1:  # 部門賞 1 つだけ: 賞の名前を大きく
+                self._zoom(nx, ty + 30, self.font.text_width(names), 10, lambda: self._text(nx, ty + 30, names, c.LIME))
+            elif names:
+                self._text(nx, ty + 20, names, c.LIME)
+            bonus = t.TROPHY_BONUS.format(n=round((judging.fame(result) - 1) * 100))
+            self._text(x + 8, y + h - 17, bonus, c.LBLUE)
 
     def _draw_ceremony(self, x, y, w, h, result):
         title = t.CEREMONY_TITLE.format(n=result["year"])

@@ -1105,6 +1105,14 @@ CEREMONY_RANK = "全国 {rank}位 / 1.2万施設"
 CEREMONY_SELECTED = "今行くべき11施設に選出！"
 CEREMONY_NOT_SELECTED = "選出まで あと{n}施設"
 CEREMONY_NO_AWARD = "部門賞なし"
+# 受賞のお祝い（発表のくわしい表の前に出す）
+TROPHY_TITLES = {"selected": "今行くべき11施設に選出！", "hats": "ハット獲得！", "awards": "部門賞 受賞！"}
+TROPHY_FIRST = "はじめてのハット！"
+TROPHY_MORE = "ハットが{n}個にふえた！"
+TROPHY_KEEP = "ことしもハット{n}個！"
+TROPHY_SCORE = "{total}点・全国{rank}位"
+TROPHY_BONUS = "来年の来店 +{n}%・SNSで話題に"
+TROPHY_NEXT = "くわしく見る"
 ENDINGS = {  # (見出し, 一言)
     "legend": ("ハット3個 達成！", "あなたのサウナは、聖地になった"),
     "listed": ("ムシュラン選出", "今行くべき11施設に選ばれた"),
