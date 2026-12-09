@@ -2890,3 +2890,38 @@ def test_staff_monthly_matches_the_wage_bill():
     shown = g.staff_monthly(cand["ask"])
     assert g.hire("clean")
     assert g.month_bill()["wages"] - before == shown > 0
+
+
+def test_goods_ordered_before_april_are_next_seasons():
+    """2 月・3 月に仕入れたハットと T シャツは来年度の新作: 4 月に型落ちしない。今年度のぶんから先に売れる。"""
+    g = rich()
+    g.month = 9                                  # 1 月: まだ今年度のぶん
+    assert not g.new_season_goods() and g.order("hat")
+    old = g.stock["hat"]
+    assert g.goods_old("hat") == old
+    g.month = 11                                 # 3 月: いま仕入れるぶんは新作
+    assert g.new_season_goods() and g.order("hat") and g.order("towel")
+    new = g.stock["hat"] - old
+    assert g.stock_new["hat"] == new and g.goods_old("hat") == old
+    again = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert again.stock_new == g.stock_new        # セーブに残る
+    g.month, before = 12, g.funds
+    g.events.clear()
+    g._close_goods()                             # 年度替わり: 今年度のぶんだけ処分
+    back = int(old * const.GOODS["hat"]["cost"] * const.GOODS_CLEARANCE)
+    assert g.stock["hat"] == new and g.stock_new["hat"] == 0 and g.funds == before + back
+    assert ("clearance", 0, 0, back) in g.events
+    data = g.to_dict()                           # 古いセーブ（項目なし）・おかしな値は 0 から
+    data.pop("stock_new")
+    assert Game.from_dict(data).stock_new == {"hat": 0, "tshirt": 0}
+    data["stock_new"] = {"hat": 10**9, "tshirt": 0}
+    assert Game.from_dict(data).stock_new == {"hat": 0, "tshirt": 0}
+
+
+def test_jobs_ad_replaces_applicants_you_do_not_like():
+    """応募者がいても、求人広告を出すと空いている役職の応募者が入れかわる（その月は 1 回だけ）。"""
+    g = rich()
+    g.candidates["clean"] = g._applicants("clean", g.stage["staff"], 1)
+    assert g.can_run_ad("jobs") and g.run_ad("jobs")
+    assert len(g.candidates["clean"]) == const.CANDIDATES_MAX
+    assert not g.can_run_ad("jobs")

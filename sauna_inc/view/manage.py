@@ -93,7 +93,7 @@ class Manage:
         """応募者をえらぶ画面: もどる と、応募者ごとの札・やとうボタン。"""
         x = self.lay.ox
         cards = [(x + 4 + i * 126, TOP + 18, 122, c.BAR_Y - TOP - 22) for i in range(c.CANDIDATES_MAX)]
-        return {"back": (x + 206, TOP + 1, 48, 15), "cards": cards,
+        return {"back": (x + 206, TOP + 1, 48, 15), "jobs": (x + 100, TOP + 1, 102, 15), "cards": cards,
                 "hire": [(cx + 6, cy + ch - 24, cw - 12, 20) for cx, cy, cw, ch in cards]}
 
     def _bank_buttons(self):
@@ -239,16 +239,21 @@ class Manage:
                 self.armed = ("order", item)
                 return
             self.armed = None
+            new = item in c.GOODS_SEASONAL and g.new_season_goods()
             if g.order(item, self.lot):
-                self.flash(t.MSG_ORDERED.format(name=t.GOODS_NAMES[item]))
+                self.flash((t.MSG_ORDERED_NEW if new else t.MSG_ORDERED).format(name=t.GOODS_NAMES[item]))
             return
         self.armed = None
 
     def _goods_hint(self, item):
         """その品の、いま気をつけること（品切れ・型落ち・期限切れ・あと何か月ぶん）と色。"""
         g = self.game
+        new = item in c.GOODS_SEASONAL and g.new_season_goods()  # 2 月・3 月: いま仕入れるぶんは来年度の新作
         if g.stock[item] == 0:
-            return t.GOODS_EMPTY, c.PINK
+            return (t.GOODS_EMPTY_NEW if new else t.GOODS_EMPTY), c.PINK
+        if new:
+            old = g.goods_old(item)
+            return (t.GOODS_SEASONAL_OLD.format(n=old), c.PINK) if old else (t.GOODS_NEW, c.LIME)
         if item in c.GOODS_SEASONAL:
             left = 12 - g.month % 12
             if left <= 3:
@@ -584,6 +589,17 @@ class Manage:
             if hit(b["back"], px, py) or game.staff[self.pick] or not cands:
                 self.pick = None
                 return
+            if hit(b["jobs"], px, py) and goals.is_open(game, "ads"):  # 気に入らない: 求人広告で入れかえる
+                if not game.can_run_ad("jobs"):
+                    self.armed = None
+                    self.flash(t.BTN_JOBS_AD_RUNNING if "jobs" in game.ads else t.MSG_NO_FUNDS)
+                elif self.armed != ("jobs", self.pick):
+                    self.armed = ("jobs", self.pick)
+                elif game.run_ad("jobs"):
+                    self.armed = None
+                    self.flash(t.MSG_JOBS_AD)
+                return
+            self.armed = None
             for i in range(len(cands)):
                 if hit(b["hire"][i], px, py) and game.hire(self.pick, i):
                     self.pick = None
@@ -818,6 +834,10 @@ class Manage:
         b = self._pick_buttons()
         self._text(ox + 6, TOP + 3, t.STAFF_PICK_TITLE.format(role=t.ROLES[self.pick]), c.WHITE)
         self._button(b["back"], t.BTN_BACK)
+        if goals.is_open(g, "ads"):  # 気に入らなければ、求人広告で入れかえられる（宣伝が開いてから）
+            armed = self.armed == ("jobs", self.pick)
+            label = t.BTN_AGAIN if armed else t.BTN_JOBS_AD.format(cost=t.yen_short(g.ad_cost("jobs")))
+            self._button(b["jobs"], label, g.can_run_ad("jobs"), armed)
         for i, cand in enumerate(g.candidates.get(self.pick) or []):
             x, y, w, h = b["cards"][i]
             uikit.panel((x, y, w, h), shadow=False)

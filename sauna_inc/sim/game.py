@@ -94,6 +94,7 @@ class Game:
         self.month_ads = 0  # 今月の広告費（払ったときに引いてある。決算に出す）
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
+        self.stock_new = dict.fromkeys(const.GOODS_SEASONAL, 0)  # そのうち、来年度の新作（4 月に型落ちしない）
         self.goods_sold = 0      # 今月売れたグッズ（ドリンクを除く。SNS の話題用）
         self.month_goods = 0     # 今月のグッズの仕入れ代（払ったときに引いてある。決算に出す。処分で戻ったぶんは引く）
         self.goods_month = dict.fromkeys(const.GOODS_ORDER, 0)  # 今月売れた数（品ごと）
@@ -314,7 +315,17 @@ class Game:
         self.funds -= cost
         self.month_goods += cost
         self.stock[item] += self.order_units(item, size)
+        if item in self.stock_new and self.new_season_goods():  # 年度替わりの前に仕入れたぶんは、来年度の新作
+            self.stock_new[item] += self.order_units(item, size)
         return True
+
+    def new_season_goods(self):
+        """いま仕入れるハット・T シャツが、来年度の新作になるか（年度替わりの前の const.GOODS_NEW_MONTHS か月）。"""
+        return 12 - self.month % 12 <= const.GOODS_NEW_MONTHS
+
+    def goods_old(self, item):
+        """4 月に型落ちする在庫の数（今年度のぶん。新作と、型落ちしない品は数えない）。"""
+        return max(0, self.stock[item] - self.stock_new[item]) if item in self.stock_new else 0
 
     def goods_appeal(self, customer=None):
         """売店に寄った客がグッズを買う確率（0〜1）。★・SNS の話題・熱波師のファンが多いほど高い。
@@ -362,6 +373,8 @@ class Game:
         item = self.rng.choices(items, [weight[k] for k in items])[0]
         units = min(self.stock[item], const.GROUP)  # グループの人数ぶん買う（在庫が足りなければあるだけ）
         self.stock[item] -= units
+        if item in self.stock_new:  # 今年度のぶんから先に売れる
+            self.stock_new[item] = min(self.stock_new[item], self.stock[item])
         self.goods_month[item] += units
         self.goods_total[item] += units
         if item != "drink":
@@ -383,9 +396,9 @@ class Game:
             self.stock[item] -= int(self.stock[item] * rate)
         if self.month % 12 == 0:  # 年度替わり
             back = 0
-            for item in const.GOODS_SEASONAL:
-                back += int(self.stock[item] * const.GOODS[item]["cost"] * const.GOODS_CLEARANCE)
-                self.stock[item] = 0
+            for item in const.GOODS_SEASONAL:  # 今年度のぶんだけ処分する。年度替わりの前に仕入れた新作は残る
+                back += int(self.goods_old(item) * const.GOODS[item]["cost"] * const.GOODS_CLEARANCE)
+                self.stock[item], self.stock_new[item] = self.stock_new[item], 0
             if back:
                 self.funds += back
                 self.month_goods -= back
@@ -1903,7 +1916,7 @@ class Game:
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
-                 "goods_history")
+                 "goods_history", "stock_new")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2110,6 +2123,13 @@ class Game:
             v = getattr(game, name)
             if not (set(v) == set(const.GOODS_ORDER) and all(type(n) is int and n >= 0 for n in v.values())):
                 setattr(game, name, dict.fromkeys(const.GOODS_ORDER, 0))
+        try:  # 来年度の新作の数: 形がおかしい・在庫より多ければ 0 から（古いセーブにはない）
+            ok = (set(game.stock_new) == set(const.GOODS_SEASONAL)
+                  and all(type(n) is int and 0 <= n <= game.stock.get(k, 0) for k, n in game.stock_new.items()))
+        except (TypeError, AttributeError):
+            ok = False
+        if not ok:
+            game.stock_new = dict.fromkeys(const.GOODS_SEASONAL, 0)
         try:  # 月ごとの売れた数: 形がおかしければ空から
             ok = (len(game.goods_history) <= const.GOODS_HISTORY
                   and all(set(m) == set(const.GOODS_ORDER) and all(type(n) is int and n >= 0 for n in m.values())
