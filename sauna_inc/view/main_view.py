@@ -1747,11 +1747,13 @@ class MainView:
         tw = self.font.text_width(title)
         tx = x + (w - tw) // 2
         pulse = c.YELLOW if age // 8 % 2 == 0 else c.WHITE
-        self._zoom(tx, y + 8, tw, 10, lambda: self._text(tx, y + 8, title, pulse if age < 64 else c.YELLOW))
+        head = t.TROPHY_HEAD.format(n=result["year"])
+        self._text(x + (w - self.font.text_width(head)) // 2, y + 2, head, c.GRAY)
+        self._zoom(tx, y + 15, tw, 10, lambda: self._text(tx, y + 15, title, pulse if age < 64 else c.YELLOW))
         # ハット: 取れた数だけ、1 つずつ上から飛びこむ
         if hats:
             for i in range(3):
-                hx, hy = x + w // 2 - 54 + i * 38, y + 30
+                hx, hy = x + w // 2 - 54 + i * 38, y + 33
                 start = 16 + i * 22
                 if i >= hats:
                     self._zoom(hx + 8, hy + 6, 16, 13, lambda hx=hx, hy=hy: self._hat(hx + 8, hy + 6, c.NAVY))
@@ -1764,7 +1766,7 @@ class MainView:
                     audio.play("goal" if i == hats - 1 else "ok")
                     self.celebrate(40)
                 self._zoom(hx + 8, hy + 6, 16, 13, lambda hx=hx, hy=hy: self._hat(hx + 8, hy + 6, c.YELLOW), dy=-drop)
-        ty = y + 66 if hats else y + 34
+        ty = y + 68 if hats else y + 36
         done = 16 + hats * 22 + 6
         if age >= done or not hats:
             before = max((r["hats"] for r in g.judgments if r is not result), default=0)

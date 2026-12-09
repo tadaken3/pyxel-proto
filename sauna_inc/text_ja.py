@@ -1106,7 +1106,8 @@ CEREMONY_SELECTED = "今行くべき11施設に選出！"
 CEREMONY_NOT_SELECTED = "選出まで あと{n}施設"
 CEREMONY_NO_AWARD = "部門賞なし"
 # 受賞のお祝い（発表のくわしい表の前に出す）
-TROPHY_TITLES = {"selected": "今行くべき11施設に選出！", "hats": "ハット獲得！", "awards": "部門賞 受賞！"}
+TROPHY_HEAD = "第{n}回 11月11日 ととのいの日"
+TROPHY_TITLES = {"selected": "ムシュラン 11施設に選出！", "hats": "ムシュラン ハット獲得！", "awards": "ムシュラン 部門賞！"}
 TROPHY_FIRST = "はじめてのハット！"
 TROPHY_MORE = "ハットが{n}個にふえた！"
 TROPHY_KEEP = "ことしもハット{n}個！"
