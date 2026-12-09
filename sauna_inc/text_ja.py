@@ -631,7 +631,11 @@ def master_name(staff):
 
 
 CARD_MASTER = "熱波師 {name}"
-CARD_MASTER_FANS = "ファン {n}人"
+CARD_MASTER_FANS = "ファン{n}人 上限{limit}"
+CARD_MASTER_GROW = "のばす: {tips}"
+FANS_TIPS_SHORT = {"loyly": "回数", "train": "研修", "move": "技"}
+FANS_TIPS = {"loyly": "ロウリュの回数", "train": "研修", "move": "技"}
+MSG_FANS_STUCK = "ファンは{n}人で頭打ち。{tips}で伸びる"
 CARD_MASTER_STAR = "名物熱波師！"
 CARD_MASTER_RENAME = "タップで名前を変える"
 MASTER_HINT = "盛り上がるロウリュでファン（指名客）がふえ、来店がふえる"

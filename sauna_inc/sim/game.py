@@ -716,16 +716,47 @@ class Game:
     def star_master(self):
         return bool(self.staff["aufguss"]) and self.fans >= const.FANS["star"]
 
-    def _update_fans(self):
-        before = self.fans
+    def _fans_gain(self):
+        """熱波師のファンが 1 か月にふえる数。熱波師かロウリュサウナがなければ None。"""
         loyly = next((r for r in self.rooms if r["kind"] == "loyly"), None)
         if not self.staff["aufguss"] or loyly is None:
+            return None
+        move = self.style_spec(loyly["id"], "move").get("fun", 0.0)
+        gain = const.FANS["gain"] * (const.TRAIT["show"] if self.trait("aufguss") == "show" else 1.0)
+        return gain * self.aufguss_show() * (1 + move)
+
+    def fans_limit(self):
+        """いまのやり方を続けたとき、ファンが落ち着く人数（ふえる数とへる数がつり合うところ）。"""
+        gain = self._fans_gain()
+        return 0 if gain is None else int(min(const.FANS["cap"], gain / const.FANS["decay"]))
+
+    def fans_tips(self):
+        """ファンをもっとふやせる手: loyly（ロウリュの回数）・train（研修）・move（技）。もう打ってある手は出さない。"""
+        loyly = next((r for r in self.rooms if r["kind"] == "loyly"), None)
+        if not self.staff["aufguss"] or loyly is None:
+            return []
+        tips = []
+        if self.loyly < len(const.LOYLY_BONUS) - 1:
+            tips.append("loyly")
+        if self.skill("aufguss") < 3 and self.staff["aufguss"]["level"] < const.STAFF_MAX_LEVEL:
+            tips.append("train")
+        best = max(spec.get("fun", 0.0) for spec in const.STYLES["move"].values())
+        if self.style_spec(loyly["id"], "move").get("fun", 0.0) < best:
+            tips.append("move")
+        return tips
+
+    def _update_fans(self):
+        before = self.fans
+        gain = self._fans_gain()
+        if gain is None:
             self.fans = 0.0
             return
-        move = self.style_spec(loyly["id"], "move").get("fun", 0.0)
         f = const.FANS
-        gain = f["gain"] * (const.TRAIT["show"] if self.trait("aufguss") == "show" else 1.0)
-        self.fans = min(f["cap"], self.fans * (1 - f["decay"]) + gain * self.aufguss_show() * (1 + move))
+        self.fans = min(f["cap"], self.fans * (1 - f["decay"]) + gain)
+        limit, edge = self.fans_limit(), 0.9
+        ahead = [m for m in const.FANS_MILESTONES if m > limit]
+        if ahead and self.fans_tips() and before < limit * edge <= self.fans:  # 次の節目に届かないまま頭打ち: 一度だけ知らせる
+            self.events.append(("fans_stuck", 0, 0, limit))
         for mark in const.FANS_MILESTONES:
             if before < mark <= self.fans:
                 self.events.append(("fans", 0, 0, mark))

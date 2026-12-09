@@ -452,6 +452,9 @@ class MainView:
                 name = t.master_name(self.game.staff["aufguss"])
                 fmt = t.MSG_FANS_STAR if amount == c.FANS["star"] else t.MSG_FANS
                 self.flash(fmt.format(name=name, n=amount), 150, "good")
+            elif kind == "fans_stuck":
+                tips = "・".join(t.FANS_TIPS[k] for k in self.game.fans_tips())
+                self.flash(t.MSG_FANS_STUCK.format(n=amount, tips=tips), 180)
             elif kind == "debt":
                 self._show_overlay("debt", amount)
             elif kind == "incident":

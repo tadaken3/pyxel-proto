@@ -2972,3 +2972,30 @@ def test_goods_state_is_saved_and_old_stock_saves_still_load():
     assert g4 is not None and g4.shelf == {"hat": True, "tshirt": False, "towel": False, "drink": True}
     assert g4.funds == g.funds + 100 * const.GOODS["hat"]["cost"] + 3000 * const.GOODS["drink"]["cost"]
     assert Game.from_dict(dict(data, goods_last={"hat": -1})).goods_last["hat"] == 0
+
+
+
+def test_fans_limit_and_tips_tell_how_to_grow_the_master():
+    """熱波師のファン: いまのやり方で落ち着く人数と、まだ打てる手（回数・研修・技）が分かる。頭打ちは一度だけ知らせる。"""
+    g = rich()
+    assert g.fans_limit() == 0 and g.fans_tips() == []                      # 熱波師がいない
+    if not any(r["kind"] == "loyly" for r in g.rooms):
+        x, side = g.find_space("loyly")
+        g.build("loyly", 0, x, side)
+    g.staff["aufguss"] = dict(level=1, wage=2000, ask=1000, morale=70, trait=None)
+    g.loyly = len(const.LOYLY_BONUS) - 1
+    assert g.fans_tips() == ["train", "move"]
+    low = g.fans_limit()
+    assert 0 < low < const.FANS["star"]                                     # Lv1・タオルのままでは名物に届かない
+    g.fans, seen = 0.0, 0
+    for _ in range(60):
+        g.events.clear()
+        g._update_fans()
+        seen += sum(e[0] == "fans_stuck" for e in g.events)
+    assert seen == 1 and abs(g.fans - low) <= 1                            # 落ち着く人数は、見こみどおり
+    g.staff["aufguss"]["level"] = 3
+    assert g.fans_tips() == ["move"] and g.fans_limit() > const.FANS["star"]
+    g.loyly = 1
+    assert g.fans_tips() == ["loyly", "move"]
+    for key in ("loyly", "train", "move"):
+        assert key in text_ja.FANS_TIPS
