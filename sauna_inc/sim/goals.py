@@ -47,11 +47,14 @@ SPENDING = ("chairs", "cleaner", "item", "style", "decor", "build5", "build7", "
 
 
 def tight(game):
-    """いまの目標がお金を使うもので、月末に資金が足りない見こみか。足りない額（なければ 0）を返す。"""
+    """いまの目標がお金を使うもので、月末に資金が足りない見こみか。足りない額（なければ 0）を返す。
+
+    銀行で借りて足りるなら、すすめてよい。まちかど金融で借りたお金は足りている数に入れない（game.landing）。
+    """
     goal = current(game)
     if goal is None or goal[0] not in SPENDING:
         return 0
-    return max(0, -game.month_forecast()["after"])
+    return max(0, -game.landing())
 
 
 # 目標を進めるごとに、できることが増える: (機能, 目標をいくつ達成したら開くか)。新しく足したものはなく、

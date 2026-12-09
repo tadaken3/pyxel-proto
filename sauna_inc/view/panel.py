@@ -346,12 +346,12 @@ class Panel:
 
     CHANGES = ("upgrade", "expand_w", "stove")  # えらんだとき、毎月の費用の増減を操作バーに出すカード
 
-    def shortage(self):
-        """いまえらんでいるもの（建てる枠・2 回タップで買うカード）を買うと、月末に足りなくなる額。なければ 0。"""
+    def _buying(self):
+        """いまえらんでいるもの（建てる枠・2 回タップで買うカード）の、払う額 ＋ 毎月ふえる費用。買いものでなければ 0。"""
         g = self.game
         if self.place and not self.place["kind"].startswith("decor:"):
             p = self.place
-            return g.short_after(fa.build_cost(p["kind"], p["w"], p["d"]), g.running_cost(p["kind"], p["w"], p["d"]))
+            return fa.build_cost(p["kind"], p["w"], p["d"]) + g.running_cost(p["kind"], p["w"], p["d"])
         if not self.armed or not isinstance(self.armed, tuple) or self.room_id is None:
             return 0
         action = self.armed[0]
@@ -361,19 +361,30 @@ class Panel:
         if not cost:
             return 0
         running = g.change_running(self.room_id, action) if action in self.CHANGES else 0
-        return g.short_after(cost, running or 0)
+        return cost + (running or 0)
+
+    def shortage(self):
+        """いまえらんでいるものを買うと、月末に足りなくなる額。なければ 0。"""
+        buying = self._buying()
+        return self.game.short_after(buying) if buying else 0
 
     def description(self):
         """操作バーに出す一言。買うと月末に足りなくなるなら、その知らせ（shortage）を先に出す。"""
         short = self.shortage()
         if short:
             return t.MSG_SHORT_AFTER.format(v=t.yen_short(short))
+        g = self.game
+        repay = g.repay_monthly() if self._buying() else 0
         if self.armed and self.armed[0] in self.CHANGES and self.room_id is not None:
-            text = t.CHANGE_RUNNING.format(v=t.signed_short(self.game.change_running(self.room_id, self.armed[0]) or 0))
+            delta = g.change_running(self.room_id, self.armed[0]) or 0
+            if repay:  # 借りているときは、来月からも続く返済を添える
+                return t.running_delta(delta) + " " + t.REPAY_NOTE.format(v=t.yen_short(repay))
             if self.armed[0] == "stove":
-                text = t.running_delta(self.game.change_running(self.room_id, "stove") or 0) + " " + \
-                    t.STOVE_HINTS[self.game.next_stove(self.room_id)]
-            return text
+                return t.running_delta(delta) + " " + t.STOVE_HINTS[g.next_stove(self.room_id)]
+            return t.CHANGE_RUNNING.format(v=t.signed_short(delta))
+        if repay:  # ほかの買いもの: 返済と、買ったあとの着地
+            after = g.landing() - self._buying()
+            return t.REPAY_NOTE.format(v=t.yen_short(repay)) + " " + t.LANDING_NOTE.format(v=t.yen_short(after))
         if self.place:
             return t.MSG_DECOR_HINT if self.place["kind"].startswith("decor:") else t.MSG_PLACE_HINT
         if self.look:

@@ -899,6 +899,10 @@ class Manage:
         self._text(ox + 6, TOP + 44, t.BANK_NOTE_2 if g.debt_months else t.BANK_NOTE_1, c.GRAY)
         if g.debt_months:
             self._right(ox + c.CORE_W - 8, TOP + 44, t.BANK_DEBT.format(n=g.debt_months), c.RED)
+        else:  # 借りる前に、月末にいくら残るか（損益の「月末の着地」と同じ数）
+            landing = g.month_forecast()["after"]
+            self._right(ox + c.CORE_W - 8, TOP + 44, t.BANK_LANDING.format(v=t.yen_short(landing)),
+                        c.YELLOW if landing >= 0 else c.RED)
         if g.bank_refuses() or g.shark:  # 銀行がもう貸さない: まちかど金融が出てくる
             pyxel.rectb(ox + 4, TOP + 54, c.CORE_W - 8, 33, c.RED)
             if g.bank_refuses():

@@ -619,6 +619,26 @@ def test_spending_goal_waits_until_the_month_ends_in_the_black():
     assert goals.tight(g) == 0
 
 
+def test_bank_loan_clears_the_warning_but_a_loan_shark_does_not():
+    """銀行で借りて足りるなら目標をすすめる（返済は月末の支払いに入る）。まちかど金融で借りたお金は足りている数に入れない。"""
+    from sim import goals
+    g = G(1, "tokyo")
+    run(g, MONTH // 2)
+    g.funds = 0
+    short = goals.tight(g)
+    assert short > 0 and g.repay_monthly() == 0
+    assert g.borrow()
+    assert goals.tight(g) == 0                                     # 銀行で借りれば、すすめてよい
+    assert g.month_bill()["repay"] == g.repay_monthly() > 0        # その返済は、月末の支払いに入っている
+    g2 = G(1, "tokyo")
+    run(g2, MONTH // 2)
+    g2.funds = 0
+    before = goals.tight(g2)
+    g2.shark, g2.funds = const.SHARK["limit"], const.SHARK["limit"]   # まちかど金融で借りても
+    assert goals.tight(g2) >= before > 0                           # 「まず黒字に」のまま
+    assert g2.short_after(0) == goals.tight(g2)
+
+
 def test_room_panel_warns_before_buying_when_cash_runs_short():
     """部屋のパネル: 買う前の 1 回目のタップで、毎月の費用の増減と、月末に足りなくなる知らせを出す。"""
     from view.panel import Panel
@@ -638,6 +658,10 @@ def test_room_panel_warns_before_buying_when_cash_runs_short():
     assert panel.description() == t.MSG_SHORT_AFTER.format(v=t.yen_short(short))
     panel.armed = ("info", "sauna")                                # 買わないカードでは知らせない
     assert panel.shortage() == 0
+    g.funds = 10**10
+    assert g.borrow()                                             # 借りているときは、来月からの返済も添える
+    panel.armed = ("upgrade", "sauna")
+    assert t.REPAY_NOTE.format(v=t.yen_short(g.repay_monthly())) in panel.description()
 
 
 def test_cook_needs_a_restaurant_and_rooms_can_shrink():

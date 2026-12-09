@@ -1154,10 +1154,20 @@ class Game:
         """月末の着地の見こみ（sim/economy.month_forecast）。"""
         return eco.month_forecast(self)
 
+    def landing(self):
+        """月末の着地のうち、自分のお金と言えるぶん。まちかど金融（高利）の借金は足りている数に入れない。
+
+        銀行の借入は返済が毎月の支払いに入るので、そのまま資金として数える。
+        """
+        return self.month_forecast()["after"] - self.shark
+
     def short_after(self, cost, running=0):
         """いま cost を払い、毎月の費用が running 増えると、月末に足りなくなる額。足りるなら 0。"""
-        after = self.month_forecast()["after"] - cost - running
-        return max(0, -after)
+        return max(0, -(self.landing() - cost - running))
+
+    def repay_monthly(self):
+        """借入（銀行 ＋ まちかど金融）の毎月の返済と利息。借りていなければ 0。"""
+        return sum(eco.loan_payment(self.loan)) + sum(eco.shark_payment(self.shark))
 
     def build(self, kind, floor, x, side, w=None, d=None):
         """部屋を建てる。建てた部屋の id、できなければ None。"""

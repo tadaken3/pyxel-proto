@@ -334,10 +334,13 @@ class MainView:
         hint = t.GOAL_HINTS[goal[0]]
         self._close_panels()
         short = goals.tight(g)
-        if short:  # お金を使う目標でも、月末に足りない見こみなら、損益の「月末の支払い」を見せる
+        if short:  # お金を使う目標でも、月末に足りない見こみなら、銀行（もう貸さないなら損益の「月末の支払い」）を見せる
             self.manage.open()
-            self.manage.tab = t.TABS.index("損益")
-            self.manage.bill = True
+            if g.bank_refuses():
+                self.manage.tab = t.TABS.index("損益")
+                self.manage.bill = True
+            else:
+                self.manage.tab = t.TABS.index("銀行")
             self.flash(t.MSG_GOAL_TIGHT.format(v=t.yen_short(short)), 240)
             return
         if where[0] == "card":
