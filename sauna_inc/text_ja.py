@@ -195,12 +195,12 @@ PL_BILL_TOTAL = "支払いの合計"
 PL_BILL_AFTER = "払ったあとの資金"
 PL_BILL_NOTE = "見こみは、いまのペースが続いたら"
 PL_FORECAST_SALES = "月末までの売上"
-PL_FORECAST_AFTER = "月末の着地"
+PL_FORECAST_AFTER = "月末の資金（見こみ）"
 MSG_SHORT_AFTER = "月末に{v}不足の見こみ"  # 買う前の知らせ（操作バー）
 CHANGE_RUNNING = "毎月の費用 {v}"            # グレード・広げる・ストーブをえらんだとき（操作バー）
 REPAY_NOTE = "返済 月{v}"                   # 借りているとき、買う前の一言に添える
-LANDING_NOTE = "着地{v}"
-BANK_LANDING = "月末の着地 {v}"
+LANDING_NOTE = "月末の資金{v}"
+BANK_LANDING = "月末の資金の見こみ {v}"
 BTN_PL_BILL = "月末の支払い"
 BTN_PL_LAST = "先月の損益"
 PLACE_RUNNING = "月+{cost}"  # 建てると毎月ふえる費用
@@ -332,13 +332,13 @@ THOUGHTS.update({f"{k}_{i}": s for k, lines in _JOKES.items() for i, s in enumer
 THOUGHTS.update({f"kid_{k}_{i}": s for k, lines in _KID_JOKES.items() for i, s in enumerate(lines)})
 
 # --- M5: 2 階・立地・ランキング・イベント・目標 -------------------------
-BAR_RANK = "{business} {rank}位"
+BAR_RANK = "{business} 人気{rank}位"
 BTN_FLOOR = ("1F", "2F")
 BTN_ADD_FLOOR = "+2F"
-MSG_FLOOR_CONFIRM = "2階 5,000万円 もう一度"
+MSG_FLOOR_CONFIRM = "2階を増築 5,000万円 もう一度タップで決定"
 MSG_FLOOR_BUILT = "2階ができた！"
 EXTEND_SIGN = "＋増築 {cost}"
-MSG_EXTEND_CONFIRM = "右へ{n}マス増築 {cost} もう一度"
+MSG_EXTEND_CONFIRM = "右へ{n}マス増築 {cost} もう一度タップで決定"
 MSG_EXTENDED = "建物を広げた！"
 MSG_UNLOCKED = "★{v}達成！ {name}が建てられるようになった"
 CARD_LOCKED = "★{v}で解放"
@@ -397,9 +397,9 @@ MSG_EVENT_NO_STAFF = "熱波師がいません"
 MSG_EVENT_WAIT = "あと{n}か月は開けません"
 MSG_EVENT_BUSY = "いまはイベント中です"
 MSG_BREAKDOWN = "設備故障 -{cost}"
-MSG_RANK_UP = "{old}位 → {new}位！"
-MSG_RANK_DOWN = "{old}位 → {new}位…"
-MSG_RANK_SAME = "ランキング {new}位"
+MSG_RANK_UP = "人気 {old}位 → {new}位！"
+MSG_RANK_DOWN = "人気 {old}位 → {new}位…"
+MSG_RANK_SAME = "人気ランキング {new}位"
 
 GOALS = {  # 操作バーに出す。全角 10 字まで
     "chairs": "外気浴のイスをふやす",
@@ -409,13 +409,13 @@ GOALS = {  # 操作バーに出す。全角 10 字まで
     "decor": "鉢植えなど飾りを置こう",
     "rating35": "★3.5をめざそう",
     "build5": "施設を5つにしよう",
-    "rank50": "50位以内をめざそう",
+    "rank50": "人気50位以内に入ろう",
     "build7": "施設を7つにしよう",
     "rating40": "★4.0をめざそう",
-    "rank20": "20位以内をめざそう",
+    "rank20": "人気20位以内に入ろう",
     "floor2": "2階を増築しよう",
-    "rank10": "10位以内をめざそう",
-    "hat1": "ムシュランに載ろう",
+    "rank10": "人気10位以内に入ろう",
+    "hat1": "ムシュランでハット1つ",
     "rank1": "人気1位をめざそう",
 }
 GOAL_HINTS = {  # やり方（下の帯の目標をタップしたとき・評価の画面の「やること」）
@@ -426,13 +426,13 @@ GOAL_HINTS = {  # やり方（下の帯の目標をタップしたとき・評�
     "decor": "黄色い枠の飾りをえらんで、空いた列に置こう",
     "rating35": "汚れ・混雑・不満を直すと★が上がる",
     "build5": "お金がたまったら、足りない施設を建てよう",
-    "rank50": "★とお客さんの数で順位が上がる",
+    "rank50": "★とお客さんの数で、人気の順位が上がる",
     "build7": "お風呂や食事処を足すと、客層が広がる",
     "rating40": "汚れ・混雑・不満を直すと★が上がる",
-    "rank20": "★とお客さんの数で順位が上がる",
+    "rank20": "★とお客さんの数で、人気の順位が上がる",
     "floor2": "下の『+2F』を押すと、2階を増築できる",
-    "rank10": "★とお客さんの数で順位が上がる",
-    "hat1": "熱・冷・休・場・個性の5つの点を上げよう",
+    "rank10": "★とお客さんの数で、人気の順位が上がる",
+    "hat1": "審査で70点。上の★をタップ →『評価』で低い点を上げる",
     "rank1": "あと少し。弱いところを直して1位へ",
 }
 FEATURES = {  # 目標を進めると開く機能の名前
@@ -538,7 +538,8 @@ SELECT_RESTORE = "購入を復元"
 # --- チュートリアル（研修）------------------------------------------------------
 TUTORIAL = {  # 章ごとの 2 行（1 行は全角 18 字ほどまで）
     "ask": ("研修を受けますか？", "2分ほどで、お店の回し方を案内します"),
-    "welcome": ("ようこそ！ 上に資金・客の数・★", "目標は5年で『今行くべき11施設』"),
+    "welcome": ("ようこそ！ 上の帯に資金・客の数・★", "★は、お客さんの口コミの点（5点満点）"),
+    "award": ("毎年11月に名店ガイド『ムシュラン』の発表", "5年のうちに『今行くべき11施設』に入ろう"),
     "goal": ("下の帯に、いまの目標と順位", "目標をタップすると、やり方が出る"),
     "water": ("水風呂がないと、ととのえない！", "『建てる』から水風呂を建てよう"),
     "guest": ("廊下のお客さんを", "タップしてみよう"),
@@ -1006,7 +1007,7 @@ RESUME = "タップでつづける"
 
 # --- M9: ムシュラン -------------------------------------------------------
 GAME_TITLE = "THE SAUNA"
-BAR_DEADLINE = "ムシュラン あと{n}回"
+BAR_DEADLINE = "ムシュランの発表 あと{n}回"
 BAR_DEADLINE_LAST = "最後の審査の年！"
 MSG_INSPECTOR = "…あの客、メモを取っていたような"
 ASPECTS = {"heat": "熱", "cold": "冷", "rest": "休", "bath": "湯", "food": "食", "goods": "物",

@@ -1871,8 +1871,8 @@ def test_tutorial_has_the_player_build_the_water_bath():
         tut = tv.Tutorial(view, 0)
         tut.accept(view)                                         # 「受ける」
         assert "water" not in g.kinds and g.funds == funds + fa.build_cost("water", *spot[3:])
-        tut.advance(view)
-        tut.advance(view)
+        for _ in range(3):
+            tut.advance(view)
         assert tut.key == "water"
         tut.update(view)
         assert tut.key == "water"                                # 建てるまで進まない

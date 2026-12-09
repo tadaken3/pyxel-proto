@@ -173,6 +173,7 @@ def _has_water(game):
 STEPS = (
     ("ask", None, None, True, None),
     ("welcome", _hud, None, True, None),
+    ("award", _hud, None, True, None),
     ("goal", _msg, None, True, None),
     ("water", _water_target, lambda v, s: _has_water(v.game), False, None),
     ("guest", _guests, lambda v, s: v.focus.is_open, False, None),
