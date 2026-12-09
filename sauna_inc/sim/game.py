@@ -1411,6 +1411,33 @@ class Game:
         self._rooms_changed()
         return True
 
+    # --- 研修: 水風呂を自分で建ててもらう ---------------------------------
+    def start_water(self):
+        """開業時の間取りにある水風呂の場所 (階, 列, 上か下か, 幅, 奥行き)。1 つでなければ None。"""
+        spots = [tuple(r[1:6]) for r in self.stage.get("rooms", const.START_ROOMS) if r[0] == "water"]
+        return spots[0] if len(spots) == 1 else None
+
+    def lend_water(self):
+        """研修のはじめ: 開業時の水風呂をいったん取りのぞき、工事費を資金にもどす。取りのぞいたら True。"""
+        spot = self.start_water()
+        if spot is None:
+            return False
+        floor, x, side, w, d = spot
+        room = next((r for r in self.rooms if r["kind"] == "water" and r["floor"] == floor and r["x"] == x
+                     and room_side(r) == side and (r["w"], r["d"]) == (w, d)), None)
+        if room is None or not self.demolish(room["id"]):
+            return False
+        self.funds += fa.build_cost("water", w, d)
+        return True
+
+    def return_water(self):
+        """研修を水風呂の前でやめた: もとの場所に建てなおす（工事費をはらう）。建てたら True。"""
+        spot = self.start_water()
+        if spot is None or {"water", "single"} & set(self.kinds):
+            return False
+        floor, x, side, w, d = spot
+        return self.build("water", floor, x, side, w, d) is not None
+
     def buy_second_floor(self):
         if self.has_2f or self.funds < const.SECOND_FLOOR_COST:
             return False

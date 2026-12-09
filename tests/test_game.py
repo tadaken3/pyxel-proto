@@ -1843,21 +1843,60 @@ def test_tutorial_steps_advance_on_the_asked_action():
     g.funds = 10**10
     g.expand(REST, "w")
     tut.update(view)
-    assert tut.key == "build"
-    add(g, "shop")
-    tut.update(view)
     assert tut.key == "staff"
     g.staff["clean"] = g._new_staff(1, 1_000)
     tut.update(view)
     assert tut.key == "end" and tut.pausing
     tut.advance(view)
     assert tut.done and not tut.pausing
-    again = tv.Tutorial(view, tv.KEYS.index("build"))   # もうやとっていれば、スタッフの章は飛ばす
+    again = tv.Tutorial(view, tv.KEYS.index("expand"))  # もうやとっていれば、スタッフの章は飛ばす
     again.advance(view)
     assert again.key == "end"
     assert set(text_ja.TUTORIAL) == set(tv.KEYS)
     for key in tv.KEYS:
         assert len(text_ja.TUTORIAL[key]) == 2
+
+
+def test_tutorial_has_the_player_build_the_water_bath():
+    """研修を受けると、開業時の水風呂をとりのぞいて（工事費はもどす）自分で建ててもらう。
+    とばした・途中でやめたときは、もとの場所にもどす。やり直し（replay）ではとりのぞかない。"""
+    from types import SimpleNamespace
+    from view import tutorial as tv
+    from sim import facilities as fa
+    for stage in ("tokyo", "mountain", "city"):
+        g = Game(seed=1, location=stage)
+        funds, spot = g.funds, g.start_water()
+        assert spot is not None
+        view = SimpleNamespace(game=g, focus=SimpleNamespace(is_open=False), manage=SimpleNamespace(is_open=False))
+        tut = tv.Tutorial(view, 0)
+        tut.accept(view)                                         # 「受ける」
+        assert "water" not in g.kinds and g.funds == funds + fa.build_cost("water", *spot[3:])
+        tut.advance(view)
+        tut.advance(view)
+        assert tut.key == "water"
+        tut.update(view)
+        assert tut.key == "water"                                # 建てるまで進まない
+        tut.finish(view)                                         # 途中でやめた: もとの場所に建てなおす
+        room = next(r for r in g.rooms if r["kind"] == "water")
+        assert (room["floor"], room["x"], room["w"], room["d"]) == (spot[0], spot[1], spot[3], spot[4])
+        assert g.funds == funds
+    g = G(1)                                                     # 自分で建てたら次の章へ
+    view = SimpleNamespace(game=g, focus=SimpleNamespace(is_open=False), manage=SimpleNamespace(is_open=False))
+    tut = tv.Tutorial(view, 0)
+    tut.accept(view)
+    tut.index = tv.KEYS.index("water")
+    x, side = g.find_space("water")
+    assert g.build("water", 0, x, side) is not None
+    tut.update(view)
+    assert tut.key == "guest"
+    g = G(1)                                                     # 水風呂のある店（やり直し・とばしたあと）は、この章を飛ばす
+    view = SimpleNamespace(game=g, focus=SimpleNamespace(is_open=False), manage=SimpleNamespace(is_open=False))
+    tut = tv.Tutorial(view, tv.KEYS.index("goal"), replay=True)
+    g.demolish(next(r["id"] for r in g.rooms if r["kind"] == "water"))   # 水風呂なしに挑戦中でも、建てさせない
+    tut.advance(view)
+    assert tut.key == "guest"
+    tut.finish(view)
+    assert "water" not in g.kinds
 
 
 def test_archive_keeps_one_entry_per_store_and_rebuilds_its_look():
@@ -2798,7 +2837,7 @@ def test_tutorial_frame_points_at_what_can_be_tapped():
     said = []
     view = SimpleNamespace(game=g, lay=lay, manage=manage, scorecard=off, ads=off, panel=panel,
                            focus=SimpleNamespace(is_open=False), flash=lambda text, frames=0: said.append(text))
-    tut = tv.Tutorial(view, tv.KEYS.index("build"))
+    tut = tv.Tutorial(view, tv.KEYS.index("water"))
     assert tut._target(view) == lay.btn_build
     manage.is_open = True                                                           # 経営メニューが下のボタンをかくしている
     assert tut._target(view) == manage._close_rect()
@@ -2808,11 +2847,11 @@ def test_tutorial_frame_points_at_what_can_be_tapped():
     assert tut._target(view) == (242, 19, 36, 13)
     # 研修のあいだは、枠の中しか押せない
     view.scorecard, manage.is_open = off, False
-    tut.index = tv.KEYS.index("build")
+    tut.index = tv.KEYS.index("water")
     assert tut.gate(view, 10, 60, 20, 120) == "block" and said == [text_ja.TUTORIAL_HINT]   # 枠の外: 受けずに、ひとこと
     assert tut.gate(view, 70, 130, 140, 260) == "pass"                                       # 枠の中: ふつうに処理
     tut.index = tv.KEYS.index("welcome")                                                     # 説明の章は、カードのボタンだけ
     assert tut.gate(view, 100, 5, 200, 10) == "block" and len(said) == 1
     assert tut.allows_drag("ghost") and not tut.allows_drag("pan") and not tut.allows_drag("strip")
-    tut.index = tv.KEYS.index("build")
+    tut.index = tv.KEYS.index("water")
     assert tut.allows_drag("strip")                                                          # 建てる一覧は、すべらせられる

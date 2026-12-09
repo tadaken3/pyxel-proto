@@ -197,7 +197,7 @@ class MainView:
             if self.manage.replay_tutorial:  # 経営 → その他 →「研修」: いまのお店のまま、もう一度
                 self.manage.replay_tutorial = False
                 self.manage.close()
-                self.start_tutorial(1)
+                self.start_tutorial(1, replay=True)
             if self.manage.share_requested:  # 経営メニューを閉じて、お店の絵でシェアの画像を作る
                 self.manage.share_requested = False
                 self.manage.close()
@@ -896,8 +896,8 @@ class MainView:
         pyxel.rect(x - 5, y + 7, 10, 10, col)  # 体
         pyxel.dither(1.0)
 
-    def start_tutorial(self, index=0):
-        self.tutorial = tutorialv.Tutorial(self, index)
+    def start_tutorial(self, index=0, replay=False):
+        self.tutorial = tutorialv.Tutorial(self, index, replay)
 
     def tutorial_reset(self, keep_focus=False, keep_manage=False, show=None):
         """研修の章の始まり: 画面をはじめの見え方にもどす（1 階・拡大なし・パネルやメニューは閉じる）。

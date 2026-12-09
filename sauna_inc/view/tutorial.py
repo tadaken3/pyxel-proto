@@ -23,6 +23,7 @@ CARD_H = 34
 TARGET_WEIGHT = 8                  # カードの置き場所: 見せるところにかぶる広さは、この倍の重さで数える
 MIN_SIDE = 6                       # 枠にする四角の、いちばん小さい辺
 EXPAND_CARD = ("expand_w", "rest")
+WATER_CARD = ("build", "water")
 
 
 # --- 見せるところ（部品の座標の (x, y, w, h)。なければ None）-----------------
@@ -110,6 +111,16 @@ def _guests(view):
     return _scene(view)
 
 
+def _ghost(view):
+    """建てる枠（置き場所をえらんでいる部屋）の、画面の上の四角。えらんでいなければ None。"""
+    p = getattr(view.panel, "place", None)
+    if not p or not hasattr(view, "iso") or p.get("side") is None:
+        return None
+    y = view.game.place_y(p["side"], p["d"])
+    room = dict(x=p["x"], y=y, w=p["w"], d=p["d"])
+    return _clip(_bounds(view, *isov.room_rect(room)), (0, c.HUD_H, view.lay.w, c.BAR_Y - c.HUD_H))
+
+
 def _build_target(view):
     """「建てる」のボタン。一覧を開いたら一覧、枠を出したら空きのあるところ。"""
     if view.panel.place:
@@ -117,6 +128,24 @@ def _build_target(view):
     if view.panel.empty is not None:
         return view.panel.rect()
     return view.lay.btn_build
+
+
+def _water_target(view):
+    """「建てる」→ 一覧の水風呂のカード → 枠（置き場所）と、押すところを順に見せる。"""
+    panel = view.panel
+    ghost = _ghost(view)
+    if panel.place and ghost is not None:  # 置き場所をえらんでいる: パネルと枠をいっしょに見せる
+        rx, ry, rw, rh = panel.rect()
+        x0, y0 = min(rx, ghost[0]), min(ry, ghost[1])
+        x1, y1 = max(rx + rw, ghost[0] + ghost[2]), max(ry + rh, ghost[1] + ghost[3])
+        return x0, y0, x1 - x0, y1 - y0
+    if panel.empty is not None and not panel.place:
+        cards = panel._cards()
+        if WATER_CARD in cards:
+            card = _clip(panel._pick_rect(cards.index(WATER_CARD)), panel._pick_area())
+            if card is not None:
+                return card
+    return _build_target(view)
 
 
 def _staff_target(view):
@@ -136,15 +165,19 @@ def _rest_cells(game):
     return sum(r["w"] * r["d"] for r in game.rooms if r["kind"] == "rest")
 
 
+def _has_water(game):
+    return bool({"water", "single"} & set(game.kinds))
+
+
 # 章: (キー, 見せるところ, できたかの判定 or None（「次へ」で進む）, 時間を止めるか, 始めるときに取っておく値)
 STEPS = (
     ("ask", None, None, True, None),
     ("welcome", _hud, None, True, None),
     ("goal", _msg, None, True, None),
+    ("water", _water_target, lambda v, s: _has_water(v.game), False, None),
     ("guest", _guests, lambda v, s: v.focus.is_open, False, None),
     ("totonou", _focus, None, True, None),
     ("expand", _rest_room, lambda v, s: _rest_cells(v.game) > s, False, lambda v: _rest_cells(v.game)),
-    ("build", _build_target, lambda v, s: len(v.game.rooms) > s, False, lambda v: len(v.game.rooms)),
     ("staff", _staff_target, lambda v, s: v.game.staff["clean"] is not None, False, None),
     ("end", None, None, True, None),
 )
@@ -152,11 +185,12 @@ KEYS = tuple(s[0] for s in STEPS)
 
 
 class Tutorial:
-    def __init__(self, view, index=0):
+    def __init__(self, view, index=0, replay=False):
+        self.replay = replay  # 経営メニューからのやり直し（いまのお店のまま。水風呂はとりのぞかない）
         self.index = max(0, min(index, len(STEPS) - 1))
         self.done = False
         self.snap = None
-        self.pointed = False  # 外気浴のパネルで「横に広げる」まで送ったか
+        self.pointed = False  # パネルで、頼んだカード（「横に広げる」・水風呂）まで送ったか
         self._begin(view)
 
     @property
@@ -177,6 +211,8 @@ class Tutorial:
     def _cannot(self, view):
         """この章の操作が、いまのお店ではできない（研修をやり直したときなど）。飛ばす。"""
         g = view.game
+        if self.key == "water":  # 研修のはじめに水風呂をとりのぞいたときだけ
+            return not self._lent(g)
         if self.key == "staff":
             return g.staff["clean"] is not None  # もうやとっている
         if self.key == "expand" and hasattr(view, "floor"):
@@ -195,7 +231,19 @@ class Tutorial:
             return self.advance(view)
         self._begin(view)
 
-    def finish(self):
+    def _lent(self, game):
+        """開業時の水風呂を、研修で建ててもらうためにとりのぞいている（まだ建てていない）。"""
+        return not self.replay and game.month == 0 and not _has_water(game) and game.start_water() is not None
+
+    def accept(self, view):
+        """「受ける」: 開業時の水風呂をとりのぞいて（工事費は資金にもどす）、自分で建ててもらう。"""
+        view.game.lend_water()
+        self.advance(view)
+
+    def finish(self, view=None):
+        """やめる・とばす。水風呂を建てる前なら、もとの場所にもどす（とばした人は、いままでどおりの店で始まる）。"""
+        if view is not None and self.index <= KEYS.index("water") and self._lent(view.game):
+            view.game.return_water()
         self.done = True
 
     def update(self, view):
@@ -210,14 +258,17 @@ class Tutorial:
 
     # --- カード ---------------------------------------------------------
     def _hidden(self, view):
-        """カードを出さないとき: 応募者をえらぶ画面は、札とボタンで画面がいっぱい（カードを置く場所がない）。"""
+        """カードを出さないとき: 応募者をえらぶ画面は、札とボタンで画面がいっぱい（カードを置く場所がない）。
+        水風呂の枠を動かしているあいだも（パネルと下の帯に「動かして、たてる」と出ている）。"""
+        if self.key == "water" and view.panel.place:  # 枠を動かしているあいだは、枠がかくれないようにしまう
+            return True
         return self.key == "staff" and view.manage.is_open and view.manage.pick is not None
 
     def _card(self, view):
         """カードは上・下・真ん中のうち、押すところ（見せるところ・開いているパネル・客のカード）にかさならない所に。"""
         target = self._target(view)
         avoid = [r for r in (target, view.panel.rect() if view.panel.is_open else None,
-                             view.focus.rect() if view.focus.is_open else None) if r]
+                             view.focus.rect() if view.focus.is_open else None, _ghost(view)) if r]
         x, w = view.lay.ox + 8, c.CORE_W - 16
         top, bottom = c.HUD_H + 3, c.BAR_Y - CARD_H - 3
 
@@ -276,11 +327,15 @@ class Tutorial:
         return y + h / 2 > (c.HUD_H + c.BAR_Y) / 2
 
     def _guide_panel(self, view):
-        """外気浴のパネルを開いたら、「横に広げる」のカードが見えるところまで送る（開くたびに 1 回）。"""
-        room = _rest(view) if self.key == "expand" else None
-        opened = room is not None and view.panel.room_id == room["id"]
+        """外気浴のパネルを開いたら「横に広げる」、建てる一覧を開いたら水風呂のカードが見えるところまで送る（開くたびに 1 回）。"""
+        panel = view.panel
+        if self.key == "water":
+            opened, card = panel.empty is not None and not panel.place, WATER_CARD
+        else:
+            room = _rest(view) if self.key == "expand" else None
+            opened, card = room is not None and panel.room_id == room["id"], EXPAND_CARD
         if opened and not self.pointed:
-            view.panel.point(EXPAND_CARD)
+            panel.point(card)
         self.pointed = opened
 
     def tap(self, view, tx, ty):
@@ -289,9 +344,9 @@ class Tutorial:
             return False
         b = self._buttons(view)
         if "yes" in b and hit(b["yes"], tx, ty):
-            self.advance(view)
+            self.accept(view)
         elif "skip" in b and hit(b["skip"], tx, ty):
-            self.finish()
+            self.finish(view)
         elif "next" in b and hit(b["next"], tx, ty):
             self.advance(view)
         elif not hit(self._card(view), tx, ty):
@@ -317,7 +372,7 @@ class Tutorial:
 
     def allows_drag(self, mode):
         """なぞる操作: 建てる枠を動かすのと、建てる一覧をすべらせるのだけ。画面は動かさない。"""
-        return mode == "ghost" or (mode == "strip" and self.key == "build")
+        return mode == "ghost" or (mode == "strip" and self.key == "water")
 
     def draw(self, view):
         if self.done:
