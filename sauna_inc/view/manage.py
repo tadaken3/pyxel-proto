@@ -300,9 +300,10 @@ class Manage:
         b = self._goods_buttons()
         self._text(ox + 6, TOP + 3, t.GOODS_TITLE, c.WHITE)
         if "shop" in g.kinds:
-            self._text(ox + 40, TOP + 3, t.GOODS_APPEAL.format(v=round(g.goods_appeal() * 100)), c.YELLOW)
-            used, slots = len(g.on_shelf()), g.shelf_slots()
-            self._text(ox + 104, TOP + 3, t.GOODS_SHELF.format(n=used, m=slots), c.LBLUE if used else c.PINK)
+            self._text(ox + 34, TOP + 3, t.GOODS_APPEAL.format(v=round(g.goods_appeal() * 100)), c.YELLOW)
+            used, slots = len(g.on_shelf()), g.shelf_slots()  # 棚の数と、いまの棚で取れる審査の「物」の点
+            self._text(ox + 88, TOP + 3, t.GOODS_SHELF.format(n=used, m=slots, p=g.goods_score(), max=c.ASPECT_MAX),
+                       c.LBLUE if used else c.PINK)
         else:
             self._text(ox + 40, TOP + 3, t.GOODS_NO_SHOP, c.PINK)
         self._button(b["back"], t.BTN_BACK)

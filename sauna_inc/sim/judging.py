@@ -80,7 +80,7 @@ def visit(customer, game):
         out["food"] = _scale(customer.meal_quality, *c.ASPECT_RANGE["food"])
         seen.append("food")
     if customer.shopped is not None:  # グッズ: 品ぞろえと、自分の店のグッズ
-        out["goods"] = c.ASPECT_MAX * (0.7 * customer.shopped + 0.3 * (game.goods_kinds() >= 1))
+        out["goods"] = game.goods_score(customer.shopped)
         seen.append("goods")
     clean = max(0.0, 1 - game.dirt / 100)
     calm = max(0.0, 1 - customer.unhappy / c.UNHAPPY_LIMIT)

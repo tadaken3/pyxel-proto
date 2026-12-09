@@ -299,6 +299,11 @@ class Game:
         """棚に置ける品の数。売店の広さ（列）で決まる（広げると置ける品がふえる）。売店がなければ 0。"""
         return min(len(const.GOODS_ORDER), sum(r["w"] for r in self.rooms if r["kind"] == "shop"))
 
+    def goods_score(self, shelf=None):
+        """審査の「物」の点（調査員が売店に寄ったとき）: 棚の品の数が 7 割、自分の店のグッズ（ドリンク以外）があれば 3 割。"""
+        shelf = len(self.on_shelf()) / len(const.GOODS_ORDER) if shelf is None else shelf
+        return round(const.ASPECT_MAX * (0.7 * shelf + 0.3 * (self.goods_kinds() >= 1)))
+
     def on_shelf(self):
         """いま棚にならんでいる品（置くと決めた品のうち、棚に入るぶん。品の順）。"""
         return [k for k in const.GOODS_ORDER if self.shelf[k]][:self.shelf_slots()]

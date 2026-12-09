@@ -3049,3 +3049,17 @@ def test_shrinking_a_full_room_moves_the_guests_on():
     assert fac.free_spot() is None or fac.free_spot() < len(fac.spots)
     for _ in range(600):                                                   # そのまま進めても落ちない
         g.step()
+
+
+def test_goods_score_follows_the_shelf():
+    """審査の「物」: 棚の品の数で決まる。幅 2 の売店では満点にならず、広げて 4 つならべると満点。"""
+    g = _shop_owner(width=2)
+    assert g.goods_score() == 0
+    g.set_shelf("drink", True)
+    assert g.goods_score() == round(const.ASPECT_MAX * 0.7 / 4)           # ドリンクだけ: 自分の店のグッズのぶんはなし
+    g.set_shelf("hat", True)
+    assert g.goods_score() == round(const.ASPECT_MAX * (0.7 * 2 / 4 + 0.3)) < const.ASPECT_MAX
+    g = _shop_owner(width=4)
+    for item in const.GOODS_ORDER:
+        g.set_shelf(item, True)
+    assert g.goods_score() == const.ASPECT_MAX
