@@ -220,7 +220,7 @@ def _breaker(x, y):
 
 ICONS = {
     "coin": _coin, "guest": _guest, "star": _star, "warm": _flame, "water": _drop, "bath": _onsen,
-    "rest": _chair, "lounge": _sofa, "restaurant": _bowl, "shop": _bag, "reception": _desk, "locker": _locker, "wash": _wash, "hat": _hat,
+    "rest": _chair, "indoor_rest": _chair, "lounge": _sofa, "restaurant": _bowl, "shop": _bag, "reception": _desk, "locker": _locker, "wash": _wash, "hat": _hat,
     "thermo": _thermo, "ladle": _ladle, "empty": _empty, "demolish": _breaker,
 }
 

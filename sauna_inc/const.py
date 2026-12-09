@@ -14,6 +14,8 @@ MIN_TAP = 16               # 指で押せる最小寸法（設計書 3-3）
 
 # --- 床のマス目（部屋を好きな大きさで置く）-------------------------------
 # 1 フロアは GRID_W × GRID_H マス。真ん中の 2 行が廊下で、その上下に部屋を置く。どの部屋も廊下に面する。
+# 1 階は入口から ロビー → 更衣室 → 浴場 の順。更衣室だけは奥から手前まで横切り（"full"）、通り抜ける。
+# 浴場の奥の列（up）は屋内、手前の列（down）は屋外（庭・テラス）。2 階はぜんぶ浴場の続きで、手前はベランダ。
 # 部屋の奥行きは ROOM_D マスで決まっていて（廊下から壁まで）、幅だけ選ぶ。だからスキマができない。
 # 客の座標（平面図）は 1 マス = CELL px。
 ROOM_D = 3
@@ -21,7 +23,6 @@ GRID_W, GRID_H = 24, 2 * ROOM_D + 2
 CELL = 10
 ZONES = {"up": (0, ROOM_D), "down": (ROOM_D + 2, GRID_H)}  # 部屋を置ける行 [始め, 終わり)。上の部屋は下に、下の部屋は上に出入口
 CORRIDOR_Y, CORRIDOR_H = ROOM_D * CELL, 2 * CELL
-OLD_DOWN_TOP = 7  # 奥行きを選べたころ（12 行）のセーブで、下の部屋が始まる行
 
 # --- Pyxel の 16 色 ----------------------------------------------------
 BLACK, NAVY, PURPLE, TEAL, BROWN, DBLUE, LBLUE, WHITE = range(8)
@@ -47,14 +48,14 @@ GROUP = 200  # 参考: ある銭湯で 1 日 230〜440 人（月 8,000〜9,000 �
 START_FUNDS = 12_500_000    # 開業したときの手元の資金
 START_RATING = 2.5
 FLOORS = 2
-START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。受付はとりこわせない。左から詰めて置く
-    ("sauna", 0, 0, "up", 4, 3), ("water", 0, 4, "up", 2, 3), ("rest", 0, 6, "up", 3, 3),
-    ("reception", 0, 0, "down", 4, 3), ("locker", 0, 4, "down", 2, 3),  # 入口 → 受付 → 更衣室 → サウナ
+START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。受付と更衣室はとりこわせない
+    ("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 2, 8),  # 入口 → 受付 → 更衣室（通り抜け）→ 浴場
+    ("sauna", 0, 6, "up", 4, 3), ("water", 0, 10, "up", 2, 3), ("rest", 0, 6, "down", 3, 3),
 )
-START_WIDTH = 12   # 開業時の建物の幅（マス）。増築で右へ EXTEND_STEP マスずつ、ステージの幅まで広げられる
+START_WIDTH = 15   # 開業時の建物の幅（マス）。増築で右へ EXTEND_STEP マスずつ、ステージの幅まで広げられる
 EXTEND_STEP = 2
 
-SAVE_VERSION = 7
+SAVE_VERSION = 8  # 8: ロビー → 更衣室 → 浴場 の間取り（前の版のセーブは読まない）
 
 # --- 客の動き（座標は基準 256 幅、客スプライト 8×8 の左上）---------------
 SPRITE = 8
@@ -88,6 +89,7 @@ MIN_QUALITY = 0.3
 
 # --- ととのい度と口コミ ------------------------------------------------
 TOTONOI_PER_SET = 50        # 質がすべて 1.0 のとき 1 セットで増える量
+TOTONOU_AT = 60             # ととのい度がここまで来たら「ととのった」（数と吹き出し。口コミの「ととのった～！」は 100 から）
 SKIP_QUALITY = 0.4          # 水風呂・外気浴に入れなかったときの質
 UNHAPPY_PER_WAIT_TICK = 0.1
 UNHAPPY_PER_SKIP = 15
@@ -110,7 +112,7 @@ BATH_REPEAT = 0.3           # 同じ種類のお風呂に 2 回目に入った�
 MAX_BATHS = {"bather": 4, "family": 2, "worker": 1}
 CUSTOMER = {
     #          お風呂 1 種  セットの倍率  ラウンジ  食事   食事/売店/ラウンジに寄る確率
-    "sauner": dict(bath=0, set=1.0, lounge=12, meal=10, p_meal=0.35, p_shop=0.25, p_lounge=0.2),
+    "sauner": dict(bath=0, set=1.0, lounge=12, meal=10, p_meal=0.35, p_shop=0.4, p_lounge=0.2),
     "bather": dict(bath=30, set=1.0, lounge=12, meal=10, p_meal=0.4, p_shop=0.25, p_lounge=0.4),
     "family": dict(bath=22, set=1.0, lounge=25, meal=25, p_meal=0.85, p_shop=0.3, p_lounge=0.8),
     "worker": dict(bath=65, set=2.2, lounge=12, meal=10, p_meal=0.15, p_shop=0.1, p_lounge=0.05),
@@ -143,6 +145,26 @@ DEBT_MONTHS_LIMIT = 3       # 資金マイナスがこの月数つづくと倒�
 # --- スタッフ ----------------------------------------------------------
 STAFF_ROLES = ("aufguss", "front", "clean", "cook")  # 熱波師 / 受付 / 清掃 / 調理
 STAFF_MAX_LEVEL = 5
+# 応募者の特徴（人がら）。役職ごとの得意が 1〜2 つと、どの役職にもいる「まじめ」「のびしろ」
+STAFF_TRAITS = {"aufguss": ("power", "show", "steady", "learner"), "front": ("quick", "smile", "steady", "learner"),
+                "clean": ("thorough", "handy", "steady", "learner"), "cook": ("chef", "steady", "learner")}
+TRAIT = dict(
+    power=1.2,      # 熱波師・豪快: ロウリュによるサウナの質の上乗せの倍率
+    show=1.5,       # 熱波師・華がある: ファンの増え方の倍率
+    quick=0.9,      # 受付・てきぱき: 受付にかかる時間の倍率
+    smile=0.75,     # 受付・笑顔: 接客の採点で、実力にこれだけ上乗せ（Lv ぶん）
+    thorough=1.25,  # 清掃・きれい好き: 掃除の速さの倍率
+    handy=0.85,     # 清掃・器用: 設備の保守費の倍率
+    chef=0.1,       # 調理・料理上手: 食事の満足の上乗せ
+    steady=0.5,     # まじめ: やる気の下がり方の倍率
+    learner=0.5,    # のびしろ: 研修費の倍率
+)
+# 熱波師の応募者は名前のある人（text_ja.MASTER_NAMES と同じ順）。人ごとに特徴が決まっている
+MASTER_TRAITS = ("power", "show", "show", "learner", "steady", "power", "show", "steady", "learner")
+ROLE_NEEDS = {"cook": "restaurant"}  # その施設が建ってから募集できる役職（調理は食事処）
+STAFF_FACES = 8             # 受付・清掃・調理の応募者の名前と顔の数（text_ja.STAFF_NAMES と同じ数）
+CANDIDATES_MAX = 2          # 1 つの役職に同時に来る応募者の数
+CANDIDATE_SECOND = 0.6      # 応募が来た月に、2 人目も来る確率
 WAGE_LEVEL_STEP = 200       # レベルが 1 つ上がると、希望の時給がこれだけ上がる（Lv1 はステージの時給）
 WAGE_STEP = 50              # 時給を変えるきざみ
 TRAIN_COST_PER_LEVEL = 100_000
@@ -232,7 +254,7 @@ STYLES = {
 STYLE_SETS = {  # 部屋の種類 → こだわれる選び方
     "sauna": ("wood", "sound", "light", "aroma"), "loyly": ("wood", "sound", "light", "aroma", "ladle", "move"),
     "water": ("depth", "source", "flow"), "single": ("depth", "source", "flow"),
-    "rest": ("chair", "view"),
+    "rest": ("chair", "view"), "indoor_rest": ("chair",),
 }
 STYLE_PARTS = tuple(STYLES)
 STYLE_ROOMS = tuple(STYLE_SETS)
@@ -289,6 +311,35 @@ ITEMS = {
     "drink": dict(rooms=("restaurant",), cost=100_000, meal=0.05, color="bottle0"),
 }
 ITEMS_ORDER = tuple(ITEMS)
+
+# --- サ飯（通常メニューとは別の、この店だけの名物。調理スタッフが育つと開発できる。sim/sameshi.py）---
+SAMESHI_MAINS = ("curry", "ramen", "teishoku", "don")     # 主役: カレー / ラーメン / 定食 / 丼
+SAMESHI_TASTES = ("spicy", "salty", "light", "rich")      # 味の方向: 辛い / しょっぱい / さっぱり / こってり
+SAMESHI_EXTRAS = ("none", "large", "cold", "local")       # ひと工夫: なし / 大盛り / 冷やし / 地元の食材
+SAMESHI = dict(
+    level=2, extra_level=3, second_level=5,   # 調理のレベル: 1 品目を開発 / ひと工夫 / 2 品目
+    cost=500_000,                             # 開発費（作り直しも同じ。売れた数は 0 からやり直し）
+    order=(0.1, 0.8),                         # 食事に来た客がサ飯を頼む確率 = a + b × 相性
+    draw=0.3,                                 # 相性のよい客層が食事処に寄る確率の上乗せ（× 相性 × 段階）
+    weak=0.5,                                 # 調理スタッフがいない・レベルが足りないとき（味が落ちる）の倍率
+    stages=(0, 8_000, 30_000, 80_000),        # 売れた数（人）: 新作 / 名物 / 看板 / 伝説
+    premium=(300, 500, 700, 1_000),           # 通常メニューに上乗せする値段（段階ごと）
+    gain=(0.3, 0.4, 0.5, 0.7),                # 満足の上乗せ（× 相性。段階ごと）
+    seen_min=1_000,                           # 頼まれやすさを画面に出すのに要る、すすめた数（人）
+    judge=0.25,                               # 審査の「サ飯」の質の上乗せ（伝説・相性 1 のとき）
+)
+# 客層ごとの好み（0〜1）。相性 = (主役 + 味) / 2 + ひと工夫
+SAMESHI_LIKES = {
+    "sauner": dict(curry=0.8, ramen=0.7, teishoku=0.5, don=0.6, spicy=0.7, salty=1.0, light=0.4, rich=0.5),
+    "bather": dict(curry=0.4, ramen=0.5, teishoku=1.0, don=0.7, spicy=0.3, salty=0.6, light=1.0, rich=0.4),
+    "family": dict(curry=1.0, ramen=0.6, teishoku=0.7, don=0.5, spicy=0.1, salty=0.5, light=0.7, rich=1.0),
+    "worker": dict(curry=0.6, ramen=1.0, teishoku=0.5, don=0.9, spicy=1.0, salty=0.7, light=0.3, rich=0.8),
+}
+SAMESHI_EXTRA_LIKES = {  # ひと工夫が効く客層（相性に足す）
+    "none": {}, "large": dict(worker=0.15, sauner=0.1), "cold": dict(sauner=0.15, bather=0.1),
+    "local": dict(bather=0.15, family=0.1),
+}
+SAMESHI_NAME_MAX = 10
 
 # 宣伝（宣伝メニュー）: 費用はステージの相場（STAGES の price）をかける。months: 効く月数（そのあいだは同じ宣伝を出せない）
 ADS = {
@@ -384,7 +435,7 @@ NOISE_COMPLAINT = dict(chance=0.2, cost=500_000, stages=("city",))  # 24 時間�
 # breaks: セルフロウリュでの壊れやすさの倍率。beginner: ビギナーがこの部屋を出るときの不満
 # character: 審査の「個性」の点。keeper: 世話をする人（熱波師か清掃）がいないと質が下がる
 STOVES = ("electric", "gas", "wood", "stone")
-# 屋外（山あいの 1 階の手前）: 森の外気浴は質が上がり、川の水の水風呂はよく冷える
+# 自然の庭（山あいの 1 階の屋外の列）: 森の外気浴は質が上がり、川の水の水風呂はよく冷える
 OUTDOOR_QUALITY = {"rest": 0.2}
 OUTDOOR_WATER = 0.1
 STOVE = {
@@ -415,7 +466,18 @@ GOODS = {
 }
 GOODS_ORDER = ("hat", "tshirt", "towel", "drink")
 STOCK_MAX = 20_000                  # 1 種類あたりの在庫の上限
-STORAGE_PER_ITEM = 5                # 在庫 1 個あたり、毎月の保管代
+STORAGE_PER_ITEM = 30               # 在庫 1 個あたり、毎月の保管代
+# 仕入れる量: (名前, 個数の倍率, 1 個の仕入れ値の倍率)。少なく買うと割高で売り切れやすく、たくさん買うと安いが売れ残る
+GOODS_LOTS = (("small", 0.4, 1.25), ("normal", 1.0, 1.0), ("large", 3.0, 0.8))
+# グッズの売れ行き（売店に寄った客が買う確率）: 基本 ＋ ★ ＋ SNS の話題 ＋ 熱波師のファン。人気が出るほどよく売れる
+# サウナーは売店にもよく寄る（CUSTOMER の p_shop）
+GOODS_APPEAL = dict(base=0.35, rating=0.25, buzz=0.2, fans=0.2, rating_from=2.5, rating_span=2.0, fans_full=300,
+                    sauner=0.2, gachi=0.35)  # サウナーはよく買う（ガチ勢はさらに）
+GOODS_SEASONAL = ("hat", "tshirt")  # 年度が替わる（4 月）と型落ち: 残りは仕入れ値の GOODS_CLEARANCE 倍で処分する
+GOODS_CLEARANCE = 0.5
+GOODS_HISTORY = 12  # グッズの売れた数を残す月数（売れ行きのグラフ）
+GOODS_OWNERS = dict(full=4_000, max=0.4)  # 売れた数がたまると、店のグッズを身につけて来る客がふえる（見た目だけ）
+GOODS_SPOIL = {"drink": 0.1}        # 月末に、残りのこの割合が期限切れで捨てられる
 GOODS_BUZZ = 0.0001                 # 売れたグッズ 1 個（ドリンクを除く）で、月末に SNS の話題が増える量
 GOODS_CHARACTER = (2, 2)            # 在庫のあるグッズが a 種類以上で、審査の個性 ＋b
 

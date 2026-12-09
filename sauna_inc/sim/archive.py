@@ -33,7 +33,7 @@ def entry(game, closed=False):
         "rooms": [{k: r[k] for k in ROOM_KEYS} for r in game.rooms],
         "lot_width": game.lot_width,
         "has_2f": game.has_2f,
-        "depth3": 1,
+        "zones": 1,  # ロビー → 更衣室 → 浴場 の間取り（この印がない記録は、姿を描かない）
         "title": titles.title(game),
         "look": {"theme": game.theme, "facade": game.facade, "decor": [dict(d) for d in game.decor]},
     }
@@ -61,9 +61,9 @@ def rebuild(item):
         if item["stage"] not in loc.STAGES:
             return None
         game = Game(0, item["stage"])
+        if "zones" not in item:  # 前の間取りの記録は、いまの建物には置けない
+            return None
         game.rooms = [dict(r) for r in item["rooms"]]
-        if "depth3" not in item:  # 奥行きを選べたころの記録
-            game.rooms = Game.rooms_to_fixed_depth(game.rooms)
         game.next_id = max((r["id"] for r in game.rooms), default=0) + 1
         game.lot_width = int(item["lot_width"])
         game.has_2f = bool(item["has_2f"])

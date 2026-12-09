@@ -145,6 +145,12 @@ def play(n, caption):
         pyxel.flip()
 
 
+def put(game, kind, w=None):
+    """置ける場所（ロビー / 浴場の屋内 / 屋外）を左から探して建てる。"""
+    x, side = game.find_space(kind, w=w)
+    return game.build(kind, 0, x, side, w)
+
+
 def zoom_to(z, center, n, caption):
     """n コマかけて、拡大と見るところをなめらかに動かす。"""
     v = a.scene
@@ -176,7 +182,7 @@ play(100, CAP2)
 # 3) 建てる
 CAP3 = "指で置いて、建てる"
 g.funds += 400_000_000
-while g.width < 16:
+while g.width < 21:
     g.extend()
 tapc(v.lay.btn_build, CAP3, 10)
 cards = v.panel._cards(); i = cards.index(("build", "loyly"))
@@ -187,8 +193,8 @@ tapc(v.panel._place_buttons()["plus"] if "plus" in v.panel._place_buttons() else
 tapc(v.panel._place_buttons()["build"], CAP3, 6)
 tapc(v.panel._place_buttons()["build"], CAP3, 24)
 lid = next(r["id"] for r in g.rooms if r["kind"] == "loyly")
-g.build("bath", 0, 6, "down", 4)
-g.build("restaurant", 0, 10, "down", 4)
+put(g, "bath", 4)
+put(g, "restaurant", 4)
 play(30, CAP3)
 
 # 4) 内装とこだわり
@@ -209,14 +215,14 @@ for part, opt in (("wood", "hinoki"), ("sound", "tv"), ("light", "window"), ("ar
 wid = next(r["id"] for r in g.rooms if r["kind"] == "water")
 for part, opt in (("source", "well"), ("flow", "kakenagashi")):
     g.set_style(wid, part, opt); play(6, CAP4)
-for kind, x in (("lantern", 14), ("plant", 15)):
+for kind, x in (("lantern", g.width - 2), ("plant", g.width - 1)):
     g.add_decor(kind, 0, x, "down"); play(8, CAP4)
 
 # ちゃんと回る店にする（グレード・スタッフ）。ここは撮らない
 for room in list(g.rooms):
     g.upgrade(room["id"]); g.upgrade(room["id"])
 for role, lv in (("aufguss", 3), ("clean", 3), ("cook", 2)):
-    g.candidates[role] = {"level": lv, "ask": 1500}; g.hire(role)
+    g.candidates[role] = [{"level": lv, "ask": 1500}]; g.hire(role)
 for role in ("front", "clean", "aufguss", "cook"):
     while g.train(role):
         pass
@@ -261,7 +267,7 @@ run_quiet(300)
 play(70, "小江戸の町で、銭湯を継ぐ")
 a._play(Game(3, "mountain"), new=True)
 a.scene.tutorial = None; a.game.fame = 2.0; a.game.month = 21; a.scene.speed_index = 1
-a.game.funds = 10 ** 8; a.game.build("tent", 0, 0, "down", 3)
+a.game.funds = 10 ** 8; put(a.game, "tent", 3)
 run_quiet(300)
 play(75, "湖畔の森の丸太小屋。冬は雪")
 

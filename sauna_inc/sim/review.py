@@ -2,7 +2,7 @@
 
 import const as c
 
-POSITIVE = ("totonou", "loyly", "water_cold", "sauna_hot", "baths", "meal", "lounge", "goods")
+POSITIVE = ("totonou", "loyly", "water_cold", "sauna_hot", "baths", "sameshi", "meal", "lounge", "goods")
 NEGATIVE = ("crowded", "pricey", "dirty", "sauna_cool", "sauna_too_hot",
             "water_warm", "water_too_cold", "few_baths", "nothing_to_do")
 

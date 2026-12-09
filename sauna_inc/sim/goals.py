@@ -9,8 +9,12 @@ def _built(game):
 
 # (キー, 達成の条件, ごほうび)。文言は text_ja.GOALS
 GOALS = (
-    ("chairs", lambda g: any(f.kind == "rest" and f.capacity >= 5 for f in g.world.facilities), 1_250_000),
+    ("chairs", lambda g: any(f.group == "rest" and f.capacity >= 5 for f in g.world.facilities), 1_250_000),
     ("cleaner", lambda g: g.staff["clean"] is not None, 1_250_000),
+    # 安くできることを順に教える（建てる資金がたまるまでの間にやること）
+    ("item", lambda g: len(g.items) >= 1, 300_000),
+    ("style", lambda g: any(g.styles.values()), 500_000),
+    ("decor", lambda g: len(g.decor) >= 1, 300_000),
     ("rating35", lambda g: g.rating >= 3.5, 2_500_000),
     ("build5", lambda g: _built(g) >= 5, 2_500_000),
     ("rank50", lambda g: g.rank <= 50, 5_000_000),
@@ -24,5 +28,101 @@ GOALS = (
 )
 
 
+SET = 2       # 目標の並びの版（セーブに書く。1: 「小物・こだわり・飾り」を足す前）
+ADDED_AT = 2  # 版 2 で、この位置に 3 つ足した
+ADDED = 3
+
+
+def migrate(index, saved_set):
+    """古い並びで保存した「何番目か」を、いまの並びに直す（足した目標は、済んだものとして飛ばす）。"""
+    return index + ADDED if saved_set != SET and index >= ADDED_AT else index
+
+
 def current(game):
     return GOALS[game.goal] if game.goal < len(GOALS) else None
+
+
+# 目標を進めるごとに、できることが増える: (機能, 目標をいくつ達成したら開くか)。新しく足したものはなく、
+# もとからある機能を出す順番を決めただけ。案内つき（game.guided）で始めた店でだけ効く。画面（view）が見て隠す
+#   staff: 経営のスタッフ / items: 部屋の小物 / styles: 部屋のこだわり / decor: 飾りと内装・外観
+#   ads: 宣伝 / policy: 経営の方針（客層・営業時間・ルール）/ brand: 経営のブランド（ロゴ・グッズ）
+FEATURES = (("staff", 1), ("items", 2), ("styles", 3), ("decor", 4), ("ads", 5), ("policy", 6), ("brand", 7))
+
+
+def is_open(game, feature):
+    need = dict(FEATURES).get(feature, 0)
+    return not game.guided or game.goal >= need
+
+
+def opened_by(index):
+    """目標を index 個達成したときに開く機能。"""
+    return [f for f, need in FEATURES if need == index]
+
+
+def needs(feature):
+    """その機能を開くために達成する目標のキー。"""
+    return GOALS[dict(FEATURES)[feature] - 1][0]
+
+
+def steps(game):
+    """「できること」の一覧: [(種類, キー, 状態, 条件)]。
+
+    種類 "feature"（機能。条件は目標のキー）/ "facility"（★で解放する施設。条件は★）。
+    状態 "open"（できる）/ "next"（次に開く。条件を見せる）/ "later"（その先。名前はまだ見せない）。
+    """
+    rows, first = [], True
+    for feature, _ in FEATURES:
+        if is_open(game, feature):
+            state = "open"
+        else:
+            state, first = ("next" if first else "later"), False
+        rows.append(("feature", feature, state, needs(feature)))
+    for kind, rating in sorted(c.UNLOCK_RATING.items(), key=lambda kv: kv[1]):
+        rows.append(("facility", kind, "open" if game.is_unlocked(kind) else "next", rating))
+    return rows
+
+
+def reward(game):
+    goal = current(game)
+    return goal[2] if goal else 0
+
+
+def guide(game):
+    """いまの目標を進めるには、どこを開けばいいか。画面はこれを見て、そこへ連れていく。
+
+    ("card", 部屋の id, カード) / ("staff",) / ("build", カード or None) / ("score",) / ("floor",)。目標がなければ None。
+    """
+    goal = current(game)
+    if goal is None:
+        return None
+    key = goal[0]
+    if key == "chairs":
+        room = next((r for r in game.rooms if r["kind"] in ("rest", "indoor_rest")), None)
+        return ("card", room["id"], ("expand_w", room["kind"])) if room else ("build", ("build", "rest"))
+    if key == "cleaner":
+        return ("staff",)
+    if key == "item":  # まだ置いていない、いちばん安い小物（その部屋があるもの）
+        best = None
+        for item in c.ITEMS_ORDER:
+            cost = game.item_cost(item)
+            room = next((r for r in game.rooms if r["kind"] in c.ITEMS[item]["rooms"]), None)
+            if cost is not None and room and (best is None or cost < best[0]):
+                best = (cost, room, item)
+        return ("card", best[1]["id"], ("item:" + best[2], best[1]["kind"])) if best else ("score",)
+    if key == "style":  # いちばん安く変えられる、こだわり
+        best = None
+        for room in game.rooms:
+            for part in game.style_parts(room["id"]):
+                if len(game.style_choices(room["id"], part)) < 2:
+                    continue
+                cost = game.style_cost(room["id"], part, game.next_style(room["id"], part))
+                if best is None or cost < best[0]:
+                    best = (cost, room, part)
+        return ("card", best[1]["id"], ("style:" + best[2], best[1]["kind"])) if best else ("score",)
+    if key == "decor":
+        return ("build", ("decor", min(c.DECOR_ORDER, key=lambda k: c.DECOR[k]["cost"])))
+    if key in ("build5", "build7"):
+        return ("build", None)
+    if key == "floor2":
+        return ("floor",)
+    return ("score",)  # ★・順位・ムシュラン: 店の評価の「やること」に、足を引っぱっているものが出る

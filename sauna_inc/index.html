@@ -21,9 +21,25 @@
       try {
         var mod = window.pyxelContext && window.pyxelContext.pyodide && window.pyxelContext.pyodide._module;
         var ctx = mod && mod.SDL2 && mod.SDL2.audioContext;
-        if (ctx && ctx.state !== "running") ctx.resume();
+        if (ctx && ctx.state !== "running") {
+          var p = ctx.resume();  // 鳴らせないとき（ほかのアプリが音を使っている、通話中など）は失敗する。次のタップでまた試す
+          if (p && p.catch) p.catch(function () {});
+        }
       } catch (e) {}
     }
+    // 音を鳴らし始められなかった、という失敗は、ゲームを止めるほどのことではない。
+    // そのままにすると Pyxel が画面いっぱいにエラーの字を出すので、ここで受け止める（音なしで続く）
+    function saunaIsAudioError(r) {
+      var text = r ? String(r.name || "") + " " + String(r.message || r) : "";
+      return /audio/i.test(text) && /InvalidStateError|NotAllowedError|Failed to start/i.test(text);
+    }
+    window.addEventListener("unhandledrejection", function (e) {
+      if (saunaIsAudioError(e.reason)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        console.log("audio could not start: " + (e.reason && e.reason.message));
+      }
+    }, true);
     document.addEventListener("touchend", saunaResumeAudio, true);
     document.addEventListener("click", saunaResumeAudio, true);
     // 追加パック（有料の追加ステージ）の窓口。ゲーム側は device.py の owned_packs / request_purchase から使う。
@@ -66,6 +82,29 @@
         P.Review.request().catch(function (e) { console.log("review failed: " + e); });
       }
     };
+    // 画面を消さない（device.py の set_keep_awake から呼ぶ）。アプリの中では KeepAwakePlugin が iOS の
+    // 自動スリープを止める。ブラウザでは Wake Lock（使えなければ何もしない）。画面にもどったら取り直す
+    (function () {
+      var want = false, lock = null;
+      function apply() {
+        var P = window.Capacitor && window.Capacitor.Plugins;
+        if (P && P.KeepAwake && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+          P.KeepAwake.set({ on: want }).catch(function (e) { console.log("keep awake failed: " + e); });
+          return;
+        }
+        if (!want) {
+          if (lock) { lock.release().catch(function () {}); lock = null; }
+        } else if (!lock && navigator.wakeLock && document.visibilityState === "visible") {
+          navigator.wakeLock.request("screen").then(function (l) {
+            lock = l;
+            l.addEventListener("release", function () { if (lock === l) lock = null; });
+            if (!want) { l.release().catch(function () {}); }
+          }).catch(function (e) { console.log("wake lock failed: " + e); });
+        }
+      }
+      window.saunaKeepAwake = function (on) { want = !!on; apply(); };
+      document.addEventListener("visibilitychange", function () { if (want && document.visibilityState === "visible") apply(); });
+    })();
     // 2 本指のピンチ: ゲーム（device.pinch）が毎フレーム読む。scale は指を置いたときからの開き具合、
     // x・y は 2 本の指の真ん中（画面の左上 0 〜 右下 1）
     window.saunaPinch = { active: false, scale: 1, x: 0.5, y: 0.5, id: 0 };

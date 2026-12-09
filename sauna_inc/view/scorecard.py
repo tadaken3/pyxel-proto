@@ -49,7 +49,7 @@ class Scorecard:
 
     def _tab_button(self, i):
         x, y, w, h = self.rect()
-        return x + 4 + i * 46, y + 3, 44, 13
+        return x + 4 + i * 39, y + 3, 38, 13  # 5 つ（やること・できること・評価・数字・迷言）
 
     def _aspect_row(self, i):
         x, y, w, h = self.rect()
@@ -144,7 +144,7 @@ class Scorecard:
                 title = t.TODO_TITLES["aspect"].format(name=t.ASPECTS[key], v=value)
                 note = t.SCORE_HINTS[key][0]
             elif kind == "goal":
-                title, note = t.TODO_TITLES["goal"].format(name=t.GOALS[key]), t.TODO_GOAL_NOTE
+                title, note = t.TODO_TITLES["goal"].format(name=t.GOALS[key]), t.GOAL_HINTS.get(key, t.TODO_GOAL_NOTE)
             elif kind == "crowded":
                 title = t.TODO_TITLES["crowded"].format(name=t.FACILITIES[key][0], v=value)
                 note = t.TODO_CROWDED_NOTE
@@ -152,6 +152,35 @@ class Scorecard:
                 title, note = t.TODO_TITLES["want"].format(name=t.FACILITIES[key][0]), t.FACILITIES[key][1]
             self._text(bx + 5, by + 1, title, c.YELLOW if i == 0 else c.WHITE)
             self._text(bx + 9, by + 12, "> " + note, c.LBLUE)
+
+    def _draw_steps(self, x, y, w, h):
+        """できること: 開いた機能にはチェック、次に開くものは名前と条件、その先は「？？？」。右に、★で建てられる施設。"""
+        from sim import goals
+        rows = goals.steps(self.game)
+        self._text(x + 8, y + 19, t.STEPS_TITLE, c.LBLUE)
+        self._text(x + 132, y + 19, t.STEPS_FACILITIES, c.LBLUE)
+        fy, ky = y + 30, y + 30
+        for kind, key, state, need in rows:
+            if kind == "feature":
+                cx, cy = x + 8, fy
+                name = t.FEATURES[key] if state != "later" else t.STEPS_SECRET
+                fy += 10
+            else:
+                cx, cy = x + 132, ky
+                name = t.FACILITIES[key][0]
+                ky += 10
+            if state == "open":  # チェックの印
+                ui.line(cx, cy + 5, cx + 2, cy + 7, c.LIME)
+                ui.line(cx + 2, cy + 7, cx + 6, cy + 2, c.LIME)
+            else:
+                ui.rectb(cx, cy + 2, 6, 6, c.GRAY)
+            col = c.WHITE if state == "open" else (c.YELLOW if state == "next" else c.GRAY)
+            self._text(cx + 10, cy, name, col)
+            if kind == "facility" and state != "open":
+                self._text(cx + 80, cy, t.STEPS_NEED_RATING.format(v=need), c.YELLOW)
+            if kind == "feature" and state == "next":  # 条件を、すぐ下の行に
+                self._text(cx + 10, fy, t.STEPS_NEED_GOAL.format(goal=t.GOALS[need]), c.GRAY)
+                fy += 10
 
     def _draw_numbers(self, x, y, w, h):
         rows = scorecard.numbers(self.game)
@@ -187,6 +216,8 @@ class Scorecard:
         if self.tab == "todo":
             self._draw_title(x, y, w, h)
             return self._draw_todo(x, y, w, h)
+        if self.tab == "steps":
+            return self._draw_steps(x, y, w, h)
         if self.tab == "numbers":
             return self._draw_numbers(x, y, w, h)
         if self.tab == "quotes":

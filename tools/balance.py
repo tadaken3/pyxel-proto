@@ -28,6 +28,7 @@ RESERVE = 4_000_000  # これだけは手元に残して買う
 #   hire 役職 / train 役職 / floor（2 階）/ demolish 種類
 #   policy 番号（客層の方針）/ hours 番号（営業時間）/ rule 名前 オンか（マナーのルール）
 #   stove 種類 ストーブ / temp 種類 温度（その部屋の温度）/ water 温度（水風呂）/ order グッズ
+#   sameshi 主役 味（サ飯を開発）
 #   loyly 番号（ロウリュの間隔。const.LOYLY_MINUTES の何番目か）
 #   need 種類（その種類がまだなければ建てる。地方都市ははじめから内湯がある）
 PLANS = {
@@ -55,7 +56,7 @@ PLANS = {
             ("up", "water"), ("train", "clean"), ("train", "aufguss")],
     "idle": [],
     "play": [("wide", "rest"), ("hire", "clean"), ("deep", "rest"), ("build", "loyly"), ("hire", "aufguss"),
-             ("wide", "water"), ("build", "restaurant"), ("hire", "cook"), ("wide", "sauna"), ("build", "lounge"),
+             ("build", "restaurant"), ("hire", "cook"), ("wide", "water"), ("build", "lounge"), ("wide", "sauna"),
              ("deep", "sauna"), ("build", "shop"), ("up", "reception"), ("wide", "loyly"), ("train", "aufguss"),
              ("train", "clean"), ("up", "sauna"), ("deep", "loyly"), ("up", "loyly"), ("train", "aufguss"),
              ("wide", "rest"), ("up", "rest"), ("deep", "water"), ("up", "water"),
@@ -87,6 +88,15 @@ def _size(action):
     return max(min_w, round(w * d / const.ROOM_D)), None
 
 
+def _can_grow(room):
+    return room["kind"] not in ("reception", "locker") and room["w"] < fa.size_limits(room["kind"])[1][0]
+
+
+def _wider_spot(game, room):
+    """その部屋を 1 列広げて置ける空き (x, side)。なければ None。"""
+    return game.find_space(room["kind"], room["floor"], room["w"] + 1, room["d"])
+
+
 def cost_of(game, action):
     """必要な資金。もうできない操作なら None。"""
     kind = action[0]
@@ -94,6 +104,8 @@ def cost_of(game, action):
         w, d = _size(action)
         floor = action[4] if len(action) > 4 else 0
         if floor and not game.has_2f:
+            return None
+        if not game.buildable(action[1]):  # このステージでは建てられない（都心のテントサウナなど）: 飛ばす
             return None
         if game.find_space(action[1], floor, w, d) is None:  # 空きがなければ、まず増築（できなければあきらめる）
             return None if floor or game.extend_cost() is None else game.extend_cost()
@@ -106,7 +118,12 @@ def cost_of(game, action):
             return 0
         if kind == "up":
             return game.upgrade_cost(room["id"])
-        return game.expand_cost(room["id"], "w")  # 奥へ広げる（deep）も、いまは横に広げる
+        cost = game.expand_cost(room["id"], "w")  # 奥へ広げる（deep）も、いまは横に広げる
+        if cost is None and _can_grow(room):  # となりがふさがっている: 空いている所へ動かしてから広げる
+            if _wider_spot(game, room) is None:
+                return None if room["floor"] else game.extend_cost()  # 空きがなければ、まず増築
+            return game.move_cost(room["id"]) + const.MOVE_COST_MIN
+        return cost
     if kind == "need":
         if action[1] in game.kinds:
             return None
@@ -122,10 +139,12 @@ def cost_of(game, action):
         return game.theme_cost(action[1])
     if kind == "facade":
         return game.facade_cost(action[1])
+    if kind == "item":
+        return game.item_cost(action[1])
     if kind == "decor":
         spot = next(((x, sd) for sd in ("up", "down") for x in range(game.width) if game.can_decorate(0, x, sd)), None)
         return None if spot is None else const.DECOR[action[1]]["cost"]
-    if kind == "hire" and (game.staff[action[1]] or game.candidates[action[1]] is None):
+    if kind == "hire" and (game.staff[action[1]] or not game.candidates[action[1]]):
         return None  # 応募者がいなければ飛ばす（いつまでも待たない）
     if kind == "train":
         return game.train_cost(action[1])
@@ -140,6 +159,10 @@ def cost_of(game, action):
         return None if first_room(game, action[1]) is None else 0
     if kind == "order":
         return game.order_cost(action[1])
+    if kind == "sameshi":  # サ飯を開発: (sameshi, 主役, 味)。調理のレベルが足りるまで待つ
+        if game.sameshi or "restaurant" not in game.kinds:
+            return None
+        return game.sameshi_cost()
     return 0
 
 
@@ -161,6 +184,13 @@ def do(game, action):
             return game.upgrade(room_id)
         if kind == "demolish":
             return game.demolish(room_id)
+        if game.expand_cost(room_id, "w") is None:  # となりがふさがっている: 空きへ動かしてから広げる
+            spot = _wider_spot(game, game.room(room_id))
+            if spot is None:
+                game.extend()
+                return False
+            if not game.move_room(room_id, spot[0], spot[1]):
+                return False
         return game.expand(room_id, "w")
     if kind == "loyly":
         game.loyly = action[1]
@@ -171,6 +201,8 @@ def do(game, action):
         return game.set_theme(action[1])
     if kind == "facade":
         return game.set_facade(action[1])
+    if kind == "item":
+        return game.buy_item(action[1])
     if kind == "decor":  # 右はしの空いた列から置く（建てる場所をなるべくふさがない）
         spot = next(((x, sd) for sd in ("up", "down") for x in reversed(range(game.width)) if game.can_decorate(0, x, sd)), None)
         return spot is not None and game.add_decor(action[1], 0, spot[0], spot[1])
@@ -196,6 +228,8 @@ def do(game, action):
         return True
     if kind == "order":
         return game.order(action[1])
+    if kind == "sameshi":
+        return game.develop_sameshi(0, action[1], action[2])
     if kind == "train":
         ok = game.train(action[1])
         staff = game.staff[action[1]]
@@ -208,6 +242,9 @@ def do(game, action):
 years = int(sys.argv[1]) if len(sys.argv) > 1 else 2
 seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 plan = list(PLANS[sys.argv[3] if len(sys.argv) > 3 else "idle"])
+if ("hire", "clean") in plan:  # 序盤の小さな目標（小物・こだわり・飾り）: 清掃をやとったら、安いものを 1 つずつ
+    _i = plan.index(("hire", "clean")) + 1
+    plan[_i:_i] = [("item", "mat"), ("style", "sauna", "aroma", "birch"), ("decor", "plant")]
 game = Game(seed, os.environ.get("STAGE", "tokyo"))  # ステージは環境変数 STAGE（tokyo / city / mountain）
 # 環境変数 LOOKS（styles,look,moves をカンマで）: こだわりを選ぶ操作を、計画の 8 手目のあとに足す（効き目を測る）
 _STAGE_LOOK = {"tokyo": ("industrial", "glass"), "city": ("retro", "sento"), "mountain": ("cabin", "lattice")}
@@ -221,6 +258,9 @@ EXTRA = {
              ("decor", "lantern"), ("decor", "jar"), ("decor", "plant"), ("decor", "bench")],
     "moves": [("style", "loyly", "ladle", "heavy"), ("style", "loyly", "move", "fan")],
 }
+if os.environ.get("SAMESHI") and ("hire", "cook") in plan:  # 環境変数 SAMESHI（主役,味）: 調理を育ててサ飯を開発する
+    _i = plan.index(("hire", "cook")) + 1
+    plan[_i:_i] = [("train", "cook"), ("sameshi", *os.environ["SAMESHI"].split(","))]
 for _name in filter(None, os.environ.get("LOOKS", "").split(",")):
     plan[8:8] = EXTRA[_name]
 if len(sys.argv) > 4:  # 温度を「ガチ勢向け」に寄せる
@@ -273,5 +313,7 @@ for r in game.judgments:
     s = r["scores"]
     print(f"ムシュラン {r['year']}年目: 熱{s['heat']} 冷{s['cold']} 休{s['rest']} 場{s['place']} 個性{s['character']}"
           f" = {r['total']}点 ハット{r['hats']} 部門賞{r['awards']} 調査{r['visits']}回")
+for d in game.sameshi:
+    print("サ飯:", d["main"], d["taste"], d["extra"], "売れた数", d["sold"], "先月", d["last"], "客層ごと", d["orders"])
 if game.ending:
     print("エンディング:", game.ending)

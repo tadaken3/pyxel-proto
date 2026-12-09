@@ -1,15 +1,17 @@
 """客 1 人の状態機械。
 
-入店 → 受付 → 客層ごとの行き先（サウナのセット / 湯めぐり など）→ 食事・売店 → 退店 → 口コミ
+入店 → 受付 → 更衣室 → 客層ごとの行き先（サウナのセット / 湯めぐり など）→ 更衣室 → 食事・売店 → 退店 → 口コミ
+（食堂・休憩所が 2 階にあれば、着替える前に湯着のまま寄る）
 """
 
 import const as c
 from sim import world as w
-from sim.facilities import BATH_KINDS, WARM_KINDS
+from sim import facilities as fa
+from sim.facilities import BATH_KINDS, REST_KINDS, WARM_KINDS
 
 APPROACH, WALK, USE, WAIT, LEAVE = "approach", "walk", "use", "wait", "leave"
 SET_STEPS = ("warm", "water", "rest")
-_STEP_KINDS = {"warm": WARM_KINDS, "water": ("water", "single")}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
+_STEP_KINDS = {"warm": WARM_KINDS, "water": ("water", "single"), "rest": REST_KINDS}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
 
 
 def _quality(temp, pref, span):
@@ -23,8 +25,9 @@ def _water_pref(game, fac, skill):
     return game.water_temp, c.PREF_WATER[skill], c.TEMP_SPAN_WATER
 
 
-def _plan(rng, ctype, kinds):
-    """来店時に、店にある施設を見て行き先を決める。"""
+def _plan(rng, ctype, kinds, inner=(), meal_draw=1.0):
+    """来店時に、店にある施設を見て行き先を決める。inner: 更衣室の先（2 階）にもある食堂・休憩所。
+    meal_draw: 食事処に寄る確率の倍率（相性のよいサ飯があると上がる）。"""
     prof = c.CUSTOMER[ctype]
     steps = ["reception"]
     baths = [k for k in BATH_KINDS if k in kinds]
@@ -33,7 +36,7 @@ def _plan(rng, ctype, kinds):
         steps += list(SET_STEPS) * rng.choices((1, 2, 3), c.SETS_WEIGHTS)[0]
     elif ctype == "bather":
         steps += baths[:c.MAX_BATHS[ctype]]
-        steps += [k for k, need in (("water", ("water", "single")), ("rest", ("rest",)))
+        steps += [k for k, need in (("water", ("water", "single")), ("rest", REST_KINDS))
                   if set(need) & set(kinds)]  # 最後に水風呂と外気浴でしめる
     elif ctype == "family":
         baths.sort(key=lambda k: k not in ("jet", "bath"))     # ジェットバスと内湯が好き
@@ -42,20 +45,24 @@ def _plan(rng, ctype, kinds):
         steps += baths[:1]
     else:                                                      # お風呂がなければサウナ 1 セット
         steps += list(SET_STEPS)
+    extras = []
     for kind, p in (("lounge", "p_lounge"), ("restaurant", "p_meal"), ("shop", "p_shop")):
-        if kind in kinds and rng.random() < prof[p]:
-            steps.append(kind)
-    return _with_locker(steps, kinds)
+        if kind in kinds and rng.random() < prof[p] * (meal_draw if kind == "restaurant" else 1.0):
+            extras.append(kind)
+    return _with_locker(steps, kinds, extras, inner)
 
 
-def _with_locker(steps, kinds):
-    """更衣室があれば、受付のあとと帰る前に着替える。洗い場があれば、入る前に体を洗う。"""
+def _with_locker(steps, kinds, extras=(), inner=()):
+    """更衣室があれば、受付のあとと帰る前に着替える。洗い場があれば、入る前に体を洗う。
+    食事・売店・休憩所（extras）は、着替えたあとにロビーで。2 階にもある種類（inner）は、着替える前に湯着で寄る。"""
     first = (["locker"] if "locker" in kinds else []) + (["wash"] if "wash" in kinds else [])
     last = ["locker"] if "locker" in kinds else []
-    return steps[:1] + first + steps[1:] + last
+    before = [k for k in extras if k in inner or not last]
+    after = [k for k in extras if k not in before]
+    return steps[:1] + first + steps[1:] + before + last + after
 
 
-def _judge_route(route, kinds):
+def _judge_route(route, kinds, inner=()):
     """審査員の順路。店にない施設は飛ばされ、その観点は 0 点になる。"""
     steps = ["reception"]
     baths = [k for k in BATH_KINDS if k in kinds]
@@ -64,15 +71,18 @@ def _judge_route(route, kinds):
         steps += list(SET_STEPS) * c.INSPECTOR_SETS
     elif route == "bath":  # 全部のお風呂を回って、水風呂と外気浴でしめる
         steps += baths + ["water", "rest"]
-    elif route == "food":
-        steps += one + ["restaurant"]
-    else:  # goods
-        steps += one + ["shop", "lounge"]
-    return _with_locker(steps, kinds)
+    extras = []
+    if route == "food":
+        steps += one
+        extras = ["restaurant"]
+    elif route == "goods":
+        steps += one
+        extras = ["lounge", "shop"]
+    return _with_locker(steps, kinds, extras, inner)
 
 
 class Customer:
-    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS):
+    def __init__(self, rng, ctype, kinds, inspector=False, stairs_x=0, skill_weights=c.SKILL_WEIGHTS, inner=(), meal_draw=1.0):
         self.ctype = ctype
         self.counter = None  # 入った部屋を数える先（game.year_stats["rooms"]）
         self.profile = c.CUSTOMER[ctype]
@@ -82,12 +92,12 @@ class Customer:
         self.look = rng.randrange(1 << 16)  # 見た目（髪と服の色）の種
         self.lane_y = rng.uniform(*c.LANE_Y)
         self.x, self.y = float(c.ENTRANCE_X), self.lane_y
-        self.steps = _plan(rng, ctype, kinds)
+        self.steps = _plan(rng, ctype, kinds, inner, meal_draw)
         if inspector:  # ムシュランの審査員: 専門ごとに決まった慣れと順路で回る
             from sim import judging
             spec = judging.judge_spec(inspector)
             self.skill = spec["skill"]
-            self.steps = _judge_route(spec["route"], kinds)
+            self.steps = _judge_route(spec["route"], kinds, inner)
         self.changed = "locker" not in self.steps  # 着替えたか（更衣室がない店では、はじめから湯着のまま）
         self.washed = False    # 洗い場で体を洗ったか
         self.step = 0
@@ -106,6 +116,7 @@ class Customer:
         self.sets_log = []     # 終えたセットごとの (あたため, ひやし, やすみ) の質（審査用）
         self.bath_log = []     # 入ったお風呂ごとの湯の質（審査用）
         self.meal_quality = 0.0  # 食べた料理の質（審査用。食べなければ 0）
+        self.bought = None     # 売店で買ったグッズ（帰りに手に持つ。見た目用）
         self.shopped = None    # 売店の品ぞろえ（0〜1。寄らなければ None。審査用）
         self.fun = 0.0         # 楽しかったこと（0〜1。アウフグース・イベント・休憩処。審査用）
         self.bathed = set()    # 入ったお風呂の種類
@@ -175,7 +186,11 @@ class Customer:
             score = lambda f: game.warm_quality(f) * game.warm_match(f, self.skill)  # noqa: E731
         elif self.kind == "water":  # 水風呂も、好みの冷たさに近いほう（ガチ勢はシングルへ）
             score = lambda f: f.quality * _quality(*_water_pref(game, f, self.skill))  # noqa: E731
-        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score)
+        where = None
+        if fa.FACILITIES.get(self.kind, {}).get("upstairs"):  # 食堂・休憩所: 着替える前は 2 階、着替えたあとはロビー
+            upstairs = "locker" in self.steps[self.step:]
+            where = lambda f: (f.floor > 0) == upstairs  # noqa: E731
+        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score, where)
         if fac is None:
             return self._skip(game)
         # まず出入口の前まで歩く。席を取るのは着いてから（歩いている間に席をふさがない）
@@ -192,7 +207,8 @@ class Customer:
         self.move_in_queue(len(fac.queue) - 1)
 
     def move_in_queue(self, position):
-        self._go(None, self.facility.wait_point(position, self.lane_y, self.stairs_x), self.facility.floor)
+        point = self.facility.wait_point(position, self.lane_y, self.stairs_x, leaving=self.changed)
+        self._go(None, point, self.facility.floor)
 
     def enter(self, fac, spot):
         if self.counter is not None:  # 年間レポート用: どの部屋が何回使われたか
@@ -268,10 +284,13 @@ class Customer:
             self.fun = max(self.fun, c.FUN_LOUNGE)
             self.unhappy = max(0.0, self.unhappy - c.LOUNGE_RELIEF)
         elif fac.group == "restaurant":
-            self.satisfaction += prof["meal"] * game.meal_factor()
-            self.meal_quality = game.meal_factor() * fac.quality
-            self.liked.add("meal")
-            game.pay(game.extra_price(fac) * c.GROUP, self.x, self.y, "meal", game.extra_price(fac))
+            dish = game.serve_sameshi(self)  # サ飯を頼むか（頼まなければ通常メニュー）
+            gain = game.sameshi_gain(dish, self.ctype) if dish else 1.0
+            self.satisfaction += prof["meal"] * game.meal_factor() * gain
+            self.meal_quality = game.meal_factor() * fac.quality * (game.sameshi_judge(dish, self.ctype) if dish else 1.0)
+            self.liked.add("sameshi" if dish else "meal")
+            price = game.sameshi_price(dish, fac) if dish else game.extra_price(fac)
+            game.pay(price * c.GROUP, self.x, self.y, "sameshi" if dish else "meal", price)
         elif fac.group == "locker":  # 着替える（来たときは湯着に、帰るときは服に）
             self.changed = not self.changed
         elif fac.group == "wash":  # 体を洗う
@@ -279,7 +298,8 @@ class Customer:
         elif fac.group == "shop":  # 在庫のあるグッズを 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
             self.shopped = sum(game.stock[k] > 0 for k in c.GOODS_ORDER) / len(c.GOODS_ORDER)
-            if game.sell_goods(self):
+            self.bought = game.sell_goods(self)
+            if self.bought:
                 self.liked.add("goods")
         self.step += 1
         self.next_step(game)
@@ -325,7 +345,7 @@ class Customer:
         self.satisfaction += (c.TOTONOI_PER_SET * self.profile["set"]
                               * self.q_warm * q_water * q_rest)
         self.q_warm = self.q_water = 0.0
-        if before < 100 <= self.satisfaction:
+        if before < c.TOTONOU_AT <= self.satisfaction:
             game.stats["totonou"] += 1
             game.year_stats["totonou"] += 1
             game.events.append(("totonou", self.x, self.y, 0))

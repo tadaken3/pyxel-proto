@@ -69,9 +69,10 @@ def check():
             errors.append(f"store/metadata/{locale}/keywords.txt: 空のキーワードがあります（カンマの打ちすぎ）")
     if is_todo(app.get("copyright", "")):
         todos.append("store/app.json: copyright")
-    for key in REVIEW_REQUIRED:
-        if is_todo(app["review"].get(key, "TODO")):
-            todos.append(f"store/app.json: review.{key}")
+    if app["review"].get("contact_in_repo", True):  # False: 連絡先はリポジトリに載せず、App Store Connect の画面で入れる
+        for key in REVIEW_REQUIRED:
+            if is_todo(app["review"].get(key, "TODO")):
+                todos.append(f"store/app.json: review.{key}")
     if len(app["review"].get("notes", "")) > 4000:
         errors.append("store/app.json: review.notes が長すぎます（上限 4000）")
     return errors, todos
@@ -186,7 +187,9 @@ def push(dry_run):
 
     # 3. 審査の担当者への連絡先とメモ（連絡先が決まっていれば）
     review = app["review"]
-    if any(is_todo(review.get(k, "TODO")) for k in REVIEW_REQUIRED):
+    if not review.get("contact_in_repo", True):
+        print("  飛ばす: 審査の連絡先とメモ（リポジトリに載せない。App Store Connect の画面で入れる）")
+    elif any(is_todo(review.get(k, "TODO")) for k in REVIEW_REQUIRED):
         print("  飛ばす: 審査の連絡先（store/app.json の review がまだ TODO）")
     else:
         attrs = {"contactFirstName": review["contact_first_name"], "contactLastName": review["contact_last_name"],

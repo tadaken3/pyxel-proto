@@ -14,10 +14,11 @@ from sim import judging
 from sim import location as loc
 from sim import review
 from sim import rivals
+from sim import sameshi
 from sim.customer import Customer
-from sim.world import World
+from sim.world import World, room_side
 
-SALES_KEYS = ("bath", "meal", "shop")  # 入浴料 / 食事 / 売店
+SALES_KEYS = ("bath", "meal", "sameshi", "shop")  # 入浴料 / 食事（通常メニュー）/ サ飯 / 売店
 
 
 def _step_value(value, rng, direction):
@@ -79,6 +80,7 @@ class Game:
         self.items = []     # 買った小物（const.ITEMS）
         self.shark = 0      # まちかど金融（高利）の借金
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
+        self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
         self.ever_loan = False     # 一度でも借りたか（しばり「借金なしで 5 年」用）
         self.quotes = []           # 口コミの名言・迷言 [キー, ★]（新しいものがうしろ）
         self.year_stats = self._new_year_stats()  # 今年度（発表から次の発表まで）の数。年間レポート用
@@ -93,6 +95,14 @@ class Game:
         self.store_id = f"{random.Random(None if seed is None else f'store-{seed}').getrandbits(48):012x}"
         self.stock = dict.fromkeys(const.GOODS_ORDER, 0)  # グッズの在庫
         self.goods_sold = 0      # 今月売れたグッズ（ドリンクを除く。SNS の話題用）
+        self.month_goods = 0     # 今月のグッズの仕入れ代（払ったときに引いてある。決算に出す。処分で戻ったぶんは引く）
+        self.goods_month = dict.fromkeys(const.GOODS_ORDER, 0)  # 今月売れた数（品ごと）
+        self.goods_last = dict.fromkeys(const.GOODS_ORDER, 0)   # 先月売れた数（品ごと）
+        self.goods_missed = 0    # 今月、売店に何もなくて売り逃した人数
+        self.goods_total = dict.fromkeys(const.GOODS_ORDER, 0)  # これまでに売れた数（品ごと。身につけて来る客の多さ）
+        self.goods_missed_last = 0
+        self.goods_history = []  # 月ごとの売れた数（品ごと。新しい月がうしろ。const.GOODS_HISTORY か月ぶん）
+        self.sameshi = []        # 開発したサ飯（sim/sameshi.py。2 品まで）
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
         self.rival_bonus = rivals.start_state(location)  # ライバルが設備を新しくして上がった点
         self.pressure = 1.0      # ライバルの 2 号店に取られて減った来店の倍率
@@ -152,7 +162,8 @@ class Game:
     @property
     def rent(self):
         """月の家賃 = 基本（ロビー・廊下。建物の幅に比例）＋ 部屋のマス数 × マスあたり。広げるほど高くなる。"""
-        cells = sum(r["w"] * r["d"] for r in self.rooms)
+        # 更衣室は建物を横切るが、家賃はほかの部屋と同じ奥行きで数える（通路ぶんは基本の家賃に入っている）
+        cells = sum(r["w"] * min(r["d"], const.ROOM_D) for r in self.rooms)
         base = self.stage["rent"] * self.width / self.stage["width"]
         return round(base / 1000) * 1000 + self.stage["rent_cell"] * cells
 
@@ -219,8 +230,7 @@ class Game:
             weights = [a + b for a, b in zip(self.stage["staff"], spec["staff"])]
             for role in const.STAFF_ROLES:
                 if not self.staff[role]:
-                    level = self.rng.choices((1, 2, 3), weights)[0]
-                    self.candidates[role] = {"level": level, "ask": self._ask(level)}
+                    self.candidates[role] = self._applicants(role, weights, const.CANDIDATES_MAX)
         return True
 
     def boost_value(self, key):
@@ -278,25 +288,71 @@ class Game:
         self.shop_name = self.clean_name(name)
         return self.shop_name
 
-    def order_cost(self, item):
+    @staticmethod
+    def _lot(item, size):
+        """その量で仕入れる (個数, 1 個の値段)。"""
+        _, units, price = next(row for row in const.GOODS_LOTS if row[0] == size)
         g = const.GOODS[item]
-        if self.stock[item] + g["lot"] > const.STOCK_MAX:
-            return None
-        return g["cost"] * g["lot"]
+        return int(g["lot"] * units), int(round(g["cost"] * price))
 
-    def order(self, item):
-        """グッズをまとめて発注する（すぐ届く）。"""
-        cost = self.order_cost(item)
+    def order_units(self, item, size="normal"):
+        return self._lot(item, size)[0]
+
+    def order_cost(self, item, size="normal"):
+        units, unit_cost = self._lot(item, size)
+        if self.stock[item] + units > const.STOCK_MAX:
+            return None
+        return unit_cost * units
+
+    def order(self, item, size="normal"):
+        """グッズをまとめて発注する（すぐ届く）。size: 少なめ・ふつう・大量（const.GOODS_LOTS）。"""
+        cost = self.order_cost(item, size)
         if cost is None or cost > self.funds:
             return False
         self.funds -= cost
-        self.stock[item] += const.GOODS[item]["lot"]
+        self.month_goods += cost
+        self.stock[item] += self.order_units(item, size)
         return True
 
+    def goods_appeal(self, customer=None):
+        """売店に寄った客がグッズを買う確率（0〜1）。★・SNS の話題・熱波師のファンが多いほど高い。
+
+        customer を渡すと、その人の買いやすさ（サウナーはよく買う）をふくめる。なければ店の売れ行き（画面に出す値）。
+        """
+        a = const.GOODS_APPEAL
+        rating = max(0.0, min(1.0, (self.rating - a["rating_from"]) / a["rating_span"]))
+        buzz = max(0.0, min(1.0, self.buzz / const.BUZZ_MAX))
+        fans = max(0.0, min(1.0, self.fans / a["fans_full"])) if self.staff["aufguss"] else 0.0
+        extra = 0.0
+        if customer is not None and customer.ctype == "sauner":
+            extra = a["gachi"] if customer.skill == 2 else a["sauner"]
+        return min(1.0, a["base"] + a["rating"] * rating + a["buzz"] * buzz + a["fans"] * fans + extra)
+
+    def goods_owners(self, item):
+        """その品を身につけて来る客の割合（0〜const.GOODS_OWNERS["max"]）。これまでに売れた数で決まる。見た目だけ。"""
+        o = const.GOODS_OWNERS
+        return min(o["max"], o["max"] * self.goods_total[item] / o["full"])
+
+    def goods_margin(self, item):
+        """その品が 1 個売れたときのもうけ（ふつうの量で仕入れたとして）。"""
+        return const.GOODS[item]["price"] - const.GOODS[item]["cost"]
+
+    def goods_months_left(self, item):
+        """いまの在庫が、先月の売れ行きであと何か月もつか。先月売れていなければ None。"""
+        sold = self.goods_last[item]
+        return self.stock[item] / sold if sold > 0 else None
+
     def sell_goods(self, customer):
-        """売店に寄った客が、在庫のあるグッズを好みで 1 つ買う。買ったものを返す（なければ None）。"""
+        """売店に寄った客が、在庫のあるグッズを好みで 1 つ買う。買ったものを返す（なければ None）。
+
+        買うかどうかは店の人気しだい（goods_appeal）。何も置いていなければ、売り逃しに数える。
+        """
         items = [k for k in const.GOODS_ORDER if self.stock[k] > 0]
         if not items:
+            if "shop" in self.kinds:
+                self.goods_missed += const.GROUP
+            return None
+        if self.rng.random() >= self.goods_appeal(customer):
             return None
         gachi = customer.ctype == "sauner" and customer.skill == 2
         weight = {"hat": 3 if gachi else (1 if customer.ctype == "sauner" else 0.3), "tshirt": 1,
@@ -304,10 +360,136 @@ class Game:
         item = self.rng.choices(items, [weight[k] for k in items])[0]
         units = min(self.stock[item], const.GROUP)  # グループの人数ぶん買う（在庫が足りなければあるだけ）
         self.stock[item] -= units
+        self.goods_month[item] += units
+        self.goods_total[item] += units
         if item != "drink":
             self.goods_sold += units
+        if self.stock[item] == 0:
+            self.events.append(("sold_out", 0, 0, item))
         self.pay(const.GOODS[item]["price"] * units, customer.x, customer.y, "shop", const.GOODS[item]["price"])
         return item
+
+    def _close_goods(self):
+        """月末: 売れた数をしめる。ドリンクは期限切れ、4 月はハットと T シャツが型落ち（仕入れ値の半分で処分）。"""
+        if any(self.goods_month.values()):
+            best = max(const.GOODS_ORDER, key=lambda k: self.goods_month[k] * self.goods_margin(k))
+            self.events.append(("goods_report", self.goods_month[best], self.goods_month[best] * self.goods_margin(best), best))
+        self.goods_last, self.goods_month = self.goods_month, dict.fromkeys(const.GOODS_ORDER, 0)
+        self.goods_history = (self.goods_history + [dict(self.goods_last)])[-const.GOODS_HISTORY:]
+        self.goods_missed_last, self.goods_missed = self.goods_missed, 0
+        for item, rate in const.GOODS_SPOIL.items():
+            self.stock[item] -= int(self.stock[item] * rate)
+        if self.month % 12 == 0:  # 年度替わり
+            back = 0
+            for item in const.GOODS_SEASONAL:
+                back += int(self.stock[item] * const.GOODS[item]["cost"] * const.GOODS_CLEARANCE)
+                self.stock[item] = 0
+            if back:
+                self.funds += back
+                self.month_goods -= back
+                self.events.append(("clearance", 0, 0, back))
+
+    # --- サ飯（sim/sameshi.py）-----------------------------------------
+    def cook_level(self):
+        s = self.staff["cook"]
+        return s["level"] if s else 0
+
+    def sameshi_slots(self):
+        """いま持てるサ飯の数（調理のレベルで決まる。食事処がなければ 0）。"""
+        if "restaurant" not in self.kinds:
+            return 0
+        k, level = const.SAMESHI, self.cook_level()
+        return 2 if level >= k["second_level"] else (1 if level >= k["level"] else 0)
+
+    def sameshi_extras_open(self):
+        return self.cook_level() >= const.SAMESHI["extra_level"]
+
+    def sameshi_cost(self):
+        return int(round(const.SAMESHI["cost"] * self.stage["price"] / 10_000) * 10_000)
+
+    def sameshi_block(self, slot, main, taste, extra="none"):
+        """その枠にその品を開発できない理由（"restaurant" / "level" / "extra" / "same" / "funds"）。できるなら None。"""
+        if "restaurant" not in self.kinds:
+            return "restaurant"
+        if (main not in const.SAMESHI_MAINS or taste not in const.SAMESHI_TASTES or extra not in const.SAMESHI_EXTRAS
+                or not 0 <= slot <= len(self.sameshi) or slot >= self.sameshi_slots()):
+            return "level"
+        if extra != "none" and not self.sameshi_extras_open():
+            return "extra"
+        if any((d["main"], d["taste"], d["extra"]) == (main, taste, extra) for d in self.sameshi):
+            return "same"
+        if self.funds < self.sameshi_cost():
+            return "funds"
+        return None
+
+    def develop_sameshi(self, slot, main, taste, extra="none"):
+        """サ飯を開発する（slot 番目。もうあれば作り直しで、売れた数は 0 から）。"""
+        if self.sameshi_block(slot, main, taste, extra):
+            return False
+        self.funds -= self.sameshi_cost()
+        self.month_repairs += self.sameshi_cost()  # 決算では修繕費（設備）に入れる
+        dish = sameshi.new(main, taste, extra)
+        if slot < len(self.sameshi):
+            self.sameshi[slot] = dish
+        else:
+            self.sameshi.append(dish)
+        return True
+
+    def rename_sameshi(self, slot, name):
+        """サ飯の名前を自分で決める。空なら組み合わせの名前にもどる。"""
+        text = self.clean_name(name)[:const.SAMESHI_NAME_MAX]
+        self.sameshi[slot]["name"] = text
+        return text
+
+    def sameshi_power(self):
+        """サ飯の出来（1.0）。調理スタッフがいない・レベルが足りないと、味が落ちる。"""
+        return 1.0 if self.cook_level() >= const.SAMESHI["level"] else const.SAMESHI["weak"]
+
+    def sameshi_draw(self, ctype):
+        """その客層が食事処に寄る確率の倍率（相性のよいサ飯があると上がる。段階が上がるほど効く）。"""
+        dish = sameshi.best(self.sameshi, ctype)
+        if dish is None:
+            return 1.0
+        k = const.SAMESHI
+        steps = len(k["stages"])
+        return 1.0 + k["draw"] * sameshi.fit(dish, ctype) * (sameshi.stage(dish) + 1) / steps * self.sameshi_power()
+
+    def sameshi_price(self, dish, fac=None):
+        """サ飯 1 人前の値段（通常メニュー + 段階ごとの上乗せ）。"""
+        base = self.extra_price(fac) if fac else fa.FACILITIES["restaurant"]["price"]
+        return base + const.SAMESHI["premium"][sameshi.stage(dish)]
+
+    def serve_sameshi(self, customer):
+        """食事処に来た客が、サ飯を頼むか決める。頼んだ品を返す（頼まなければ None。通常メニューを食べる）。"""
+        dish = sameshi.best(self.sameshi, customer.ctype)
+        if dish is None:
+            return None
+        a, b = const.SAMESHI["order"]
+        dish["seen"][customer.ctype] += const.GROUP
+        if self.rng.random() >= (a + b * sameshi.fit(dish, customer.ctype)) * self.sameshi_power():
+            return None
+        before = sameshi.stage(dish)
+        dish["sold"] += const.GROUP
+        dish["month"] += const.GROUP
+        dish["orders"][customer.ctype] += const.GROUP
+        if sameshi.stage(dish) > before:
+            self.events.append(("sameshi_stage", self.sameshi.index(dish), 0, sameshi.stage(dish)))
+        return dish
+
+    def sameshi_gain(self, dish, ctype):
+        """サ飯を食べた客の、満足の上乗せの倍率（通常メニューの満足にかける）。"""
+        return 1.0 + const.SAMESHI["gain"][sameshi.stage(dish)] * sameshi.fit(dish, ctype) * self.sameshi_power()
+
+    def sameshi_judge(self, dish, ctype):
+        """審査の「サ飯」の質にかける倍率。"""
+        steps = len(const.SAMESHI["stages"])
+        return 1.0 + (const.SAMESHI["judge"] * sameshi.fit(dish, ctype) * (sameshi.stage(dish) + 1) / steps
+                      * self.sameshi_power())
+
+    def _close_sameshi(self):
+        """月末: サ飯の売れた数をしめる。"""
+        for dish in self.sameshi:
+            dish["last"], dish["month"] = dish["month"], 0
 
     def goods_kinds(self):
         """在庫のあるグッズの種類の数（ドリンクを除く）。"""
@@ -338,17 +520,25 @@ class Game:
         a, b = const.MORALE_PERFORMANCE
         return s["level"] * (a + b * s["morale"] / 100)
 
+    def trait(self, role):
+        """その役職のスタッフの特徴（const.STAFF_TRAITS）。いない・特徴がなければ None。"""
+        s = self.staff[role]
+        return s.get("trait") if s else None
+
     def use_ticks(self, fac):
         ticks = fac.use_ticks
         if fac.group == "reception":
             skill = self.skill("front")
             a, b, low = const.RECEPTION_STAFF
             ticks *= max(low, a - b * skill) if skill else const.RECEPTION_NO_STAFF
+            if self.trait("front") == "quick":
+                ticks *= const.TRAIT["quick"]
         return max(1, round(ticks))
 
     def loyly_bonus(self):
         """ロウリュによるサウナの質の上乗せ（熱波師がいて、間隔が「なし」でないとき）。"""
-        return const.LOYLY_BONUS[self.loyly] * min(1.0, self.skill("aufguss") / 3)
+        power = const.TRAIT["power"] if self.trait("aufguss") == "power" else 1.0
+        return const.LOYLY_BONUS[self.loyly] * min(1.0, self.skill("aufguss") / 3) * power
 
     def aufguss_show(self):
         """アウフグースの盛り上がり（0〜1）: ロウリュの間隔の短さ × 熱波師の腕。熱波師がいなければ 0。"""
@@ -455,7 +645,8 @@ class Game:
             return
         move = self.style_spec(loyly["id"], "move").get("fun", 0.0)
         f = const.FANS
-        self.fans = min(f["cap"], self.fans * (1 - f["decay"]) + f["gain"] * self.aufguss_show() * (1 + move))
+        gain = f["gain"] * (const.TRAIT["show"] if self.trait("aufguss") == "show" else 1.0)
+        self.fans = min(f["cap"], self.fans * (1 - f["decay"]) + gain * self.aufguss_show() * (1 + move))
         for mark in const.FANS_MILESTONES:
             if before < mark <= self.fans:
                 self.events.append(("fans", 0, 0, mark))
@@ -529,7 +720,8 @@ class Game:
         none, a, b, top = const.COOK_GAIN
         skill = self.skill("cook")
         extra = sum(const.ITEMS[k].get("meal", 0.0) for k in self.items)  # サ飯のドリンクなど
-        return (min(top, a + b * skill) if skill else none) + extra
+        chef = const.TRAIT["chef"] if self.trait("cook") == "chef" else 0.0
+        return (min(top, a + b * skill) if skill else none) + extra + chef
 
     # --- 設定 ---------------------------------------------------------
     def change(self, name, direction):
@@ -548,8 +740,11 @@ class Game:
             setattr(self, name, _step_value(getattr(self, name), rng, direction))
 
     # --- スタッフ -----------------------------------------------------
-    def _new_staff(self, level, ask):
-        return {"level": level, "wage": ask, "ask": ask, "morale": const.START_MORALE}
+    def _new_staff(self, level, ask, trait=None):
+        staff = {"level": level, "wage": ask, "ask": ask, "morale": const.START_MORALE}
+        if trait:
+            staff["trait"] = trait
+        return staff
 
     def _ask(self, level):
         """希望の時給。Lv1 はステージの時給の目安（東京が高い）。"""
@@ -560,19 +755,47 @@ class Game:
         """各役職の応募者を入れ替える（毎月）。人の集まりにくいステージでは、来ない月もある。"""
         for role in const.STAFF_ROLES:
             if self.rng.random() >= self.stage["applicant"] * const.HOURS_APPLICANT[self.hours]:
-                self.candidates[role] = None
+                self.candidates[role] = []
                 continue
-            level = self.rng.choices((1, 2, 3), self.stage["staff"])[0]
-            self.candidates[role] = {"level": level, "ask": self._ask(level)}
+            n = 2 if self.rng.random() < const.CANDIDATE_SECOND else 1
+            self.candidates[role] = self._applicants(role, self.stage["staff"], n)
 
-    def hire(self, role):
-        cand = self.candidates[role]
-        if self.staff[role] or cand is None:
+    def _applicants(self, role, weights, n):
+        """その役職の応募者 n 人（腕・希望の時給・特徴。特徴は重ならない）。"""
+        n = min(n, const.CANDIDATES_MAX)
+        if role == "aufguss":  # 熱波師は名前のある人が来る（特徴は人ごとに決まっている。2 人の特徴は重ならない）
+            who = [self.rng.randrange(len(const.MASTER_TRAITS))]
+            others = [i for i, tr in enumerate(const.MASTER_TRAITS) if tr != const.MASTER_TRAITS[who[0]]]
+            who += self.rng.sample(others, n - 1)
+            picks = [(const.MASTER_TRAITS[i], i) for i in who]
+        else:
+            faces = self.rng.sample(range(const.STAFF_FACES), n)  # 名前と顔（特徴とは別に決まる）
+            picks = list(zip(self.rng.sample(const.STAFF_TRAITS[role], n), faces))
+        out = []
+        for trait, i in picks:
+            level = self.rng.choices((1, 2, 3), weights)[0]
+            out.append({"level": level, "ask": self._ask(level), "trait": trait, **({} if i is None else {"who": i})})
+        return out
+
+    def can_recruit(self, role):
+        """その役職を募集できるか（調理は、食事処が建ってから）。"""
+        need = const.ROLE_NEEDS.get(role)
+        return need is None or need in self.kinds
+
+    def hire(self, role, index=0):
+        """応募者（index 番目）を雇う。"""
+        cands = self.candidates.get(role) or []
+        if self.staff[role] or not 0 <= index < len(cands) or not self.can_recruit(role):
             return False
-        self.staff[role] = self._new_staff(cand["level"], cand["ask"])
+        cand = cands[index]
+        self.staff[role] = self._new_staff(cand["level"], cand["ask"], cand.get("trait"))
+        self.candidates[role] = []
         if role == "aufguss":  # 熱波師には呼び名がつく（あとで変えられる）
-            self.staff[role].update(nick=self.rng.randrange(1000), name="")
+            who = cand.get("who")
+            self.staff[role].update(nick=self.rng.randrange(1000) if who is None else who, name="")
             self.fans = 0.0
+        elif cand.get("who") is not None:  # 受付・清掃・調理: 応募のときの名前と顔のまま
+            self.staff[role]["nick"] = cand["who"]
         return True
 
     def fire(self, role):
@@ -585,7 +808,8 @@ class Game:
         s = self.staff[role]
         if not s or s["level"] >= const.STAFF_MAX_LEVEL:
             return None
-        return const.TRAIN_COST_PER_LEVEL * s["level"]
+        cost = const.TRAIN_COST_PER_LEVEL * s["level"]
+        return round(cost * const.TRAIT["learner"]) if s.get("trait") == "learner" else cost
 
     def train(self, role):
         cost = self.train_cost(role)
@@ -595,6 +819,9 @@ class Game:
         self.funds -= cost
         s["level"] += 1
         s["ask"] += const.WAGE_LEVEL_STEP  # 腕が上がると希望の時給も上がる
+        if role == "cook" and s["level"] in (const.SAMESHI["level"], const.SAMESHI["extra_level"],
+                                             const.SAMESHI["second_level"]):
+            self.action_events.append(("sameshi_open", 0, 0, s["level"]))  # サ飯でできることが増えた（時間が止まっていても知らせる）
         return True
 
     def change_wage(self, role, direction):
@@ -659,21 +886,61 @@ class Game:
 
     @staticmethod
     def place_y(side, d):
-        """部屋の上端の行。どの部屋も廊下に面するよう、奥行きから決まる。"""
+        """部屋の上端の行。どの部屋も廊下に面するよう、奥行きから決まる。更衣室（"full"）は奥から手前まで。"""
+        if side == "full":
+            return 0
         top, bottom = const.ZONES[side]
         return bottom - d if side == "up" else top
+
+    @property
+    def gate(self):
+        """更衣室の (左端, 右端) の列。ここより左がロビー、右が浴場。"""
+        r = next((r for r in self.rooms if r["kind"] == "locker" and r["floor"] == 0), None)
+        return (r["x"], r["x"] + r["w"]) if r else (0, 0)
+
+    def is_open(self, floor, x, side):
+        """そのマスが屋外（浴場の手前の列。2 階はベランダ）か。"""
+        return side == "down" and (floor > 0 or x >= self.gate[1])
+
+    def zone_ok(self, kind, floor, x, side, w, ignore=None):
+        """その種類を、そこに置いてよいか（ロビー / 更衣室 / 浴場の屋内 / 屋外）。"""
+        zone = fa.zone(kind)
+        if zone == "gate":  # 更衣室: 1 階だけ。ロビーのものは左、浴場のものは右に残るように
+            if floor != 0 or side != "full":
+                return False
+            for r in self.rooms:
+                if r["floor"] != 0 or r["id"] == ignore:
+                    continue
+                if (r["x"] + r["w"] > x) if fa.zone(r["kind"]) == "front" else (r["x"] < x + w):
+                    return False
+            return True
+        if side not in const.ZONES:
+            return False
+        yard = side == "down" and kind in self.stage.get("yard", ())  # 山あいの川の水風呂
+        if floor > 0:  # 2 階: ぜんぶ浴場の続き。手前はベランダ（屋外）
+            if zone == "front":
+                return fa.upstairs(kind) and side == "up"
+            return (side == "down") == (zone == "open" or yard)
+        left, right = self.gate
+        if zone == "front":
+            return x + w <= left
+        return x >= right and (side == "down") == (zone == "open" or yard)
 
     def can_place(self, kind, floor, x, side, w, d, ignore=None):
         """その位置・大きさで置けるか（はみ出し・重なり・大きさの決まり・階）。kind が "decor" なら飾り（1 列）。"""
         (min_w, min_d), (max_w, max_d), _ = ((1, const.ROOM_D), (1, const.ROOM_D), None) if kind == "decor" \
             else fa.size_limits(kind)
-        top, bottom = const.ZONES[side]
-        if not (min_w <= w <= max_w and min_d <= d <= max_d and d <= bottom - top):
+        if side != "full" and side not in const.ZONES:
+            return False
+        if not (min_w <= w <= max_w and min_d <= d <= max_d):
             return False
         if x < 0 or x + w > self.width or not 0 <= floor < (2 if self.has_2f else 1):
             return False
-        if kind != "decor" and fa.outdoor_only(kind) and not loc.outdoor(self.location, floor, side):
-            return False  # テントサウナは屋外だけ
+        if kind != "decor":
+            if not self.zone_ok(kind, floor, x, side, w, ignore):
+                return False
+            if fa.outdoor_only(kind) and not (self.stage.get("outdoor") and floor == 0):
+                return False  # テントサウナは自然の庭だけ
         y = self.place_y(side, d)
         for r in self.rooms:
             if r["id"] == ignore or r["floor"] != floor:
@@ -681,7 +948,7 @@ class Game:
             if x < r["x"] + r["w"] and r["x"] < x + w and y < r["y"] + r["d"] and r["y"] < y + d:
                 return False
         for dec in getattr(self, "decor", ()):  # 飾りのある列
-            if dec["floor"] == floor and dec["side"] == side and x <= dec["x"] < x + w:
+            if dec["floor"] == floor and side in (dec["side"], "full") and x <= dec["x"] < x + w:
                 return False
         return True
 
@@ -826,16 +1093,42 @@ class Game:
         dw, dd = fa.default_size(kind)
         return fa.build_cost(kind, w or dw, d or dd)
 
+    def month_bill(self):
+        """今月末に払う見こみ（内訳）。水道代と消耗品は、今月ここまでの客のぶん（月末までに増える）。"""
+        costs = eco.monthly_costs(self)
+        costs["repay"] = sum(eco.loan_payment(self.loan)) + sum(eco.shark_payment(self.shark))
+        return costs
+
+    RUNNING_KEYS = ("wages", "electric", "gas", "rent", "repair")  # 部屋を建てると毎月ふえる費用
+
+    def running_cost(self, kind, w=None, d=None):
+        """その部屋を建てると、毎月の費用（係の人件費・光熱費・家賃・保守）がいくら増えるか。"""
+        dw, dd = fa.default_size(kind)
+        before = eco.monthly_costs(self)
+        next_id = self.next_id
+        self._add_room(kind, 0, 0, "up", w or dw, d or dd)  # 仮に置いて、支出だけ数える（店には出さない）
+        try:
+            after = eco.monthly_costs(self)
+        finally:
+            self.rooms.pop()
+            self.next_id = next_id
+        return sum(after[k] - before[k] for k in self.RUNNING_KEYS)
+
     def build(self, kind, floor, x, side, w=None, d=None):
         """部屋を建てる。建てた部屋の id、できなければ None。"""
         dw, dd = fa.default_size(kind)
         w, d = w or dw, d or dd
         cost = fa.build_cost(kind, w, d)
-        if not self.buildable(kind) or self.funds < cost or not self.can_place(kind, floor, x, side, w, d):
+        if not self.buildable(kind) or self.funds < cost or not self.can_build_at(kind, floor, x, side, w, d):
             return None
+        moved = []
+        if not self.can_place(kind, floor, x, side, w, d):  # ロビーに足す: 更衣室と浴場を右へずらす
+            moved = self._shift(self.gate[0], self.lobby_push(kind, floor, x, side, w, d))
         self.funds -= cost
         room = self._add_room(kind, floor, x, side, w, d)
         self._rooms_changed()
+        for r in moved:
+            self._rewalk(self.world.by_id[r["id"]])
         return room["id"]
 
     def find_space(self, kind, floor=0, w=None, d=None, side=None):
@@ -845,11 +1138,15 @@ class Game:
             for x in range(self.width):
                 if self.can_place(kind, floor, x, sd, w or dw, d or dd):
                     return x, sd
+        for sd in ((side,) if side else ("up", "down")):  # ロビーがいっぱいなら、更衣室と浴場を右へずらして足す
+            for x in range(self.gate[0] + 1):
+                if self.lobby_push(kind, floor, x, sd, w or dw, d or dd):
+                    return x, sd
         return None
 
     def _expanded(self, room, axis):
         """広げた後の (x, w, d)。広げられなければ None。axis: "w"（横）/ "d"（奥）"""
-        side = "up" if room["y"] < const.ZONES["down"][0] else "down"
+        side = room_side(room)
         if axis == "d":  # 奥行きは決まっている（廊下から壁まで）
             return None
         else:  # まず右、だめなら左に 1 マス
@@ -857,7 +1154,63 @@ class Game:
         for x, w, d in options:
             if self.can_place(room["kind"], room["floor"], x, side, w, d, ignore=room["id"]):
                 return x, w, d
+        # 更衣室と、更衣室のすぐ左のロビーの部屋: 右側をまるごと 1 列ずらして広げる
+        right = room["x"] + room["w"]
+        pushes = room["kind"] == "locker" or (room["floor"] == 0 and fa.zone(room["kind"]) == "front" and right == self.gate[0])
+        if pushes and room["w"] < fa.size_limits(room["kind"])[1][0] and self._can_shift(right, 1):
+            return room["x"], room["w"] + 1, room["d"]
         return None
+
+    def expand_block(self, room_id):
+        """横に広げられないわけ: "max"（いちばん広い）/ "blocked"（となりがふさがっている）。広げられるなら None。"""
+        room = self.room(room_id)
+        if room is None or self._expanded(room, "w") is not None:
+            return None
+        return "max" if room["w"] >= fa.size_limits(room["kind"])[1][0] else "blocked"
+
+    def capacity_at(self, room_id, w):
+        """その部屋の幅を w にしたときの定員。"""
+        room = self.room(room_id)
+        return fa.capacity(room["kind"], room["level"], w, room["d"])
+
+    # --- 1 階の右側をまるごとずらす（更衣室を広げる・ロビーに部屋を足す）---------
+    def _shifted(self, x):
+        """列 x から右にある、1 階の部屋と飾り。"""
+        return ([r for r in self.rooms if r["floor"] == 0 and r["x"] >= x],
+                [d for d in self.decor if d["floor"] == 0 and d["x"] >= x])
+
+    def _can_shift(self, x, n):
+        """列 x から右を n 列ずらせるか（建物の右はしに n 列の空きがある）。"""
+        rooms, decor = self._shifted(x)
+        return max([r["x"] + r["w"] for r in rooms] + [d["x"] + 1 for d in decor] + [x]) + n <= self.width
+
+    def _shift(self, x, n):
+        rooms, decor = self._shifted(x)
+        for thing in rooms + decor:
+            thing["x"] += n
+        return rooms
+
+    def lobby_push(self, kind, floor, x, side, w, d):
+        """ロビーのものを更衣室にかかる位置に置くとき、更衣室と浴場を右へずらす列数。できなければ 0。
+
+        ロビーがせまくても、建物の右はしに空きがあれば、売店や食堂を足せる。
+        """
+        left = self.gate[0]
+        n = x + w - left
+        if floor != 0 or side not in const.ZONES or kind == "reception" or fa.zone(kind) != "front" or not 0 < n <= w:
+            return 0
+        (min_w, min_d), (max_w, max_d), _ = fa.size_limits(kind)
+        if x < 0 or not (min_w <= w <= max_w and min_d <= d <= max_d) or not self._can_shift(left, n):
+            return 0
+        if x < left and not self.can_place(kind, floor, x, side, left - x, d) and (
+                left - x >= min_w or any(self.room_at(0, cx, const.ZONES[side][0]) or self.decor_at(
+                    0, cx, const.ZONES[side][0]) is not None for cx in range(x, left))):
+            return 0  # ロビーにかかる部分がふさがっている
+        return n
+
+    def can_build_at(self, kind, floor, x, side, w, d):
+        """そこに建てられるか（そのまま置けるか、更衣室と浴場を右へずらせば置ける）。"""
+        return self.can_place(kind, floor, x, side, w, d) or self.lobby_push(kind, floor, x, side, w, d) > 0
 
     def expand_cost(self, room_id, axis):
         room = self.room(room_id)
@@ -871,12 +1224,37 @@ class Game:
         if cost is None or self.funds < cost:
             return False
         room = self.room(room_id)
-        side = "up" if room["y"] < const.ZONES["down"][0] else "down"
-        room["x"], room["w"], room["d"] = self._expanded(room, axis)
+        side = room_side(room)
+        new = self._expanded(room, axis)
+        moved = []
+        if not self.can_place(room["kind"], room["floor"], new[0], side, new[1], new[2], ignore=room_id):
+            moved = self._shift(room["x"] + room["w"], 1)  # 右どなり（更衣室・浴場）を押す
+        room["x"], room["w"], room["d"] = new
         room["y"] = self.place_y(side, room["d"])
         self.funds -= cost
         self._rooms_changed()
+        for r in moved:
+            self._rewalk(self.world.by_id[r["id"]])
         self.admit_next(self.world.by_id[room_id])  # 増えた席に、待っている客を入れる
+        return True
+
+    def can_shrink(self, room_id):
+        """その部屋を横に 1 マスせまくできるか（受付はそのまま。いちばんせまい幅まで）。"""
+        room = self.room(room_id)
+        return bool(room) and room["kind"] != "reception" and room["w"] > fa.size_limits(room["kind"])[0][0]
+
+    def shrink(self, room_id):
+        """部屋を横に 1 マスせまくする（右はしをけずる。お金は戻らない）。広げすぎて、となりに建てられないときに。"""
+        if not self.can_shrink(room_id):
+            return False
+        room = self.room(room_id)
+        room["w"] -= 1
+        moved = []
+        if room["kind"] == "locker":  # 更衣室のすぐ右は浴場: すき間ができないように、右側を 1 列つめる
+            moved = self._shift(room["x"] + room["w"] + 1, -1)
+        self._rooms_changed()
+        for r in moved:
+            self._rewalk(self.world.by_id[r["id"]])
         return True
 
     def move_cost(self, room_id):
@@ -906,14 +1284,17 @@ class Game:
         room["x"], room["y"] = x, self.place_y(side, room["d"])
         self.funds -= cost
         self._rooms_changed()
-        # 中の客・並んでいた客は、動かした先へ歩き直す（同じ工程をやり直す。受付を飛ばさない）
+        self._rewalk(fac)
+        return True
+
+    def _rewalk(self, fac):
+        """動いた部屋の中の客・並んでいた客は、動かした先へ歩き直す（同じ工程をやり直す。受付を飛ばさない）。"""
         users = [cu for cu in self.customers if cu.facility is fac and cu.state != "leave"]
         fac.occupants = [None] * len(fac.occupants)
         fac.queue.clear()
         for cu in users:
             cu.facility = cu.spot = None
             cu.next_step(self)
-        return True
 
     def upgrade_cost(self, room_id):
         room = self.room(room_id)
@@ -966,7 +1347,7 @@ class Game:
 
     def demolish(self, room_id):
         room = self.room(room_id)
-        if room is None or room["kind"] == "reception":  # 受付はこわせない
+        if room is None or room["kind"] in ("reception", "locker"):  # 受付と更衣室はこわせない
             return False
         self.rooms.remove(room)
         self._rooms_changed()
@@ -1186,6 +1567,8 @@ class Game:
             self.customers = [cu for cu in self.customers if not cu.done]
         a, b = const.DIRT_DECAY
         cleaning = (a + b * self.skill("clean")) * const.HOURS_CLEANING[self.hours]
+        if self.trait("clean") == "thorough":
+            cleaning *= const.TRAIT["thorough"]
         if self.rules["patrol"]:  # 巡回にまわるぶん、掃除が遅くなる
             cleaning *= const.PATROL_CLEANING
         self.dirt = max(0.0, self.dirt - cleaning)
@@ -1223,7 +1606,8 @@ class Game:
         else:
             ctype = self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
         customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.width),
-                            const.POLICY_SKILLS[self.policy])
+                            const.POLICY_SKILLS[self.policy], self.world.inner_kinds(),
+                            self.sameshi_draw(ctype))
         customer.counter = self.year_stats["rooms"]
         self.customers.append(customer)
         self.stats["arrived"] += 1
@@ -1273,6 +1657,10 @@ class Game:
         self.month_repairs = 0
         costs["ads"] = self.month_ads  # 今月の広告費（払ったときに引いてある）
         self.month_ads = 0
+        self._close_sameshi()
+        self._close_goods()
+        costs["goods"] = self.month_goods  # 今月のグッズの仕入れ（払ったときに引いてある。処分で戻ったぶんは引く）
+        self.month_goods = 0
         self.ads = {k: m - 1 for k, m in self.ads.items() if m > 1}  # 宣伝は 1 か月ずつ切れていく
         self.history = (self.history + [{
             "sales": dict(self.sales), "costs": costs, "sales_total": sales_total,
@@ -1299,7 +1687,10 @@ class Game:
             if not s:
                 continue
             delta = (s["wage"] / s["ask"] - 1) * 100 - const.HOURS_MORALE[self.hours]  # 深夜営業は疲れる
-            s["morale"] = max(0, min(100, s["morale"] + max(low, min(high, delta))))
+            change = max(low, min(high, delta))
+            if change < 0 and s.get("trait") == "steady":  # まじめな人は、不満があってもやる気が落ちにくい
+                change *= const.TRAIT["steady"]
+            s["morale"] = max(0, min(100, s["morale"] + change))
             if s["morale"] <= 0:
                 self.staff[role] = None
                 self.events.append(("quit", 0, 0, role))
@@ -1418,8 +1809,33 @@ class Game:
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
                  "brand", "stock", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
-                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan")
+                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
+                 "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
+                 "goods_history")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
+
+    @staticmethod
+    def _read_candidates(saved):
+        """応募者の一覧を読む。前の形（役職ごとに 1 人か None）と、こわれた値も受ける。"""
+        out = {}
+        for role in const.STAFF_ROLES:
+            cands = saved.get(role) if isinstance(saved, dict) else None
+            cands = [cands] if isinstance(cands, dict) else (cands if isinstance(cands, list) else [])
+            good = []
+            for cand in cands[:const.CANDIDATES_MAX]:
+                if not isinstance(cand, dict) or type(cand.get("level")) is not int or type(cand.get("ask")) is not int:
+                    continue
+                if not (1 <= cand["level"] <= const.STAFF_MAX_LEVEL and cand["ask"] > 0):
+                    continue
+                trait = cand.get("trait")
+                who = cand.get("who")
+                faces = len(const.MASTER_TRAITS) if role == "aufguss" else const.STAFF_FACES
+                named = type(who) is int and not isinstance(who, bool) and 0 <= who < faces
+                good.append({"level": cand["level"], "ask": cand["ask"],
+                             **({"trait": trait} if trait in const.STAFF_TRAITS[role] else {}),
+                             **({"who": who} if named else {})})
+            out[role] = good
+        return out
 
     @classmethod
     def _valid_boost(cls, boost):
@@ -1457,76 +1873,6 @@ class Game:
     _ROOM_KEYS = {"id", "kind", "floor", "x", "y", "w", "d", "level", "stove", "temp", "wear"}
     _OLD_LOT = (4, 3, 3)  # 区画 1 つを置きかえる部屋: 左端の列のずれ、幅、奥行き（いちばん狭い東京にも収まる）
 
-    @classmethod
-    def _stage_from_location(cls, data):
-        """立地（湖畔・駅前・住宅街・郊外）のセーブをステージに置きかえる。狭い東京に収まらなければ地方都市。"""
-        old = data.get("location")
-        if old not in loc.OLD_NAMES:
-            return data
-        data = dict(data)
-        stage = loc.OLD_NAMES[old]
-        try:
-            right = max((r["x"] + r["w"] for r in data.get("rooms", [])), default=0)
-        except (TypeError, KeyError):
-            right = 0
-        if right > loc.STAGES[stage]["width"]:
-            stage = "city"
-        data["location"] = stage
-        return data
-
-    @classmethod
-    def _rooms_from_lots(cls, data):
-        """版 5・6 の区画（1 フロア 4 列 × 2 段）を部屋に置きかえる。"""
-        try:
-            lots, levels = list(data["lots"]), list(data["levels"])
-        except (KeyError, TypeError):
-            return None
-        step, w, d = cls._OLD_LOT
-        rooms = []
-        for i, (kind, level) in enumerate(zip(lots, levels)):
-            if kind is None:
-                continue
-            if kind not in fa.FACILITIES or type(level) is not int:
-                return None
-            floor, col, row = i // 8, i % 4, (i % 8) // 4
-            side = "up" if row == 0 else "down"
-            kw, kd = (4, const.ROOM_D) if kind == "reception" else (w, const.ROOM_D)
-            rooms.append({"id": len(rooms) + 1, "kind": kind, "floor": floor, "x": 1 + col * step,
-                          "y": cls.place_y(side, kd), "w": kw, "d": kd, "level": level})
-        cls._add_room_options(rooms, data.get("sauna_temp", const.START_SAUNA_TEMP))
-        data = dict(data)
-        data["rooms"], data["next_id"] = rooms, len(rooms) + 1
-        return data
-
-    MONEY_SCALE = 250  # お金を実物の桁にしたときの倍率（むかしの ¥800 の入浴料 → いまのお金の流れ）
-
-    def _money_to_real_yen(self):
-        """お金が実物の桁になる前のセーブを、いまの桁に置きかえる。"""
-        k = self.MONEY_SCALE
-        self.funds, self.loan = self.funds * k, self.loan * k
-        self.sales = {key: v * k for key, v in self.sales.items()}
-        for m in self.history:
-            m["sales"] = {key: v * k for key, v in m["sales"].items()}
-            m["costs"] = {key: v * k for key, v in m["costs"].items()}
-            m["sales_total"], m["profit"] = m["sales_total"] * k, m["profit"] * k
-        for role, s in self.staff.items():  # 月給 → レベルに合った時給
-            if s:
-                s["wage"] = s["ask"] = self.stage["wage"] + const.WAGE_LEVEL_STEP * (s["level"] - 1)
-        self._refresh_candidates()
-        self.stock = {key: min(const.STOCK_MAX, v * 25) for key, v in self.stock.items()}
-        self.price = max(const.PRICE_RANGE[0], round(self.fair_price("sauner") / 100) * 100)
-
-    @classmethod
-    def rooms_to_fixed_depth(cls, rooms):
-        """奥行きを選べたころの部屋を、決まった奥行き（ROOM_D）に置き直す。左右の位置と幅はそのまま。"""
-        out = []
-        for r in rooms:
-            if isinstance(r, dict) and type(r.get("y")) is int:
-                side = "up" if r["y"] < const.OLD_DOWN_TOP else "down"
-                r = dict(r, d=const.ROOM_D, y=cls.place_y(side, const.ROOM_D))
-            out.append(r)
-        return out
-
     @staticmethod
     def _add_room_options(rooms, sauna_temp):
         """ストーブと温度のない部屋に足す（サウナ室は電気ストーブと店の温度、ほかはなし）。"""
@@ -1561,7 +1907,7 @@ class Game:
             ids = [r["id"] for r in self.rooms]
             if len(set(ids)) != len(ids) or any(i >= self.next_id for i in ids):
                 return False
-            if sum(r["kind"] == "reception" for r in self.rooms) != 1:
+            if any(sum(r["kind"] == k and r["floor"] == 0 for r in self.rooms) != 1 for k in ("reception", "locker")):
                 return False
             for r in self.rooms:
                 if set(r) != self._ROOM_KEYS or r["kind"] not in fa.FACILITIES:
@@ -1578,7 +1924,7 @@ class Game:
                     return False
                 if not 1 <= r["level"] <= fa.MAX_LEVEL:
                     return False
-                side = "up" if r["y"] < const.ZONES["down"][0] else "down"
+                side = room_side(r)
                 if r["y"] != self.place_y(side, r["d"]):
                     return False
                 if not self.can_place(r["kind"], r["floor"], r["x"], side, r["w"], r["d"], ignore=r["id"]):
@@ -1591,26 +1937,15 @@ class Game:
         data = {name: getattr(self, name) for name in self._SAVED + self._SAVED_V6 + self._SAVED_V7}
         data["boost"] = dict(self.boost) if self.boost else None  # 開催中のイベントと残り時間
         data["version"] = const.SAVE_VERSION
-        data["yen"] = 1  # お金が実物の桁（この印がないセーブは、読むときに置きかえる）
-        data["autumn"] = 1  # 発表が 11 月（この印がないセーブは、調査の月を決め直す）
-        data["depth3"] = 1  # 部屋の奥行きが決まっている（この印がないセーブは、部屋を置き直す）
+        data["goal_set"] = goals.SET  # 目標の並びの版（並びを変えたときに、番号を直せるように）
         return data
 
     @classmethod
     def from_dict(cls, data, seed=None):
-        """壊れたデータや古い版のデータなら None を返す。"""
-        if not isinstance(data, dict) or data.get("version") not in (5, 6, const.SAVE_VERSION):
+        """壊れたデータや古い版のデータなら None を返す（版 8 で間取りの決まりが変わったので、前の版は読まない）。"""
+        if not isinstance(data, dict) or data.get("version") != const.SAVE_VERSION:
             return None
         game = cls(seed)
-        old = data["version"] == 5
-        if data["version"] in (5, 6):  # 区画（4×2）のセーブを、マス目の部屋に置きかえて読む
-            data = cls._rooms_from_lots(data)
-            if data is None:
-                return None
-        elif "depth3" not in data and isinstance(data.get("rooms"), list):  # 奥行きを選べたころのセーブ
-            data = dict(data, rooms=cls.rooms_to_fixed_depth(data["rooms"]))
-        data = cls._stage_from_location(data)
-        money_old = "yen" not in data  # お金が実物の桁になる前のセーブ
         if isinstance(data.get("rooms"), list):  # 版 7 のはじめのセーブには、ストーブと温度がない
             data = dict(data)
             data["rooms"] = [dict(r) if isinstance(r, dict) else r for r in data["rooms"]]
@@ -1619,11 +1954,6 @@ class Game:
             for name in cls._SAVED + cls._SAVED_V6 + cls._SAVED_V7:
                 default = getattr(game, name)
                 if name in cls._SAVED_V7 and name not in data:
-                    continue
-                if old and name in cls._SAVED_V6:
-                    if name in ("inspections", "inspector_tick"):  # 途中の年から始めるので、今年の調査を決め直す
-                        game.month = data["month"]
-                        game._schedule_inspections()
                     continue
                 value = data[name]
                 if type(value) is not type(default):
@@ -1637,9 +1967,12 @@ class Game:
         if not cls._valid_boost(boost):
             return None
         game.boost = dict(boost) if boost else None
+        if not isinstance(game.goal, int) or isinstance(game.goal, bool):
+            return None
+        game.goal = goals.migrate(game.goal, data.get("goal_set"))  # この項目がない古いセーブは、前の並び
         if game.location not in loc.STAGES or not 0 <= game.goal <= len(goals.GOALS):
             return None
-        if "lot_width" not in data or old:  # 増築ができる前のセーブは、建物がステージの幅いっぱい
+        if "lot_width" not in data:  # 増築ができる前のセーブは、建物がステージの幅いっぱい
             game.lot_width = game.stage["width"]
         if not 0 < game.lot_width <= game.stage["width"]:
             return None
@@ -1681,6 +2014,19 @@ class Game:
             ok = False
         game.quotes = [list(q) for q in game.quotes] if ok else []
         game.ever_loan = bool(game.ever_loan) or game.loan > 0 or game.shark > 0 if "ever_loan" in data else True
+        for name in ("goods_month", "goods_last", "goods_total"):  # 品ごとの売れた数: 形がおかしければ 0 から
+            v = getattr(game, name)
+            if not (set(v) == set(const.GOODS_ORDER) and all(type(n) is int and n >= 0 for n in v.values())):
+                setattr(game, name, dict.fromkeys(const.GOODS_ORDER, 0))
+        try:  # 月ごとの売れた数: 形がおかしければ空から
+            ok = (len(game.goods_history) <= const.GOODS_HISTORY
+                  and all(set(m) == set(const.GOODS_ORDER) and all(type(n) is int and n >= 0 for n in m.values())
+                          for m in game.goods_history))
+        except (TypeError, AttributeError):
+            ok = False
+        if not ok:
+            game.goods_history = []
+        game.goods_missed, game.goods_missed_last = max(0, game.goods_missed), max(0, game.goods_missed_last)
         fresh = cls._new_year_stats()
         ys = game.year_stats
         if not (isinstance(ys, dict) and set(ys) == set(fresh) and isinstance(ys["rooms"], dict)
@@ -1691,16 +2037,19 @@ class Game:
             return None
         if not game._valid_rooms():
             return None
+        game.candidates = cls._read_candidates(game.candidates)
+        for role, s in game.staff.items():  # 知らない特徴は「特徴なし」として読む
+            if isinstance(s, dict) and s.get("trait") not in const.STAFF_TRAITS.get(role, ()):
+                s.pop("trait", None)
+        if isinstance(game.sales, dict):  # サ飯ができる前のセーブには、サ飯の売上の行がない
+            game.sales.setdefault("sameshi", 0)
+        game.sameshi = [d for d in game.sameshi if sameshi.valid(d)][:2]  # 形がおかしい品は捨てる
         if set(game.staff) != set(const.STAFF_ROLES) or set(game.sales) != set(SALES_KEYS):
             return None
         if not 0 <= game.loyly < len(const.LOYLY_MINUTES) or len(game.reviews) != len(game.review_keys):
             return None
         if not cls._valid_judging(game):
             return None
-        if money_old:
-            game._money_to_real_yen()
-        if "autumn" not in data:  # 発表が冬の終わりだったころのセーブ
-            game._schedule_inspections()
         try:
             brand_ok = (set(game.brand) == set(const.START_BRAND)
                         and all(type(v) is int and 0 <= v < cls._BRAND_SIZES[k] for k, v in game.brand.items())

@@ -2,6 +2,7 @@
 
 部屋は床のマス目の上の長方形（x, y, 幅 w, 奥行き d マス）。上の部屋は廊下に面した下の辺に、
 下の部屋は上の辺に出入口がある。客は廊下を歩き、出入口から出入りする。
+更衣室だけは奥から手前まで建物を横切り（side は "full"）、廊下がそのまま中を通る。
 """
 
 import const as c
@@ -9,6 +10,8 @@ from sim import facilities as fa
 
 
 def room_side(room):
+    if room["d"] == c.GRID_H:
+        return "full"
     return "up" if room["y"] < c.ZONES["down"][0] else "down"
 
 
@@ -16,7 +19,7 @@ class Facility:
     """1 つの部屋。room は game.rooms の 1 件（dict）。"""
 
     def __init__(self, room, outdoor_stage=False, item_bonus=None):
-        self.outdoor_stage = outdoor_stage  # 1 階の手前が屋外のステージ（山あい）
+        self.outdoor_stage = outdoor_stage  # 屋外が自然の庭のステージ（山あい）
         self.item_bonus = item_bonus if item_bonus is not None else {}  # 小物による質の上乗せ（種類 → 値。World と共有）
         self.id = room["id"]
         self.kind = room["kind"]
@@ -27,6 +30,7 @@ class Facility:
         self.broken = 0  # 故障して使えない残りのティック数
         self.uses = 0    # 今月使われた回数（傷みの計算用）
         self.geometry = None
+        self.bounds = (0, None)  # 行列が並べる廊下の範囲（左, 右。右が None なら階段まで）。World が決める
         self.update(room)
 
     def update(self, room):
@@ -38,7 +42,9 @@ class Facility:
         self.geometry = geometry
         self.x, self.y, self.w, self.d, self.level = geometry
         self.side = room_side(room)
-        self.outdoor = self.outdoor_stage and self.floor == 0 and self.side == "down"
+        # open: 屋外（浴場の手前の列）にある。outdoor: そのうえ自然の庭（山あいの 1 階）で、森と川の上乗せがつく
+        self.open = self.side == "down" and fa.zone(self.kind) != "front"
+        self.outdoor = self.outdoor_stage and self.floor == 0 and self.open
         self.spots, self.heights = fa.layout(self.kind, self.level, self.x, self.y, self.w, self.d, self.side)
         self.occupants += [None] * (len(self.spots) - len(self.occupants))
         for i, cu in enumerate(self.occupants):  # 広げて席の位置が変わったら座り直す
@@ -59,15 +65,28 @@ class Facility:
     def inside_door(self):
         """出入口を入ってすぐの位置。"""
         x0, y0, x1, y1 = self.rect
+        if self.side == "full":  # 更衣室: 通路のまん中
+            return self.door_x, c.CORRIDOR_Y + (c.CORRIDOR_H - c.SPRITE) // 2
         return self.door_x, (y1 - c.SPRITE - 2 if self.side == "up" else y0 + 2)
 
-    def wait_point(self, position, lane_y, right_x):
-        """行列の position 番目が廊下で立つ位置。右へ並び、廊下の右はし（right_x）に着いたら左へ折り返す。"""
+    def wait_point(self, position, lane_y, right_x, leaving=False):
+        """行列の position 番目が廊下で立つ位置。右へ並び、廊下の右はし（right_x）に着いたら左へ折り返す。
+
+        ロビーの部屋の行列はロビーの中、浴場の部屋の行列は浴場の中に並ぶ（更衣室をまたがない）。
+        更衣室は、来た客がロビー側（左）、帰る客（leaving）が浴場側（右）に並ぶ。
+        """
         step = c.SPRITE + 1
-        room = max(0, (right_x - self.door_x) // step + 1)  # 右に並べる人数
+        left, right = self.bounds[0], right_x if self.bounds[1] is None else self.bounds[1]
+        if self.side == "full":
+            x0, _, x1, _ = self.rect
+            if leaving:
+                return min(right_x, x1 + 2 + position * step), lane_y
+            return max(0, x0 - c.SPRITE - 2 - position * step), lane_y
+        start = max(left, min(right, self.door_x))
+        room = max(0, (right - start) // step + 1)  # 右に並べる人数
         if position < room:
-            return self.door_x + position * step, lane_y
-        return max(0, self.door_x - (position - room + 1) * step), lane_y
+            return start + position * step, lane_y
+        return max(left, start - (position - room + 1) * step), lane_y
 
     # --- 数字 ---------------------------------------------------------
     @property
@@ -133,14 +152,27 @@ class World:
                 self.by_id[room["id"]] = Facility(room, self.outdoor, self.item_bonus)
             else:
                 fac.update(room)
+        gate = next((f for f in self.by_id.values() if f.side == "full"), None)
+        for fac in self.by_id.values():  # 行列が更衣室をまたがないように、並べる範囲を決める
+            if gate is None or fac.floor > 0 or fac is gate:
+                fac.bounds = (0, None)
+            elif fac.x < gate.x:
+                fac.bounds = (0, gate.x * c.CELL - c.SPRITE - 1)
+            else:
+                fac.bounds = ((gate.x + gate.w) * c.CELL + 1, None)
         return removed
+
+    def inner_kinds(self):
+        """更衣室の先（2 階）にもある、ロビーの種類（食堂・休憩所）。湯着のまま寄れる。"""
+        return {f.kind for f in self.by_id.values() if f.floor > 0 and fa.zone(f.kind) == "front"}
 
     def kinds(self):
         return {f.kind for f in self.by_id.values()}
 
-    def pick(self, kinds, score=None):
-        """kinds のどれかの施設を 1 つ選ぶ。空きがあれば良いもの（score。なければ質）、なければ行列の短いもの。"""
-        found = [f for f in self.by_id.values() if f.kind in kinds and not f.broken]
+    def pick(self, kinds, score=None, where=None):
+        """kinds のどれかの施設を 1 つ選ぶ。空きがあれば良いもの（score。なければ質）、なければ行列の短いもの。
+        where があれば、それに合う施設だけから選ぶ。"""
+        found = [f for f in self.by_id.values() if f.kind in kinds and not f.broken and (where is None or where(f))]
         if not found:
             return None
         free = [f for f in found if f.free_spot() is not None and not f.queue]

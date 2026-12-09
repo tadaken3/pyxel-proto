@@ -136,18 +136,24 @@ def shot():
     return grab()
 
 
+def put(game, kind, w=None):
+    """置ける場所（ロビー / 浴場の屋内 / 屋外）を左から探して建てる。"""
+    x, side = game.find_space(kind, w=w)
+    return game.build(kind, 0, x, side, w)
+
+
 # --- 1. にぎわう店 -----------------------------------------------------------
 a._play(Game(7, "tokyo"), new=True)
 v, g = a.scene, a.game
 v.tutorial = None
 g.funds = 400_000_000
-while g.width < 14:
+while g.width < 19:
     g.extend()
-lid = g.build("loyly", 0, 9, "up", 4)
-g.build("bath", 0, 6, "down", 4)
-g.build("restaurant", 0, 10, "down", 4)
+lid = put(g, "loyly", 4)
+put(g, "bath", 3)
+put(g, "restaurant", 4)
 for role, lv in (("aufguss", 3), ("clean", 3), ("cook", 2)):
-    g.candidates[role] = {"level": lv, "ask": 1500}
+    g.candidates[role] = [{"level": lv, "ask": 1500}]
     g.hire(role)
 for room in list(g.rooms):          # ちゃんと回る店にする: グレードを上げ、受付を速くし、スタッフを育てる
     g.upgrade(room["id"])
@@ -168,7 +174,7 @@ for part, opt in (("source", "well"), ("flow", "kakenagashi")):
     g.set_style(wid, part, opt)
 g.set_style(lid, "wood", "kelo")
 g.set_style(lid, "move", "fan")
-g.add_decor("lantern", 0, 13, "up")
+g.add_decor("lantern", 0, g.width - 1, "down")
 g.fame, g.fans, g.month, g.funds = 1.3, 340.0, 13, 28_400_000
 v.speed_index = 1
 run(520)
@@ -180,15 +186,15 @@ g.extend()                # 右に 2 列ぶん増築して、空きを作る
 g.funds = 31_200_000
 tapc(v.lay.btn_build)
 cards = v.panel._cards()
-i = cards.index(("build", "shop"))
+i = cards.index(("build", "open_bath"))
 v.panel.scroll = 0
 v.panel.scroll_by(-max(0, i - 2) * 52)
 a.update()
-tapc(v.panel._pick_rect(i))   # 売店をえらぶ → 空いている所に枠が出る
+tapc(v.panel._pick_rect(i))   # 露天風呂をえらぶ → 屋外の列の空いている所に枠が出る
 a.update()
 assert v.panel.place, "建てる枠が出ていない"
 p_ = v.panel.place                      # 枠が画面に入るように、見るところを右へ
-v.center = v.iso.p(p_["x"] - 4, 1.5, 12)
+v.center = v.iso.p(p_["x"] - 1, 4.5, 12)
 save(2, "指で置いて、建てる。配置も広さも自由", shot())
 v._close_panels()
 v.center = None
@@ -216,9 +222,9 @@ a._play(Game(3, "mountain"), new=True)
 v2, g2 = a.scene, a.game
 v2.tutorial = None
 g2.funds = 300_000_000
-g2.build("tent", 0, 0, "down", 3)
+put(g2, "tent", 3)
 g2.set_stove(next(r["id"] for r in g2.rooms if r["kind"] == "sauna"), "wood")
-g2.candidates["clean"] = {"level": 2, "ask": 1200}
+g2.candidates["clean"] = [{"level": 2, "ask": 1200}]
 g2.hire("clean")
 g2.fame, g2.month, g2.funds = 2.0, 21, 12_600_000
 v2.speed_index = 1

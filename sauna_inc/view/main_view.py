@@ -20,8 +20,9 @@ from view import tutorial as tutorialv
 from view import uikit
 from view.layout import Layout, hit
 from view.focus import Focus
-from view.manage import Manage
+from view.manage import Manage, TAB_FEATURES
 from view.panel import Panel
+from sim.world import room_side
 
 
 _ERROR_MESSAGES = (t.MSG_NO_FUNDS, t.MSG_CANNOT_DEMOLISH, t.MSG_LOAN_LIMIT, t.MSG_NO_LOAN,
@@ -56,6 +57,10 @@ CROWD_CELL = 12       # 廊下でこの幅（平面図の px）に描く人数�
 PAY_MERGE_FRAMES = 45  # 倍速のとき、金額の札をまとめる間隔
 WORLD_KEY = 0  # お店の絵のすき間（背景を見せるところ）の色の番号。お店の絵では使わない
 
+WALL_LIFTS = (6, 12, 18, 24)  # 奥の壁・上の段をタップしたとき、下にずらして部屋をさがす幅（画面の px）
+GUEST_HIT_W, GUEST_HIT_H = 5, 20  # 客の体の当たり（画面の px。足もとから左右と上）
+
+
 class MainView:
     def __init__(self, game, screen_w, font, small_font):
         self.game = game
@@ -74,7 +79,7 @@ class MainView:
         self.pay_sum, self.pay_next, self.pay_at, self.totonou_next = 0, 0, None, 0  # 倍速のときにまとめる金額の札
         self.scene_labels = []        # お店の絵にのせる札（温度・看板）。拡大のあとで等倍に描く
         import device
-        self.zoom_buttons = not device.is_touch()  # ［＋］［－］は PC だけ（指で触る端末はピンチ）
+        self.zoom_buttons = True      # ［＋］［－］［もどす］。ピンチがうまく効かないときのために、指で触る端末にも出す
         self.zoom_free = None         # ピンチで決めた拡大（段階の間の値）。None なら段階どおり
         self.pinch_last = None        # 前のコマのピンチ (何回目か, 開き具合, 指の真ん中 x, y)。急な飛びを見つける
         self.pinching = None          # ピンチ中: (何回目か, 始めの拡大, 始めに指の真ん中にあったお店の絵の点)
@@ -82,6 +87,7 @@ class MainView:
         self.drag_ghost = None
         self.center = None            # 画面の真ん中に見せる、お店の絵の点（実際の px）。None なら建物の真ん中
         self.world_img = None         # 拡大する前のお店の絵（毎フレーム描いて、拡大して写す）
+        self.guests_hidden = False    # 右はしのボタンで客をうすくしている（タップは部屋だけに当たる）
         self.moving = None            # 長押しで持ち上げた部屋 {"id", "x", "side", "ok"}
         self.iso = isov.Iso(screen_w, gw=game.width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
@@ -97,6 +103,8 @@ class MainView:
         self.overlay_queue = []   # 重ねる順番を待っている知らせ [(種類, データ)]
         self.popups = []          # [x, y, 文, 色, 残りフレーム, 階]
         self.panel = Panel(game, self.lay, font, self.flash)
+        self.panel.on_move = self.start_move
+        self.panel.on_sameshi = self.open_sameshi
         self.manage = Manage(game, self.lay, font, self.flash)
         self.focus = Focus(game, self.lay, font)
         self.scorecard = Scorecard(game, self.lay, font)  # 上の帯をタップすると出る、店の評価
@@ -138,6 +146,14 @@ class MainView:
                     self.overlay_data["result"] = self.game.resolve_incident(i)
                     audio.play("ok")
             return None
+        if self.overlay == "feature":  # できることが増えた: 「やってみる」か「あとで」
+            go, later = self._feature_buttons()
+            if hit(go, px, py) or hit(later, px, py):
+                feature = self.overlay_data
+                self.overlay, self.overlay_data = self.overlay_queue.pop(0) if self.overlay_queue else (None, None)
+                if hit(go, px, py) and not self.overlay:
+                    self._open_feature(feature)
+            return None
         if self.overlay == "report" and hit(self._report_share_button(), px, py):
             self._share_report()
             return None
@@ -152,6 +168,9 @@ class MainView:
             return None
         if self.tutorial is not None and self.tutorial.tap(self, px, py):
             return None
+        if self.tutorial is not None and not self.tutorial.done:  # 研修のあいだは、枠の中しか押せない
+            if self.tutorial.gate(self, px, py, hx, hy) != "pass":
+                return None
         if self.scorecard.tap(px, py) or self.ads.tap(px, py):
             if self.scorecard.share_quote:  # 迷言のシェア: いまの画面（迷言の一覧）を画像にする
                 import device
@@ -184,6 +203,17 @@ class MainView:
             return self.change_zoom(1)
         if self.zoom_buttons and hit(zb["out"], px, py):
             return self.change_zoom(-1)
+        if self.zoom_buttons and hit(zb["reset"], px, py):
+            return self.reset_zoom()
+        if self.zoom_buttons and hit(zb["guests"], px, py):  # 客をうすくする ⇔ もどす
+            self.guests_hidden = not self.guests_hidden
+            if self.guests_hidden:
+                self.focus.close()
+            return self.flash(t.MSG_GUESTS_HIDDEN if self.guests_hidden else t.MSG_GUESTS_SHOWN, 90)
+        room_button = self.focus.room_button() if self.focus.is_open else None
+        if room_button and hit(room_button, px, py):  # 客のカードの「（部屋）をひらく」
+            self.open_room(self.focus.customer.lot.id)
+            return None
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
         if hit(lay.btn_speed, px, py):
@@ -196,19 +226,37 @@ class MainView:
                 self._close_panels()
             else:
                 self.open_build()
-        elif hit(lay.btn_event, px, py):  # 宣伝メニュー
-            self._close_panels()
-            self.ads.open()
+        elif hit(lay.btn_event, px, py):  # 宣伝メニュー（目標を進めると開く）
+            if not goals.is_open(self.game, "ads"):
+                self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs("ads")]))
+            else:
+                self._close_panels()
+                self.manage.fresh.discard("ads")
+                self.ads.open()
         elif hit(lay.btn_floor, px, py):
             self._tap_floor()
-        elif not self.panel.is_open and not self._room_under(hx, hy) and self._pick_customer(hx, hy):
-            self.selected = None  # 部屋の中をタップしたときは部屋を優先し、廊下の客だけえらぶ
+        elif hit(lay.msg_area, px, py) and not self.panel.is_open:  # 下の帯の目標: やり方を出して、そこへ
+            self.goal_guide()
+        elif not self.panel.is_open and not self.guests_hidden and self._tap_guest(hx, hy):
+            pass  # 体をタップした客をえらぶ（部屋の中の人も）。部屋へは、客のカードの「…をひらく」から
+        elif (not self.panel.is_open and not self.guests_hidden and not self._room_under(hx, hy)
+              and self._pick_customer(hx, hy)):
+            self.selected = None  # 廊下では、近くをタップしただけでもえらぶ
         elif self._on_extension(hx, hy):
             self._tap_extend()
         else:
             self.focus.close()
             self._tap_floor_cell(hx, hy)
         return None
+
+    def _tap_guest(self, hx, hy):
+        """客の体をタップしたら、その人をえらぶ（部屋の中の人も）。"""
+        cu = self._customer_on(hx, hy)
+        if cu is None:
+            return False
+        self.focus.select(cu)
+        self.selected = None
+        return True
 
     def _on_extension(self, hx, hy):
         """建物の右どなりの、増築できる区画をタップしたか（1 階を見ていて、建てる枠を出していないとき）。"""
@@ -277,6 +325,33 @@ class MainView:
             cx = cell[0] if cell else self.game.width // 2
         self.panel.open_empty(self.floor, cx, side)
 
+    def goal_guide(self):
+        """いまの目標のやり方とごほうびを知らせて、それができる所（部屋のカード・建てる一覧・スタッフ…）を開く。"""
+        g = self.game
+        goal, where = goals.current(g), goals.guide(g)
+        if goal is None:
+            return
+        hint = t.GOAL_HINTS[goal[0]]
+        self._close_panels()
+        if where[0] == "card":
+            room = g.room(where[1])
+            if room["floor"] != self.floor and g.has_2f:
+                self.floor = room["floor"]
+            self.panel.open_room(where[1])
+            self.selected = where[1]
+            self.panel.point(where[2])
+        elif where[0] == "build":
+            self.open_build()
+            if where[1]:
+                self.panel.point(where[1])
+        elif where[0] == "staff":
+            self.manage.open()
+            self.manage.tab = t.TABS.index("スタッフ")
+            self.manage.fresh.discard("staff")
+        elif where[0] == "score":
+            self.scorecard.open()
+        self.flash(t.MSG_GOAL_GUIDE.format(hint=hint, reward=t.yen(goal[2])) if goal[2] else hint, 240)
+
     def _close_panels(self):
         self.selected = None
         self.panel.close()
@@ -340,7 +415,20 @@ class MainView:
                 self.flash(t.MSG_BREAKDOWN.format(cost=t.yen(amount)), 120)
             elif kind == "goal":
                 reward = next(r for k, _, r in goals.GOALS if k == amount)
-                self.flash(t.MSG_GOAL_REWARD.format(reward=t.yen(reward)) if reward else t.MSG_GOAL, 120)
+                text = t.MSG_GOAL_REWARD.format(reward=t.yen(reward)) if reward else t.MSG_GOAL
+                nxt = goals.current(self.game)
+                done = [k for k, _, _ in goals.GOALS].index(amount) + 1  # いくつめの目標を達成したか
+                opened = goals.opened_by(done) if self.game.guided else []
+                if opened:  # できることが増えた
+                    self.manage.fresh.update(opened)
+                    if self.tutorial is None:  # カードで知らせる（研修の途中は、じゃましないように 1 行で）
+                        for feature in opened:
+                            self._show_overlay("feature", feature)
+                    else:
+                        text += " " + t.MSG_FEATURE_OPEN.format(name="・".join(t.FEATURES[f] for f in opened))
+                elif nxt:  # 次にやることを続けて知らせる
+                    text += " " + t.MSG_GOAL_NEXT.format(name=t.GOALS[nxt[0]])
+                self.flash(text, 180)
             elif kind == "rank":
                 old, new = x, y
                 fmt = t.MSG_RANK_UP if new < old else (t.MSG_RANK_DOWN if new > old else t.MSG_RANK_SAME)
@@ -355,6 +443,28 @@ class MainView:
                 self.flash(t.MSG_WORN.format(name=name, cost=t.yen(amount)), 150)
             elif kind == "noise":
                 self.flash(t.MSG_NOISE.format(cost=t.yen(amount)), 150)
+            elif kind == "sameshi_open":  # 調理スタッフが育って、サ飯でできることが増えた
+                k = c.SAMESHI
+                if amount == k["level"]:
+                    if self.tutorial is None:  # 研修はスタッフのタブで行うので、経営メニューを閉じてカードを出す
+                        self.manage.close()
+                        self._show_overlay("feature", "sameshi")
+                    else:
+                        self.flash(t.MSG_FEATURE_OPEN.format(name=t.FEATURES["sameshi"]), 180)
+                else:
+                    self.flash(t.MSG_SAMESHI_EXTRA if amount == k["extra_level"] else t.MSG_SAMESHI_SECOND, 180)
+            elif kind == "sameshi_stage":
+                dish = self.game.sameshi[x] if x < len(self.game.sameshi) else None
+                if dish:
+                    self.flash(t.MSG_SAMESHI_STAGE.format(name=t.sameshi_name(dish), stage=t.SAMESHI_STAGES[amount],
+                                                          price=t.yen(self.game.sameshi_price(dish))), 180)
+                    self.celebrate(30)
+            elif kind == "sold_out":
+                self.flash(t.MSG_SOLD_OUT.format(name=t.GOODS_NAMES[amount]), 120)
+            elif kind == "goods_report":
+                self.flash(t.MSG_GOODS_REPORT.format(name=t.GOODS_NAMES[amount], n=x, profit=t.yen(y)), 150)
+            elif kind == "clearance":
+                self.flash(t.MSG_CLEARANCE.format(cost=t.yen(amount)), 180)
             elif kind == "viral":
                 self.flash(t.MSG_VIRAL, 120)
             elif kind == "inspector":
@@ -401,6 +511,8 @@ class MainView:
     # --- 描画 ---------------------------------------------------------
     def _sync_panel_side(self):
         """建てる枠がパネルに隠れないよう、枠が画面の下半分ならパネルを上に出す。"""
+        tut = self.tutorial
+        self.panel.force_top = self.focus.force_top = tut.panel_side(self) if tut is not None else None
         p = self.panel.place
         if not p:
             self.panel.prefer_top = None
@@ -439,6 +551,8 @@ class MainView:
             self._draw_selection(self.selected)
         ghost = self.panel.ghost()
         if ghost is not None:
+            if not self.panel.place["kind"].startswith("decor:"):
+                isov.draw_zone_hint(self.iso, self.game, self.floor, self.panel.place["kind"])
             isov.draw_ghost(self.iso, *ghost)
         self._draw_focus_mark()
         self._draw_moving()
@@ -502,6 +616,8 @@ class MainView:
 
     def pinch(self, pid, scale, nx, ny):
         """2 本指で広げる・つまむ。指の真ん中にあった点が、指の真ん中にあり続けるように拡大する。"""
+        if self.tutorial is not None:  # 研修のあいだは拡大しない（頼んだ場所が画面の外に出ないように）
+            return
         mx, my = nx * self.screen_w, ny * c.SCREEN_H
         last = self.pinch_last
         jumped = last is not None and last[0] == pid and (
@@ -566,6 +682,13 @@ class MainView:
         self.center = (max(left, min(right, cx - dx / z)), max(top, min(bottom, cy - dy / z)))
 
     def can_pan(self, sx, sy):
+        """そこからなぞれるか。研修のあいだは、建てる枠と建てる一覧だけ（画面は動かさない）。"""
+        ok = self._can_drag(sx, sy)
+        if ok and self.tutorial is not None and not self.tutorial.allows_drag(self.drag_mode):
+            return False
+        return ok
+
+    def _can_drag(self, sx, sy):
         """そこからなぞって絵を動かせるか: お店の絵の上で、パネルや知らせを開いていないとき。"""
         S = c.UI_SCALE
         self.drag_mode = "pan"
@@ -596,14 +719,30 @@ class MainView:
 
     def begin_move(self, sx, sy):
         """長押し: 指の下の部屋を持ち上げる。持ち上げたら True。"""
+        if self.tutorial is not None:  # 研修のあいだは持ち上げない
+            return False
         room = self._room_at_screen(sx, sy)
         if room is None:
             return False
         self._close_panels()
-        side = self._zone_of(room["y"])
+        side = room_side(room)
         self.moving = {"id": room["id"], "x": room["x"], "side": side, "ok": False}
         self.flash(t.MSG_MOVE_HINT.format(cost=t.yen(self.game.move_cost(room["id"]))), 120)
         return True
+
+    def open_sameshi(self):
+        """サ飯の画面へ（食事処のパネル・『サ飯の開発』のカードから）。"""
+        self._close_panels()
+        self.manage.open_sameshi()
+
+    def start_move(self, room_id):
+        """部屋のパネルの「場所を動かす」: 持ち上げておく。次に画面をなぞると動き、指をはなすと決まる。"""
+        room = self.game.room(room_id)
+        if room is None:
+            return
+        self._close_panels()
+        self.moving = {"id": room_id, "x": room["x"], "side": room_side(room), "ok": False}
+        self.flash(t.MSG_MOVE_ARMED.format(cost=t.yen(self.game.move_cost(room_id))), 180)
 
     def drag_move(self, sx, sy):
         """持ち上げた部屋を、指の下へ（大きさはそのまま。左右と、上か下か）。"""
@@ -612,7 +751,7 @@ class MainView:
         cell = self._cell_at(*self.to_world(sx, sy))
         if room is None or cell is None:
             return
-        side = self._zone_of(cell[1]) or m["side"]
+        side = "full" if m["side"] == "full" else (self._zone_of(cell[1]) or m["side"])  # 更衣室は左右にだけ動く
         m["x"] = max(0, min(g.width - room["w"], cell[0] - room["w"] // 2))
         m["side"] = side
         m["ok"] = g.can_move(m["id"], m["x"], side)
@@ -623,7 +762,7 @@ class MainView:
         if m is None:
             return
         room = g.room(m["id"])
-        if room is None or (room["x"] == m["x"] and self._zone_of(room["y"]) == m["side"]):
+        if room is None or (room["x"] == m["x"] and room_side(room) == m["side"]):
             return  # 動かしていない
         cost = g.move_cost(m["id"])
         if not m["ok"]:
@@ -639,6 +778,7 @@ class MainView:
         if room is None:
             return
         y = self.game.place_y(m["side"], room["d"])
+        isov.draw_zone_hint(self.iso, self.game, self.floor, room["kind"], room["id"])
         isov.draw_ghost(self.iso, m["x"], y, room["w"], room["d"], m["ok"])
 
     def change_zoom(self, step):
@@ -648,10 +788,20 @@ class MainView:
         if c.ZOOMS[self.zoom_index] <= 1.0:  # いちばん小さくしたら、建物の真ん中にもどす
             self.center = None
 
+    def reset_zoom(self):
+        """拡大と見る場所を、はじめ（建物が画面に収まる大きさ・建物の真ん中）にもどす。"""
+        self.zoom_free = self.zoom_index = self.center = None
+        self.pinching = self.pinch_last = None
+
+    def zoom_changed(self):
+        """はじめの見え方から、拡大か見る場所を変えているか。"""
+        return self.zoom_free is not None or self.zoom_index is not None or self.center is not None
+
     def _zoom_buttons(self):
-        """右はしの［＋］［－］（部品の座標）。"""
+        """右はしの［＋］［－］［もどす］［客］（部品の座標）。"""
         x = self.lay.ox + c.CORE_W - 19
-        return {"in": (x, c.HUD_H + 4, 16, 16), "out": (x, c.HUD_H + 22, 16, 16)}
+        return {"in": (x, c.HUD_H + 4, 16, 16), "out": (x, c.HUD_H + 22, 16, 16), "reset": (x, c.HUD_H + 40, 16, 16),
+                "guests": (x, c.HUD_H + 58, 16, 16)}  # いちばん下は、客をうすくする切り替え
 
     def _present_world(self):
         """描いたお店の絵を、拡大して見せる範囲に写す。"""
@@ -668,15 +818,74 @@ class MainView:
         pyxel.blt(round(tx), round(ty), self.world_img, 0, 0, W, H, WORLD_KEY, scale=z)
 
     def _draw_zoom_buttons(self):
-        if not self.zoom_buttons:  # 指で触る端末は 2 本指で拡大する
+        if not self.zoom_buttons or self.tutorial is not None:  # 研修のあいだは出さない（押せない）
             return
         b = self._zoom_buttons()
         i = self.fit_index() if self.zoom_index is None else self.zoom_index
         uikit.button(b["in"], "+", self.font.font, "normal" if i < len(c.ZOOMS) - 1 else "disabled")
         uikit.button(b["out"], "-", self.font.font, "normal" if i > 0 else "disabled")
+        style = "normal" if self.zoom_changed() else "disabled"
+        uikit.button(b["reset"], "", self.font.font, style)
+        # もどすの印: 四すみのかぎ（全体を画面に収める）
+        col = uikit.C[uikit.STYLES[style][3]]
+        x, y = b["reset"][0] * c.UI_SCALE + 9, b["reset"][1] * c.UI_SCALE + 8
+        for cx, cy, dx, dy in ((x, y, 1, 1), (x + 13, y, -1, 1), (x, y + 13, 1, -1), (x + 13, y + 13, -1, -1)):
+            pyxel.rect(min(cx, cx + dx * 4), cy if dy > 0 else cy - 1, 5, 2, col)
+            pyxel.rect(cx if dx > 0 else cx - 1, min(cy, cy + dy * 4), 2, 5, col)
+        # 客の切り替え: 人の印。うすくしている間は、ボタンを明るくして印を市松に
+        uikit.button(b["guests"], "", self.font.font, "tab_on" if self.guests_hidden else "normal")
+        col = uikit.C[uikit.STYLES["tab_on" if self.guests_hidden else "normal"][3]]
+        x, y = b["guests"][0] * c.UI_SCALE + 16, b["guests"][1] * c.UI_SCALE + 7
+        if self.guests_hidden:
+            pyxel.dither(0.5)
+        pyxel.rect(x - 3, y, 6, 6, col)        # 頭
+        pyxel.rect(x - 5, y + 7, 10, 10, col)  # 体
+        pyxel.dither(1.0)
 
     def start_tutorial(self, index=0):
         self.tutorial = tutorialv.Tutorial(self, index)
+
+    def tutorial_reset(self, keep_focus=False, keep_manage=False, show=None):
+        """研修の章の始まり: 画面をはじめの見え方にもどす（1 階・拡大なし・パネルやメニューは閉じる）。
+        show に部屋を渡すと、その部屋が画面に入るように寄せる（広い店で、はじめの見え方に入らないとき）。"""
+        self.reset_zoom()
+        self.floor = 0
+        self.guests_hidden = False
+        self.moving = None
+        self.selected = None
+        self.panel.close()
+        if not keep_focus:
+            self.focus.close()
+        if not keep_manage:
+            self.manage.close()
+        self.scorecard.close()
+        self.ads.close()
+        if show is not None:
+            x0, y0, x1, y1 = isov.room_rect(show)
+            wx, wy = self.iso.plan((x0 + x1) / 2, (y0 + y1) / 2, 12)
+            sx, sy = self.to_screen(wx, wy)
+            _, top, w, h = self._view_area()
+            if not (40 <= sx <= w - 40 and top + 30 <= sy <= top + h - 30):  # はしに寄りすぎ・画面の外
+                left, up, right, down = self._bounds()
+                self.center = (max(left, min(right, wx)), max(up, min(down, wy)))
+
+    def select_nearest_guest(self, sx, sy):
+        """研修: タップした点にいちばん近いお客さんをえらぶ（部屋の中の人も。遠くてもえらぶ）。"""
+        wx, wy = self.to_world(sx, sy)
+
+        def far(cu):
+            gx, gy = self.iso.plan(*isov.feet(cu), isov.customer_pose(cu)[1])
+            return (gx - wx) ** 2 + (gy - 10 - wy) ** 2
+        best = min(self._visible_guests(), key=far, default=None)
+        if best is not None:
+            self.focus.select(best)
+            self.selected = None
+
+    def open_room(self, room_id):
+        """部屋のパネルを開く（研修と、客のカードの「…をひらく」から）。"""
+        self.focus.close()
+        self.selected = room_id
+        self.panel.open_room(room_id)
 
     def _sparkle(self, px, py, floor):
         """ととのった瞬間: その人のまわりに、きらめきが立ちのぼる（お店の絵の座標）。"""
@@ -748,7 +957,7 @@ class MainView:
         isov.LABELS = []
         isov.steam(self.iso, g, self.floor)
         if p["guests"]:
-            self._draw_guests()
+            self._draw_guests(solid=True)
         isov.scenery(self.iso, g, self.floor)
         isov.LABELS = None  # 行列の札などは写さない
         self._present_world()
@@ -775,7 +984,7 @@ class MainView:
         g = self.game
         self._draw_scene()
         isov.steam(self.iso, g, self.floor)
-        self._draw_guests()
+        self._draw_guests(solid=True)
         isov.scenery(self.iso, g, self.floor)
         keep = (self.zoom_free, self.center)
         self.zoom_free, self.center = 1.0, None  # シェアの絵は等倍・建物を真ん中に。背景も敷く
@@ -866,16 +1075,51 @@ class MainView:
             shown.append(cu)
         return shown
 
-    def _draw_guests(self):
+    def arranging(self):
+        """建てる・動かす作業の最中か（建てる一覧を開いている、枠を出している、部屋を持ち上げている）。
+
+        この間は客を半透明に描いて床を見やすくし、客はタップでえらばない。
+        """
+        return self.panel.empty is not None or bool(self.panel.place) or self.moving is not None
+
+    def _draw_guests(self, solid=False):
+        """solid: 撮影・シェアの絵（うすくしない）。"""
         iso = self.iso
         here = self._visible_guests()
+        faint = (self.arranging() or self.guests_hidden) and not solid
+        if faint:  # 床と部屋が見えるように、客は市松で半透明に
+            pyxel.dither(0.5)
+        self._draw_guest_list(iso, here)
+        if faint:
+            pyxel.dither(1.0)
+
+    def _draw_guest_list(self, iso, here):
         for cu in sorted(here, key=lambda cu: sum(isov.feet(cu))):
             pose, z, hat = isov.customer_pose(cu)
             sx, sy = iso.plan(*isov.feet(cu), z)
             nxt = cu.path[0] if cu.path else None
             face = -1 if nxt and isinstance(nxt[0], (int, float)) and nxt[0] < cu.x else 1
+            own = isov.customer_goods(self.game, cu)
+            if own.get("hat") is not None and pose in ("sit", "stand", "walk") and cu.facility is not None \
+                    and cu.facility.group == "warm" and cu.state == "use":
+                hat = True  # 店のハットを持っている人は、サウナでかぶる
             isov.person(sx, sy, cu.look, pose, hat, face, clothed=not getattr(cu, "changed", True),
-                        kind=cu.ctype, mood=isov.customer_mood(cu))
+                        kind=cu.ctype, mood=isov.customer_mood(cu), own=own)
+            bought = getattr(cu, "bought", None)
+            if bought and pose in ("stand", "walk"):
+                isov.shopping_bag(sx, sy, self.game, bought)
+
+    def _customer_on(self, hx, hy):
+        """指の下に体がある客（部屋の中の人もふくむ）。手前に描かれている人を優先。いなければ None。"""
+        best, best_key = None, None
+        for cu in self._visible_guests():
+            _, z, _ = isov.customer_pose(cu)
+            sx, sy = self.iso.plan(*isov.feet(cu), z)
+            if abs(hx - sx) <= GUEST_HIT_W and sy - GUEST_HIT_H <= hy <= sy + 2:
+                key = sum(isov.feet(cu))
+                if best is None or key > best_key:
+                    best, best_key = cu, key
+        return best
 
     def _pick_customer(self, hx, hy):
         """廊下を歩いている客のうち、タップに近い人をえらぶ。施設の中の客は区画のタップを優先。"""
@@ -912,6 +1156,12 @@ class MainView:
                 self.panel.move_place(cell[0], side, self.panel.place["w"] // 2)
                 return
         cell = self._cell_at(hx, hy)
+        if cell is None:  # 建物の奥の外: 奥の部屋の壁や、上の段をタップしたのかもしれない（絵は床より上にある）
+            for lift in WALL_LIFTS:
+                behind = self._cell_at(hx, hy + lift)
+                if behind and g.room_at(self.floor, *behind) is not None:
+                    cell = behind
+                    break
         room = g.room_at(self.floor, *cell) if cell else None
         side = self._zone_of(cell[1]) if cell else None
         decor = g.decor_at(self.floor, *cell) if cell else None
@@ -1008,7 +1258,11 @@ class MainView:
         ui.line(0, c.BAR_Y, lay.w, c.BAR_Y, c.DBLUE)
         self._button(lay.btn_manage, t.BTN_MANAGE)
         self._button(lay.btn_build, t.BTN_BUILD_MODE, "armed" if self.panel.empty is not None else "primary")
-        self._button(lay.btn_event, t.BTN_EVENT, "normal")
+        self._button(lay.btn_event, t.BTN_EVENT, "normal" if goals.is_open(self.game, "ads") else "disabled")
+        fresh = self.manage.fresh  # 開いたばかりの機能があるボタンに、黄色い点
+        for rect, on in ((lay.btn_manage, fresh & set(TAB_FEATURES.values())), (lay.btn_event, "ads" in fresh)):
+            if on:
+                ui.circ(rect[0] + rect[2] - 3, rect[1] + 4, 2, c.YELLOW)
         if self.game.has_2f:
             self._button(lay.btn_floor, t.BTN_FLOOR[self.floor], "primary" if self.floor else "normal")
         else:
@@ -1030,12 +1284,15 @@ class MainView:
         # 「業態と順位」「いまの目標」「ムシュランまでの残り」を順に切り替えて出す
         shown = [(t.BAR_RANK.format(business=t.BUSINESS[g.business], rank=g.rank), c.LIME)]
         goal = goals.current(g)
-        if goal:
-            shown.append((t.GOALS[goal[0]], c.YELLOW))
         if g.years_left > 1:
             shown.append((t.BAR_DEADLINE.format(n=g.years_left), c.PINK))
         elif g.years_left == 1:
             shown.append((t.BAR_DEADLINE_LAST, c.PINK))
+        if goal:  # 目標は長めに出す（ほかの知らせと交互に）。タップすると、やり方が出てそこへ連れていく
+            text = t.BAR_GOAL.format(name=t.GOALS[goal[0]])
+            if self.font.text_width(text) > mw - 2:
+                text = t.GOALS[goal[0]]
+            shown = [item for other in shown for item in ((text, c.YELLOW), other)]
         if self.panel.is_open:
             text, col = self.panel.description(), c.WHITE
         else:
@@ -1150,7 +1407,36 @@ class MainView:
             uikit.button(rect, label, self.font.font, "normal")
         return None
 
+    def _feature_buttons(self):
+        x, y, w, h = self._overlay_rect()
+        return (x + w // 2 + 3, y + h - 24, 80, 18), (x + w // 2 - 83, y + h - 24, 80, 18)
+
+    def _open_feature(self, feature):
+        """開いたばかりの機能の画面へ（いまの目標がその機能なら、目標の案内で）。"""
+        if feature == "ads":
+            self.manage.fresh.discard("ads")
+            self.ads.open()
+        elif feature == "sameshi":
+            self.open_sameshi()
+        elif feature in ("policy", "brand"):
+            self.manage.open()
+            self.manage.tab = t.TABS.index(t.FEATURES[feature])
+            self.manage.fresh.discard(feature)
+        else:
+            self.goal_guide()
+
+    def _draw_feature(self, x, y, w, h, feature):
+        title = t.FEATURE_TITLE.format(name=t.FEATURES[feature])
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 10, title, c.YELLOW)
+        for i, line in enumerate(t.FEATURE_NOTES[feature]):
+            self._text(x + (w - self.font.text_width(line)) // 2, y + 28 + i * 12, line, c.WHITE if i == 0 else c.LBLUE)
+        go, later = self._feature_buttons()
+        uikit.button(go, t.FEATURE_TRY, self.font.font, "primary")
+        uikit.button(later, t.FEATURE_LATER, self.font.font, "normal")
+
     def _overlay_rect(self):
+        if self.overlay == "feature":
+            return self.lay.ox + 14, 28, 228, 88
         if self.overlay == "incident":
             return self.lay.ox + 18, 24, 220, 100
         if self.overlay in ("ceremony", "rivals", "panel", "report"):
@@ -1168,9 +1454,11 @@ class MainView:
     def _draw_overlay(self):
         g = self.game
         x, y, w, h = self._overlay_rect()
-        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report")
+        good = self.overlay in ("win", "ceremony", "ending", "rivals", "panel", "report", "feature")
         uikit.panel((x, y, w, h), border="gold" if good else "red")
         label = t.WIN_CONTINUE
+        if self.overlay == "feature":
+            return self._draw_feature(x, y, w, h, self.overlay_data)
         if self.overlay == "incident":
             label = self._draw_incident(x, y, w, h, self.overlay_data)
             if label is None:  # まだ選んでいない: ボタンは 2 つの対応

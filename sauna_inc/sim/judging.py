@@ -89,7 +89,8 @@ def visit(customer, game):
                        + game.item_points("place"))
     hired = [s for s in game.staff.values() if s]
     morale = _avg([s["morale"] for s in hired]) / 100
-    staff = 0.6 * min(1.0, game.skill("front") / 3) + 0.4 * morale
+    smile = c.TRAIT["smile"] if game.trait("front") == "smile" else 0.0  # 笑顔の受付は、腕より感じがいい
+    staff = 0.6 * min(1.0, (game.skill("front") + smile) / 3) + 0.4 * morale
     calm_wait = max(0.0, 1 - customer.wait_ticks / c.HOSP_WAIT)
     out["hosp"] = min(c.ASPECT_MAX, c.ASPECT_MAX * (c.HOSP_STAFF * staff + c.HOSP_CALM * calm_wait)
                       + game.item_points("hosp"))  # 小物（ドライヤーなど）
@@ -142,7 +143,7 @@ def hats(total):
 
 
 # 観点 → それを採点するのに要る施設（店にひとつもなければ、その観点は採点しない）
-NEEDS = {"heat": ("sauna", "loyly", "tent"), "cold": ("water", "single"), "rest": ("rest",),
+NEEDS = {"heat": ("sauna", "loyly", "tent"), "cold": ("water", "single"), "rest": ("rest", "indoor_rest"),
          "bath": ("bath", "open_bath", "soda", "jet"), "food": ("restaurant",), "goods": ("shop",)}
 
 

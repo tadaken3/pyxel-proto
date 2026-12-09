@@ -26,5 +26,6 @@ public class ReviewPlugin: CAPPlugin, CAPBridgedPlugin {
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(ReviewPlugin())
+        bridge?.registerPluginInstance(KeepAwakePlugin())
     }
 }

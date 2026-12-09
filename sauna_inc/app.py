@@ -18,7 +18,7 @@ from view.select import Select
 from view.title import Title
 
 # sim のできごと → 効果音
-_EVENT_SOUNDS = {"pay": "pay", "totonou": "totonou", "goal": "goal", "win": "win", "viral": "goal",
+_EVENT_SOUNDS = {"pay": "pay", "totonou": "totonou", "goal": "goal", "win": "win", "viral": "goal", "sameshi_stage": "goal",
                  "business": "build", "quit": "error", "breakdown": "error", "stove": "error", "noise": "error", "rival": "error", "worn": "error", "ending": "win"}
 
 
@@ -38,6 +38,7 @@ class App:
         self.review_pending = None  # 発表の画面を閉じたら、App Store の評価をお願いする場面
         self.archive = plat.load_archive()  # 思い出: これまでに開いたお店の記録
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
+        plat.set_keep_awake(self.meta.get("awake", False))
         self.game = None
         self.scene = None  # Title / Select / MainView のどれか
         self.waiting = False  # アプリが裏から戻った。タップされるまで止めておく
@@ -130,7 +131,9 @@ class App:
             location = scene.tap(ux, uy) if tapped else None
             if location:  # 開店の前に、お店の名前を決める
                 audio.play("ok")
-                self.scene = Naming(self.ui_w, self.font, Game(location=location))
+                game = Game(location=location)
+                game.guided = not self.meta["cleared"]  # まだ受賞していない人には、できることを少しずつ開く
+                self.scene = Naming(self.ui_w, self.font, game)
         elif isinstance(scene, Memories):
             if tapped and scene.tap(ux, uy):
                 self._show_title()
@@ -172,7 +175,7 @@ class App:
         down = pyxel.btn(pyxel.MOUSE_BUTTON_LEFT)
         if tapped:
             self.press, self.last, self.dragging = (px, py), (px, py), False
-            self.hold, self.moving = 0, False
+            self.hold, self.moving = 0, view.moving is not None  # カードから持ち上げてあれば、そのまま動かす
             return None
         if self.press is None:
             return None
@@ -213,7 +216,7 @@ class App:
             game.action_events.clear()
         if view.manage.sound_changed:
             view.manage.sound_changed = False
-            self.meta["bgm"], self.meta["se"] = audio.bgm_on, audio.se_on
+            self.meta["bgm"], self.meta["se"], self.meta["awake"] = audio.bgm_on, audio.se_on, plat.awake_on
             plat.save_meta(self.meta)
         if view.manage.show_achievements:  # 経営 → その他 → 実績
             view.manage.show_achievements = False

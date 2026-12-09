@@ -8,8 +8,12 @@
     "primary_sub": ["GAMES_SIMULATION", "GAMES_STRATEGY"],
     "secondary": null
   },
-  "copyright": "TODO（例: 2026 名前）",
-  "price": "TODO（無料 / 有料。App Store Connect の「価格および配信状況」で決める）",
+  "copyright": "2026 Ken.T",
+  "price": "300 円（買い切り。App Store Connect の「価格および配信状況」で手で選ぶ。API では送らない）",
+  "territories": {
+    "_comment": "配信する国。App Store Connect の「価格および配信状況」で手で選ぶ（API では送らない）",
+    "available": ["JPN"]
+  },
   "age_rating": {
     "target": "4+（全年齢）",
     "_comment": "App Store Connect の質問票に、この答えを手で入れる（API では送らない）",
@@ -31,11 +35,8 @@
     "note": "セーブは端末の中だけ。通信・解析・広告なし。シェアは OS の共有シートに画像と文を渡すだけ"
   },
   "review": {
-    "_comment": "審査の担当者への連絡先とメモ。連絡先は公開されない",
-    "contact_first_name": "TODO",
-    "contact_last_name": "TODO",
-    "contact_phone": "TODO（+81 から）",
-    "contact_email": "TODO",
+    "_comment": "審査の担当者へのメモ。連絡先（名前・電話・メール）はリポジトリに載せない。App Store Connect の「App Review に関する情報」に、メモといっしょに手で入れる",
+    "contact_in_repo": false,
     "demo_account_required": false,
     "notes": "ログインは不要です。課金と広告はありません。オフラインで遊べます。タイトルの「はじめる」から開始し、最初に研修（チュートリアル）を受けられます。ゲーム内の店名・人名は架空のものです。"
   }
