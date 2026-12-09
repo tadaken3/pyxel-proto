@@ -560,6 +560,86 @@ def test_month_bill_and_running_cost_help_decide():
     assert bill["repair"] <= paid["repair"] <= bill["repair"] * 1.1   # 保守は、月のあいだの傷みのぶんだけ増える
 
 
+def test_change_running_tells_the_monthly_cost_before_buying():
+    """グレード・横に広げる・ストーブ・温度: 手を入れる前に、毎月の費用の増減がわかり、そのとおりに変わる。"""
+    g = rich()
+    run(g, MONTH // 3)
+
+    def running():
+        costs = eco.monthly_costs(g)
+        return sum(costs[k] for k in g.RUNNING_KEYS)
+
+    rooms, funds = [dict(r) for r in g.rooms], g.funds
+    plans = {a: g.change_running(SAUNA, a) for a in ("upgrade", "expand_w", "stove", "temp_up", "temp_down")}
+    assert g.rooms == rooms and g.funds == funds                   # 数えるだけで、店は変わらない
+    assert plans["temp_up"] > 0 > plans["temp_down"]               # 熱くするほど電気代が上がる
+    assert plans["upgrade"] > 0                                    # グレードを上げると保守が増える
+    assert g.change_running(WATER, "stove") is None and g.change_running(WATER, "temp_up") is None
+    for action, do in (("temp_up", lambda: g.change_room_temp(SAUNA, 1)),
+                       ("upgrade", lambda: g.upgrade(SAUNA)),
+                       ("stove", lambda: g.set_stove(SAUNA, g.next_stove(SAUNA)))):
+        plan, before = g.change_running(SAUNA, action), running()
+        assert do()
+        assert running() - before == plan, action
+    room = next(r for r in g.rooms if g.change_running(r["id"], "expand_w") is not None)  # 広げると家賃・光熱費が増える
+    plan, before = g.change_running(room["id"], "expand_w"), running()
+    assert plan > 0 and g.expand(room["id"], "w")
+    assert running() - before == plan
+
+
+def test_month_forecast_warns_before_cash_runs_out():
+    """月末の着地の見こみ: いまのペースが続いたら月末にいくら残るか。買うと足りなくなるかもわかる。"""
+    g = G(1, "tokyo")
+    run(g, MONTH + MONTH // 2)
+    f = g.month_forecast()
+    assert f["bill"] >= sum(g.month_bill().values())               # 客が来るぶん、支払いは増える見こみ
+    assert f["after"] == g.funds + f["sales"] - f["bill"]
+    run(g, MONTH - g.tick - 1)
+    near_end = g.month_forecast()["after"]
+    run(g, 1)
+    assert abs(near_end - g.funds) <= 0.1 * g.history[-1]["sales_total"] + 500_000  # 月末まぎわの見こみは、ほぼ当たる
+    assert g.short_after(0) == 0 or g.month_forecast()["after"] < 0
+    assert g.short_after(g.month_forecast()["after"] + 1_000_000) == 1_000_000   # 買うと 100 万円足りない
+    assert g.short_after(0, running=g.month_forecast()["after"] + 1) == 1
+    g2 = G(1, "tokyo")                                            # 開業した月も、来店の強さから売上を見こむ
+    run(g2, MONTH // 10)
+    assert g2.month_forecast()["sales"] > 0
+
+
+def test_spending_goal_waits_until_the_month_ends_in_the_black():
+    """お金を使う目標は、月末に資金が足りない見こみのあいだ、すすめない（足りない額を返す）。"""
+    from sim import goals
+    g = G(1, "tokyo")
+    run(g, MONTH // 2)
+    assert goals.current(g)[0] in goals.SPENDING
+    assert goals.tight(g) == 0                                     # 開業資金があるうちは、そのまますすめる
+    g.funds = 0
+    assert goals.tight(g) == -g.month_forecast()["after"] > 0      # 足りないなら、その額
+    g.goal = [k for k, _, _ in goals.GOALS].index("rating35")      # お金を使わない目標は、そのまま
+    assert goals.tight(g) == 0
+
+
+def test_room_panel_warns_before_buying_when_cash_runs_short():
+    """部屋のパネル: 買う前の 1 回目のタップで、毎月の費用の増減と、月末に足りなくなる知らせを出す。"""
+    from view.panel import Panel
+    from view.layout import Layout
+    import text_ja as t
+    g = G(1, "tokyo")
+    run(g, MONTH // 2)
+    panel = Panel(g, Layout(256), None, None)
+    panel.open_room(SAUNA)
+    panel.armed = ("upgrade", "sauna")
+    assert panel.shortage() == 0
+    assert panel.description() == t.CHANGE_RUNNING.format(v=t.signed_short(g.change_running(SAUNA, "upgrade")))
+    cost = g.upgrade_cost(SAUNA)
+    g.funds = cost + g.month_forecast()["bill"] - g.month_forecast()["sales"] - 1   # 買うと、ちょうど足りなくなる
+    short = panel.shortage()
+    assert short == g.short_after(cost, g.change_running(SAUNA, "upgrade")) > 0
+    assert panel.description() == t.MSG_SHORT_AFTER.format(v=t.yen_short(short))
+    panel.armed = ("info", "sauna")                                # 買わないカードでは知らせない
+    assert panel.shortage() == 0
+
+
 def test_cook_needs_a_restaurant_and_rooms_can_shrink():
     g = rich()
     g.candidates["cook"] = [{"level": 1, "ask": 1100, "trait": "chef"}]

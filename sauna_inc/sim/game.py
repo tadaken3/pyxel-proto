@@ -1114,6 +1114,51 @@ class Game:
             self.next_id = next_id
         return sum(after[k] - before[k] for k in self.RUNNING_KEYS)
 
+    def change_running(self, room_id, action):
+        """部屋に手を入れると、毎月の費用がいくら変わるか。action: upgrade / expand_w / stove / temp_up / temp_down。
+
+        できない変更なら None。部屋を仮に変えて支出だけ数え、すぐもとに戻す（店には出さない）。
+        """
+        room = self.room(room_id)
+        if room is None:
+            return None
+        keep = dict(room)
+        if action == "upgrade":
+            if self.upgrade_cost(room_id) is None:
+                return None
+            change = {"level": room["level"] + 1}
+        elif action == "expand_w":
+            new = self._expanded(room, "w")
+            if new is None:
+                return None
+            change = {"x": new[0], "w": new[1], "d": new[2]}
+        elif action == "stove":
+            stove = self.next_stove(room_id)
+            if stove is None:
+                return None
+            change = {"stove": stove}
+        elif action in ("temp_up", "temp_down") and room["temp"] is not None:
+            change = {"temp": _step_value(room["temp"], const.SAUNA_RANGE, 1 if action == "temp_up" else -1)}
+        else:
+            return None
+        before = eco.monthly_costs(self)
+        room.update(change)
+        try:
+            after = eco.monthly_costs(self)
+        finally:
+            room.clear()
+            room.update(keep)
+        return sum(after[k] - before[k] for k in self.RUNNING_KEYS)
+
+    def month_forecast(self):
+        """月末の着地の見こみ（sim/economy.month_forecast）。"""
+        return eco.month_forecast(self)
+
+    def short_after(self, cost, running=0):
+        """いま cost を払い、毎月の費用が running 増えると、月末に足りなくなる額。足りるなら 0。"""
+        after = self.month_forecast()["after"] - cost - running
+        return max(0, -after)
+
     def build(self, kind, floor, x, side, w=None, d=None):
         """部屋を建てる。建てた部屋の id、できなければ None。"""
         dw, dd = fa.default_size(kind)

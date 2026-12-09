@@ -745,7 +745,12 @@ class Manage:
         after = g.funds - total
         self._text(ox + 10, y + 11, t.PL_BILL_AFTER, c.WHITE)
         self._right(ox + 126, y + 11, t.yen(after), c.WHITE if after >= 0 else c.RED)
-        self._text(ox + 6, y + 21, t.PL_BILL_NOTE, c.GRAY)
+        forecast = g.month_forecast()  # 売上も入れた、月末の着地（いまのペースが続いたら）
+        self._text(ox + 10, y + 20, t.PL_FORECAST_SALES, c.WHITE)
+        self._right(ox + 126, y + 20, "+" + t.yen(forecast["sales"]), c.LIME)
+        self._text(ox + 10, y + 29, t.PL_FORECAST_AFTER, c.YELLOW)
+        self._right(ox + 126, y + 29, t.yen(forecast["after"]), c.YELLOW if forecast["after"] >= 0 else c.RED)
+        self._text(ox + 6, y + 38, t.PL_BILL_NOTE, c.GRAY)
 
     def _draw_pl(self):
         g, ox = self.game, self.lay.ox

@@ -65,6 +65,38 @@ def monthly_costs(game):
             "rent": game.rent + storage, "repair": maintenance, "supplies": supplies}
 
 
+VARIABLE_COSTS = ("water", "supplies")  # 客が来るほど増える費用（月の途中では、ここまでのぶんしかない）
+OPENING_SALES_RATE = 0.8  # 開業した月の売上の見こみを、来店の強さから出すときの控えめの割合
+
+
+def month_forecast(game):
+    """月末の着地の見こみ: {"sales": 月末までに入る売上, "bill": 月末に払う額, "after": 払ったあとの資金}。
+
+    「いまのペースが続いたら」の数字。月の初めは先月の実績を、月が進むほど今月のペースを重く見る。
+    """
+    done = game.tick / c.TICKS_PER_MONTH
+    last = game.history[-1] if game.history else None
+    weight = min(1.0, done * 2)  # 月の初めは先月（開業した月は来店の強さ）から、半ばからは今月のペースだけで見る
+
+    def full_month(now, before):
+        pace = now / done if done > 0 else now
+        return before * (1 - weight) + pace * weight
+
+    if last:
+        before_sales = last["sales_total"]
+    else:  # 開業した月: 来店の強さと入浴料から、入浴料だけを控えめに見る
+        before_sales = OPENING_SALES_RATE * game.arrival_rate() * c.TICKS_PER_MONTH * game.price * c.GROUP
+    sales_now = sum(game.sales.values())
+    sales_full = full_month(sales_now, before_sales)
+    bill = game.month_bill()
+    for key in VARIABLE_COSTS:
+        before = last["costs"].get(key, 0) if last else bill[key] / max(done, 0.05)
+        bill[key] = max(bill[key], full_month(bill[key], before))
+    sales_rest = max(0, round(sales_full - sales_now))
+    total = round(sum(bill.values()))
+    return {"sales": sales_rest, "bill": total, "after": game.funds + sales_rest - total}
+
+
 def monthly_wage(hourly, hours):
     """1 つの役職の月の人件費 = 時給 × 店を開けている時間 × 30 日（深夜 22〜5 時は 25% 増し）。
 

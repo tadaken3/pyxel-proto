@@ -19,6 +19,18 @@ def yen(v):
         return f"{sign}{text}万円"
     return f"{sign}¥{a:,}"
 
+def signed_short(v):
+    """増減の短い金額: 「+2.5万」「-7.9万」「±0」。"""
+    if not v:
+        return "±0"
+    return ("+" if v > 0 else "-") + yen_short(abs(v))
+
+
+def running_delta(v):
+    """毎月の費用の増減（カード用）: 「月+2.5万」「月-7.9万」「月±0」。"""
+    return "月" + signed_short(v)
+
+
 # 施設: (名前, 操作バーに出す一言, 増設の名前)
 FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げるときの名前)
     "reception": ("受付", "入浴料をうけとる", "券売機"),
@@ -181,7 +193,11 @@ PL_NONE = "月末に最初の決算が出ます"
 PL_BILL_TITLE = "今月末の支払い（見こみ）"
 PL_BILL_TOTAL = "支払いの合計"
 PL_BILL_AFTER = "払ったあとの資金"
-PL_BILL_NOTE = "水道・消耗品は客が来るぶん増えます"
+PL_BILL_NOTE = "見こみは、いまのペースが続いたら"
+PL_FORECAST_SALES = "月末までの売上"
+PL_FORECAST_AFTER = "月末の着地"
+MSG_SHORT_AFTER = "月末に{v}不足の見こみ"  # 買う前の知らせ（操作バー）
+CHANGE_RUNNING = "毎月の費用 {v}"            # グレード・広げる・ストーブをえらんだとき（操作バー）
 BTN_PL_BILL = "月末の支払い"
 BTN_PL_LAST = "先月の損益"
 PLACE_RUNNING = "月+{cost}"  # 建てると毎月ふえる費用
@@ -498,6 +514,8 @@ MSG_FEATURE_LOCKED = "目標『{goal}』を達成すると開く"
 MSG_GOAL_GUIDE = "{hint}（ごほうび {reward}）"
 BAR_GOAL = "目標: {name}"
 MSG_GOAL_NEXT = "次の目標: {name}"
+BAR_GOAL_TIGHT = "目標の前に、まず黒字に"            # お金を使う目標で、月末に足りない見こみのとき
+MSG_GOAL_TIGHT = "月末に{v}不足の見こみ。投資は黒字になってから"
 FOCUS_ROOM = "{name}をひらく"
 MSG_GUESTS_HIDDEN = "お客さんをうすくした。タップは部屋に当たる"
 MSG_GUESTS_SHOWN = "お客さんをもどした"
