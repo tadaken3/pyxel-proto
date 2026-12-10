@@ -103,6 +103,7 @@ class Game:
         self.goods_missed_last = 0
         self.goods_auto = dict.fromkeys(const.GOODS_ORDER, False)  # 自動で補充（品ごと。売り切れたら 1 回ぶん仕入れる）
         self.goods_lot = "normal"  # 仕入れる量（const.GOODS_LOTS）
+        self.goods_due = {k: [0, 0] for k in const.GOODS_ORDER}  # 自動で発注して届くのを待っている [残りのティック, 個数]
         self.goods_history = []  # 月ごとの売れた数（品ごと。新しい月がうしろ。const.GOODS_HISTORY か月ぶん）
         self.sameshi = []        # 開発したサ飯（sim/sameshi.py。2 品まで）
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
@@ -315,6 +316,28 @@ class Game:
         self.stock[item] += self.order_units(item, size)
         return True
 
+    def _auto_order(self, item):
+        """売り切れた品を、えらんである量で発注する（お金は先に払う。届くのは const.GOODS_AUTO_WAIT のあと）。"""
+        if not self.goods_auto[item] or self.goods_due[item][1]:
+            return False
+        cost = self.order_cost(item)
+        if cost is None or cost > self.funds:
+            return False
+        self.funds -= cost
+        self.month_goods += cost
+        self.goods_due[item] = [const.GOODS_AUTO_WAIT, self.order_units(item)]
+        return True
+
+    def _receive_goods(self):
+        """自動で発注した品が届く。"""
+        for item, due in self.goods_due.items():
+            if due[1]:
+                due[0] -= 1
+                if due[0] <= 0:
+                    self.stock[item] = min(const.STOCK_MAX, self.stock[item] + due[1])
+                    self.goods_due[item] = [0, 0]
+                    self.events.append(("restocked", 0, 0, item))
+
     def set_goods_lot(self, size):
         """仕入れる量をえらぶ（手で発注するときも、自動で補充するときも、この量）。"""
         if any(row[0] == size for row in const.GOODS_LOTS):
@@ -375,8 +398,8 @@ class Game:
         if item != "drink":
             self.goods_sold += units
         if self.stock[item] == 0:
-            if self.goods_auto[item] and self.order(item):  # 自動で補充: お金が足りなければ、品切れのまま
-                self.events.append(("restocked", 0, 0, item))
+            if self._auto_order(item):  # 自動で補充: 届くまで品切れ。お金が足りなければ、発注もしない
+                self.events.append(("auto_ordered", 0, 0, item))
             else:
                 self.events.append(("sold_out", 0, 0, item))
         self.pay(const.GOODS[item]["price"] * units, customer.x, customer.y, "shop", const.GOODS[item]["price"])
@@ -1564,6 +1587,7 @@ class Game:
             self._in_step = False
 
     def _step(self):
+        self._receive_goods()
         if self.tick == self.inspector_tick:  # 審査員は満員でも入ってくる
             month = self.month % 12
             order = getattr(self, "inspection_order", list(judging.JUDGE_KEYS))
@@ -1824,7 +1848,7 @@ class Game:
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
-                 "goods_history", "goods_auto", "goods_lot")
+                 "goods_history", "goods_auto", "goods_lot", "goods_due")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2030,6 +2054,11 @@ class Game:
         auto = game.goods_auto  # 自動で補充: 形がおかしければ、ぜんぶオフ
         if not (type(auto) is dict and set(auto) == set(const.GOODS_ORDER) and all(type(v) is bool for v in auto.values())):
             game.goods_auto = dict.fromkeys(const.GOODS_ORDER, False)
+        due = game.goods_due  # 届くのを待っている品: 形がおかしければ、なしにする
+        if not (type(due) is dict and set(due) == set(const.GOODS_ORDER)
+                and all(type(v) is list and len(v) == 2 and all(type(n) is int for n in v)
+                        and 0 <= v[0] <= const.GOODS_AUTO_WAIT and 0 <= v[1] <= const.STOCK_MAX for v in due.values())):
+            game.goods_due = {k: [0, 0] for k in const.GOODS_ORDER}
         if not any(type(game.goods_lot) is str and row[0] == game.goods_lot for row in const.GOODS_LOTS):
             game.goods_lot = "normal"
         for name in ("goods_month", "goods_last", "goods_total"):  # 品ごとの売れた数: 形がおかしければ 0 から

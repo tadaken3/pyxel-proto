@@ -255,7 +255,7 @@ class Manage:
         """その品の、いま気をつけること（品切れ・型落ち・期限切れ・あと何か月ぶん）と色。"""
         g = self.game
         if g.stock[item] == 0:
-            return t.GOODS_EMPTY, c.PINK
+            return (t.GOODS_DUE if g.goods_due[item][1] else t.GOODS_EMPTY), c.PINK
         if item in c.GOODS_SEASONAL:
             left = 12 - g.month % 12
             if left <= 3:

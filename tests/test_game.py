@@ -2381,54 +2381,51 @@ def test_goods_lot_sizes_trade_unit_cost_for_leftover_risk():
     assert g.history[-1]["costs"]["goods"] == cost and g.month_goods == 0
 
 
-def test_auto_restock_refills_on_sell_out_with_the_chosen_lot():
-    """「自動で補充」の品は、売り切れたら、えらんである量で仕入れる。"""
+def test_auto_restock_orders_on_sell_out_and_arrives_a_week_later():
+    """「自動で補充」の品は、売り切れたら、えらんである量で発注する。届くまで 1 週間は品切れ。"""
     g = rich()
     g.goods_appeal = lambda customer=None: 1.0
     lot, cost = const.GOODS["towel"]["lot"], const.GOODS["towel"]["cost"] * const.GOODS["towel"]["lot"]
-    assert g.order_units("towel") == lot and g.order_cost("towel") == cost
-    before = g.funds
-    assert g.order("towel") and g.funds == before - cost and g.month_goods == cost
     assert not any(g.goods_auto.values())            # はじめはオフ
+    g.order("towel")
     g.set_goods_auto("towel", True)
     g.events.clear()
-    shop_in = g.month_goods
-    while not any(e[0] in ("restocked", "sold_out") for e in g.events):
+    paid = g.month_goods
+    while g.stock["towel"]:
         g.sell_goods(_shopper(g))
-    assert ("restocked", 0, 0, "towel") in g.events and g.stock["towel"] == lot
-    assert g.month_goods == shop_in + cost            # 補充のお金も「グッズ仕入れ」に出る
-    g.funds = -10**9                                  # お金がなければ、品切れのまま（売上が入っても足りない）
+    assert ("auto_ordered", 0, 0, "towel") in g.events and g.stock["towel"] == 0   # 発注はしたが、まだ届かない
+    assert g.month_goods == paid + cost and g.goods_due["towel"] == [const.GOODS_AUTO_WAIT, lot]
+    data = json.loads(json.dumps(g.to_dict()))        # 待っている品はセーブに残る。こわれた値は、なしにする
+    assert Game.from_dict(data).goods_due == g.goods_due and Game.from_dict(data).goods_auto == g.goods_auto
+    assert Game.from_dict(dict(data, goods_due={"towel": [1, -5]})).goods_due["towel"] == [0, 0]
+    old = {k: v for k, v in data.items() if k not in ("goods_auto", "goods_due")}
+    assert not any(Game.from_dict(old).goods_auto.values())
+    assert not any(Game.from_dict(dict(data, goods_auto={"hat": 1})).goods_auto.values())
+    for _ in range(const.GOODS_AUTO_WAIT - 1):
+        g._receive_goods()
+    assert g.stock["towel"] == 0
+    g.events.clear()
+    g._receive_goods()
+    assert g.stock["towel"] == lot and ("restocked", 0, 0, "towel") in g.events and g.goods_due["towel"] == [0, 0]
+    g.set_goods_lot("small")                          # 少なめをえらんでいれば、少なめで発注する
+    while g.stock["towel"]:
+        g.sell_goods(_shopper(g))
+    assert g.goods_due["towel"][1] == g.order_units("towel", "small") < lot
+    g.goods_due["towel"] = [0, 0]
+    g.set_goods_lot("normal")
+    g.order("towel")
+    g.funds = -10**9                                  # お金がなければ、発注もしない（品切れのまま）
     g.events.clear()
     while g.stock["towel"]:
         g.sell_goods(_shopper(g))
-    assert ("sold_out", 0, 0, "towel") in g.events and not any(e[0] == "restocked" for e in g.events)
+    assert ("sold_out", 0, 0, "towel") in g.events and g.goods_due["towel"] == [0, 0]
     g.funds = 10**9
     g.set_goods_auto("towel", False)                  # オフ: 売り切れたら知らせるだけ
     g.order("towel")
     g.events.clear()
     while g.stock["towel"]:
         g.sell_goods(_shopper(g))
-    assert ("sold_out", 0, 0, "towel") in g.events
-    g.set_goods_auto("towel", True)                   # 少なめをえらんでいれば、少なめで補充する
-    g.set_goods_lot("small")
-    g.order("towel")
-    g.events.clear()
-    while not any(e[0] == "restocked" for e in g.events):
-        g.sell_goods(_shopper(g))
-    assert g.stock["towel"] == g.order_units("towel", "small") < lot
-    g.set_goods_lot("normal")
-    g.set_goods_auto("towel", False)
-    g.set_goods_auto("hat", True)                     # セーブ: 残る。前のセーブ・こわれた値はぜんぶオフ
-    data = json.loads(json.dumps(g.to_dict()))
-    assert Game.from_dict(data).goods_auto == g.goods_auto
-    old = dict(data)
-    del old["goods_auto"]
-    assert not any(Game.from_dict(old).goods_auto.values())
-    assert not any(Game.from_dict(dict(data, goods_auto={"hat": 1})).goods_auto.values())
-    g.month = 5   # 年度替わり（型落ちの処分）ではない月
-    paid = g.month_goods
-    g._close_month()
-    assert g.history[-1]["costs"]["goods"] == paid and g.month_goods == 0
+    assert ("sold_out", 0, 0, "towel") in g.events and g.goods_due["towel"] == [0, 0]
 
 
 def test_goods_sell_better_as_the_shop_gets_popular():
