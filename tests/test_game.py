@@ -2361,8 +2361,28 @@ def test_totonou_is_counted_from_the_start():
     assert g.year_stats["totonou"] == g.stats["totonou"]
 
 
-def test_goods_cost_is_fixed_and_auto_restock_refills_on_sell_out():
-    """仕入れ値は相場どおりで、1 回の数も決まり。「自動で補充」の品は、売り切れたら 1 回ぶん仕入れる。"""
+def test_goods_lot_sizes_trade_unit_cost_for_leftover_risk():
+    """仕入れる量: 少なめは割高、大量は割安。払ったお金は、その月の決算の「グッズ仕入れ」に出る。"""
+    g = rich()
+    small, normal, large = (g.order_cost("hat", size) / g.order_units("hat", size) for size in ("small", "normal", "large"))
+    assert small > normal > large and normal == const.GOODS["hat"]["cost"]
+    assert g.order_units("hat", "small") < const.GOODS["hat"]["lot"] < g.order_units("hat", "large")
+    cost = g.order_cost("hat", "large")
+    before = g.funds
+    assert g.order("hat", "large") and g.funds == before - cost and g.month_goods == cost
+    g.set_goods_lot("large")                          # えらんだ量は、size を省いた発注にも効く。セーブにも残る
+    assert g.order_cost("hat") == cost
+    g.set_goods_lot("huge")
+    data = json.loads(json.dumps(g.to_dict()))
+    assert g.goods_lot == "large" and Game.from_dict(data).goods_lot == "large"
+    assert Game.from_dict(dict(data, goods_lot="huge")).goods_lot == "normal"
+    g.month = 5   # 年度替わり（型落ちの処分）ではない月
+    g._close_month()
+    assert g.history[-1]["costs"]["goods"] == cost and g.month_goods == 0
+
+
+def test_auto_restock_refills_on_sell_out_with_the_chosen_lot():
+    """「自動で補充」の品は、売り切れたら、えらんである量で仕入れる。"""
     g = rich()
     g.goods_appeal = lambda customer=None: 1.0
     lot, cost = const.GOODS["towel"]["lot"], const.GOODS["towel"]["cost"] * const.GOODS["towel"]["lot"]
@@ -2389,6 +2409,15 @@ def test_goods_cost_is_fixed_and_auto_restock_refills_on_sell_out():
     while g.stock["towel"]:
         g.sell_goods(_shopper(g))
     assert ("sold_out", 0, 0, "towel") in g.events
+    g.set_goods_auto("towel", True)                   # 少なめをえらんでいれば、少なめで補充する
+    g.set_goods_lot("small")
+    g.order("towel")
+    g.events.clear()
+    while not any(e[0] == "restocked" for e in g.events):
+        g.sell_goods(_shopper(g))
+    assert g.stock["towel"] == g.order_units("towel", "small") < lot
+    g.set_goods_lot("normal")
+    g.set_goods_auto("towel", False)
     g.set_goods_auto("hat", True)                     # セーブ: 残る。前のセーブ・こわれた値はぜんぶオフ
     data = json.loads(json.dumps(g.to_dict()))
     assert Game.from_dict(data).goods_auto == g.goods_auto

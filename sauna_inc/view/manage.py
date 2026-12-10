@@ -204,9 +204,10 @@ class Manage:
         return self.lay.ox + 132, TOP + 88, 122, 20
 
     def _goods_buttons(self):
-        """グッズの画面: もどる、グラフ、品ごとの発注と「自動で補充」。"""
+        """グッズの画面: もどる、グラフ、仕入れる量の 3 つ、品ごとの発注と「自動で補充」。"""
         x = self.lay.ox
         return {"back": (x + 206, TOP + 1, 48, 15), "chart": (x + 156, TOP + 1, 48, 15),
+                "lots": [(x + 62 + i * 40, TOP + 17, 38, 14) for i in range(len(c.GOODS_LOTS))],
                 "order": [(x + 172, TOP + 34 + row * GOODS_VIEW_ROW, 54, GOODS_VIEW_ROW - 2)
                           for row in range(len(c.GOODS_ORDER))],
                 "auto": [(x + 228, TOP + 34 + row * GOODS_VIEW_ROW, 26, GOODS_VIEW_ROW - 2)
@@ -222,6 +223,11 @@ class Manage:
             return
         if self.chart:
             return
+        for (size, _, _), rect in zip(c.GOODS_LOTS, b["lots"]):
+            if hit(rect, px, py):
+                g.set_goods_lot(size)
+                self.armed = None
+                return
         for item, rect in zip(c.GOODS_ORDER, b["auto"]):  # 自動で補充のオン・オフ
             if hit(rect, px, py):
                 g.set_goods_auto(item, not g.goods_auto[item])
@@ -273,7 +279,10 @@ class Manage:
         self._button(b["chart"], t.GOODS_CHART_OFF if self.chart else t.GOODS_CHART_ON)
         if self.chart:
             return self._draw_goods_chart()
-        self._text(ox + 6, TOP + 20, t.GOODS_AUTO_NOTE, c.LBLUE)
+        self._text(ox + 6, TOP + 20, t.GOODS_LOT_LABEL, c.WHITE)
+        for (size, _, _), rect in zip(c.GOODS_LOTS, b["lots"]):
+            uikit.button(rect, t.GOODS_LOTS[size], self.font.font, "tab_on" if size == g.goods_lot else "tab")
+        self._text(ox + 186, TOP + 20, t.GOODS_LOT_NOTES[g.goods_lot], c.LBLUE)
         for row, (item, rect) in enumerate(zip(c.GOODS_ORDER, b["order"])):
             y = TOP + 34 + row * GOODS_VIEW_ROW
             self._text(ox + 6, y, t.GOODS_NAMES[item], c.WHITE)
@@ -298,6 +307,8 @@ class Manage:
         self._text(ox + 6, y + 1, t.GOODS_STORAGE.format(cost=t.yen(storage)), c.PINK if storage else c.GRAY)
         if g.goods_missed_last:
             self._text(ox + 100, y + 1, t.GOODS_MISSED.format(n=g.goods_missed_last), c.PINK)
+        else:
+            self._text(ox + 100, y + 1, t.GOODS_AUTO_NOTE, c.GRAY)
 
     # --- サ飯（通常メニューとは別の、この店だけの名物。sim/sameshi.py）-----
     def _sameshi_buttons(self):
