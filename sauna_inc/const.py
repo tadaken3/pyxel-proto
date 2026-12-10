@@ -458,18 +458,22 @@ LOGO_COLORS = (("gold", "ui0"), ("text", "accent0"), ("water3", "noren0"), ("lim
 LOGO_FRAMES = ("circle", "square", "noren")
 START_BRAND = {"mark": 0, "color": 0, "frame": 0, "name_a": 0, "name_b": 0}
 NAME_MAX = 10   # 自分で入力するお店の名前の長さ（字）。入口の看板に収まるように
-# グッズ（7-113）: cost 仕入れ値（1 個。売れたときに払う）、price ふつうの売値。在庫は持たず、棚に置いた品は切れない
+# グッズ（7-128）: cost 仕入れ値（1 個）、price 売値（相場で決まっていて、変えられない）、lot ふつうの量の個数
 GOODS = {
-    "hat": dict(cost=1_200, price=3_000),
-    "tshirt": dict(cost=1_000, price=2_500),
-    "towel": dict(cost=400, price=1_200),
-    "drink": dict(cost=100, price=400),
+    "hat": dict(cost=1_200, price=3_000, lot=500),
+    "tshirt": dict(cost=1_000, price=2_500, lot=500),
+    "towel": dict(cost=400, price=1_200, lot=1_000),
+    "drink": dict(cost=100, price=400, lot=3_000),
 }
 GOODS_ORDER = ("hat", "tshirt", "towel", "drink")
-# 売値の段: (名前, 売値の倍率, 買う確率の倍率, 歩く広告の倍率)。高い段の買う確率は、ファン・常連・★の厚み（Game.goods_following）
-GOODS_TIERS = (("cheap", 0.75, 1.3, 1.5), ("normal", 1.0, 1.0, 1.0), ("premium", 1.5, None, 1.0))
-GOODS_TIER_START = 1
-GOODS_PREMIUM = dict(floor=0.15, rating_from=3.5, rating_span=1.0)
+STOCK_MAX = 20_000        # 1 品の在庫の上限
+STORAGE_PER_ITEM = 30     # 在庫 1 個の保管代（月）
+# 仕入れる量: (名前, ふつうの量の何倍, 1 個の値段の倍率)。まとめて買うほど安いが、余れば保管代と処分で損をする
+GOODS_LOTS = (("small", 0.4, 1.25), ("normal", 1.0, 1.0), ("large", 3.0, 0.8))
+GOODS_SEASONAL = ("hat", "tshirt")  # 4 月に型落ちする品
+GOODS_CLEARANCE = 0.5               # 型落ちの処分で戻る割合（仕入れ値の）
+GOODS_NEW_MONTHS = 2                # 年度替わりの前のこの月数に仕入れたぶんは、来年度の新作（型落ちしない）
+GOODS_SPOIL = {"drink": 0.1}        # 月末に期限が切れる割合
 # 品ごとに喜ぶ客（えらぶときの重み）。gachi・beginner は、慣れた人・はじめての人にかける倍率
 GOODS_LIKES = {
     "hat": dict(sauner=1.5, other=0.2, gachi=2.0),
@@ -485,7 +489,6 @@ GOODS_LIMITED = dict(kinds=("anniv", "summer", "autumn", "winter", "award", "col
                      seasons=("anniv", "summer", "autumn", "winter"), cost=1_500, price=4_000,
                      sizes=(("small", 500), ("normal", 1_500), ("large", 4_000)),
                      months=3, ticket_months=2, appeal=1.3, buzz=0.1, tailwind=dict(award=0.3, star=0.3))
-GOODS_DESIGN = dict(cost=300_000, buzz=0.15)  # 年に 1 度の新作のデザイン
 # グッズの売れ行き（売店に寄った客が買う確率）: 基本 ＋ ★ ＋ SNS の話題 ＋ 熱波師のファン。人気が出るほどよく売れる
 # サウナーは売店にもよく寄る（CUSTOMER の p_shop）
 GOODS_APPEAL = dict(base=0.35, rating=0.25, buzz=0.2, fans=0.2, rating_from=2.5, rating_span=2.0, fans_full=300,

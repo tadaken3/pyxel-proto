@@ -297,7 +297,7 @@ class Customer:
             self.washed = True
         elif fac.group == "shop":  # 棚のグッズ（か限定品）を 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
-            self.shopped = len(game.on_shelf()) / len(c.GOODS_ORDER)
+            self.shopped = len(game.in_stock()) / len(c.GOODS_ORDER)
             self.bought = game.sell_goods(self)
             if self.bought:
                 self.liked.add("goods")

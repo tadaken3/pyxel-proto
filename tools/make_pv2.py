@@ -39,7 +39,7 @@ for role in ("front", "clean", "aufguss"):
     g.staff[role]["wage"] = g.staff[role]["ask"]
 g.loyly, g.rules["sign"] = 3, True
 for item in ("hat", "drink"):
-    g.set_shelf(item, True)
+    g.order(item)
 g.fame, g.fans, g.funds = 0.55, 180.0, 38_000_000   # 混みすぎると絵が団子になるので、来店はひかえめに
 v.speed_index = 1
 run_quiet(700)
@@ -85,16 +85,17 @@ else:
 CAP = "月末の資金は、足りるか"
 tapc(v.manage._tab_rect(t.TABS.index("損益")), CAP, 50)
 
-# 6) グッズ: 棚と売値、季節の限定品
-CAP = "グッズは、棚に何を置いて、いくらで売るか"
+# 6) グッズ: 仕入れる量と毎月の発注、季節の限定品
+CAP = "グッズは、どれだけ仕入れるかの読み"
 tapc(v.manage._tab_rect(t.TABS.index("ブランド")), CAP, 12)
 g._offer_limited("winter")
 tapc(v.manage._goods_open_button(), CAP, 16)
 gb = v.manage._goods_buttons()
-tapc(gb["shelf"][c.GOODS_ORDER.index("towel")], CAP, 12)
-tapc(gb["tiers"][c.GOODS_ORDER.index("hat")][2], CAP, 14)
-CAP = "季節の限定品は、数と売値を決める賭け"
-tapc(gb["limited_tiers"][0], CAP, 12)
+tapc(gb["lots"][2], CAP, 12)
+tapc(gb["order"][c.GOODS_ORDER.index("towel")], CAP, 8)
+tapc(gb["order"][c.GOODS_ORDER.index("towel")], CAP, 12)
+tapc(gb["auto"][c.GOODS_ORDER.index("hat")], CAP, 14)
+CAP = "季節の限定品は、数を決める賭け"
 tapc(gb["limited"][1], CAP, 12)
 tapc(gb["limited"][1], CAP, 36)
 tapc(v.manage._close_rect(), CAP, 4)

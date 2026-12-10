@@ -452,7 +452,7 @@ FEATURE_NOTES = {  # 開いたときのカードに出す 2 行: 何ができる
     "decor": ("空いた列に飾りを置ける。内装と外観も変えられる", "『建てる』の一覧の、右のほうにある"),
     "ads": ("チラシやSNS広告で、お客さんを呼べる", "下の『宣伝』ボタンから"),
     "policy": ("客層の方針・営業時間・ルールを決められる", "『経営』→『方針』"),
-    "brand": ("お店のロゴを作り、グッズを棚に置いて売れる", "『経営』→『ブランド』"),
+    "brand": ("お店のロゴを作り、グッズを仕入れて売れる", "『経営』→『ブランド』"),
     "sameshi": ("この店だけの名物を作れる。客層の好みに合うと、よく売れる", "食事処をタップ →『サ飯』"),
 }
 # --- サ飯（通常メニューとは別の、この店だけの名物）---
@@ -770,7 +770,7 @@ SCORE_HINTS = {  # 観点ごとの上げ方（2 行、1 行は全角 18 字ま�
     "rest": ("外気浴を広げてイスをふやす", "山あいなら森の外気浴"),
     "bath": ("お風呂の種類をふやす", "湯温を客層に合わせる"),
     "food": ("食事処を建てる", "調理スタッフを雇って研修"),
-    "goods": ("売店の棚に品をならべる（4つで満点）", "売店を広げると棚がふえる"),
+    "goods": ("売店の品を切らさない（4品で満点）", "毎月の発注を入れると切れにくい"),
     "hosp": ("受付スタッフを育てる", "待たせない（受付・更衣室）"),
     "fun": ("ロウリュの間隔を短く", "熱波師イベント・休憩ラウンジ"),
     "place": ("清掃スタッフで汚れをへらす", "黙浴などのルールでマナー"),
@@ -951,11 +951,11 @@ LOGO_MARKS = ("炎", "ハット", "雪", "木", "波", "月")
 LOGO_FRAMES = ("丸", "四角", "のれん")
 BRAND_PARTS = (("mark", "マーク"), ("color", "色"), ("frame", "枠"), ("name_a", "店名 前"), ("name_b", "店名 後"))
 GOODS_NAMES = {"hat": "サウナハット", "tshirt": "Tシャツ", "towel": "タオル", "drink": "ドリンク"}
-GOODS_OPEN = "棚・売れ行き"
+GOODS_OPEN = "仕入れ・売れ行き"
 GOODS_OPEN_LIMITED = "限定品を作れる！"
 GOODS_TITLE = "グッズ"
 GOODS_CHART_ON = "グラフ"
-GOODS_CHART_OFF = "棚"
+GOODS_CHART_OFF = "仕入れ"
 GOODS_CHART_NOTE = "月ごとの売れた数（{n} か月。右はしの青は今月の途中）"
 GOODS_CHART_SUM = "計 {n:,}個"
 GOODS_CHART_LAST = "先月 {n:,}"
@@ -963,37 +963,51 @@ GOODS_CHART_BEST = "最高 {n:,}"
 GOODS_CHART_PROFIT = "この間のもうけ +{profit}"
 GOODS_CHART_EMPTY = "月が変わると、ここに棒がふえていく"
 GOODS_APPEAL = "売れ行き {v}%"
-GOODS_SHELF = "棚{n}/{m} 物{p}/{max}点"
+GOODS_STORAGE = "保管 月{cost}"
 GOODS_NO_SHOP = "売店を建てると、売れはじめる"
 GOODS_FANS = {"hat": "サウナー・ガチ勢に人気", "tshirt": "家族・ビギナーに人気", "towel": "風呂好きに人気", "drink": "だれでも買う"}
-GOODS_TIERS = {"cheap": "安い", "normal": "ふつう", "premium": "高い"}
-GOODS_TIER_NOTES = {"cheap": "数が出て広告になる", "premium": "常連むけ（買う率{v}%）"}  # 売値のボタンの手前まで。全角 9 字ほど
-GOODS_ON = "¥{price:,} 先月{n:,}個 +{profit}"
-GOODS_ON_NONE = "¥{price:,} 先月は売れていない"
-GOODS_OFF = "棚に置いていない"
-GOODS_WAIT = "棚に入らない（売店を広げる）"
-BTN_SHELF_ON = "置く"
-BTN_SHELF_OFF = "はずす"
-MSG_SHELF_FULL = "棚がいっぱい。売店を広げると、置ける品がふえる"
-MSG_SHELF_ON = "{name}を棚に置いた！ 切れたら自動で補充"
-MSG_SHELF_NO_SHOP = "売店を建てると、棚に置ける"
-GOODS_MISSED = "先月、棚が空で買えなかった人 {n:,}人"
-GOODS_BRIEF_ON = "先月 {n:,}個"
-# 限定品（受賞・名物熱波師・周年の機会に、数を決めて作る）
+GOODS_STOCK = "在庫{n}"
+GOODS_FULL = "在庫いっぱい"
+GOODS_LOT_LABEL = "仕入れる量"
+GOODS_LOTS = {"small": "少なめ", "normal": "ふつう", "large": "大量"}
+GOODS_LOT_NOTES = {"small": "割高。余りにくい", "normal": "ふつうの値段", "large": "2割安い。余ると損"}
+BTN_ORDER = "{n:,}個 {cost}"
+BTN_AUTO_OFF = "毎月OFF"
+BTN_AUTO_ON = "毎月{n:,}"
+GOODS_LAST = "¥{price:,} 先月{n:,}個"
+GOODS_LAST_NONE = "¥{price:,} 先月は0個"
+GOODS_MONTHS = "あと{v}か月ぶん"
+GOODS_EMPTY = "品切れ！"
+GOODS_SEASONAL = "4月に型落ち（あと{n}か月）"
+GOODS_SEASONAL_OLD = "{n:,}個は4月に型落ち"   # 2 月・3 月: いまある今年度のぶん
+GOODS_NEW = "新作（4月も売れる）"
+GOODS_EMPTY_NEW = "品切れ！ 仕入れは新作"
+GOODS_SPOIL = "月末に1割が期限切れ"
+GOODS_MISSED = "先月の売り逃し {n:,}人（品切れ）"
+GOODS_BRIEF = "在庫{n:,} 先月{sold:,}個"
+GOODS_BRIEF_EMPTY = "品切れ"
+MSG_SOLD_OUT = "{name}が売り切れた！"
+MSG_CLEARANCE = "型落ちのハットとTシャツを処分した（{cost}もどる）"
+MSG_ORDERED = "{name}を発注した！"
+MSG_ORDERED_NEW = "{name}の新作を発注した！ 4月も売れる"
+MSG_AUTO_ON = "{name}は毎月はじめに{n:,}個とどく（在庫があっても）"
+MSG_AUTO_OFF = "{name}の毎月の発注をやめた"
+MSG_AUTO_ORDERED = "毎月の発注でグッズがとどいた（{cost}）"
+MSG_AUTO_FAILED = "毎月の発注ができなかった品がある（お金か、在庫がいっぱい）"
+MSG_GOODS_NO_SHOP = "売店を建てると、仕入れられる"
+# 季節の限定品（7-118）
 LIMITED_KINDS = {"anniv": "周年", "summer": "夏", "autumn": "秋", "winter": "冬", "award": "受賞記念", "collab": "熱波師コラボ"}
 LIMITED_NONE = "限定品: 季節のはじめ（4・7・10・1月）に作れる"
-LIMITED_TICKET = "{name}の限定品 ¥{price:,} あと{n}か月"
+LIMITED_TICKET = "{name}限定 あと{n}か月"
+LIMITED_CONFIRM = "{n:,}個を{cost}で作る（売値¥{price:,}）"
 LIMITED_ON = "{name}の限定品 ¥{price:,} のこり{left:,}/{units:,} あと{n}か月"
-LIMITED_WIND = {"award": "受賞", "star": "名物熱波師"}
-LIMITED_WIND_NOTE = "追い風: {names}"
-BTN_LIMITED = "{n:,}個 {cost}"
+LIMITED_WIND = {"award": "受賞", "star": "名物"}
+LIMITED_WIND_NOTE = "追い風:{names}"
+BTN_LIMITED = "{n:,}個"
 MSG_LIMITED_MADE = "限定品を{n:,}個作った！ 売り切れば話題に、余れば損"
-MSG_LIMITED_OFFER = "{name}の限定品を作れる（経営 → ブランド → 棚・売れ行き）"
+MSG_LIMITED_OFFER = "{name}の限定品を作れる（経営 → ブランド → 仕入れ・売れ行き）"
 MSG_LIMITED_SOLD_OUT = "{name}の限定品が完売！ 話題になっている"
 MSG_LIMITED_LEFT = "限定品が{n:,}個、売れ残った…"
-BTN_DESIGN = "新作デザイン {cost}"
-BTN_DESIGN_DONE = "新作は来年"
-MSG_DESIGN = "今年の新作デザインを出した！ 話題が上がる"
 MSG_GOODS_REPORT = "先月は{name}が{n:,}個売れた（もうけ {profit}）"
 
 # --- M15: ライバル店（名前は架空）-----------------------------------------------

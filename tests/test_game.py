@@ -1480,9 +1480,9 @@ def test_brand_parts_cycle_and_are_saved():
     g.change_brand("mark", -1)
     assert g.brand["mark"] == len(const.LOGO_MARKS) - 1
     g.change_brand("name_b", 2)
-    g.goods_tier["drink"] = 2
+    g.goods_auto["drink"] = "large"
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
-    assert g2.brand == g.brand and g2.goods_tier == g.goods_tier
+    assert g2.brand == g.brand and g2.goods_auto == g.goods_auto
     bad = g.to_dict()
     bad["brand"] = dict(bad["brand"], color=99)
     assert Game.from_dict(bad) is None
@@ -2769,7 +2769,7 @@ def test_jobs_ad_replaces_applicants_you_do_not_like():
     assert not g.can_run_ad("jobs")
 
 
-# --- グッズ（7-113）: 棚・売値の段・限定品・新作デザイン ---------------------------
+# --- グッズ（7-128）: 在庫・仕入れる量・毎月の発注・限定品 ---------------------------
 def _shop_owner(width=None):
     """売店のある、お金持ちの店（かならず買う設定）。width を渡すと、売店をその幅で建てる。"""
     g = rich()
@@ -2782,42 +2782,123 @@ def _shop_owner(width=None):
     return g
 
 
-def test_goods_sit_on_a_shelf_and_restock_themselves():
-    """棚に置いた品は切れない。仕入れ値は売れたときに払い、その月の決算の「グッズ仕入れ」に出る。"""
-    g = rich()
+def test_goods_are_ordered_in_lots_and_sold_at_the_shop():
+    g = _shop_owner()
+    assert g.sell_goods(_shopper(g)) is None and g.goods_missed == const.GROUP   # 在庫がなければ売れない: 売り逃し
+    cost = g.order_cost("hat")
+    before = g.funds
+    assert g.order("hat") and g.stock["hat"] == const.GOODS["hat"]["lot"] and g.funds == before - cost
+    sales = g.sales["shop"]
+    assert g.sell_goods(_shopper(g, skill=2)) == "hat"
+    # グループの人数ぶん買う。売値は相場で決まっている
+    assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] * const.GROUP and g.goods_sold == const.GROUP
+    assert g.stock["hat"] == const.GOODS["hat"]["lot"] - const.GROUP
+    while g.order_cost("drink") is not None:
+        assert g.order("drink")
+    assert g.stock["drink"] <= const.STOCK_MAX and not g.order("drink")  # 在庫には上限
+    g = _shop_owner()
+    g.order("towel", "small")
+    g.events.clear()
+    while g.stock["towel"]:
+        g.sell_goods(_shopper(g))
+    assert ("sold_out", 0, 0, "towel") in g.events
+    sold = g.goods_month["towel"]
+    g.month = 5
+    g._close_goods()
+    g.order("towel")
+    assert g.goods_months_left("towel") == g.stock["towel"] / sold and g.goods_months_left("hat") is None
+
+
+def test_goods_lot_sizes_trade_unit_cost_for_leftover_risk():
+    """仕入れる量: 少なめは割高、大量は割安。払ったお金は、その月の決算の「グッズ仕入れ」に出る。在庫には保管代。"""
+    g = _shop_owner()
+    small, normal, large = (g.order_cost("hat", size) / g.order_units("hat", size) for size in ("small", "normal", "large"))
+    assert small > normal > large and normal == const.GOODS["hat"]["cost"]
+    assert g.order_units("hat", "small") < const.GOODS["hat"]["lot"] < g.order_units("hat", "large")
+    base = eco.monthly_costs(g)["rent"]
+    cost = g.order_cost("hat", "large")
+    before = g.funds
+    assert g.order("hat", "large") and g.funds == before - cost and g.month_goods == cost
+    assert eco.monthly_costs(g)["rent"] == base + const.STORAGE_PER_ITEM * g.stock["hat"]
+    g.month = 5   # 年度替わり（型落ちの処分）ではない月
+    g._close_month()
+    assert g.history[-1]["costs"]["goods"] == cost and g.month_goods == 0
+    for size, _, _ in const.GOODS_LOTS:
+        assert size in text_ja.GOODS_LOTS and size in text_ja.GOODS_LOT_NOTES
+
+
+def test_leftover_goods_lose_money():
+    """売れ残り: ドリンクは月末に期限切れ、4 月はハットと T シャツが型落ち（仕入れ値の半分で処分）。"""
+    g = _shop_owner()
+    for item in ("hat", "tshirt", "towel", "drink"):
+        g.order(item)
+    drink = g.stock["drink"]
+    g.month = 5
+    g._close_goods()
+    assert g.stock["drink"] == drink - int(drink * const.GOODS_SPOIL["drink"]) and g.stock["hat"] > 0
+    g.month, before = 12, g.funds
+    back = int((g.stock["hat"] * const.GOODS["hat"]["cost"] + g.stock["tshirt"] * const.GOODS["tshirt"]["cost"])
+               * const.GOODS_CLEARANCE)
+    g.events.clear()
+    g._close_goods()
+    assert g.stock["hat"] == 0 and g.stock["tshirt"] == 0 and g.stock["towel"] > 0
+    assert g.funds == before + back and ("clearance", 0, 0, back) in g.events
+
+
+def test_goods_ordered_before_april_are_next_seasons():
+    """2 月・3 月に仕入れたハットと T シャツは来年度の新作: 4 月に型落ちしない。今年度のぶんから先に売れる。"""
+    g = _shop_owner()
+    g.month = 9                                  # 1 月: まだ今年度のぶん
+    assert not g.new_season_goods() and g.order("hat")
+    old = g.stock["hat"]
+    assert g.goods_old("hat") == old
+    g.month = 11                                 # 3 月: いま仕入れるぶんは新作
+    assert g.new_season_goods() and g.order("hat") and g.order("towel")
+    new = g.stock["hat"] - old
+    assert g.stock_new["hat"] == new and g.goods_old("hat") == old
+    g.month, before = 12, g.funds
+    g.events.clear()
+    g._close_goods()                             # 年度替わり: 今年度のぶんだけ処分
+    back = int(old * const.GOODS["hat"]["cost"] * const.GOODS_CLEARANCE)
+    assert g.stock["hat"] == new and g.stock_new["hat"] == 0 and g.funds == before + back
+    assert ("clearance", 0, 0, back) in g.events
+
+
+def test_monthly_auto_order_arrives_even_with_stock_left():
+    """毎月の発注: 決めた量が、在庫があっても月のはじめにとどく。売れなければ積み上がり、お金がなければとどかない。"""
+    g = _shop_owner()
+    assert not g.set_goods_auto("hat", "huge") and not g.set_goods_auto("soap", "small")
+    funds = g.funds
+    assert g.set_goods_auto("hat", "small") and g.goods_auto["hat"] == "small"
+    lot = g.order_units("hat", "small")
+    assert g.stock["hat"] == lot and g.funds == funds - g.order_cost("hat", "small")   # 在庫がなければ、その場で 1 回ぶん
+    g.month = 5
+    g.events.clear()
+    g._close_goods()
+    assert g.stock["hat"] == 2 * lot                                       # 在庫があっても、とどく
+    assert ("auto_ordered", 0, 0, g.order_cost("hat", "small")) in g.events
+    g._close_goods()
+    assert g.stock["hat"] == 3 * lot and g.stock["towel"] == 0             # 入れていない品はとどかない
+    g.funds = 0
+    g.events.clear()
+    g._close_goods()
+    assert g.stock["hat"] == 3 * lot and ("auto_order_failed", 0, 0, 1) in g.events
+    g.funds = funds
+    assert g.set_goods_auto("hat", "") and g.stock["hat"] == 3 * lot       # やめる: もうとどかない
+    g._close_goods()
+    assert g.stock["hat"] == 3 * lot
+    g.set_goods_auto("towel", "normal")                                    # 在庫が上限に近ければ、とばす
+    g.stock["towel"] = const.STOCK_MAX
+    g.events.clear()
+    g._close_goods()
+    assert g.stock["towel"] == const.STOCK_MAX and ("auto_order_failed", 0, 0, 1) in g.events
+    g = rich()                                                             # 売店がなければ、とどかない
     for r in [r for r in g.rooms if r["kind"] == "shop"]:
         g.demolish(r["id"])
-    assert g.shelf_slots() == 0 and not g.set_shelf("hat", True)        # 売店がなければ置けない
-    g = _shop_owner()
-    assert g.sell_goods(_shopper(g)) is None and g.goods_missed == const.GROUP   # 棚が空: 売り逃し
-    assert g.set_shelf("hat", True) and g.on_shelf() == ["hat"]
-    funds, sales = g.funds, g.sales["shop"]
-    for _ in range(50):                                                    # いくら売れても切れない
-        assert g.sell_goods(_shopper(g, skill=2)) == "hat"
-    units = 50 * const.GROUP
-    assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] * units
-    assert g.month_goods == const.GOODS["hat"]["cost"] * units
-    assert g.funds == funds + (const.GOODS["hat"]["price"] - const.GOODS["hat"]["cost"]) * units
-    assert g.goods_month["hat"] == units and g.goods_sold == units
-    g.month = 5
-    g._close_month()
-    assert g.history[-1]["costs"]["goods"] == const.GOODS["hat"]["cost"] * units and g.goods_last["hat"] == units
-    assert not hasattr(g, "stock") and "rent" in eco.monthly_costs(g)     # 在庫も保管代もない
-
-
-def test_shelf_size_follows_the_shop_width():
-    """棚に置ける品の数は、売店の広さで決まる。せまくなったら、入るぶんだけならぶ。"""
-    g = _shop_owner(width=2)
-    assert g.shelf_slots() == 2
-    assert g.set_shelf("hat", True) and g.set_shelf("drink", True) and not g.set_shelf("towel", True)
-    assert g.goods_kinds() == 1                                            # ドリンクは数えない
-    cu = _shopper(g)
-    g.shelf["towel"] = True                                                # 置くと決めた品が棚より多い（売店をせまくした）
-    assert g.on_shelf() == ["hat", "towel"]
-    assert g.set_shelf("hat", False) and g.on_shelf() == ["towel", "drink"]
-    assert _shop_owner(width=4).shelf_slots() == len(const.GOODS_ORDER)
-    from sim.customer import Customer  # noqa: F401
-    assert cu is not None
+    funds = g.funds
+    assert g.set_goods_auto("hat", "normal") and g.stock["hat"] == 0
+    g._close_goods()
+    assert g.stock["hat"] == 0 and g.funds == funds
 
 
 def test_each_good_has_its_own_fans():
@@ -2827,39 +2908,11 @@ def test_each_good_has_its_own_fans():
     assert like("hat", _shopper(g, "sauner", 2)) > like("hat", _shopper(g, "sauner", 1)) > like("hat", _shopper(g, "family"))
     assert like("tshirt", _shopper(g, "family", 0)) > like("tshirt", _shopper(g, "family", 1)) > like("tshirt", _shopper(g, "sauner", 1))
     assert like("towel", _shopper(g, "bather")) > like("towel", _shopper(g, "worker"))
-    for item in const.GOODS_ORDER:
-        g.set_shelf(item, True)
-    bought = [g.sell_goods(_shopper(g, "sauner", 2)) for _ in range(300)]
+    g.stock = dict.fromkeys(const.GOODS_ORDER, const.STOCK_MAX)
+    bought = [g.sell_goods(_shopper(g, "sauner", 2)) for _ in range(60)]
     assert bought.count("hat") > bought.count("tshirt") and bought.count("hat") > bought.count("towel")
     for item in const.GOODS_ORDER:
         assert item in text_ja.GOODS_NAMES and item in text_ja.GOODS_FANS
-
-
-def test_price_tiers_trade_margin_for_volume_and_fans():
-    """売値の 3 段: 安いと数が出て広告になり、もうけは薄い。高いと、ファン・常連・★が育っていないと売れない。"""
-    g = _shop_owner()
-    g.set_shelf("hat", True)
-    names = [row[0] for row in const.GOODS_TIERS]
-    cheap, normal, premium = names.index("cheap"), names.index("normal"), names.index("premium")
-    assert g.goods_tier["hat"] == normal and g.goods_price("hat") == const.GOODS["hat"]["price"] and g.goods_buy_rate("hat") == 1.0
-    margin = g.goods_margin("hat")
-    g.set_goods_tier("hat", cheap)
-    assert g.goods_price("hat") < const.GOODS["hat"]["price"] and 0 < g.goods_margin("hat") < margin
-    assert g.goods_buy_rate("hat") > 1.0
-    assert g.sell_goods(_shopper(g, skill=2)) == "hat" and g.goods_sold > const.GROUP       # 歩く広告が多い
-    g.set_goods_tier("hat", premium)
-    assert g.goods_margin("hat") > margin
-    g.reviews, g.fans, g.regulars = [2] * 20, 0.0, const.START_REGULARS                     # まだ育っていない店
-    low = g.goods_buy_rate("hat")
-    assert low == const.GOODS_PREMIUM["floor"]
-    weak = sum(g.sell_goods(_shopper(g, skill=2)) is not None for _ in range(200))
-    g.reviews = [5] * 20                                                                    # ★が高い店
-    assert g.goods_buy_rate("hat") == 1.0
-    strong = sum(g.sell_goods(_shopper(g, skill=2)) is not None for _ in range(200))
-    assert weak < strong == 200
-    assert not g.set_goods_tier("hat", 9) and not g.set_goods_tier("soap", 0)
-    for name in names:
-        assert name in text_ja.GOODS_TIERS
 
 
 def test_goods_sell_better_as_the_shop_gets_popular():
@@ -2887,12 +2940,12 @@ def test_goods_sell_better_as_the_shop_gets_popular():
 def test_own_goods_add_character_and_show_up_on_customers():
     g = _shop_owner()
     base = judging.character(g)
-    g.set_shelf("hat", True)
+    g.order("hat")
     assert judging.character(g) == base           # 1 種類ではまだ
-    g.set_shelf("towel", True)
+    g.order("towel")
     assert judging.character(g) == base + const.GOODS_CHARACTER[1]
     assert g.goods_owners("hat") == 0             # 売れた数がたまると、身につけて来る客がふえる（見た目だけ）
-    g.set_shelf("towel", False)
+    g.stock["towel"] = 0
     assert g.sell_goods(_shopper(g, skill=2)) == "hat" and g.goods_total["hat"] == const.GROUP
     assert 0 < g.goods_owners("hat") < const.GOODS_OWNERS["max"]
     g.goods_total["hat"] = 10 ** 6
@@ -2900,7 +2953,7 @@ def test_own_goods_add_character_and_show_up_on_customers():
 
 
 def test_seasonal_limited_goods_are_a_bet_four_times_a_year():
-    """季節の限定品: 季節のはじめに機会が来る。数と売値を決めて作り、完売で話題、売れ残りは損。"""
+    """季節の限定品: 季節のはじめに機会が来る。数を決めて作り、完売で話題、売れ残りは損。"""
     g = _shop_owner()
     lim = const.GOODS_LIMITED
     assert not g.can_make_limited("normal")                               # 機会がなければ作れない
@@ -2917,7 +2970,7 @@ def test_seasonal_limited_goods_are_a_bet_four_times_a_year():
     funds = g.funds
     assert g.make_limited("small") and g.funds == funds - g.limited_cost("small") and not g.limited_ticket
     units = dict(lim["sizes"])["small"]
-    assert g.limited == {"kind": "anniv", "units": units, "left": units, "months": lim["months"], "tier": const.GOODS_TIER_START}
+    assert g.limited == {"kind": "anniv", "units": units, "left": units, "months": lim["months"]}
     assert not g.make_limited("small")                                    # 売っているあいだは作れない
     g.buzz, sales = 0.0, g.sales["shop"]
     g.events.clear()
@@ -2945,80 +2998,53 @@ def test_seasonal_limited_goods_are_a_bet_four_times_a_year():
     assert set(lim["seasons"]) <= set(lim["kinds"])
 
 
-def test_limited_price_tiers_and_tailwinds():
-    """限定品は、作るときに売値の段も決める。受賞と名物熱波師は、売れ行きの追い風になる。"""
-    g = _shop_owner()
+def test_limited_goods_get_tailwinds():
+    """受賞と名物熱波師は、限定品の売れ行きの追い風になる。"""
     lim = const.GOODS_LIMITED
-    names = [row[0] for row in const.GOODS_TIERS]
-    cheap, normal, premium = names.index("cheap"), names.index("normal"), names.index("premium")
-    assert g.limited_price(cheap) < g.limited_price(normal) == lim["price"] < g.limited_price(premium)
-    g._offer_limited("summer")
-    assert not g.make_limited("small", 9)
-    assert g.make_limited("small", cheap) and g.limited["tier"] == cheap
-    g.buzz, sales = 0.0, g.sales["shop"]
-    while g.limited["left"]:
-        g.sell_goods(_shopper(g))
-    assert g.sales["shop"] == sales + g.limited_price(cheap) * dict(lim["sizes"])["small"]
-    cheap_buzz = g.buzz
-    g._close_goods()
-    g._offer_limited("autumn")
-    assert g.make_limited("small", normal)
-    g.buzz = 0.0
-    while g.limited["left"]:
-        g.sell_goods(_shopper(g))
-    assert 0 < g.buzz < cheap_buzz                                        # 安く売ると、完売の話題が大きい
-    g._close_goods()
-    g = rich()                                                            # 追い風と、売値の段ごとの売れやすさ
+    g = rich()
     g.buzz, g.fans, g.reviews, g.judgments = 0.0, 0.0, [3] * 20, []
-    g.regulars = const.START_REGULARS
     assert g.limited_tailwind() == []
-    base = g.limited_rate(tier=normal)
-    assert g.limited_rate(tier=premium) < base < g.limited_rate(tier=cheap)
+    base = g.limited_rate()
     g.judgments = [dict(hats=0, awards=["towel"])]
-    assert g.limited_tailwind() == ["award"] and g.limited_rate(tier=normal) > base
+    assert g.limited_tailwind() == ["award"] and g.limited_rate() > base
     g.judgments = [dict(hats=0, awards=[])]
     assert g.limited_tailwind() == []
     for key in lim["tailwind"]:
         assert key in text_ja.LIMITED_WIND
 
 
-
-def test_new_design_once_a_year():
+def test_goods_state_is_saved_and_shelf_saves_still_load():
     g = _shop_owner()
-    g.buzz, funds = 0.0, g.funds
-    assert g.can_refresh_design() and g.refresh_design()
-    assert g.funds == funds - const.GOODS_DESIGN["cost"] and g.buzz == const.GOODS_DESIGN["buzz"]
-    assert not g.refresh_design()                                         # 今年はもう出した
-    g.month = 12
-    assert g.can_refresh_design()                                         # 年が変わると、また出せる
-
-
-def test_goods_state_is_saved_and_old_stock_saves_still_load():
-    g = _shop_owner()
-    g.set_shelf("hat", True)
-    g.set_goods_tier("hat", 2)
+    g.month = 11
+    g.order("hat")
+    g.set_goods_auto("towel", "large")
     g._offer_limited("summer")
-    g.make_limited("normal", 2)
-    g.refresh_design()
+    g.make_limited("normal")
     g.sell_goods(_shopper(g))
     data = g.to_dict()
     g2 = Game.from_dict(json.loads(json.dumps(data)))
-    assert g2.shelf == g.shelf and g2.goods_tier == g.goods_tier and g2.limited == g.limited
-    assert g2.design_year == g.design_year and g2.goods_total == g.goods_total and g2.goods_missed_last == g.goods_missed_last
-    for bad in (dict(shelf={"hat": 1}), dict(goods_tier={"hat": 9}), dict(limited={"kind": "x"}), dict(limited=dict(kind="summer", units=500, left=1, months=1, tier=7)),
-                dict(limited_ticket={"kind": "award", "months": 99}), dict(design_year=-1)):
+    assert g2.stock == g.stock and g2.stock_new == g.stock_new and g2.goods_auto == g.goods_auto and g2.limited == g.limited
+    assert g2.goods_total == g.goods_total and g2.goods_missed_last == g.goods_missed_last
+    for bad in (dict(stock={"hat": 1}), dict(stock=dict(g.stock, hat=10 ** 9)), dict(stock_new={"hat": 10 ** 9, "tshirt": 0}),
+                dict(goods_auto={"hat": True}), dict(goods_auto=dict(g.goods_auto, hat="huge")), dict(limited={"kind": "x"}),
+                dict(limited_ticket={"kind": "award", "months": 99})):
         g3 = Game.from_dict(dict(data, **bad))                             # おかしな値は初期値から
         assert g3 is not None
         key = next(iter(bad))
         assert getattr(g3, key) == getattr(Game(1, "lab"), key)
-    old = {k: v for k, v in data.items() if k not in ("shelf", "goods_tier", "limited", "limited_ticket", "design_year")}
-    old["stock"] = {"hat": 100, "tshirt": 0, "towel": 0, "drink": 3000}    # 在庫を持っていたころのセーブ
+    old = {k: v for k, v in data.items() if k not in ("stock", "stock_new", "goods_auto")}
+    old.update(shelf={"hat": True, "tshirt": False, "towel": False, "drink": True}, goods_tier=dict.fromkeys(const.GOODS_ORDER, 2),
+               design_year=1)                                              # 棚に置くだけだったころのセーブ
     g4 = Game.from_dict(old)
-    assert g4 is not None and g4.shelf == {"hat": True, "tshirt": False, "towel": False, "drink": True}
-    assert g4.funds == g.funds + 100 * const.GOODS["hat"]["cost"] + 3000 * const.GOODS["drink"]["cost"]
+    assert g4 is not None and g4.funds == g.funds
+    assert g4.stock == {"hat": const.GOODS["hat"]["lot"], "tshirt": 0, "towel": 0, "drink": const.GOODS["drink"]["lot"]}
+    assert g4.goods_auto == {"hat": "small", "tshirt": "", "towel": "", "drink": "small"}
+    older = {k: v for k, v in data.items() if k not in ("stock_new", "goods_auto", "limited", "limited_ticket")}   # もっと前の、在庫だけのセーブ
+    g5 = Game.from_dict(older)
+    assert g5.stock == g.stock and g5.stock_new == {"hat": 0, "tshirt": 0} and g5.goods_auto == dict.fromkeys(const.GOODS_ORDER, "")
     assert Game.from_dict(dict(data, goods_last={"hat": -1})).goods_last["hat"] == 0
-    older = dict(data, limited=dict(kind="award", units=500, left=10, months=1))   # 売値の段がなかったころの限定品
-    assert Game.from_dict(older).limited["kind"] == "award" and Game.from_dict(older).limited_price() == const.GOODS_LIMITED["price"]
+    tiered = dict(data, limited=dict(kind="summer", units=500, left=10, months=1, tier=2))   # 売値の段があったころの限定品
+    assert Game.from_dict(tiered).limited == dict(kind="summer", units=500, left=10, months=1)
 
 
 
@@ -3098,18 +3124,19 @@ def test_shrinking_a_full_room_moves_the_guests_on():
         g.step()
 
 
-def test_goods_score_follows_the_shelf():
-    """審査の「物」: 棚の品の数で決まる。幅 2 の売店では満点にならず、広げて 4 つならべると満点。"""
-    g = _shop_owner(width=2)
+def test_goods_score_follows_the_stock():
+    """審査の「物」: 在庫のある品の数で決まる。4 品そろえると満点、切らすと下がる。"""
+    g = _shop_owner()
     assert g.goods_score() == 0
-    g.set_shelf("drink", True)
+    g.order("drink")
     assert g.goods_score() == round(const.ASPECT_MAX * 0.7 / 4)           # ドリンクだけ: 自分の店のグッズのぶんはなし
-    g.set_shelf("hat", True)
+    g.order("hat")
     assert g.goods_score() == round(const.ASPECT_MAX * (0.7 * 2 / 4 + 0.3)) < const.ASPECT_MAX
-    g = _shop_owner(width=4)
     for item in const.GOODS_ORDER:
-        g.set_shelf(item, True)
+        g.order(item)
     assert g.goods_score() == const.ASPECT_MAX
+    g.stock["hat"] = 0
+    assert g.goods_score() < const.ASPECT_MAX
 
 
 def test_every_award_says_what_it_praises():

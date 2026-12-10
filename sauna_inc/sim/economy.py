@@ -60,8 +60,9 @@ def monthly_costs(game):
     supplies = c.SUPPLIES_PER_GUEST * c.GROUP * game.month_served + round(c.MISC_RATE * sum(game.sales.values()))
     if "loyly" in game.kinds and game.staff["aufguss"]:
         supplies += c.LOYLY_COST[game.loyly]  # アロマ水・タオル
+    storage = c.STORAGE_PER_ITEM * sum(game.stock.values())  # グッズの保管代
     return {"wages": wages, "electric": electric, "gas": gas, "water": water,
-            "rent": game.rent, "repair": maintenance, "supplies": supplies}
+            "rent": game.rent + storage, "repair": maintenance, "supplies": supplies}
 
 
 VARIABLE_COSTS = ("water", "supplies")  # 客が来るほど増える費用（月の途中では、ここまでのぶんしかない）

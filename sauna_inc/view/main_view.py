@@ -534,6 +534,14 @@ class MainView:
                 self.celebrate(40)
             elif kind == "limited_left":
                 self.flash(t.MSG_LIMITED_LEFT.format(n=amount), 210, "warn")
+            elif kind == "sold_out":
+                self.flash(t.MSG_SOLD_OUT.format(name=t.GOODS_NAMES[amount]), 120, "warn")
+            elif kind == "clearance":
+                self.flash(t.MSG_CLEARANCE.format(cost=t.yen(amount)), 180, "warn")
+            elif kind == "auto_ordered":
+                self.flash(t.MSG_AUTO_ORDERED.format(cost=t.yen(amount)), 150)
+            elif kind == "auto_order_failed":
+                self.flash(t.MSG_AUTO_FAILED, 180, "warn")
             elif kind == "goods_report":
                 self.flash(t.MSG_GOODS_REPORT.format(name=t.GOODS_NAMES[amount], n=x, profit=t.yen(y)), 150)
             elif kind == "viral":
