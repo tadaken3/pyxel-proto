@@ -931,9 +931,8 @@ GOODS_CHART_PROFIT = "この間のもうけ +{profit}"
 GOODS_CHART_EMPTY = "月が変わると、ここに棒がふえていく"
 GOODS_APPEAL = "売れ行き {v}%（★・話題・ファン）"
 GOODS_NO_SHOP = "売店を建てると、売れはじめる"
-GOODS_LOT_LABEL = "仕入れる量"
-GOODS_LOTS = {"small": "少なめ", "normal": "ふつう", "large": "大量"}
-GOODS_LOT_NOTES = {"small": "割高。売れ残りにくい", "normal": "ふつうの値段", "large": "2割安い。売れ残ると損"}
+GOODS_AUTO = "自動"
+GOODS_AUTO_NOTE = "仕入れ値は相場どおり。「自動」は売り切れたら 1 回ぶん補充"
 GOODS_LAST = "先月 {n:,}個 {profit}"
 GOODS_LAST_NONE = "先月 売れていない"
 GOODS_MONTHS = "あと{v}か月ぶん"
@@ -946,6 +945,7 @@ MSG_SOLD_OUT = "{name}が売り切れた！"
 MSG_GOODS_REPORT = "先月は{name}が{n:,}個売れた（もうけ {profit}）"
 MSG_CLEARANCE = "型落ちのハットとTシャツを処分した（{cost}もどる）"
 MSG_ORDERED = "{name}を発注した！"
+MSG_RESTOCKED = "{name}を自動で補充した"
 
 # --- M15: ライバル店（名前は架空）-----------------------------------------------
 RIVALS = {

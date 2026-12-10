@@ -2361,18 +2361,45 @@ def test_totonou_is_counted_from_the_start():
     assert g.year_stats["totonou"] == g.stats["totonou"]
 
 
-def test_goods_lot_sizes_trade_unit_cost_for_leftover_risk():
-    """仕入れる量: 少なめは割高、大量は割安。払ったお金は、その月の決算の「グッズ仕入れ」に出る。"""
+def test_goods_cost_is_fixed_and_auto_restock_refills_on_sell_out():
+    """仕入れ値は相場どおりで、1 回の数も決まり。「自動で補充」の品は、売り切れたら 1 回ぶん仕入れる。"""
     g = rich()
-    small, normal, large = (g.order_cost("hat", size) / g.order_units("hat", size) for size in ("small", "normal", "large"))
-    assert small > normal > large and normal == const.GOODS["hat"]["cost"]
-    assert g.order_units("hat", "small") < const.GOODS["hat"]["lot"] < g.order_units("hat", "large")
-    cost = g.order_cost("hat", "large")
+    g.goods_appeal = lambda customer=None: 1.0
+    lot, cost = const.GOODS["towel"]["lot"], const.GOODS["towel"]["cost"] * const.GOODS["towel"]["lot"]
+    assert g.order_units("towel") == lot and g.order_cost("towel") == cost
     before = g.funds
-    assert g.order("hat", "large") and g.funds == before - cost and g.month_goods == cost
+    assert g.order("towel") and g.funds == before - cost and g.month_goods == cost
+    assert not any(g.goods_auto.values())            # はじめはオフ
+    g.set_goods_auto("towel", True)
+    g.events.clear()
+    shop_in = g.month_goods
+    while not any(e[0] in ("restocked", "sold_out") for e in g.events):
+        g.sell_goods(_shopper(g))
+    assert ("restocked", 0, 0, "towel") in g.events and g.stock["towel"] == lot
+    assert g.month_goods == shop_in + cost            # 補充のお金も「グッズ仕入れ」に出る
+    g.funds = -10**9                                  # お金がなければ、品切れのまま（売上が入っても足りない）
+    g.events.clear()
+    while g.stock["towel"]:
+        g.sell_goods(_shopper(g))
+    assert ("sold_out", 0, 0, "towel") in g.events and not any(e[0] == "restocked" for e in g.events)
+    g.funds = 10**9
+    g.set_goods_auto("towel", False)                  # オフ: 売り切れたら知らせるだけ
+    g.order("towel")
+    g.events.clear()
+    while g.stock["towel"]:
+        g.sell_goods(_shopper(g))
+    assert ("sold_out", 0, 0, "towel") in g.events
+    g.set_goods_auto("hat", True)                     # セーブ: 残る。前のセーブ・こわれた値はぜんぶオフ
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).goods_auto == g.goods_auto
+    old = dict(data)
+    del old["goods_auto"]
+    assert not any(Game.from_dict(old).goods_auto.values())
+    assert not any(Game.from_dict(dict(data, goods_auto={"hat": 1})).goods_auto.values())
     g.month = 5   # 年度替わり（型落ちの処分）ではない月
+    paid = g.month_goods
     g._close_month()
-    assert g.history[-1]["costs"]["goods"] == cost and g.month_goods == 0
+    assert g.history[-1]["costs"]["goods"] == paid and g.month_goods == 0
 
 
 def test_goods_sell_better_as_the_shop_gets_popular():
@@ -2417,7 +2444,7 @@ def test_goods_stats_and_missed_sales_are_tracked_and_saved():
         x, side = g.find_space("shop")
         assert g.build("shop", 0, x, side) is not None
     assert g.sell_goods(_shopper(g)) is None and g.goods_missed == const.GROUP   # 何もない: 売り逃し
-    g.order("towel", "small")
+    g.order("towel")
     g.events.clear()
     while g.stock["towel"]:
         g.sell_goods(_shopper(g))

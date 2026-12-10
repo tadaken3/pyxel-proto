@@ -101,6 +101,7 @@ class Game:
         self.goods_missed = 0    # 今月、売店に何もなくて売り逃した人数
         self.goods_total = dict.fromkeys(const.GOODS_ORDER, 0)  # これまでに売れた数（品ごと。身につけて来る客の多さ）
         self.goods_missed_last = 0
+        self.goods_auto = dict.fromkeys(const.GOODS_ORDER, False)  # 自動で補充（品ごと。売り切れたら 1 回ぶん仕入れる）
         self.goods_history = []  # 月ごとの売れた数（品ごと。新しい月がうしろ。const.GOODS_HISTORY か月ぶん）
         self.sameshi = []        # 開発したサ飯（sim/sameshi.py。2 品まで）
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
@@ -288,31 +289,28 @@ class Game:
         self.shop_name = self.clean_name(name)
         return self.shop_name
 
-    @staticmethod
-    def _lot(item, size):
-        """その量で仕入れる (個数, 1 個の値段)。"""
-        _, units, price = next(row for row in const.GOODS_LOTS if row[0] == size)
-        g = const.GOODS[item]
-        return int(g["lot"] * units), int(round(g["cost"] * price))
+    def order_units(self, item):
+        return const.GOODS[item]["lot"]
 
-    def order_units(self, item, size="normal"):
-        return self._lot(item, size)[0]
-
-    def order_cost(self, item, size="normal"):
-        units, unit_cost = self._lot(item, size)
-        if self.stock[item] + units > const.STOCK_MAX:
+    def order_cost(self, item):
+        """1 回ぶんの仕入れ代（仕入れ値は相場で決まっている）。在庫の上限をこえるなら None。"""
+        if self.stock[item] + const.GOODS[item]["lot"] > const.STOCK_MAX:
             return None
-        return unit_cost * units
+        return const.GOODS[item]["cost"] * const.GOODS[item]["lot"]
 
-    def order(self, item, size="normal"):
-        """グッズをまとめて発注する（すぐ届く）。size: 少なめ・ふつう・大量（const.GOODS_LOTS）。"""
-        cost = self.order_cost(item, size)
+    def order(self, item):
+        """グッズを 1 回ぶん発注する（すぐ届く）。"""
+        cost = self.order_cost(item)
         if cost is None or cost > self.funds:
             return False
         self.funds -= cost
         self.month_goods += cost
-        self.stock[item] += self.order_units(item, size)
+        self.stock[item] += self.order_units(item)
         return True
+
+    def set_goods_auto(self, item, on):
+        """自動で補充のオン・オフ（品ごと）。オンの品は、売り切れたときに 1 回ぶんを仕入れる。"""
+        self.goods_auto[item] = bool(on)
 
     def goods_appeal(self, customer=None):
         """売店に寄った客がグッズを買う確率（0〜1）。★・SNS の話題・熱波師のファンが多いほど高い。
@@ -334,7 +332,7 @@ class Game:
         return min(o["max"], o["max"] * self.goods_total[item] / o["full"])
 
     def goods_margin(self, item):
-        """その品が 1 個売れたときのもうけ（ふつうの量で仕入れたとして）。"""
+        """その品が 1 個売れたときのもうけ。"""
         return const.GOODS[item]["price"] - const.GOODS[item]["cost"]
 
     def goods_months_left(self, item):
@@ -365,7 +363,10 @@ class Game:
         if item != "drink":
             self.goods_sold += units
         if self.stock[item] == 0:
-            self.events.append(("sold_out", 0, 0, item))
+            if self.goods_auto[item] and self.order(item):  # 自動で補充: お金が足りなければ、品切れのまま
+                self.events.append(("restocked", 0, 0, item))
+            else:
+                self.events.append(("sold_out", 0, 0, item))
         self.pay(const.GOODS[item]["price"] * units, customer.x, customer.y, "shop", const.GOODS[item]["price"])
         return item
 
@@ -1811,7 +1812,7 @@ class Game:
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
-                 "goods_history")
+                 "goods_history", "goods_auto")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2014,6 +2015,9 @@ class Game:
             ok = False
         game.quotes = [list(q) for q in game.quotes] if ok else []
         game.ever_loan = bool(game.ever_loan) or game.loan > 0 or game.shark > 0 if "ever_loan" in data else True
+        auto = game.goods_auto  # 自動で補充: 形がおかしければ、ぜんぶオフ
+        if not (type(auto) is dict and set(auto) == set(const.GOODS_ORDER) and all(type(v) is bool for v in auto.values())):
+            game.goods_auto = dict.fromkeys(const.GOODS_ORDER, False)
         for name in ("goods_month", "goods_last", "goods_total"):  # 品ごとの売れた数: 形がおかしければ 0 から
             v = getattr(game, name)
             if not (set(v) == set(const.GOODS_ORDER) and all(type(n) is int and n >= 0 for n in v.values())):

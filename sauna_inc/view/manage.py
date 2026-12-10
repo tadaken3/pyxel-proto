@@ -48,7 +48,6 @@ class Manage:
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
         self.goods = False            # グッズの仕入れ・売れ行きの画面を開いている（ブランドのタブ）
         self.chart = False            # グッズの画面: 仕入れのかわりに、月ごとの売れた数のグラフを出している
-        self.lot = "normal"           # 仕入れる量（const.GOODS_LOTS）
         self.meal = None              # サ飯の画面: None（閉じている）/ "list" / 開発中の {"slot", "main", "taste", "extra"}
         self.bill = False             # 損益のタブ: 先月の損益のかわりに、今月末の支払いの見こみを出している
 
@@ -205,12 +204,13 @@ class Manage:
         return self.lay.ox + 132, TOP + 88, 122, 20
 
     def _goods_buttons(self):
-        """グッズの画面: もどる、仕入れる量の 3 つ、品ごとの発注。"""
+        """グッズの画面: もどる、グラフ、品ごとの発注と「自動で補充」。"""
         x = self.lay.ox
         return {"back": (x + 206, TOP + 1, 48, 15), "chart": (x + 156, TOP + 1, 48, 15),
-                "lots": [(x + 62 + i * 40, TOP + 17, 38, 14) for i in range(len(c.GOODS_LOTS))],
-                "order": [(x + 190, TOP + 34 + row * GOODS_VIEW_ROW, 64, GOODS_VIEW_ROW - 2)
-                          for row in range(len(c.GOODS_ORDER))]}
+                "order": [(x + 172, TOP + 34 + row * GOODS_VIEW_ROW, 54, GOODS_VIEW_ROW - 2)
+                          for row in range(len(c.GOODS_ORDER))],
+                "auto": [(x + 228, TOP + 34 + row * GOODS_VIEW_ROW, 26, GOODS_VIEW_ROW - 2)
+                         for row in range(len(c.GOODS_ORDER))]}
 
     def _tap_goods(self, px, py):
         g, b = self.game, self._goods_buttons()
@@ -222,14 +222,15 @@ class Manage:
             return
         if self.chart:
             return
-        for (size, _, _), rect in zip(c.GOODS_LOTS, b["lots"]):
+        for item, rect in zip(c.GOODS_ORDER, b["auto"]):  # 自動で補充のオン・オフ
             if hit(rect, px, py):
-                self.lot, self.armed = size, None
+                g.set_goods_auto(item, not g.goods_auto[item])
+                self.armed = None
                 return
         for item, rect in zip(c.GOODS_ORDER, b["order"]):
             if not hit(rect, px, py):
                 continue
-            cost = g.order_cost(item, self.lot)
+            cost = g.order_cost(item)
             if cost is None:
                 return
             if cost > g.funds:
@@ -239,7 +240,7 @@ class Manage:
                 self.armed = ("order", item)
                 return
             self.armed = None
-            if g.order(item, self.lot):
+            if g.order(item):
                 self.flash(t.MSG_ORDERED.format(name=t.GOODS_NAMES[item]))
             return
         self.armed = None
@@ -272,10 +273,7 @@ class Manage:
         self._button(b["chart"], t.GOODS_CHART_OFF if self.chart else t.GOODS_CHART_ON)
         if self.chart:
             return self._draw_goods_chart()
-        self._text(ox + 6, TOP + 20, t.GOODS_LOT_LABEL, c.WHITE)
-        for (size, _, _), rect in zip(c.GOODS_LOTS, b["lots"]):
-            uikit.button(rect, t.GOODS_LOTS[size], self.font.font, "tab_on" if size == self.lot else "tab")
-        self._text(ox + 186, TOP + 20, t.GOODS_LOT_NOTES[self.lot], c.LBLUE)
+        self._text(ox + 6, TOP + 20, t.GOODS_AUTO_NOTE, c.LBLUE)
         for row, (item, rect) in enumerate(zip(c.GOODS_ORDER, b["order"])):
             y = TOP + 34 + row * GOODS_VIEW_ROW
             self._text(ox + 6, y, t.GOODS_NAMES[item], c.WHITE)
@@ -287,12 +285,13 @@ class Manage:
                 self._text(ox + 78, y, t.GOODS_LAST_NONE, c.GRAY)
             hint, col = self._goods_hint(item)
             self._text(ox + 78, y + 8, hint, col)
-            cost = g.order_cost(item, self.lot)
+            uikit.button(b["auto"][row], t.GOODS_AUTO, self.font.font, "tab_on" if g.goods_auto[item] else "tab")
+            cost = g.order_cost(item)
             armed = self.armed == ("order", item)
             if cost is None:
                 self._button(rect, t.GOODS_FULL, enabled=False)
             else:
-                label = t.BTN_AGAIN if armed else t.BTN_ORDER.format(n=g.order_units(item, self.lot), cost=t.yen_short(cost))
+                label = t.BTN_AGAIN if armed else t.BTN_ORDER.format(n=g.order_units(item), cost=t.yen_short(cost))
                 self._button(rect, label, cost <= g.funds, armed)
         y = TOP + 34 + 4 * GOODS_VIEW_ROW
         storage = c.STORAGE_PER_ITEM * sum(g.stock.values())
