@@ -208,9 +208,9 @@ class Manage:
         x = self.lay.ox
         return {"back": (x + 206, TOP + 1, 48, 15), "chart": (x + 156, TOP + 1, 48, 15),
                 "lots": [(x + 62 + i * 40, TOP + 17, 38, 14) for i in range(len(c.GOODS_LOTS))],
-                "order": [(x + 172, TOP + 34 + row * GOODS_VIEW_ROW, 54, GOODS_VIEW_ROW - 2)
+                "order": [(x + 168, TOP + 34 + row * GOODS_VIEW_ROW, 46, GOODS_VIEW_ROW - 2)
                           for row in range(len(c.GOODS_ORDER))],
-                "auto": [(x + 228, TOP + 34 + row * GOODS_VIEW_ROW, 26, GOODS_VIEW_ROW - 2)
+                "auto": [(x + 216, TOP + 34 + row * GOODS_VIEW_ROW, 38, GOODS_VIEW_ROW - 2)
                          for row in range(len(c.GOODS_ORDER))]}
 
     def _tap_goods(self, px, py):
@@ -228,9 +228,9 @@ class Manage:
                 g.set_goods_lot(size)
                 self.armed = None
                 return
-        for item, rect in zip(c.GOODS_ORDER, b["auto"]):  # 自動で補充のオン・オフ
+        for item, rect in zip(c.GOODS_ORDER, b["auto"]):  # 毎月の発注: 押すたびに 切 → 少なめ → ふつう → 大量
             if hit(rect, px, py):
-                g.set_goods_auto(item, not g.goods_auto[item])
+                g.set_goods_auto(item, c.GOODS_AUTO[(c.GOODS_AUTO.index(g.goods_auto[item]) + 1) % len(c.GOODS_AUTO)])
                 self.armed = None
                 return
         for item, rect in zip(c.GOODS_ORDER, b["order"]):
@@ -255,7 +255,7 @@ class Manage:
         """その品の、いま気をつけること（品切れ・型落ち・期限切れ・あと何か月ぶん）と色。"""
         g = self.game
         if g.stock[item] == 0:
-            return (t.GOODS_DUE if g.goods_due[item][1] else t.GOODS_EMPTY), c.PINK
+            return t.GOODS_EMPTY, c.PINK
         if item in c.GOODS_SEASONAL:
             left = 12 - g.month % 12
             if left <= 3:
@@ -294,7 +294,8 @@ class Manage:
                 self._text(ox + 78, y, t.GOODS_LAST_NONE, c.GRAY)
             hint, col = self._goods_hint(item)
             self._text(ox + 78, y + 8, hint, col)
-            uikit.button(b["auto"][row], t.GOODS_AUTO, self.font.font, "tab_on" if g.goods_auto[item] else "tab")
+            uikit.button(b["auto"][row], t.GOODS_AUTO[g.goods_auto[item]], self.font.font,
+                         "tab_on" if g.goods_auto[item] != "off" else "tab")
             cost = g.order_cost(item)
             armed = self.armed == ("order", item)
             if cost is None:
@@ -307,6 +308,8 @@ class Manage:
         self._text(ox + 6, y + 1, t.GOODS_STORAGE.format(cost=t.yen(storage)), c.PINK if storage else c.GRAY)
         if g.goods_missed_last:
             self._text(ox + 100, y + 1, t.GOODS_MISSED.format(n=g.goods_missed_last), c.PINK)
+        elif g.goods_auto_cost():
+            self._text(ox + 100, y + 1, t.GOODS_AUTO_COST.format(cost=t.yen(g.goods_auto_cost())), c.YELLOW)
         else:
             self._text(ox + 100, y + 1, t.GOODS_AUTO_NOTE, c.GRAY)
 

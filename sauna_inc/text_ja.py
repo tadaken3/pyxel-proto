@@ -931,9 +931,9 @@ GOODS_CHART_PROFIT = "この間のもうけ +{profit}"
 GOODS_CHART_EMPTY = "月が変わると、ここに棒がふえていく"
 GOODS_APPEAL = "売れ行き {v}%（★・話題・ファン）"
 GOODS_NO_SHOP = "売店を建てると、売れはじめる"
-GOODS_AUTO = "自動"
-GOODS_AUTO_NOTE = "「自動」: 売り切れてから発注。1週間で届く"
-GOODS_DUE = "品切れ！ 入荷まち"
+GOODS_AUTO = {"off": "自動 切", "small": "毎月少なめ", "normal": "毎月ふつう", "large": "毎月大量"}
+GOODS_AUTO_NOTE = "自動: 月のはじめに、在庫があっても発注"
+GOODS_AUTO_COST = "毎月の発注 {cost}"
 GOODS_LOT_LABEL = "仕入れる量"
 GOODS_LOTS = {"small": "少なめ", "normal": "ふつう", "large": "大量"}
 GOODS_LOT_NOTES = {"small": "割高。売れ残りにくい", "normal": "ふつうの値段", "large": "2割安い。売れ残ると損"}
@@ -949,8 +949,8 @@ MSG_SOLD_OUT = "{name}が売り切れた！"
 MSG_GOODS_REPORT = "先月は{name}が{n:,}個売れた（もうけ {profit}）"
 MSG_CLEARANCE = "型落ちのハットとTシャツを処分した（{cost}もどる）"
 MSG_ORDERED = "{name}を発注した！"
-MSG_RESTOCKED = "{name}が届いた"
-MSG_AUTO_ORDERED = "{name}が売り切れた！ 自動で発注（1週間で届く）"
+MSG_AUTO_ORDERED = "グッズを毎月の発注で仕入れた（{cost}）"
+MSG_AUTO_SKIPPED = "グッズ {n} 品は発注できなかった（お金か在庫の上限）"
 
 # --- M15: ライバル店（名前は架空）-----------------------------------------------
 RIVALS = {

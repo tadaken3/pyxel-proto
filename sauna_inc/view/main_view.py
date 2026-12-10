@@ -462,9 +462,10 @@ class MainView:
             elif kind == "sold_out":
                 self.flash(t.MSG_SOLD_OUT.format(name=t.GOODS_NAMES[amount]), 120)
             elif kind == "auto_ordered":
-                self.flash(t.MSG_AUTO_ORDERED.format(name=t.GOODS_NAMES[amount]), 120)
-            elif kind == "restocked":
-                self.flash(t.MSG_RESTOCKED.format(name=t.GOODS_NAMES[amount]), 60)
+                if amount:
+                    self.flash(t.MSG_AUTO_ORDERED.format(cost=t.yen(amount)), 120)
+                if x:
+                    self.flash(t.MSG_AUTO_SKIPPED.format(n=x), 150)
             elif kind == "goods_report":
                 self.flash(t.MSG_GOODS_REPORT.format(name=t.GOODS_NAMES[amount], n=x, profit=t.yen(y)), 150)
             elif kind == "clearance":
