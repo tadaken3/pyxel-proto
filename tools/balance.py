@@ -369,8 +369,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                 total["guests"] += last["guests"]
                 total["repeat"] += game.guest_stats_last["repeat"][0] * const.GROUP
                 total["months"] += 1
-                crowded = game.top_complaint() == "crowded" or game.stats["skips"] > 0.1 * max(1, game.stats["served"])
-                if habit["ads"] == "always" or (habit["ads"] == "1" and not crowded):
+                if habit["ads"] == "always" or (habit["ads"] == "1" and not game.is_crowded()):
                     ad = run_best_ad(game)
                     if ad:
                         done.append(f"ad {ad}")

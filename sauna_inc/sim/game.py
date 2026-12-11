@@ -224,6 +224,14 @@ class Game:
         gain += weights["sns"] * spec.get("buzz", 0)
         return round(100 * gain / reach)
 
+    def is_crowded(self):
+        """店が満員ぎみか（宣伝で客をふやしても、入れない客と不満がふえるだけ）。
+
+        最近の口コミでいちばん多い不満が「混んでいる」か、この季節に満員であきらめた回数が客の 1 割を超えたとき。
+        """
+        served = self.stats["served"]
+        return self.top_complaint() == "crowded" or (served >= 10 and self.stats["skips"] > 0.1 * served)
+
     def run_ad(self, key):
         """宣伝を出す（お金はすぐ払う）。"""
         if not self.can_run_ad(key):

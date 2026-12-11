@@ -3258,3 +3258,17 @@ def test_becoming_a_repeater_has_a_hurdle():
     g3.month_served, g3.month_happy = 100, 100
     g3._update_reach()
     assert g3.regulars > 0
+
+
+def test_crowded_shop_is_flagged_for_ads():
+    """満員ぎみの店は is_crowded になる（宣伝メニューで「効きにくい」と出すため）。"""
+    g = Game(1, "lab")
+    assert not g.is_crowded()
+    g.review_keys = ["crowded"] * 3 + ["pricey"]
+    g.reviews = [2] * 4
+    assert g.is_crowded()
+    g.review_keys, g.reviews = [], []
+    g.stats["served"], g.stats["skips"] = 20, 1
+    assert not g.is_crowded()
+    g.stats["skips"] = 5
+    assert g.is_crowded()
