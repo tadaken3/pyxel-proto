@@ -1480,7 +1480,7 @@ def test_brand_parts_cycle_and_are_saved():
     g.change_brand("mark", -1)
     assert g.brand["mark"] == len(const.LOGO_MARKS) - 1
     g.change_brand("name_b", 2)
-    g.goods_auto["drink"] = "large"
+    g.goods_auto["drink"] = "high"
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert g2.brand == g.brand and g2.goods_auto == g.goods_auto
     bad = g.to_dict()
@@ -2769,7 +2769,7 @@ def test_jobs_ad_replaces_applicants_you_do_not_like():
     assert not g.can_run_ad("jobs")
 
 
-# --- グッズ（7-128）: 在庫・仕入れる量・毎月の発注・限定品 ---------------------------
+# --- グッズ（7-128・7-129）: 在庫・仕入れる量・毎月の発注 ---------------------------
 def _shop_owner(width=None):
     """売店のある、お金持ちの店（かならず買う設定）。width を渡すと、売店をその幅で建てる。"""
     g = rich()
@@ -2864,41 +2864,70 @@ def test_goods_ordered_before_april_are_next_seasons():
     assert ("clearance", 0, 0, back) in g.events
 
 
-def test_monthly_auto_order_arrives_even_with_stock_left():
-    """毎月の発注: 決めた量が、在庫があっても月のはじめにとどく。売れなければ積み上がり、お金がなければとどかない。"""
+def test_monthly_auto_order_follows_last_months_demand():
+    """毎月の発注: 先月ほしがられた数（売れた数 ＋ 品切れで買えなかったぶん）の 8 割・同じ・1.2 倍が、在庫があっても月のはじめにとどく。お金がなければとどかない。"""
     g = _shop_owner()
-    assert not g.set_goods_auto("hat", "huge") and not g.set_goods_auto("soap", "small")
+    assert not g.set_goods_auto("hat", "huge") and not g.set_goods_auto("soap", "same")
     funds = g.funds
-    assert g.set_goods_auto("hat", "small") and g.goods_auto["hat"] == "small"
-    lot = g.order_units("hat", "small")
-    assert g.stock["hat"] == lot and g.funds == funds - g.order_cost("hat", "small")   # 在庫がなければ、その場で 1 回ぶん
+    small = g.order_units("hat", "small")
+    assert g.set_goods_auto("hat", "same") and g.goods_auto["hat"] == "same"
+    assert g.stock["hat"] == small and g.funds < funds                     # 売れた月がまだなく、在庫もない: 少なめを 1 回ぶん
     g.month = 5
+    g._close_goods()
+    assert g.stock["hat"] == small                                         # 先月売れていなくて在庫がある: とどかない
+    g.goods_wanted["hat"] = 1_000
+    g.events.clear()
+    funds = g.funds
+    g._close_goods()                                                       # 先月 1,000 個: 在庫があっても 1,000 個とどく
+    assert g.goods_wanted_last["hat"] == 1_000 and g.stock["hat"] == small + 1_000
+    cost = 1_000 * const.GOODS["hat"]["cost"]                              # ふつうの量（500 個）以上・大量（1,500 個）未満: ふつうの値段
+    assert g.funds == funds - cost and ("auto_ordered", 0, 0, cost) in g.events
+    assert g.auto_units("hat", "low") == 800 and g.auto_units("hat", "high") == 1_200 and g.auto_units("hat", "") == 0
+    assert g.auto_cost("hat", "low") == 800 * const.GOODS["hat"]["cost"]
+    g.goods_wanted_last["hat"] = 2_000                                            # たくさん売れる店は、まとめて安く入る
+    assert g.auto_cost("hat", "same") == 2_000 * round(const.GOODS["hat"]["cost"] * 0.8)
+    g.goods_wanted_last["hat"] = const.GROUP                                      # 少ない店は割高
+    assert g.auto_cost("hat", "same") == const.GROUP * round(const.GOODS["hat"]["cost"] * 1.25)
+    g.goods_wanted["hat"], g.funds = 1_000, 0
+    stock = g.stock["hat"]
     g.events.clear()
     g._close_goods()
-    assert g.stock["hat"] == 2 * lot                                       # 在庫があっても、とどく
-    assert ("auto_ordered", 0, 0, g.order_cost("hat", "small")) in g.events
-    g._close_goods()
-    assert g.stock["hat"] == 3 * lot and g.stock["towel"] == 0             # 入れていない品はとどかない
-    g.funds = 0
-    g.events.clear()
-    g._close_goods()
-    assert g.stock["hat"] == 3 * lot and ("auto_order_failed", 0, 0, 1) in g.events
+    assert g.stock["hat"] == stock and ("auto_order_failed", 0, 0, 1) in g.events
     g.funds = funds
-    assert g.set_goods_auto("hat", "") and g.stock["hat"] == 3 * lot       # やめる: もうとどかない
+    assert g.set_goods_auto("hat", "") and g.stock["hat"] == stock        # やめる: もうとどかない
+    g.goods_wanted["hat"] = 1_000
     g._close_goods()
-    assert g.stock["hat"] == 3 * lot
-    g.set_goods_auto("towel", "normal")                                    # 在庫が上限に近ければ、とばす
-    g.stock["towel"] = const.STOCK_MAX
-    g.events.clear()
+    assert g.stock["hat"] == stock and g.stock["towel"] == 0
+    g.set_goods_auto("towel", "high")                                      # 在庫の上限まで
+    g.stock["towel"], g.goods_wanted["towel"] = const.STOCK_MAX - 100, 1_000
     g._close_goods()
-    assert g.stock["towel"] == const.STOCK_MAX and ("auto_order_failed", 0, 0, 1) in g.events
+    assert g.stock["towel"] == const.STOCK_MAX
+    g.month, g.goods_wanted["tshirt"] = 10, 600                             # 2 月・3 月にとどくぶんは、来年度の新作
+    g.stock["tshirt"] = 300
+    g.set_goods_auto("tshirt", "same")
+    g._close_goods()
+    assert g.new_season_goods() and g.stock["tshirt"] == 900 and g.stock_new["tshirt"] == 600
     g = rich()                                                             # 売店がなければ、とどかない
     for r in [r for r in g.rooms if r["kind"] == "shop"]:
         g.demolish(r["id"])
     funds = g.funds
-    assert g.set_goods_auto("hat", "normal") and g.stock["hat"] == 0
+    assert g.set_goods_auto("hat", "same") and g.stock["hat"] == 0
     g._close_goods()
     assert g.stock["hat"] == 0 and g.funds == funds
+    for mode, _ in const.GOODS_AUTO:
+        assert len(text_ja.GOODS_AUTO[mode]) <= 6
+    g = _shop_owner()                                                      # ほしがられた数は、品切れでも数える
+    g.order("drink", "small")
+    for _ in range(40):
+        g.sell_goods(_shopper(g, "sauner", 2))
+    assert sum(g.goods_wanted.values()) == 40 * const.GROUP and g.goods_wanted["hat"] > 0 == g.goods_month["hat"]
+    assert g.goods_missed == 40 * const.GROUP - g.goods_month["drink"]
+    g.month = 5
+    g._close_goods()
+    assert g.goods_wanted_last["hat"] > 0 and sum(g.goods_wanted.values()) == 0
+    again = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert again.goods_wanted_last == g.goods_wanted_last
+    assert Game.from_dict(dict(g.to_dict(), goods_wanted_last={"hat": -1})).goods_wanted_last["hat"] == 0
 
 
 def test_each_good_has_its_own_fans():
@@ -2952,82 +2981,19 @@ def test_own_goods_add_character_and_show_up_on_customers():
     assert g.goods_owners("hat") == const.GOODS_OWNERS["max"]
 
 
-def test_seasonal_limited_goods_are_a_bet_four_times_a_year():
-    """季節の限定品: 季節のはじめに機会が来る。数を決めて作り、完売で話題、売れ残りは損。"""
-    g = _shop_owner()
-    lim = const.GOODS_LIMITED
-    assert not g.can_make_limited("normal")                               # 機会がなければ作れない
-    offered = []
-    for month in range(1, 13):                                            # 1 年で 4 回（7・10・1・4 月）
-        g.month, g.limited_ticket = month, {}
-        g._close_goods()
-        if g.limited_ticket:
-            offered.append((month, g.limited_ticket["kind"]))
-    assert offered == [(3, "summer"), (6, "autumn"), (9, "winter"), (12, "anniv")]
-    assert g.limited_ticket == {"kind": "anniv", "months": lim["ticket_months"]}
-    assert any(e[0] == "limited_offer" for e in g.events + g.action_events)
-    g.month = 13
-    funds = g.funds
-    assert g.make_limited("small") and g.funds == funds - g.limited_cost("small") and not g.limited_ticket
-    units = dict(lim["sizes"])["small"]
-    assert g.limited == {"kind": "anniv", "units": units, "left": units, "months": lim["months"]}
-    assert not g.make_limited("small")                                    # 売っているあいだは作れない
-    g.buzz, sales = 0.0, g.sales["shop"]
-    g.events.clear()
-    while g.limited["left"]:
-        assert g.sell_goods(_shopper(g)) == "limited"
-    assert g.sales["shop"] == sales + lim["price"] * units
-    assert g.buzz > 0 and ("limited_sold_out", 0, 0, "anniv") in g.events  # 完売: 話題
-    g._close_goods()
-    assert g.limited == {}
-    g._offer_limited("summer")                                            # こんどは売れ残る
-    assert g.make_limited("large")
-    g.goods_appeal = lambda customer=None: 0.0
-    g.events.clear()
-    for _ in range(lim["months"]):
-        assert g.limited
-        g._close_goods()
-    assert g.limited == {} and any(e[0] == "limited_left" and e[3] == dict(lim["sizes"])["large"] for e in g.events)
-    g.month = 14
-    g._offer_limited("winter")                                            # 作らないまま期限が切れる
-    for _ in range(lim["ticket_months"]):
-        g._close_goods()
-    assert g.limited_ticket == {}
-    for kind in lim["kinds"]:
-        assert kind in text_ja.LIMITED_KINDS
-    assert set(lim["seasons"]) <= set(lim["kinds"])
-
-
-def test_limited_goods_get_tailwinds():
-    """受賞と名物熱波師は、限定品の売れ行きの追い風になる。"""
-    lim = const.GOODS_LIMITED
-    g = rich()
-    g.buzz, g.fans, g.reviews, g.judgments = 0.0, 0.0, [3] * 20, []
-    assert g.limited_tailwind() == []
-    base = g.limited_rate()
-    g.judgments = [dict(hats=0, awards=["towel"])]
-    assert g.limited_tailwind() == ["award"] and g.limited_rate() > base
-    g.judgments = [dict(hats=0, awards=[])]
-    assert g.limited_tailwind() == []
-    for key in lim["tailwind"]:
-        assert key in text_ja.LIMITED_WIND
-
-
-def test_goods_state_is_saved_and_shelf_saves_still_load():
+def test_goods_state_is_saved_and_older_saves_still_load():
     g = _shop_owner()
     g.month = 11
     g.order("hat")
-    g.set_goods_auto("towel", "large")
-    g._offer_limited("summer")
-    g.make_limited("normal")
+    g.set_goods_auto("towel", "high")
     g.sell_goods(_shopper(g))
     data = g.to_dict()
     g2 = Game.from_dict(json.loads(json.dumps(data)))
-    assert g2.stock == g.stock and g2.stock_new == g.stock_new and g2.goods_auto == g.goods_auto and g2.limited == g.limited
+    assert g2.stock == g.stock and g2.stock_new == g.stock_new and g2.goods_auto == g.goods_auto
     assert g2.goods_total == g.goods_total and g2.goods_missed_last == g.goods_missed_last
     for bad in (dict(stock={"hat": 1}), dict(stock=dict(g.stock, hat=10 ** 9)), dict(stock_new={"hat": 10 ** 9, "tshirt": 0}),
-                dict(goods_auto={"hat": True}), dict(goods_auto=dict(g.goods_auto, hat="huge")), dict(limited={"kind": "x"}),
-                dict(limited_ticket={"kind": "award", "months": 99})):
+                dict(goods_auto={"hat": True}), dict(goods_auto=dict(g.goods_auto, hat="huge")),
+                dict(goods_auto=dict(g.goods_auto, hat=["same"]))):
         g3 = Game.from_dict(dict(data, **bad))                             # おかしな値は初期値から
         assert g3 is not None
         key = next(iter(bad))
@@ -3038,13 +3004,15 @@ def test_goods_state_is_saved_and_shelf_saves_still_load():
     g4 = Game.from_dict(old)
     assert g4 is not None and g4.funds == g.funds
     assert g4.stock == {"hat": const.GOODS["hat"]["lot"], "tshirt": 0, "towel": 0, "drink": const.GOODS["drink"]["lot"]}
-    assert g4.goods_auto == {"hat": "small", "tshirt": "", "towel": "", "drink": "small"}
-    older = {k: v for k, v in data.items() if k not in ("stock_new", "goods_auto", "limited", "limited_ticket")}   # もっと前の、在庫だけのセーブ
+    assert g4.goods_auto == {"hat": "same", "tshirt": "", "towel": "", "drink": "same"}
+    older = {k: v for k, v in data.items() if k not in ("stock_new", "goods_auto")}   # もっと前の、在庫だけのセーブ
     g5 = Game.from_dict(older)
     assert g5.stock == g.stock and g5.stock_new == {"hat": 0, "tshirt": 0} and g5.goods_auto == dict.fromkeys(const.GOODS_ORDER, "")
     assert Game.from_dict(dict(data, goods_last={"hat": -1})).goods_last["hat"] == 0
-    tiered = dict(data, limited=dict(kind="summer", units=500, left=10, months=1, tier=2))   # 売値の段があったころの限定品
-    assert Game.from_dict(tiered).limited == dict(kind="summer", units=500, left=10, months=1)
+    lim = dict(data, limited=dict(kind="summer", units=500, left=10, months=1, tier=2), limited_ticket={"kind": "x"})
+    g6 = Game.from_dict(lim)                                               # 限定品があったころのセーブ: 残りはお金で戻る
+    assert g6.funds == g.funds + 10 * 1_500 and not hasattr(g6, "limited")
+    assert Game.from_dict(dict(data, limited="x", limited_ticket=3)).funds == g.funds
 
 
 

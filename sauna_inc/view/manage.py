@@ -205,14 +205,13 @@ class Manage:
         return self.lay.ox + 132, TOP + 88, 122, 20
 
     def _goods_buttons(self):
-        """グッズの画面: もどる・グラフ、仕入れる量の 3 つ、品ごとの発注と毎月の発注、限定品の数 3 つ。"""
+        """グッズの画面: もどる・グラフ、仕入れる量の 3 つ、品ごとの発注と毎月の発注。"""
         x = self.lay.ox
         rows = [TOP + 32 + row * GOODS_VIEW_ROW for row in range(len(c.GOODS_ORDER))]
         return {"back": (x + 206, TOP + 1, 48, 15), "chart": (x + 156, TOP + 1, 48, 15),
                 "lots": [(x + 52 + i * 34, TOP + 17, 33, 13) for i in range(len(c.GOODS_LOTS))],
-                "order": [(x + 158, y, 54, GOODS_VIEW_ROW - 2) for y in rows],
-                "auto": [(x + 214, y, 40, GOODS_VIEW_ROW - 2) for y in rows],
-                "limited": [(x + 152 + i * 34, TOP + 96, 34, 13) for i in range(len(c.GOODS_LIMITED["sizes"]))]}
+                "order": [(x + 156, y, 52, GOODS_VIEW_ROW - 2) for y in rows],
+                "auto": [(x + 210, y, 44, GOODS_VIEW_ROW - 2) for y in rows]}
 
     def _tap_goods(self, px, py):
         g, b = self.game, self._goods_buttons()
@@ -229,15 +228,17 @@ class Manage:
                 self.lot, self.armed = size, None
                 return
         for row, item in enumerate(c.GOODS_ORDER):
-            if hit(b["auto"][row], px, py):  # 毎月の発注: いまえらんでいる量で入れる。入っていれば、やめる
+            if hit(b["auto"][row], px, py):  # 毎月の発注: 押すたびに OFF → 8 割 → 同じ → 1.2 倍 → OFF
                 self.armed = None
-                if g.goods_auto[item]:
-                    g.set_goods_auto(item, "")
+                modes = [""] + [row[0] for row in c.GOODS_AUTO]
+                mode = modes[(modes.index(g.goods_auto[item]) + 1) % len(modes)]
+                if mode and "shop" not in g.kinds:
+                    return self.flash(t.MSG_GOODS_NO_SHOP)
+                g.set_goods_auto(item, mode)
+                if mode:
+                    self.flash(t.MSG_AUTO_ON.format(name=t.GOODS_NAMES[item], mode=t.GOODS_AUTO[mode]))
+                else:
                     self.flash(t.MSG_AUTO_OFF.format(name=t.GOODS_NAMES[item]))
-                elif "shop" not in g.kinds:
-                    self.flash(t.MSG_GOODS_NO_SHOP)
-                elif g.set_goods_auto(item, self.lot):
-                    self.flash(t.MSG_AUTO_ON.format(name=t.GOODS_NAMES[item], n=g.order_units(item, self.lot)))
                 return
             if not hit(b["order"][row], px, py):
                 continue
@@ -255,23 +256,6 @@ class Manage:
             if g.order(item, self.lot):
                 self.flash((t.MSG_ORDERED_NEW if new else t.MSG_ORDERED).format(name=t.GOODS_NAMES[item]))
             return
-        if g.limited_ticket and not g.limited:
-            for (size, units), rect in zip(c.GOODS_LIMITED["sizes"], b["limited"]):
-                if not hit(rect, px, py):
-                    continue
-                if "shop" not in g.kinds:
-                    self.armed = None
-                    return self.flash(t.MSG_GOODS_NO_SHOP)
-                if g.limited_cost(size) > g.funds:
-                    self.armed = None
-                    return self.flash(t.MSG_NO_FUNDS)
-                if self.armed != ("limited", size):  # 1 回目: えらぶだけ（値段を出す）
-                    self.armed = ("limited", size)
-                    return
-                self.armed = None
-                if g.make_limited(size):
-                    self.flash(t.MSG_LIMITED_MADE.format(n=units))
-                return
         self.armed = None
 
     def _goods_hint(self, item):
@@ -287,6 +271,11 @@ class Manage:
             left = 12 - g.month % 12
             if left <= 3:
                 return t.GOODS_SEASONAL.format(n=left), c.PINK
+        if g.goods_auto[item]:  # 毎月の発注: 来月とどく数と値段（今月の売れ行きで変わるので、先月の数での見こみ）
+            units = g.auto_units(item)
+            if units == 0:
+                return t.GOODS_AUTO_NONE, c.GRAY
+            return t.GOODS_AUTO_NEXT.format(n=units, cost=t.yen_short(g.auto_cost(item))), c.YELLOW
         months = g.goods_months_left(item)
         if item in c.GOODS_SPOIL and (months is None or months > 3):
             return t.GOODS_SPOIL, c.PINK
@@ -317,7 +306,10 @@ class Manage:
             self._text(ox + 6, y - 1, t.GOODS_NAMES[item], c.WHITE)
             self._text(ox + 6, y + 7, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.LBLUE if g.stock[item] else c.GRAY)
             price, sold = c.GOODS[item]["price"], g.goods_last[item]
-            if sold:
+            wanted = g.goods_wanted_last[item]
+            if wanted > sold:  # 品切れで買えなかった人がいた: ほしがられた数を出す
+                self._text(ox + 58, y - 1, t.GOODS_LAST_WANTED.format(n=sold, w=wanted), c.PINK)
+            elif sold:
                 self._text(ox + 58, y - 1, t.GOODS_LAST.format(price=price, n=sold), c.LIME)
             else:
                 self._text(ox + 58, y - 1, t.GOODS_LAST_NONE.format(price=price), c.GRAY)
@@ -331,33 +323,10 @@ class Manage:
                 label = t.BTN_AGAIN if armed else t.BTN_ORDER.format(n=g.order_units(item, self.lot), cost=t.yen_short(cost))
                 self._button(b["order"][row], label, cost <= g.funds, armed)
             auto = g.goods_auto[item]
-            label = t.BTN_AUTO_ON.format(n=g.order_units(item, auto)) if auto else t.BTN_AUTO_OFF
-            uikit.button(b["auto"][row], label, self.font.font, "tab_on" if auto else "tab")
+            uikit.button(b["auto"][row], t.GOODS_AUTO[auto] if auto else t.BTN_AUTO_OFF, self.font.font, "tab_on" if auto else "tab")
         y = TOP + 99
-        wind = "・".join(t.LIMITED_WIND[k] for k in g.limited_tailwind())
-        lim = c.GOODS_LIMITED
-        if g.limited:
-            now = g.limited
-            self._text(ox + 6, y, t.LIMITED_ON.format(name=t.LIMITED_KINDS[now["kind"]], left=now["left"], units=now["units"],
-                                                     n=now["months"], price=lim["price"]), c.YELLOW)
-        elif g.limited_ticket:
-            tk = g.limited_ticket
-            size = self.armed[1] if self.armed and self.armed[0] == "limited" else None
-            if size:
-                self._text(ox + 6, y, t.LIMITED_CONFIRM.format(n=dict(lim["sizes"])[size], cost=t.yen_short(g.limited_cost(size)),
-                                                              price=lim["price"]), c.WHITE)
-            else:
-                text = t.LIMITED_TICKET.format(name=t.LIMITED_KINDS[tk["kind"]], n=tk["months"])
-                self._text(ox + 6, y, text, c.YELLOW)
-                if wind:
-                    self._text(ox + 10 + self.font.text_width(text), y, t.LIMITED_WIND_NOTE.format(names=wind), c.LIME)
-            for (size, units), rect in zip(lim["sizes"], b["limited"]):
-                armed = self.armed == ("limited", size)
-                self._button(rect, t.BTN_AGAIN if armed else t.BTN_LIMITED.format(n=units), g.can_make_limited(size), armed)
-        elif g.goods_missed_last:
+        if g.goods_missed_last:
             self._text(ox + 6, y, t.GOODS_MISSED.format(n=g.goods_missed_last), c.PINK)
-        else:
-            self._text(ox + 6, y, t.LIMITED_NONE, c.GRAY)
 
     def _sameshi_buttons(self):
         x = self.lay.ox
@@ -602,8 +571,7 @@ class Manage:
             self._text(ox + 132, y + 1, t.GOODS_NAMES[item], c.WHITE if on else c.GRAY)
             brief = t.GOODS_BRIEF.format(n=g.stock[item], sold=g.goods_last[item]) if on else t.GOODS_BRIEF_EMPTY
             self._text(ox + 132, y + 10, brief, c.LBLUE if on else c.PINK)
-        ticket = bool(g.limited_ticket) and not g.limited  # 限定品を作れるあいだは、ボタンを光らせて知らせる
-        self._button(self._goods_open_button(), t.GOODS_OPEN_LIMITED if ticket else t.GOODS_OPEN, armed=ticket)
+        self._button(self._goods_open_button(), t.GOODS_OPEN)
 
     def _tap_other(self, px, py):
         b = self._other_buttons()

@@ -85,19 +85,16 @@ else:
 CAP = "月末の資金は、足りるか"
 tapc(v.manage._tab_rect(t.TABS.index("損益")), CAP, 50)
 
-# 6) グッズ: 仕入れる量と毎月の発注、季節の限定品
+# 6) グッズ: 仕入れる量と毎月の発注
 CAP = "グッズは、どれだけ仕入れるかの読み"
 tapc(v.manage._tab_rect(t.TABS.index("ブランド")), CAP, 12)
-g._offer_limited("winter")
 tapc(v.manage._goods_open_button(), CAP, 16)
 gb = v.manage._goods_buttons()
 tapc(gb["lots"][2], CAP, 12)
 tapc(gb["order"][c.GOODS_ORDER.index("towel")], CAP, 8)
 tapc(gb["order"][c.GOODS_ORDER.index("towel")], CAP, 12)
-tapc(gb["auto"][c.GOODS_ORDER.index("hat")], CAP, 14)
-CAP = "季節の限定品は、数を決める賭け"
-tapc(gb["limited"][1], CAP, 12)
-tapc(gb["limited"][1], CAP, 36)
+tapc(gb["auto"][c.GOODS_ORDER.index("hat")], CAP, 10)
+tapc(gb["auto"][c.GOODS_ORDER.index("hat")], CAP, 30)
 tapc(v.manage._close_rect(), CAP, 4)
 
 # 7) 熱波師とファン
