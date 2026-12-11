@@ -84,6 +84,8 @@ class Game:
         self.ever_loan = False     # 一度でも借りたか（しばり「借金なしで 5 年」用）
         self.quotes = []           # 口コミの名言・迷言 [キー, ★]（新しいものがうしろ）
         self.year_stats = self._new_year_stats()  # 今年度（発表から次の発表まで）の数。年間レポート用
+        self.guest_stats = self._new_guest_stats()       # 今月帰った客の内わけ: 客層・慣れごとの [組の数, ★の合計]
+        self.guest_stats_last = self._new_guest_stats()  # 先月のぶん（経営 → 方針 → 客層を見る）
         self.incident = None       # 対応を待っている珍客・ハプニング（sim/incidents のキー）。セーブしない
         self.incident_wait = 0     # 次のできごとまで空ける月数
         self.incident_log = []     # これまでの対応 [キー, 結果]（a / b / a_lucky / b_lucky）。実績・年間レポート用
@@ -1627,6 +1629,28 @@ class Game:
         return {"guests": 0, "sales": 0, "profit": 0, "totonou": 0, "months": 0, "incidents": 0, "max_price": 0,
                 "rooms": {}}
 
+    GUEST_KEYS = tuple(const.CUSTOMER) + tuple(f"skill{i}" for i in range(len(const.POLICY_SKILLS[0])))
+
+    @classmethod
+    def _new_guest_stats(cls):
+        return {k: [0, 0] for k in cls.GUEST_KEYS}
+
+    def guest_report(self):
+        """どんなお客さんが多かったか。先月のぶん（まだなければ、今月のここまで）。
+
+        {"month": "last" か "now", "total": 人数, "types": [(客層, 人数, 割合, ★の平均)], "skills": [(慣れの番号, …)]}。多い順ではなく、決まった順。
+        """
+        month = "last" if any(n for n, _ in self.guest_stats_last.values()) else "now"
+        stats = self.guest_stats_last if month == "last" else self.guest_stats
+        total = sum(stats[k][0] for k in const.CUSTOMER)
+
+        def row(name, key):
+            n, stars = stats[key]
+            return name, n * const.GROUP, (n / total if total else 0.0), (stars / n if n else 0.0)
+        return {"month": month, "total": total * const.GROUP,
+                "types": [row(k, k) for k in const.CUSTOMER],
+                "skills": [row(i, f"skill{i}") for i in range(len(const.POLICY_SKILLS[0]))]}
+
     def year_report(self):
         """今年度のまとめ（年間レポート）。発表のときに judgments に残す。"""
         ys = self.year_stats
@@ -1875,6 +1899,10 @@ class Game:
             self.season_happy += stars >= 4
             self.month_served += 1
             self.month_happy += stars >= 4
+            for key in (customer.ctype, f"skill{customer.skill}"):  # どんなお客さんが多かったか
+                if key in self.guest_stats:
+                    self.guest_stats[key][0] += 1
+                    self.guest_stats[key][1] += stars
         key = review.comment(customer, stars, self, fair)
         self.reviews = (self.reviews + [stars])[-const.REVIEW_WINDOW:]
         self.review_keys = (self.review_keys + [key])[-const.REVIEW_WINDOW:]
@@ -2025,6 +2053,7 @@ class Game:
             rate = const.REGULARS_RATE * self.stage.get("regular_rate", 1.0)
             self.regulars += (target - self.regulars) * min(1.0, rate)
         self.month_served = self.month_happy = 0
+        self.guest_stats_last, self.guest_stats = self.guest_stats, self._new_guest_stats()
 
     # --- 口コミのまとめ（経営メニュー用）------------------------------
     def latest_comment(self):
@@ -2053,7 +2082,7 @@ class Game:
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
-                 "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last")
+                 "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2298,6 +2327,11 @@ class Game:
         if not ok:
             game.goods_history = []
         game.goods_missed, game.goods_missed_last = max(0, game.goods_missed), max(0, game.goods_missed_last)
+        for name in ("guest_stats", "guest_stats_last"):  # 客の内わけ: 形がおかしければ 0 から
+            v = getattr(game, name)
+            if not (isinstance(v, dict) and set(v) == set(cls.GUEST_KEYS)
+                    and all(isinstance(e, list) and len(e) == 2 and all(type(n) is int and n >= 0 for n in e) for e in v.values())):
+                setattr(game, name, cls._new_guest_stats())
         fresh = cls._new_year_stats()
         ys = game.year_stats
         if not (isinstance(ys, dict) and set(ys) == set(fresh) and isinstance(ys["rooms"], dict)

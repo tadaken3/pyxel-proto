@@ -48,12 +48,14 @@ class Manage:
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
         self.lot = "normal"           # グッズを仕入れる量（少なめ・ふつう・大量）
         self.goods = False            # グッズの仕入れ・売れ行きの画面を開いている（ブランドのタブ）
+        self.guests = False           # 客層の内わけの画面を開いている（方針のタブ）
         self.chart = False            # グッズの画面: 仕入れのかわりに、月ごとの売れた数のグラフを出している
         self.meal = None              # サ飯の画面: None（閉じている）/ "list" / 開発中の {"slot", "main", "taste", "extra"}
         self.bill = False             # 損益のタブ: 先月の損益のかわりに、今月末の支払いの見こみを出している
 
     def open(self):
         self.is_open, self.armed, self.pick, self.goods, self.meal = True, None, None, False, None
+        self.guests = False
 
     def open_sameshi(self):
         """サ飯の画面を開く（食事処のパネル・『サ飯の開発』のカードから）。"""
@@ -114,6 +116,7 @@ class Manage:
                 if feature and not goals.is_open(self.game, feature):  # まだ開いていないタブ
                     return self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs(feature)]))
                 self.tab, self.armed, self.pick, self.goods, self.meal = i, None, None, False, None
+                self.guests = False
                 self.fresh.discard(feature)
                 return
         if self.meal:
@@ -137,8 +140,47 @@ class Manage:
         x, y = self.lay.ox, TOP + row * ROW_H
         return (x + 80, y, 18, ROW_H), (x + 152, y, 18, ROW_H)
 
+    def _guests_button(self):
+        return self.lay.ox + 204, TOP + len(self.POLICY_ROWS) * ROW_H, 50, 13
+
+    def _guests_back(self):
+        return self.lay.ox + 206, TOP + 1, 48, 15
+
+    def _draw_guests(self):
+        """どんなお客さんが多かったか（先月。客層と慣れごとの割合・人数・★の平均）。"""
+        ox, rep = self.lay.ox, self.game.guest_report()
+        self._text(ox + 6, TOP + 3, t.GUESTS_TITLE[rep["month"]].format(n=rep["total"]), c.WHITE)
+        self._button(self._guests_back(), t.BTN_BACK)
+        if not rep["total"]:
+            return self._text(ox + 6, TOP + 24, t.GUESTS_EMPTY, c.GRAY)
+        rows = [(t.CUSTOMER_TYPES[k], n, share, stars) for k, n, share, stars in rep["types"]]
+        rows += [None] + [(t.SKILLS[k], n, share, stars) for k, n, share, stars in rep["skills"]]
+        y = TOP + 19
+        for row in rows:
+            if row is None:  # 客層と慣れのあいだ
+                y += 4
+                continue
+            name, n, share, stars = row
+            self._text(ox + 6, y, name, c.WHITE if n else c.GRAY)
+            uikit.bar((ox + 52, y + 2, 96, 6), share, "gold")
+            self._text(ox + 152, y, f"{round(share * 100)}%", c.YELLOW if n else c.GRAY)
+            if n:
+                self._text(ox + 176, y, t.GUESTS_PEOPLE.format(n=n), c.LBLUE)
+                self._text(ox + 226, y, t.GUESTS_STARS.format(v=stars), c.LIME if stars >= 4 else (c.WHITE if stars >= 3 else c.PINK))
+            y += 11
+        top_type = max(rep["types"], key=lambda r: r[1])[0]
+        top_skill = max(rep["skills"], key=lambda r: r[1])[0]
+        self._text(ox + 6, y + 3, t.GUESTS_TOP.format(ctype=t.CUSTOMER_TYPES[top_type], skill=t.SKILLS[top_skill]), c.GRAY)
+
     def _tap_policy(self, px, py):
         g = self.game
+        if self.guests:
+            if hit(self._guests_back(), px, py):
+                self.guests = False
+            return
+        if hit(self._guests_button(), px, py):
+            self.guests = True
+            return
         for row, name in enumerate(self.POLICY_ROWS):
             minus, plus = self._pstep(row)
             if name in ("policy", "hours"):
@@ -150,6 +192,8 @@ class Manage:
 
     def _draw_policy(self):
         g, ox = self.game, self.lay.ox
+        if self.guests:
+            return self._draw_guests()
         for row, name in enumerate(self.POLICY_ROWS):
             y = TOP + row * ROW_H
             minus, plus = self._pstep(row)
@@ -173,7 +217,8 @@ class Manage:
         y = TOP + len(self.POLICY_ROWS) * ROW_H + 2  # いまのマナー
         self._text(ox + 6, y, t.MANNERS_LABEL.format(v=round(g.manners)), c.WHITE)
         m = g.manners / 100
-        uikit.bar((ox + 60, y + 2, 140, 6), m, "lime" if m >= 0.6 else ("gold" if m >= 0.4 else "red"))
+        uikit.bar((ox + 60, y + 2, 136, 6), m, "lime" if m >= 0.6 else ("gold" if m >= 0.4 else "red"))
+        self._button(self._guests_button(), t.GUESTS_OPEN)
 
     # --- ブランド（店名・ロゴ・グッズ）-----------------------------------
     def _brand_buttons(self, row):

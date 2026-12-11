@@ -3124,3 +3124,38 @@ def test_rookie_award_is_for_the_first_year_only():
     g = rich()
     first = judging.judge(g, []) if hasattr(judging, "judge") else None
     assert first is None or "rookie" not in first["awards"]         # 調査員が来なければ点がなく、取れない
+
+
+def test_guest_stats_tell_who_came_last_month():
+    """どんなお客さんが多かったか: 帰った客を客層・慣れごとに数え、月がわりに「先月」に移す。"""
+    g = rich()
+    assert g.guest_report()["total"] == 0 and g.guest_report()["month"] == "now"
+    for _ in range(const.TICKS_PER_MONTH * 3):
+        g.step()
+        if g.month_served >= 3:
+            break
+    now = g.guest_report()
+    assert now["month"] == "now" and now["total"] == g.month_served * const.GROUP > 0
+    assert sum(n for _, n, _, _ in now["types"]) == sum(n for _, n, _, _ in now["skills"]) == now["total"]
+    assert abs(sum(share for _, _, share, _ in now["types"]) - 1) < 1e-9
+    assert all(1 <= stars <= 5 for _, n, _, stars in now["types"] if n)
+    month = g.month
+    while g.month == month:
+        g.step()
+    last = g.guest_report()
+    assert last["month"] == "last" and last["total"] >= now["total"]
+    assert [k for k, *_ in last["types"]] == list(const.CUSTOMER) and [k for k, *_ in last["skills"]] == [0, 1, 2]
+    for k in const.CUSTOMER:
+        assert k in text_ja.CUSTOMER_TYPES
+    data = g.to_dict()
+    again = Game.from_dict(json.loads(json.dumps(data)))
+    assert again.guest_stats_last == g.guest_stats_last and again.guest_stats == g.guest_stats
+    old = {k: v for k, v in data.items() if not k.startswith("guest_stats")}      # 古いセーブ・おかしな値は 0 から
+    assert Game.from_dict(old).guest_report()["total"] == 0
+    for bad in ({"sauner": [1, 2]}, dict(data["guest_stats_last"], sauner=[-1, 0]), dict(data["guest_stats_last"], sauner="x")):
+        assert Game.from_dict(dict(data, guest_stats_last=bad)).guest_stats_last == Game._new_guest_stats()
+    g.policy = 2                                                           # ガチ勢向けにすると、次の月はガチ勢がふえる
+    month = g.month
+    while g.month == month:
+        g.step()
+    assert g.guest_report()["skills"][2][2] > last["skills"][2][2]
