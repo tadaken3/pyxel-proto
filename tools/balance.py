@@ -4,7 +4,7 @@
 使い方: [STAGE=ステージ] python3 tools/balance.py [年数] [乱数の種] [遊び方]
         python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
         python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
-環境変数: GOODS（same / high / low / manual）、ADS（1 / 0）で、毎月のくせを変えられる（habits を見る）
+環境変数: GOODS（same / high / low / manual）、ADS（1 / always / 0）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
@@ -275,11 +275,12 @@ def habits(style, env):
 
     GOODS: グッズの仕入れ。same / high / low は毎月の発注（需要どおり・1.2 倍・8 割）、manual は切れたらふつうの量を仕入れる。
            なにも書かなければ same（idle はなにもしない）
-    ADS:   宣伝。1 なら、お金にゆとりがある月に、いちばん効く宣伝を 1 つ出す。0 なら出さない。なにも書かなければ 1
+    ADS:   宣伝。1 なら、お金にゆとりがあって店が混んでいない月に、いちばん効く宣伝を 1 つ出す。
+           always なら混んでいても出す。0 なら出さない。なにも書かなければ 1
     """
     if style == "idle":
-        return {"goods": None, "ads": False}
-    return {"goods": env.get("GOODS", "same"), "ads": env.get("ADS", "1") != "0"}
+        return {"goods": None, "ads": "0"}
+    return {"goods": env.get("GOODS", "same"), "ads": env.get("ADS", "1")}
 
 
 def keep_goods(game, mode):
@@ -368,7 +369,8 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                 total["guests"] += last["guests"]
                 total["repeat"] += game.guest_stats_last["repeat"][0] * const.GROUP
                 total["months"] += 1
-                if habit["ads"]:
+                crowded = game.top_complaint() == "crowded" or game.stats["skips"] > 0.1 * max(1, game.stats["served"])
+                if habit["ads"] == "always" or (habit["ads"] == "1" and not crowded):
                     ad = run_best_ad(game)
                     if ad:
                         done.append(f"ad {ad}")
