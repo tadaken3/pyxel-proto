@@ -2,6 +2,9 @@
 """店を自動で回し、季節ごとの数字を出す（バランス確認用）。
 
 使い方: [STAGE=ステージ] python3 tools/balance.py [年数] [乱数の種] [遊び方]
+        python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
+        python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
+環境変数: GOODS（same / high / low / manual）、ADS（1 / 0）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
@@ -97,6 +100,31 @@ def _wider_spot(game, room):
     return game.find_space(room["kind"], room["floor"], room["w"] + 1, room["d"])
 
 
+def _place(game, action):
+    """建てる場所 (階, (x, y))。階を決めていない予定は、1 階がいっぱいなら 2 階も探す。なければ None。"""
+    w, d = _size(action)
+    floors = (action[4],) if len(action) > 4 else ((0, 1) if game.has_2f else (0,))
+    for floor in floors:
+        spot = game.find_space(action[1], floor, w, d)
+        if spot is not None:
+            return floor, spot
+    return None
+
+
+def _wait_for_2f(game, plan):
+    """1 階にもう置けず、増築もできない。2 階を買う予定がこの先にあるなら、そのあとに回す。"""
+    step = plan[0]
+    if step[0] not in ("build", "need") or len(step) > 4 or game.has_2f or ("floor",) not in plan:
+        return False
+    if step[0] == "need" and step[1] in game.kinds:
+        return False
+    if not game.buildable(step[1]) or _place(game, ("build",) + tuple(step[1:])) is not None or game.extend_cost() is not None:
+        return False
+    step = plan.pop(0)
+    plan.insert(plan.index(("floor",)) + 1, step)
+    return True
+
+
 def cost_of(game, action):
     """必要な資金。もうできない操作なら None。"""
     kind = action[0]
@@ -107,7 +135,7 @@ def cost_of(game, action):
             return None
         if not game.buildable(action[1]):  # このステージでは建てられない（都心のテントサウナなど）: 飛ばす
             return None
-        if game.find_space(action[1], floor, w, d) is None:  # 空きがなければ、まず増築（できなければあきらめる）
+        if _place(game, action) is None:  # 空きがなければ、まず増築（できなければあきらめる）
             return None if floor or game.extend_cost() is None else game.extend_cost()
         return game.build_cost(action[1], w, d)
     if kind in ("wide", "deep", "up", "demolish"):
@@ -127,7 +155,7 @@ def cost_of(game, action):
     if kind == "need":
         if action[1] in game.kinds:
             return None
-        if game.find_space(action[1]) is None:
+        if _place(game, ("build", action[1])) is None:
             return game.extend_cost()
         return game.build_cost(action[1])
     if kind == "style":  # こだわり: (style, 部屋の種類, 選び方, 選ぶもの)
@@ -173,11 +201,12 @@ def do(game, action):
     if kind == "build":
         w, d = _size(action)
         floor = action[4] if len(action) > 4 else 0
-        spot = game.find_space(action[1], floor, w, d)
-        if spot is None:  # 増築して、次の機会に建てる
+        place = _place(game, action)
+        if place is None:  # 増築して、次の機会に建てる
             game.extend()
             return False
-        return spot is not None and game.build(action[1], floor, spot[0], spot[1], w, d) is not None
+        floor, spot = place
+        return game.build(action[1], floor, spot[0], spot[1], w, d) is not None
     if kind in ("wide", "deep", "up", "demolish"):
         room_id = first_room(game, action[1])["id"]
         if kind == "up":
@@ -236,83 +265,231 @@ def do(game, action):
     return {"hire": lambda: game.hire(action[1]), "floor": game.buy_second_floor}[kind]()
 
 
-years = int(sys.argv[1]) if len(sys.argv) > 1 else 2
-seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1
-plan = list(PLANS[sys.argv[3] if len(sys.argv) > 3 else "idle"])
-if ("hire", "clean") in plan:  # 序盤の小さな目標（小物・こだわり・飾り）: 清掃をやとったら、安いものを 1 つずつ
-    _i = plan.index(("hire", "clean")) + 1
-    plan[_i:_i] = [("item", "mat"), ("style", "sauna", "aroma", "birch"), ("decor", "plant")]
-game = Game(seed, os.environ.get("STAGE", "tokyo"))  # ステージは環境変数 STAGE（tokyo / city / mountain）
-# 環境変数 LOOKS（styles,look,moves をカンマで）: こだわりを選ぶ操作を、計画の 8 手目のあとに足す（効き目を測る）
+STAGES = ("tokyo", "city", "mountain")
+STYLES = ("play", "sento", "pro", "mix")
 _STAGE_LOOK = {"tokyo": ("industrial", "glass"), "city": ("retro", "sento"), "mountain": ("cabin", "lattice")}
-EXTRA = {
-    "styles": [("style", "sauna", "wood", "hinoki"), ("style", "water", "depth", "deep"),
-               ("style", "rest", "chair", "infinity"), ("style", "loyly", "aroma", "birch"),
-               ("style", "loyly", "light", "dim"), ("style", "water", "source", "well"),
-               ("style", "water", "flow", "kakenagashi"), ("style", "rest", "view", "garden"),
-               ("style", "loyly", "wood", "kelo")],
-    "look": [("theme", _STAGE_LOOK[game.location][0]), ("facade", _STAGE_LOOK[game.location][1]),
-             ("decor", "lantern"), ("decor", "jar"), ("decor", "plant"), ("decor", "bench")],
-    "moves": [("style", "loyly", "ladle", "heavy"), ("style", "loyly", "move", "fan")],
-}
-if os.environ.get("SAMESHI") and ("hire", "cook") in plan:  # 環境変数 SAMESHI（主役,味）: 調理を育ててサ飯を開発する
-    _i = plan.index(("hire", "cook")) + 1
-    plan[_i:_i] = [("train", "cook"), ("sameshi", *os.environ["SAMESHI"].split(","))]
-for _name in filter(None, os.environ.get("LOOKS", "").split(",")):
-    plan[8:8] = EXTRA[_name]
-if len(sys.argv) > 4:  # 温度を「ガチ勢向け」に寄せる
-    game.sauna_temp, game.water_temp = 96, 13
-season_ticks = const.TICKS_PER_MONTH * const.MONTHS_PER_SEASON
 
-print("年 季節      資金  利益/季  来店(サウナー/風呂好き/家族/仕事帰り)  ★評価 順位 平均客数 あきらめ/人  この季節にしたこと")
-for _ in range(years * 4):
-    label = f"{game.year} {text_ja.SEASONS[game.season]}"
-    funds0, guests_sum, done = game.funds, 0, []
-    game.stats = dict.fromkeys(game.stats, 0)
-    spent = 0
-    if plan or len(sys.argv) > 3 and sys.argv[3] != "idle":
-        # 入浴料は、いちばん多い客層が納得する額の少し下に合わせる
-        demand = game.demand()
-        main = max(demand, key=demand.get)
-        target = round(game.fair_price(main) * 0.95 / 100) * 100
-        while game.price != target and const.PRICE_RANGE[0] < target < const.PRICE_RANGE[1]:
-            game.change("price", 1 if target > game.price else -1)
-    for tick in range(season_ticks):
-        game.step()
-        guests_sum += game.guests
-        if tick % 300 == 0 and plan is not None and len(sys.argv) > 3 and sys.argv[3] != "idle":
-            for room in list(game.rooms):  # 傷みが 40% を超えた部屋は直す
-                cost = game.repair_cost(room["id"])
-                if room["wear"] > 40 and cost is not None and game.funds >= cost + RESERVE:
-                    game.repair(room["id"])
-        if plan is not None and tick % 30 == 0 and "shop" in game.kinds:  # 売店があれば、切れた品を仕入れる
-            for item in ("drink", "hat", "towel", "tshirt"):
-                cost = game.order_cost(item)
-                if game.stock[item] < 5 and cost is not None and game.funds >= cost + RESERVE:
-                    game.order(item)
-        if plan and tick % 30 == 0 and plan[0][0] in ("build", "need") and not game.is_unlocked(plan[0][1]):
-            plan.append(plan.pop(0))  # 評判でまだ解放していない: あとまわし
-        elif plan and tick % 30 == 0 and plan[0][0] == "order" and "shop" not in game.kinds:
-            plan.append(plan.pop(0))  # 売店がまだない: あとまわし
-        elif plan and tick % 30 == 0:
-            cost = cost_of(game, plan[0])
-            if cost is None:
-                plan.pop(0)
-            elif game.funds >= cost + (RESERVE if cost else 0) and do(game, plan[0]):
-                spent += cost
-                done.append(" ".join(map(str, plan.pop(0))))
-    s = game.stats
-    served = max(1, s["served"])
-    mix = "/".join(f"{s[t]:>2}" for t in ("sauner", "bather", "family", "worker"))
-    print(f"{label:>4} {game.funds:>10,} {game.funds - funds0 + spent:>8,} {s['arrived']:>5} ({mix})"
-          f"{game.rating:>12.2f} {game.rank:>4} {guests_sum / season_ticks:>8.1f} {s['skips'] / served:>10.2f}  {', '.join(done)}")
-print("業態:", text_ja.BUSINESS[game.business], "/ 残りの予定:", len(plan), "/ 借入:", game.loan,
-      "/ 入浴料:", game.price, "/ 多い不満:", game.top_complaint())
-for r in game.judgments:
-    s = r["scores"]
-    print(f"ムシュラン {r['year']}年目: 熱{s['heat']} 冷{s['cold']} 休{s['rest']} 場{s['place']} 個性{s['character']}"
-          f" = {r['total']}点 ハット{r['hats']} 部門賞{r['awards']} 調査{r['visits']}回")
-for d in game.sameshi:
-    print("サ飯:", d["main"], d["taste"], d["extra"], "売れた数", d["sold"], "先月", d["last"], "客層ごと", d["orders"])
-if game.ending:
-    print("エンディング:", game.ending)
+
+def habits(style, env):
+    """自動の遊び方のくせ（毎月くり返すこと）。環境変数で変えて、効き目を測れる。
+
+    GOODS: グッズの仕入れ。same / high / low は毎月の発注（需要どおり・1.2 倍・8 割）、manual は切れたらふつうの量を仕入れる。
+           なにも書かなければ same（idle はなにもしない）
+    ADS:   宣伝。1 なら、お金にゆとりがある月に、いちばん効く宣伝を 1 つ出す。0 なら出さない。なにも書かなければ 1
+    """
+    if style == "idle":
+        return {"goods": None, "ads": False}
+    return {"goods": env.get("GOODS", "same"), "ads": env.get("ADS", "1") != "0"}
+
+
+def keep_goods(game, mode):
+    """売店があれば、グッズを切らさないようにする。"""
+    if mode is None or "shop" not in game.kinds:
+        return
+    for item in ("drink", "hat", "towel", "tshirt"):
+        if mode == "manual":
+            cost = game.order_cost(item)
+            if game.stock[item] < 5 and cost is not None and game.funds >= cost + RESERVE:
+                game.order(item)
+        elif game.goods_auto[item] != mode and game.funds >= RESERVE:
+            game.set_goods_auto(item, mode)
+
+
+def run_best_ad(game):
+    """お金にゆとりがあれば、いちばん効く宣伝を 1 つ出す（値段のわりに来店がふえるもの）。出した宣伝の名前を返す。"""
+    best = None
+    for key in ("flyer", "magazine", "sns"):
+        if key in game.ads or game.funds < RESERVE + 4 * game.ad_cost(key):
+            continue
+        effect = game.ad_effect(key)
+        if effect >= 3 and (best is None or effect / game.ad_cost(key) > best[0]):
+            best = (effect / game.ad_cost(key), key)
+    if best and game.run_ad(best[1]):
+        return best[1]
+    return None
+
+
+def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, out=print):
+    """店を years 年ぶん自動で回す。季節ごとの数字を out で出し、まとめを辞書で返す。"""
+    env = os.environ if env is None else env
+    plan = list(PLANS[style])
+    gave_up = []
+    if ("hire", "clean") in plan:  # 序盤の小さな目標（小物・こだわり・飾り）: 清掃をやとったら、安いものを 1 つずつ
+        _i = plan.index(("hire", "clean")) + 1
+        plan[_i:_i] = [("item", "mat"), ("style", "sauna", "aroma", "birch"), ("decor", "plant")]
+    game = Game(seed, stage)
+    # 環境変数 LOOKS（styles,look,moves をカンマで）: こだわりを選ぶ操作を、計画の 8 手目のあとに足す（効き目を測る）
+    extra = {
+        "styles": [("style", "sauna", "wood", "hinoki"), ("style", "water", "depth", "deep"),
+                   ("style", "rest", "chair", "infinity"), ("style", "loyly", "aroma", "birch"),
+                   ("style", "loyly", "light", "dim"), ("style", "water", "source", "well"),
+                   ("style", "water", "flow", "kakenagashi"), ("style", "rest", "view", "garden"),
+                   ("style", "loyly", "wood", "kelo")],
+        "look": [("theme", _STAGE_LOOK[game.location][0]), ("facade", _STAGE_LOOK[game.location][1]),
+                 ("decor", "lantern"), ("decor", "jar"), ("decor", "plant"), ("decor", "bench")],
+        "moves": [("style", "loyly", "ladle", "heavy"), ("style", "loyly", "move", "fan")],
+    }
+    if env.get("SAMESHI") and ("hire", "cook") in plan:  # 環境変数 SAMESHI（主役,味）: 調理を育ててサ飯を開発する
+        _i = plan.index(("hire", "cook")) + 1
+        plan[_i:_i] = [("train", "cook"), ("sameshi", *env["SAMESHI"].split(","))]
+    for _name in filter(None, env.get("LOOKS", "").split(",")):
+        plan[8:8] = extra[_name]
+    if tuned:  # 温度を「ガチ勢向け」に寄せる
+        game.sauna_temp, game.water_temp = 96, 13
+    habit = habits(style, env)
+    season_ticks = const.TICKS_PER_MONTH * const.MONTHS_PER_SEASON
+    # 月ごとに足していく数（まとめ用）
+    total = dict(profit=0, shop=0, goods_cost=0, ads_cost=0, missed=0, guests=0, repeat=0, months=0)
+    month = game.month
+
+    out("年 季節      資金  利益/季  来店(サウナー/風呂好き/家族/仕事帰り)  ★評価 順位 平均客数 あきらめ/人  この季節にしたこと")
+    for _ in range(years * 4):
+        label = f"{game.year} {text_ja.SEASONS[game.season]}"
+        funds0, guests_sum, done = game.funds, 0, []
+        game.stats = dict.fromkeys(game.stats, 0)
+        spent = 0
+        if style != "idle":
+            # 入浴料は、いちばん多い客層が納得する額の少し下に合わせる
+            demand = game.demand()
+            main = max(demand, key=demand.get)
+            target = round(game.fair_price(main) * 0.95 / 100) * 100
+            while game.price != target and const.PRICE_RANGE[0] < target < const.PRICE_RANGE[1]:
+                game.change("price", 1 if target > game.price else -1)
+        for tick in range(season_ticks):
+            game.step()
+            guests_sum += game.guests
+            if game.month != month:  # 月が変わった: 先月の数を足し、毎月のくせを行う
+                month, last = game.month, game.history[-1]
+                total["profit"] += last["profit"]
+                total["shop"] += last["sales"].get("shop", 0)
+                total["goods_cost"] += last["costs"].get("goods", 0)
+                total["ads_cost"] += last["costs"].get("ads", 0)
+                total["missed"] += game.goods_missed_last
+                total["guests"] += last["guests"]
+                total["repeat"] += game.guest_stats_last["repeat"][0] * const.GROUP
+                total["months"] += 1
+                if habit["ads"]:
+                    ad = run_best_ad(game)
+                    if ad:
+                        done.append(f"ad {ad}")
+            if tick % 300 == 0 and style != "idle":
+                for room in list(game.rooms):  # 傷みが 40% を超えた部屋は直す
+                    cost = game.repair_cost(room["id"])
+                    if room["wear"] > 40 and cost is not None and game.funds >= cost + RESERVE:
+                        game.repair(room["id"])
+            if tick % 30 == 0:
+                keep_goods(game, habit["goods"])
+            if plan and tick % 30 == 0 and plan[0][0] in ("build", "need") and not game.is_unlocked(plan[0][1]):
+                plan.append(plan.pop(0))  # 評判でまだ解放していない: あとまわし
+            elif plan and tick % 30 == 0 and plan[0][0] == "order" and (habit["goods"] != "manual" or "shop" not in game.kinds):
+                if "shop" in game.kinds:
+                    plan.pop(0)  # 毎月の発注にまかせる
+                else:
+                    plan.append(plan.pop(0))  # 売店がまだない: あとまわし
+            elif plan and tick % 30 == 0 and _wait_for_2f(game, plan):
+                pass
+            elif plan and tick % 30 == 0:
+                cost = cost_of(game, plan[0])
+                if cost is None:
+                    step = plan.pop(0)
+                    if step[0] == "build" and game.buildable(step[1]) and (len(step) < 5 or game.has_2f):
+                        gave_up.append(" ".join(map(str, step)))  # 置き場所がなくてあきらめた
+                elif game.funds >= cost + (RESERVE if cost else 0) and do(game, plan[0]):
+                    spent += cost
+                    done.append(" ".join(map(str, plan.pop(0))))
+        s = game.stats
+        served = max(1, s["served"])
+        mix = "/".join(f"{s[t]:>2}" for t in ("sauner", "bather", "family", "worker"))
+        out(f"{label:>4} {game.funds:>10,} {game.funds - funds0 + spent:>8,} {s['arrived']:>5} ({mix})"
+            f"{game.rating:>12.2f} {game.rank:>4} {guests_sum / season_ticks:>8.1f} {s['skips'] / served:>10.2f}  {', '.join(done)}")
+    if gave_up:
+        out("場所がなくて建てられなかった:", ", ".join(gave_up))
+    out("業態:", text_ja.BUSINESS[game.business], "/ 残りの予定:", len(plan), "/ 借入:", game.loan,
+        "/ 入浴料:", game.price, "/ 多い不満:", game.top_complaint())
+    for r in game.judgments:
+        s = r["scores"]
+        out(f"ムシュラン {r['year']}年目: 熱{s['heat']} 冷{s['cold']} 休{s['rest']} 場{s['place']} 個性{s['character']}"
+            f" = {r['total']}点 ハット{r['hats']} 部門賞{r['awards']} 調査{r['visits']}回")
+    for d in game.sameshi:
+        out("サ飯:", d["main"], d["taste"], d["extra"], "売れた数", d["sold"], "先月", d["last"], "客層ごと", d["orders"])
+    repeat = total["repeat"] / total["guests"] if total["guests"] else 0.0
+    out(f"グッズ: 売上 {total['shop']:,} / 仕入れ {total['goods_cost']:,} / 売り逃し {total['missed']:,}人 / 残った在庫 {sum(game.stock.values()):,}個")
+    out(f"宣伝費: {total['ads_cost']:,} / リピーター: {repeat:.0%} / 客層のかたむき: {game.guest_lean():+.2f} / 利益の合計: {total['profit']:,}")
+    if game.ending:
+        out("エンディング:", game.ending)
+    last = game.judgments[-1] if game.judgments else None
+    return dict(stage=stage, style=style, seed=seed, total=last["total"] if last else 0, hats=last["hats"] if last else 0,
+                first=game.judgments[0]["total"] if game.judgments else 0, ending=game.ending or "-", funds=game.funds,
+                profit=total["profit"], shop=total["shop"], goods_cost=total["goods_cost"], missed=total["missed"],
+                ads_cost=total["ads_cost"], repeat=round(repeat, 3), lean=round(game.guest_lean(), 2))
+
+
+def _job(args):
+    return simulate(*args, out=lambda *a, **k: None)
+
+
+def matrix(years, seeds, path=None):
+    """ステージ × 遊び方 × 乱数の種 をまとめて回し、表にする。path を渡すと、結果を JSON で残す（compare で比べる）。"""
+    import json
+    from multiprocessing import Pool
+    jobs = [(years, seed, style, stage) for stage in STAGES for style in STYLES for seed in range(1, seeds + 1)]
+    with Pool() as pool:
+        rows = pool.map(_job, jobs)
+    if path:
+        Path(path).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    print_table(summarize(rows))
+    return rows
+
+
+def summarize(rows):
+    """(ステージ, 遊び方) ごとに、種をまたいでならす。"""
+    out = {}
+    for stage in STAGES:
+        for style in STYLES:
+            group = [r for r in rows if r["stage"] == stage and r["style"] == style]
+            if not group:
+                continue
+            n = len(group)
+            totals = [r["total"] for r in group]
+            endings = {}
+            for r in group:
+                endings[r["ending"]] = endings.get(r["ending"], 0) + 1
+            out[stage, style] = dict(
+                n=n, total=sum(totals) / n, low=min(totals), high=max(totals), first=sum(r["first"] for r in group) / n,
+                hats=sum(r["hats"] for r in group) / n, profit=sum(r["profit"] for r in group) / n,
+                shop=sum(r["shop"] - r["goods_cost"] for r in group) / n, missed=sum(r["missed"] for r in group) / n,
+                repeat=sum(r["repeat"] for r in group) / n, lean=sum(r["lean"] for r in group) / n,
+                endings=" ".join(f"{k}{v}" for k, v in sorted(endings.items())))
+    return out
+
+
+def print_table(summary, base=None):
+    """まとめの表。base（前の結果のまとめ）を渡すと、点と利益の差もならべる。"""
+    head = "ステージ 遊び方   最後の点(最小-最大)  1年目 ハット  利益(万)  グッズの粗利(万) 売り逃し リピーター かたむき  結末"
+    print(head)
+    for (stage, style), v in summary.items():
+        line = (f"{stage:<8} {style:<6} {v['total']:>6.1f} ({v['low']:>2}-{v['high']:>2})    {v['first']:>5.1f} {v['hats']:>5.1f}"
+                f" {v['profit'] / 10_000:>9,.0f} {v['shop'] / 10_000:>12,.0f} {v['missed']:>10,.0f} {v['repeat']:>8.0%} {v['lean']:>+8.2f}  {v['endings']}")
+        b = base.get((stage, style)) if base else None
+        if b:
+            line += f"   ← 前: {b['total']:.1f}点 ({v['total'] - b['total']:+.1f}) 利益 {b['profit'] / 10_000:,.0f}万 {b['endings']}"
+        print(line)
+
+
+def main(argv):
+    import json
+    if argv[1:2] == ["matrix"]:  # matrix [年数] [種の数] [残すファイル]
+        matrix(int(argv[2]) if len(argv) > 2 else 5, int(argv[3]) if len(argv) > 3 else 3, argv[4] if len(argv) > 4 else None)
+        return
+    if argv[1:2] == ["compare"]:  # compare 前.json 後.json
+        before, after = (json.loads(Path(p).read_text(encoding="utf-8")) for p in argv[2:4])
+        print_table(summarize(after), summarize(before))
+        return
+    years = int(argv[1]) if len(argv) > 1 else 2
+    seed = int(argv[2]) if len(argv) > 2 else 1
+    style = argv[3] if len(argv) > 3 else "idle"
+    simulate(years, seed, style, os.environ.get("STAGE", "tokyo"), tuned=len(argv) > 4)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

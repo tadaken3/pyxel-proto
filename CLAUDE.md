@@ -15,6 +15,10 @@ python3 -m http.server 8000 --directory sauna_inc
 # バランスの確認: 年数 / 乱数の種 / 遊び方（なし・play・sento・pro・mix）。ステージは STAGE=city のように環境変数で
 python3 tools/balance.py 5 1 play
 
+# 3 ステージ × 4 つの遊び方 × 種 をまとめて回す。数字を変える前とあとで残して、compare で並べる
+python3 tools/balance.py matrix 5 3 /tmp/before.json
+python3 tools/balance.py compare /tmp/before.json /tmp/after.json
+
 # ストア用の文言と設定の点検
 python3 tools/asc_metadata.py check
 ```
