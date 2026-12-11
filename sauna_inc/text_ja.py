@@ -937,6 +937,7 @@ GUESTS_TITLE = {"last": "先月のお客さん 計{n:,}人", "now": "今月の�
 GUESTS_EMPTY = "お客さんが帰ると、ここに内わけが出る"
 GUESTS_VISITS = {"new": "新規", "repeat": "リピーター"}
 FOCUS_REPEAT = "リピーター"
+GUESTS_BACK = {"new": "また来たい {v}%（★{n}から）", "repeat": "続けて来る {v}%（★{n}から）"}
 GUESTS_STARS = "★{v:.1f}"
 MSG_STOVE = "{name}のストーブが故障 -{cost}"
 MSG_NOISE = "近所から苦情 -{cost}"

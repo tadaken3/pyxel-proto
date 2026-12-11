@@ -155,7 +155,7 @@ class Manage:
             self._text(ox + 6, TOP + 24, t.GUESTS_EMPTY, c.GRAY)
             return self._text(ox + 6, TOP + 100, self._lean_why(), c.GRAY)
         left = [(t.CUSTOMER_TYPES[k], n, share, stars) for k, n, share, stars in rep["types"]]
-        left += [None] + [(t.GUESTS_VISITS[k], n, share, stars) for k, n, share, stars in rep["visits"]]
+        left += [None] + [(t.GUESTS_VISITS[k], n, share, stars) for k, n, share, stars, _ in rep["visits"]]
         right = [(t.SKILLS[k], n, share, stars) for k, n, share, stars in rep["skills"]]
         for x, rows in ((ox + 6, left), (ox + 134, right)):  # 左: 客層と 新規・リピーター、右: 慣れ
             y = TOP + 19
@@ -170,6 +170,10 @@ class Manage:
                 if n:
                     self._text(x + 100, y, t.GUESTS_STARS.format(v=stars), c.LIME if stars >= 4 else (c.WHITE if stars >= 3 else c.PINK))
                 y += 11
+        for i, (k, n, _, _, back) in enumerate(rep["visits"]):  # リピーターになるハードル: また来たいと思った割合
+            if n:
+                self._text(ox + 134, TOP + 68 + i * 11, t.GUESTS_BACK[k].format(v=round(back * 100), n=c.RETURN_STARS[k]),
+                           c.LIME if back >= 0.5 else c.PINK)
         y = TOP + 96
         self._text(ox + 6, y + 3, self._lean_why(), c.GRAY)
 

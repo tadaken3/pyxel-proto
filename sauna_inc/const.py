@@ -392,10 +392,13 @@ BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "ten
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）
-START_REGULARS = 0.8        # 常連（0〜REGULARS_MAX）。満足した客の割合に近づいていく
+START_REGULARS = 0.8        # 常連（0〜REGULARS_MAX）。また来たいと思った客（RETURN_STARS）の割合に近づいていく
 REGULARS_MAX = 1.5
 REGULARS_RATE = 0.15        # 毎月、目標にこの割合だけ近づく
-REPEAT_MAX = 0.6            # 常連がいちばん厚いときの、来る客にしめるリピーターの割合
+RETURN_STARS = dict(new=4, repeat=3)  # また来たいと思う★の数。新規は★4 から、リピーターは★3 でも続けて来る（7-132）
+# リピーター（7-132）: また来たいと思った新規の客がたまり（Game.repeat_pool）、そのうち毎月 visit の割合がまた来る。
+# forget は毎月忘れていく割合、max は来る客にしめるリピーターの割合の上限。はじめは、みんな新規
+REPEAT = dict(visit=0.3, forget=0.1, max=0.6)
 SNOW = dict(arrival=0.15)   # 大雪の月の来店の倍率
 
 # --- 客層の方針とマナー（M10）---------------------------------------------
