@@ -1302,7 +1302,10 @@ def test_guest_lean_follows_what_the_shop_offers():
     assert {k for k, _, _ in hard.guest_lean_parts()} == {"heat", "cold"}
     assert begin.skill_mix()[0] > g.skill_mix()[0] > hard.skill_mix()[0] and hard.skill_mix()[2] > g.skill_mix()[2]
     assert abs(sum(hard.skill_mix()) - 100) < 1e-9
-    assert begin.arrival_rate() > g.arrival_rate() > hard.arrival_rate()
+    assert begin.arrival_rate() > hard.arrival_rate() and begin.arrival_rate() > g.arrival_rate()
+    mild = G(1)                                                               # 少しのかたむきでは、客層は「ふつう」のまま
+    mild.water_temp = 14
+    assert 0 < mild.guest_lean() <= const.LEAN_NAME and mild.skill_mix() == g.skill_mix() and mild.arrival_rate() == g.arrival_rate()
     assert hard.fair_price("sauner") > g.fair_price("sauner") > begin.fair_price("sauner")
     assert hard.fair_price("family") == begin.fair_price("family")
     lean = hard.guest_lean()
@@ -3201,30 +3204,32 @@ def test_guest_stats_tell_who_came_last_month():
 
 
 def test_new_guests_and_repeaters():
-    """新規とリピーター: はじめはみんな新規。また来たいと思った客がたまると、そのぶんがリピーターとして来る。"""
-    k = const.REPEAT
-    thin, thick, full = G(1), G(1), G(1)
-    assert thin.repeat_share() == 0 and thin.repeat_pool == 0              # 開業のとき: みんな新規
-    for g in (thin, thick, full):
-        g.history = [{"guests": 100 * const.GROUP}]
-    thick.repeat_pool, full.repeat_pool = 40.0, 10_000.0
-    assert thin.repeat_share() == 0 and thick.repeat_share() == 40 * k["visit"] / 100 and full.repeat_share() == k["max"]
-    for g in (thin, thick):
-        for _ in range(200):
-            g._arrive()
+    """新規とリピーター: はじめはみんな新規。常連が育つとリピーターが来る。宣伝でふえるのは新規。"""
+    g = G(1)
+    assert g.regulars == 0 and g.repeat_share() == 0                       # 開業のとき: みんな新規
+    assert Game(1, "city").regulars > 0 and Game(1, "city").repeat_share() > 0.3   # 銭湯を継ぐ地方都市は、先代からの常連がいる
+    thin, thick = G(1), G(1)
+    thick.regulars = const.REGULARS_MAX
+    w = thick.stage["channels"]["regular"]
+    assert 0 < thick.repeat_share() < 1 and abs(thick.repeat_share() - w * thick.regulars / sum(
+        thick.stage["channels"][k] * thick.channels()[k] for k in thick.stage["channels"])) < 1e-9
+    for g2 in (thin, thick):
+        for _ in range(400):
+            g2._arrive()
     assert not any(cu.repeat for cu in thin.customers)
     share = sum(cu.repeat for cu in thick.customers) / len(thick.customers)
-    assert abs(share - thick.repeat_share()) < 0.02                        # 割合どおりに来る
+    assert abs(share - thick.repeat_share()) < 0.01                        # 割合どおりに来る
+    thick = Game(1, "tokyo")
+    thick.regulars, thick.funds = const.REGULARS_MAX, 10 ** 8
+    before, rate = thick.repeat_share(), thick.arrival_rate()
+    assert thick.run_ad("flyer")                                           # チラシ: 来店はふえ、ふえたぶんは新規
+    assert thick.arrival_rate() > rate and thick.repeat_share() < before
+    assert abs(thick.arrival_rate() * thick.repeat_share() - rate * before) < 1e-12   # リピーターの来る数は変わらない
     for key in ("new", "repeat"):
         assert key in text_ja.GUESTS_VISITS and key in text_ja.GUESTS_BACK and key in const.RETURN_STARS
     g = G(1)
-    run(g, MONTH * 6)                                                      # 回すと、たまっていく
-    assert g.repeat_pool > 0 and 0 < g.repeat_share() <= k["max"]
-    data = g.to_dict()
-    assert Game.from_dict(json.loads(json.dumps(data))).repeat_pool == g.repeat_pool
-    assert Game.from_dict(dict(data, repeat_pool=-5.0)).repeat_pool == 0
-    old = {key: v for key, v in data.items() if key != "repeat_pool"}      # 数える前のセーブ: 常連の厚みから見つもる
-    assert Game.from_dict(old).repeat_pool > 0
+    run(g, MONTH * 6)                                                      # 回すと、常連が育つ
+    assert g.regulars > 0 and g.repeat_share() > 0
 
 
 def test_becoming_a_repeater_has_a_hurdle():
@@ -3247,11 +3252,9 @@ def test_becoming_a_repeater_has_a_hurdle():
         cu = _shopper(g2)
         cu.repeat, cu.paid = repeat, True
         cu.stars = lambda price, fair, s=stars: s
-        g2.repeat_pool = 5.0
         g2._review(cu)
         assert g2.month_happy == back and g2.guest_stats["repeat" if repeat else "new"] == [1, stars, back]
-        assert g2.repeat_pool == 5 + (back if not repeat else back - 1)   # 新規がこえるとふえ、リピーターをがっかりさせるとへる
-    g3 = G(1)
-    g3.repeat_pool = 100.0
-    g3._close_month()
-    assert abs(g3.repeat_pool - 100 * (1 - const.REPEAT["forget"])) < 1e-9   # 毎月すこし忘れる
+    g3 = G(1)                                                              # また来たい客が多いほど、常連が育つ
+    g3.month_served, g3.month_happy = 100, 100
+    g3._update_reach()
+    assert g3.regulars > 0

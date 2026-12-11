@@ -392,13 +392,10 @@ BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "ten
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）
-START_REGULARS = 0.8        # 常連（0〜REGULARS_MAX）。また来たいと思った客（RETURN_STARS）の割合に近づいていく
+START_REGULARS = 0.0        # 常連（0〜REGULARS_MAX）。はじめは 0（みんな新規）。また来たいと思った客（RETURN_STARS）の割合 × 上限に近づいていく
 REGULARS_MAX = 1.5
 REGULARS_RATE = 0.15        # 毎月、目標にこの割合だけ近づく
 RETURN_STARS = dict(new=4, repeat=3)  # また来たいと思う★の数。新規は★4 から、リピーターは★3 でも続けて来る（7-132）
-# リピーター（7-132）: また来たいと思った新規の客がたまり（Game.repeat_pool）、そのうち毎月 visit の割合がまた来る。
-# forget は毎月忘れていく割合、max は来る客にしめるリピーターの割合の上限。はじめは、みんな新規
-REPEAT = dict(visit=0.3, forget=0.1, max=0.6)
 SNOW = dict(arrival=0.15)   # 大雪の月の来店の倍率
 
 # --- 客層の方針とマナー（M10）---------------------------------------------
@@ -409,8 +406,8 @@ POLICY_ARRIVAL = (1.2, 1.0, 0.8)                 # 来店の倍率
 POLICY_FAIR = (0.95, 1.0, 1.15)                  # サウナーが納得する料金の倍率
 # かたむきを作るもの。heat・cold は (基準の温度, この幅で満点, 重み)。ほかは重み（マイナスはビギナー寄り）
 LEAN = dict(heat=(90, 10, 0.35), cold=(16, 4, 0.30), stove=0.10, loyly=0.15, fans=0.10, silent=0.10,
-            baths=-0.08, baths_max=3, restaurant=-0.08, lounge=-0.08)
-LEAN_NAME = 0.25   # これをこえたら「ガチ勢寄り」「ビギナー寄り」と呼ぶ
+            baths=-0.10, baths_max=3, restaurant=-0.10, lounge=-0.10)
+LEAN_NAME = 0.25   # これをこえたら「ガチ勢寄り」「ビギナー寄り」と呼び、客層が変わりはじめる（ここまでは「ふつう」）
 SKILL_MANNERS = (35, 70, 92)                     # 慣れごとのマナー（0〜100）
 RULES = ("sign", "patrol", "silent", "self_loyly")  # マナー掲示 / 巡回 / 黙浴ルール / セルフロウリュ（できる）
 START_RULES = {"sign": False, "patrol": False, "silent": False, "self_loyly": True}

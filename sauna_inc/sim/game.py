@@ -83,7 +83,6 @@ class Game:
         self.ever_loan = False     # 一度でも借りたか（しばり「借金なしで 5 年」用）
         self.quotes = []           # 口コミの名言・迷言 [キー, ★]（新しいものがうしろ）
         self.year_stats = self._new_year_stats()  # 今年度（発表から次の発表まで）の数。年間レポート用
-        self.repeat_pool = 0.0    # また来たいと思っている客（組の数）。新規がハードルをこえるとふえ、毎月すこし忘れる
         self.guest_stats = self._new_guest_stats()       # 今月帰った客の内わけ: 客層・慣れごとの [組の数, ★の合計]
         self.guest_stats_last = self._new_guest_stats()  # 先月のぶん（経営 → 方針 → 客層を見る）
         self.incident = None       # 対応を待っている珍客・ハプニング（sim/incidents のキー）。セーブしない
@@ -256,9 +255,10 @@ class Game:
         """客層のかたむきを作っているもの [(名前, 見せる値, 効き目)]。効き目がプラスはガチ勢寄り、マイナスはビギナー寄り。"""
         k, out = const.LEAN, []
         temps = [r["temp"] for r in self.rooms if r.get("temp") is not None]
-        if temps:  # いちばん熱いサウナ室
+        if temps:  # サウナ室の温度の平均（ぬるめの部屋もある店は、ビギナーも入りやすい）
             base, span, w = k["heat"]
-            out.append(("heat", max(temps), w * max(-1.0, min(1.0, (max(temps) - base) / span))))
+            temp = round(sum(temps) / len(temps))
+            out.append(("heat", temp, w * max(-1.0, min(1.0, (temp - base) / span))))
         if "single" in self.kinds or "water" in self.kinds:  # いちばん冷たい水風呂
             base, span, w = k["cold"]
             temp = const.SINGLE_TEMP if "single" in self.kinds else self.water_temp
@@ -283,10 +283,13 @@ class Game:
         return max(-1.0, min(1.0, sum(w for _, _, w in self.guest_lean_parts())))
 
     def _by_lean(self, triple):
-        """(ビギナー寄り, ふつう, ガチ勢寄り) の値から、いまのかたむきの値を取る。"""
+        """(ビギナー寄り, ふつう, ガチ勢寄り) の値から、いまのかたむきの値を取る。
+
+        かたむきが const.LEAN_NAME までは「ふつう」のまま（どちらの設備もある店は、ふつうの客層）。そこから先で効きはじめる。
+        """
         lean = self.guest_lean()
         a, b = (triple[1], triple[0]) if lean < 0 else (triple[1], triple[2])
-        return a + (b - a) * abs(lean)
+        return a + (b - a) * max(0.0, abs(lean) - const.LEAN_NAME) / (1 - const.LEAN_NAME)
 
     def skill_mix(self):
         """来る客の慣れ（ビギナー / ふつう / ガチ勢）の割合。"""
@@ -307,12 +310,13 @@ class Game:
         return fair * self._by_lean(const.POLICY_FAIR) if ctype == "sauner" else fair
 
     def repeat_share(self):
-        """来る客のうち、リピーターの割合（0〜const.REPEAT["max"]）。はじめはみんな新規で、また来たい客がたまるほど高い。"""
-        k = const.REPEAT
-        served = self.history[-1]["guests"] / const.GROUP if self.history else 0  # 先月の客の数をもとにする
-        if served <= 0:
-            return 0.0
-        return min(k["max"], self.repeat_pool * k["visit"] / served)
+        """来る客のうち、リピーターの割合（0〜1）: 来店のきっかけのうち、常連のぶん。
+
+        新規は 通りすがり・口コミ・SNS で来る（宣伝で増える）。リピーターは、常連の厚み（regulars）が育つほど増える。
+        """
+        weights, power = self.stage["channels"], self.channels()
+        reach = sum(weights[k] * power[k] for k in weights)
+        return weights.get("regular", 0) * power["regular"] / reach if reach > 0 else 0.0
 
     def arrival_rate(self):
         weights, power = self.stage["channels"], self.channels()
@@ -1958,10 +1962,6 @@ class Game:
             back = stars >= const.RETURN_STARS[visit]  # また来たいと思ったか（新規のほうが、ハードルが高い）
             self.month_served += 1
             self.month_happy += back
-            if visit == "new" and back:        # 新規がハードルをこえた: また来たい客がふえる
-                self.repeat_pool += 1
-            elif visit == "repeat" and not back:  # リピーターをがっかりさせた: もう来ない
-                self.repeat_pool = max(0.0, self.repeat_pool - 1)
             for key in (customer.ctype, f"skill{customer.skill}", visit):  # どんなお客さんが多かったか
                 if key in self.guest_stats:
                     self.guest_stats[key][0] += 1
@@ -2116,7 +2116,6 @@ class Game:
             self.regulars += (target - self.regulars) * min(1.0, rate)
         self.month_served = self.month_happy = 0
         self.guest_stats_last, self.guest_stats = self.guest_stats, self._new_guest_stats()
-        self.repeat_pool *= 1 - const.REPEAT["forget"]
 
     # --- 口コミのまとめ（経営メニュー用）------------------------------
     def latest_comment(self):
@@ -2145,7 +2144,7 @@ class Game:
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
-                 "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last", "repeat_pool")
+                 "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2390,12 +2389,6 @@ class Game:
         if not ok:
             game.goods_history = []
         game.goods_missed, game.goods_missed_last = max(0, game.goods_missed), max(0, game.goods_missed_last)
-        if "repeat_pool" not in data and game.history:  # リピーターを数える前のセーブ: 常連の厚みから見つもる
-            k = const.REPEAT
-            share = k["max"] * max(0.0, min(1.0, game.regulars / const.REGULARS_MAX))
-            game.repeat_pool = share * game.history[-1].get("guests", 0) / const.GROUP / k["visit"]
-        if not 0 <= game.repeat_pool <= 10 ** 9:
-            game.repeat_pool = 0.0
         for name in ("guest_stats", "guest_stats_last"):  # 客の内わけ: 形がおかしければ 0 から
             v = getattr(game, name)
             if not (isinstance(v, dict) and set(v) == set(cls.GUEST_KEYS)
