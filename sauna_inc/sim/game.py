@@ -68,7 +68,6 @@ class Game:
         self.loan = 0
         self.dirt = 0.0          # 汚れ 0〜100
         self.debt_months = 0     # 資金マイナスがつづいている月数
-        self.policy = const.START_POLICY      # 客層の方針（const.POLICIES の何番目か）
         self.hours = const.START_HOURS        # 営業時間（const.HOURS の何番目か）
         self.rules = dict(const.START_RULES)  # マナーのためのルール
         self.manners = const.START_MANNERS    # 店内の客のマナー（0〜100）
@@ -130,6 +129,7 @@ class Game:
         self.events = []         # このティックに起きたこと。画面の演出用（step のたびに消える）
         self.action_events = []  # 建設などの操作で起きたこと。画面側が読んで消す
         self._in_step = False
+        self._repeat_acc = 0.0   # リピーターの割合をためて、こえたら次の客をリピーターにする（乱数を使わない）
         self.stats = dict.fromkeys(("arrived", "served", "totonou", "skips") + biz.TYPES, 0)
         self._business = self.business
 
@@ -251,18 +251,65 @@ class Game:
     def bankrupt(self):
         return self.debt_months >= const.DEBT_MONTHS_LIMIT
 
+    def guest_lean_parts(self):
+        """客層のかたむきを作っているもの [(名前, 見せる値, 効き目)]。効き目がプラスはガチ勢寄り、マイナスはビギナー寄り。"""
+        k, out = const.LEAN, []
+        temps = [r["temp"] for r in self.rooms if r.get("temp") is not None]
+        if temps:  # いちばん熱いサウナ室
+            base, span, w = k["heat"]
+            out.append(("heat", max(temps), w * max(-1.0, min(1.0, (max(temps) - base) / span))))
+        if "single" in self.kinds or "water" in self.kinds:  # いちばん冷たい水風呂
+            base, span, w = k["cold"]
+            temp = const.SINGLE_TEMP if "single" in self.kinds else self.water_temp
+            out.append(("cold", temp, w * max(-1.0, min(1.0, (base - temp) / span))))
+        if any(r.get("stove") in ("wood", "stone") for r in self.rooms):
+            out.append(("stove", 0, k["stove"]))
+        if "loyly" in self.kinds and self.staff["aufguss"]:
+            out.append(("loyly", 0, k["loyly"] * self.loyly / (len(const.LOYLY_BONUS) - 1)))
+            out.append(("fans", int(self.fans), k["fans"] * min(1.0, self.fans / const.FANS["star"])))
+        if self.rules["silent"]:
+            out.append(("silent", 0, k["silent"]))
+        baths = len({r["kind"] for r in self.rooms if r["kind"] in fa.BATH_KINDS})
+        if baths:
+            out.append(("baths", baths, k["baths"] * min(baths, k["baths_max"])))
+        for kind in ("restaurant", "lounge"):
+            if kind in self.kinds:
+                out.append((kind, 0, k[kind]))
+        return [part for part in out if part[2]]
+
+    def guest_lean(self):
+        """客層のかたむき（-1 ビギナー寄り 〜 +1 ガチ勢寄り）。店の中身（温度・設備・ルール）で決まる。"""
+        return max(-1.0, min(1.0, sum(w for _, _, w in self.guest_lean_parts())))
+
+    def _by_lean(self, triple):
+        """(ビギナー寄り, ふつう, ガチ勢寄り) の値から、いまのかたむきの値を取る。"""
+        lean = self.guest_lean()
+        a, b = (triple[1], triple[0]) if lean < 0 else (triple[1], triple[2])
+        return a + (b - a) * abs(lean)
+
+    def skill_mix(self):
+        """来る客の慣れ（ビギナー / ふつう / ガチ勢）の割合。"""
+        return [self._by_lean(col) for col in zip(*const.POLICY_SKILLS)]
+
     def demand(self):
         d = biz.demand(self.kinds, self.levels, self.price / self.stage["price"], self.has_2f)  # 相場で割り引いて比べる
+        arrival, fair = self._by_lean(const.POLICY_ARRIVAL), self._by_lean(const.POLICY_FAIR)
         for ctype, factor in loc.mix(self.location).items():
-            d[ctype] *= factor * const.POLICY_ARRIVAL[self.policy]
+            d[ctype] *= factor * arrival
             d[ctype] *= (const.HOURS_WORKER if ctype == "worker" else const.HOURS_OTHERS)[self.hours]
-        # ガチ勢向けの店は、サウナーが高い料金でも納得する（そのぶん来店も落ちにくい）
-        d["sauner"] *= min(const.PRICE_FACTOR_MAX, const.POLICY_FAIR[self.policy] ** const.PRICE_ELASTICITY)
+        # ガチ勢寄りの店は、サウナーが高い料金でも納得する（そのぶん来店も落ちにくい）
+        d["sauner"] *= min(const.PRICE_FACTOR_MAX, fair ** const.PRICE_ELASTICITY)
         return d
 
     def fair_price(self, ctype):
         fair = biz.fair_price(self.kinds, self.levels, ctype) * self.stage["price"]
-        return fair * const.POLICY_FAIR[self.policy] if ctype == "sauner" else fair
+        return fair * self._by_lean(const.POLICY_FAIR) if ctype == "sauner" else fair
+
+    def repeat_share(self):
+        """来る客のうち、リピーターの割合（0〜const.REPEAT_MAX）。常連が厚いほど高い。開業した月は、みんな新規。"""
+        if self.month == 0:
+            return 0.0
+        return const.REPEAT_MAX * max(0.0, min(1.0, self.regulars / const.REGULARS_MAX))
 
     def arrival_rate(self):
         weights, power = self.stage["channels"], self.channels()
@@ -1629,7 +1676,7 @@ class Game:
         return {"guests": 0, "sales": 0, "profit": 0, "totonou": 0, "months": 0, "incidents": 0, "max_price": 0,
                 "rooms": {}}
 
-    GUEST_KEYS = tuple(const.CUSTOMER) + tuple(f"skill{i}" for i in range(len(const.POLICY_SKILLS[0])))
+    GUEST_KEYS = tuple(const.CUSTOMER) + tuple(f"skill{i}" for i in range(len(const.POLICY_SKILLS[0]))) + ("new", "repeat")
 
     @classmethod
     def _new_guest_stats(cls):
@@ -1638,7 +1685,8 @@ class Game:
     def guest_report(self):
         """どんなお客さんが多かったか。先月のぶん（まだなければ、今月のここまで）。
 
-        {"month": "last" か "now", "total": 人数, "types": [(客層, 人数, 割合, ★の平均)], "skills": [(慣れの番号, …)]}。多い順ではなく、決まった順。
+        {"month": "last" か "now", "total": 人数, "types": [(客層, 人数, 割合, ★の平均)], "skills": [(慣れの番号, …)],
+         "visits": [("new" か "repeat", …)]}。多い順ではなく、決まった順。
         """
         month = "last" if any(n for n, _ in self.guest_stats_last.values()) else "now"
         stats = self.guest_stats_last if month == "last" else self.guest_stats
@@ -1649,7 +1697,8 @@ class Game:
             return name, n * const.GROUP, (n / total if total else 0.0), (stars / n if n else 0.0)
         return {"month": month, "total": total * const.GROUP,
                 "types": [row(k, k) for k in const.CUSTOMER],
-                "skills": [row(i, f"skill{i}") for i in range(len(const.POLICY_SKILLS[0]))]}
+                "skills": [row(i, f"skill{i}") for i in range(len(const.POLICY_SKILLS[0]))],
+                "visits": [row(k, k) for k in ("new", "repeat")]}
 
     def year_report(self):
         """今年度のまとめ（年間レポート）。発表のときに judgments に残す。"""
@@ -1872,9 +1921,14 @@ class Game:
         else:
             ctype = self.rng.choices(biz.TYPES, [demand[t] for t in biz.TYPES])[0]
         customer = Customer(self.rng, ctype, self.world.kinds(), inspector, loc.stairs_x(self.width),
-                            const.POLICY_SKILLS[self.policy], self.world.inner_kinds(),
+                            self.skill_mix(), self.world.inner_kinds(),
                             self.sameshi_draw(ctype))
         customer.counter = self.year_stats["rooms"]
+        if not inspector:  # 新規かリピーターか（割合どおりになるように、ためて決める）
+            self._repeat_acc += self.repeat_share()
+            if self._repeat_acc >= 1:
+                self._repeat_acc -= 1
+                customer.repeat = True
         self.customers.append(customer)
         self.stats["arrived"] += 1
         if not inspector:  # 客層の数には審査員を入れない
@@ -1899,7 +1953,8 @@ class Game:
             self.season_happy += stars >= 4
             self.month_served += 1
             self.month_happy += stars >= 4
-            for key in (customer.ctype, f"skill{customer.skill}"):  # どんなお客さんが多かったか
+            visit = "repeat" if getattr(customer, "repeat", False) else "new"
+            for key in (customer.ctype, f"skill{customer.skill}", visit):  # どんなお客さんが多かったか
                 if key in self.guest_stats:
                     self.guest_stats[key][0] += 1
                     self.guest_stats[key][1] += stars
@@ -2011,8 +2066,6 @@ class Game:
         target = min(100.0, avg + self.rule_manners())
         self.manners += (target - self.manners) * const.MANNERS_FOLLOW
 
-    def change_policy(self, direction):
-        self.policy = max(0, min(len(const.POLICIES) - 1, self.policy + direction))
 
     def change_hours(self, direction):
         self.hours = max(0, min(len(const.HOURS) - 1, self.hours + direction))
@@ -2077,7 +2130,7 @@ class Game:
     # 版 6（M9）で足したもの。版 5 のセーブはこれらを初期値で読む
     _SAVED_V6 = ("judgments", "visits", "fame", "ending", "inspections", "inspector_tick")
     # 版 7（ステージ）で足したもの。なければ初期値
-    _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "policy", "hours", "rules", "manners",
+    _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "hours", "rules", "manners",
                  "brand", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
@@ -2377,7 +2430,7 @@ class Game:
             rivals_ok = False
         if not rivals_ok:
             return None
-        if not (0 <= game.policy < len(const.POLICIES) and 0 <= game.hours < len(const.HOURS)
+        if not (0 <= game.hours < len(const.HOURS)
                 and set(game.rules) == set(const.RULES) and all(type(v) is bool for v in game.rules.values())
                 and 0 <= game.manners <= 100):
             return None

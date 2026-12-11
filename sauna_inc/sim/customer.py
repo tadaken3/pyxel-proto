@@ -112,6 +112,7 @@ class Customer:
         self.paid = False
         self.satisfaction = 0.0  # サウナーにとっては「ととのい度」
         self.unhappy = 0.0
+        self.repeat = False    # リピーター（前にも来た客）。来たときに Game が決める
         self.q_warm = self.q_water = 0.0
         self.sets_log = []     # 終えたセットごとの (あたため, ひやし, やすみ) の質（審査用）
         self.bath_log = []     # 入ったお風呂ごとの湯の質（審査用）

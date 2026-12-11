@@ -1283,21 +1283,59 @@ def test_queues_stay_inside_the_building():
 
 
 # --- M10・M11: 客層の方針・マナー・営業時間 ----------------------------
-def test_policy_changes_who_comes_and_what_they_pay():
+def _lean_to(g, hard):
+    """店の温度を、ガチ勢寄り（熱いサウナ・冷たい水風呂）か、ビギナー寄り（ぬるめ）にする。"""
+    for r in g.rooms:
+        if r.get("temp") is not None:
+            r["temp"] = 100 if hard else 80
+    g.water_temp = 12 if hard else 20
+
+
+def test_guest_lean_follows_what_the_shop_offers():
+    """客層は、決めるものではなく、店の中身の結果: 熱いサウナと冷たい水風呂はガチ勢を、ぬるめとお風呂はビギナーを呼ぶ。"""
+    g = G(1)
+    assert g.guest_lean() == 0 and g.guest_lean_parts() == []                 # はじめの店（90℃・16℃）は、ふつう
+    assert g.skill_mix() == list(const.POLICY_SKILLS[1])
     begin, hard = G(1), G(1)
-    begin.change_policy(-1), hard.change_policy(1)
-    assert begin.arrival_rate() > hard.arrival_rate()
-    assert hard.fair_price("sauner") > begin.fair_price("sauner")
-    for g in (begin, hard):
-        run(g, MONTH * 3)
-    skill = {g.policy: sum(cu.skill for cu in g.customers) / max(1, len(g.customers)) for g in (begin, hard)}
-    assert skill[2] > skill[0]                 # ガチ勢向けの店にはガチ勢が多い
+    _lean_to(begin, False), _lean_to(hard, True)
+    assert begin.guest_lean() < -const.LEAN_NAME and hard.guest_lean() > const.LEAN_NAME
+    assert {k for k, _, _ in hard.guest_lean_parts()} == {"heat", "cold"}
+    assert begin.skill_mix()[0] > g.skill_mix()[0] > hard.skill_mix()[0] and hard.skill_mix()[2] > g.skill_mix()[2]
+    assert abs(sum(hard.skill_mix()) - 100) < 1e-9
+    assert begin.arrival_rate() > g.arrival_rate() > hard.arrival_rate()
+    assert hard.fair_price("sauner") > g.fair_price("sauner") > begin.fair_price("sauner")
+    assert hard.fair_price("family") == begin.fair_price("family")
+    lean = hard.guest_lean()
+    hard.toggle_rule("silent")                                                # 黙浴はガチ勢寄り、お風呂と食事処はビギナー寄り
+    assert hard.guest_lean() > lean
+    r = rich()
+    base = r.guest_lean()
+    x, side = r.find_space("bath")
+    assert r.build("bath", 0, x, side) is not None and r.guest_lean() < base
+    x, side = r.find_space("restaurant")
+    low = r.guest_lean()
+    assert r.build("restaurant", 0, x, side) is not None and r.guest_lean() < low
+    r2 = rich()
+    for room in r2.rooms:
+        if room.get("temp") is not None:
+            room["temp"] = 110
+    r2.water_temp = 12
+    r2.toggle_rule("silent")
+    assert -1 <= r2.guest_lean() <= 1
+    for key, _, _ in r.guest_lean_parts() + hard.guest_lean_parts():
+        assert key in text_ja.LEAN_PARTS
+    for g2 in (begin, hard):
+        run(g2, MONTH * 3)
+    skill = [sum(cu.skill for cu in g2.customers) / max(1, len(g2.customers)) for g2 in (begin, hard)]
+    assert skill[1] > skill[0]                 # ガチ勢寄りの店にはガチ勢が多い
     assert hard.manners > begin.manners        # マナーも良い
+    old = dict(hard.to_dict(), policy=0)       # 方針を決めていたころのセーブ: 方針は読まない
+    assert Game.from_dict(old).guest_lean() == hard.guest_lean()
 
 
 def test_rules_raise_manners_but_have_a_price():
     plain, strict = G(2), G(2)
-    plain.change_policy(-1), strict.change_policy(-1)
+    _lean_to(plain, False), _lean_to(strict, False)
     for rule in ("sign", "patrol", "silent"):
         strict.toggle_rule(rule)
     run(plain, MONTH * 2), run(strict, MONTH * 2)
@@ -1364,9 +1402,9 @@ def test_noise_complaints_only_for_24h_in_the_city(monkeypatch):
 
 def test_policy_hours_and_rules_are_saved():
     g = G(1)
-    g.change_policy(1), g.change_hours(1), g.toggle_rule("silent")
+    g.change_hours(1), g.toggle_rule("silent")
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
-    assert (g2.policy, g2.hours, g2.rules["silent"]) == (2, 1, True)
+    assert (g2.hours, g2.rules["silent"]) == (1, True)
     bad = g.to_dict()
     bad["rules"] = {"sign": True}
     assert Game.from_dict(bad) is None
@@ -3137,6 +3175,7 @@ def test_guest_stats_tell_who_came_last_month():
     now = g.guest_report()
     assert now["month"] == "now" and now["total"] == g.month_served * const.GROUP > 0
     assert sum(n for _, n, _, _ in now["types"]) == sum(n for _, n, _, _ in now["skills"]) == now["total"]
+    assert sum(n for _, n, _, _ in now["visits"]) == now["total"] and [k for k, *_ in now["visits"]] == ["new", "repeat"]
     assert abs(sum(share for _, _, share, _ in now["types"]) - 1) < 1e-9
     assert all(1 <= stars <= 5 for _, n, _, stars in now["types"] if n)
     month = g.month
@@ -3154,8 +3193,25 @@ def test_guest_stats_tell_who_came_last_month():
     assert Game.from_dict(old).guest_report()["total"] == 0
     for bad in ({"sauner": [1, 2]}, dict(data["guest_stats_last"], sauner=[-1, 0]), dict(data["guest_stats_last"], sauner="x")):
         assert Game.from_dict(dict(data, guest_stats_last=bad)).guest_stats_last == Game._new_guest_stats()
-    g.policy = 2                                                           # ガチ勢向けにすると、次の月はガチ勢がふえる
+    _lean_to(g, True)                                                      # ガチ勢寄りの店にすると、次の月はガチ勢がふえる
     month = g.month
     while g.month == month:
         g.step()
     assert g.guest_report()["skills"][2][2] > last["skills"][2][2]
+
+
+def test_new_guests_and_repeaters():
+    """新規とリピーター: 来た客のうち、常連のきっかけで来たぶんがリピーター。常連が厚いほど多い。"""
+    thin, thick, plain = G(1), G(1), G(1)
+    assert plain.repeat_share() == 0                                       # 開業した月は、みんな新規
+    thin.month = thick.month = plain.month = 1
+    thin.regulars, thick.regulars = 0.0, const.REGULARS_MAX
+    assert thin.repeat_share() == 0 and 0 < plain.repeat_share() < thick.repeat_share() == const.REPEAT_MAX < 1
+    for g in (thin, thick):
+        for _ in range(200):
+            g._arrive()
+    assert not any(cu.repeat for cu in thin.customers)
+    share = sum(cu.repeat for cu in thick.customers) / len(thick.customers)
+    assert abs(share - thick.repeat_share()) < 0.02                        # 割合どおりに来る
+    for key in ("new", "repeat"):
+        assert key in text_ja.GUESTS_VISITS

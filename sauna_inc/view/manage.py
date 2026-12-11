@@ -133,7 +133,7 @@ class Manage:
             self.bill = not self.bill
 
     # --- 方針（客層・営業時間・マナーのルール）--------------------------
-    POLICY_ROWS = ("policy", "hours") + c.RULES
+    POLICY_ROWS = ("lean", "hours") + c.RULES
 
     def _pstep(self, row):
         """方針タブの 1 行の [−] と [＋]（右に一言を出すので、設定タブより左に置く）。"""
@@ -152,25 +152,36 @@ class Manage:
         self._text(ox + 6, TOP + 3, t.GUESTS_TITLE[rep["month"]].format(n=rep["total"]), c.WHITE)
         self._button(self._guests_back(), t.BTN_BACK)
         if not rep["total"]:
-            return self._text(ox + 6, TOP + 24, t.GUESTS_EMPTY, c.GRAY)
-        rows = [(t.CUSTOMER_TYPES[k], n, share, stars) for k, n, share, stars in rep["types"]]
-        rows += [None] + [(t.SKILLS[k], n, share, stars) for k, n, share, stars in rep["skills"]]
-        y = TOP + 19
-        for row in rows:
-            if row is None:  # 客層と慣れのあいだ
-                y += 4
-                continue
-            name, n, share, stars = row
-            self._text(ox + 6, y, name, c.WHITE if n else c.GRAY)
-            uikit.bar((ox + 52, y + 2, 96, 6), share, "gold")
-            self._text(ox + 152, y, f"{round(share * 100)}%", c.YELLOW if n else c.GRAY)
-            if n:
-                self._text(ox + 176, y, t.GUESTS_PEOPLE.format(n=n), c.LBLUE)
-                self._text(ox + 226, y, t.GUESTS_STARS.format(v=stars), c.LIME if stars >= 4 else (c.WHITE if stars >= 3 else c.PINK))
-            y += 11
-        top_type = max(rep["types"], key=lambda r: r[1])[0]
-        top_skill = max(rep["skills"], key=lambda r: r[1])[0]
-        self._text(ox + 6, y + 3, t.GUESTS_TOP.format(ctype=t.CUSTOMER_TYPES[top_type], skill=t.SKILLS[top_skill]), c.GRAY)
+            self._text(ox + 6, TOP + 24, t.GUESTS_EMPTY, c.GRAY)
+            return self._text(ox + 6, TOP + 100, self._lean_why(), c.GRAY)
+        left = [(t.CUSTOMER_TYPES[k], n, share, stars) for k, n, share, stars in rep["types"]]
+        left += [None] + [(t.GUESTS_VISITS[k], n, share, stars) for k, n, share, stars in rep["visits"]]
+        right = [(t.SKILLS[k], n, share, stars) for k, n, share, stars in rep["skills"]]
+        for x, rows in ((ox + 6, left), (ox + 134, right)):  # 左: 客層と 新規・リピーター、右: 慣れ
+            y = TOP + 19
+            for row in rows:
+                if row is None:
+                    y += 5
+                    continue
+                name, n, share, stars = row
+                self._text(x, y, name, c.WHITE if n else c.GRAY)
+                uikit.bar((x + 42, y + 2, 34, 6), share, "gold")
+                self._text(x + 79, y, f"{round(share * 100)}%", c.YELLOW if n else c.GRAY)
+                if n:
+                    self._text(x + 100, y, t.GUESTS_STARS.format(v=stars), c.LIME if stars >= 4 else (c.WHITE if stars >= 3 else c.PINK))
+                y += 11
+        y = TOP + 96
+        self._text(ox + 6, y + 3, self._lean_why(), c.GRAY)
+
+    def _lean_why(self):
+        """客層がかたむいている理由（効き目の大きいものから 3 つ）。"""
+        g = self.game
+        lean = g.guest_lean()
+        if abs(lean) <= c.LEAN_NAME:
+            return t.LEAN_WHY_NONE
+        parts = sorted((p for p in g.guest_lean_parts() if p[2] * lean > 0), key=lambda p: -abs(p[2]))[:3]
+        return t.LEAN_WHY.format(name=t.LEAN_NAMES[2 if lean > 0 else 0],
+                                 parts="・".join(t.LEAN_PARTS[k].format(v=v) for k, v, _ in parts))
 
     def _tap_policy(self, px, py):
         g = self.game
@@ -183,10 +194,12 @@ class Manage:
             return
         for row, name in enumerate(self.POLICY_ROWS):
             minus, plus = self._pstep(row)
-            if name in ("policy", "hours"):
+            if name == "lean":  # 客層のかたむきは、見るだけ（店の中身で決まる）
+                continue
+            if name == "hours":
                 step = -1 if hit(minus, px, py) else (1 if hit(plus, px, py) else 0)
                 if step:
-                    (g.change_policy if name == "policy" else g.change_hours)(step)
+                    g.change_hours(step)
             elif hit((minus[0], minus[1], plus[0] + plus[2] - minus[0], ROW_H), px, py):
                 g.toggle_rule(name)
 
@@ -197,10 +210,15 @@ class Manage:
         for row, name in enumerate(self.POLICY_ROWS):
             y = TOP + row * ROW_H
             minus, plus = self._pstep(row)
-            if name in ("policy", "hours"):
-                label = t.POLICY_LABEL if name == "policy" else t.HOURS_LABEL
-                value = (t.POLICY_NAMES[g.policy] if name == "policy" else t.HOURS_NAMES[g.hours])
-                hint = (t.POLICY_HINTS[g.policy] if name == "policy" else t.HOURS_HINTS[g.hours])
+            if name == "lean":  # 左がビギナー寄り、右がガチ勢寄り
+                lean = g.guest_lean()
+                i = 0 if lean < -c.LEAN_NAME else (2 if lean > c.LEAN_NAME else 1)
+                self._text(ox + 6, y + 3, t.LEAN_LABEL, c.WHITE)
+                uikit.bar((minus[0], y + 5, plus[0] + plus[2] - minus[0], 6), (lean + 1) / 2, "gold")
+                self._text(ox + 176, y + 3, t.LEAN_NAMES[i] + t.LEAN_HINTS[i], c.YELLOW)
+                continue
+            if name == "hours":
+                label, value, hint = t.HOURS_LABEL, t.HOURS_NAMES[g.hours], t.HOURS_HINTS[g.hours]
                 self._text(ox + 6, y + 3, label, c.WHITE)
                 self._button(minus, "-")
                 self._button(plus, "+")

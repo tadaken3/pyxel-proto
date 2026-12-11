@@ -87,7 +87,10 @@ class Focus:
         x, y, w, h = self.rect()
         uikit.panel((x + 1, y, w - 2, h))
         self._draw_face(x + w - 34, y + 5, 28, h - 10)
-        self._text(x + 6, y + 3, f"{t.CUSTOMER_TYPES[cu.ctype]}（{t.SKILLS[cu.skill]}）", c.YELLOW)
+        head = f"{t.CUSTOMER_TYPES[cu.ctype]}（{t.SKILLS[cu.skill]}）"
+        self._text(x + 6, y + 3, head, c.YELLOW)
+        if getattr(cu, "repeat", False):
+            self._text(x + 10 + self.font.text_width(head), y + 3, t.FOCUS_REPEAT, c.LIME)
         rb = self.room_button()
         if rb:  # 客の下にかくれた部屋を、ここから開ける
             uikit.button(rb, t.FOCUS_ROOM.format(name=t.FACILITIES[cu.lot.kind][0]), self.font.font, "normal")

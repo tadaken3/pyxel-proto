@@ -395,14 +395,19 @@ VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の
 START_REGULARS = 0.8        # 常連（0〜REGULARS_MAX）。満足した客の割合に近づいていく
 REGULARS_MAX = 1.5
 REGULARS_RATE = 0.15        # 毎月、目標にこの割合だけ近づく
+REPEAT_MAX = 0.6            # 常連がいちばん厚いときの、来る客にしめるリピーターの割合
 SNOW = dict(arrival=0.15)   # 大雪の月の来店の倍率
 
 # --- 客層の方針とマナー（M10）---------------------------------------------
-POLICIES = ("beginner", "normal", "hardcore")   # ビギナー歓迎 / ふつう / ガチ勢向け
-START_POLICY = 1
+# 客層のかたむき（7-131）: 店の中身で決まる。-1（ビギナー寄り）〜 0（ふつう）〜 +1（ガチ勢寄り）。
+# 下の 3 つは (ビギナー寄り, ふつう, ガチ勢寄り) の値で、かたむきに合わせてあいだを取る
 POLICY_SKILLS = ((55, 35, 10), (30, 50, 20), (10, 40, 50))  # 来る客の慣れ（ビギナー / ふつう / ガチ勢）の割合
 POLICY_ARRIVAL = (1.2, 1.0, 0.8)                 # 来店の倍率
 POLICY_FAIR = (0.95, 1.0, 1.15)                  # サウナーが納得する料金の倍率
+# かたむきを作るもの。heat・cold は (基準の温度, この幅で満点, 重み)。ほかは重み（マイナスはビギナー寄り）
+LEAN = dict(heat=(90, 10, 0.35), cold=(16, 4, 0.30), stove=0.10, loyly=0.15, fans=0.10, silent=0.10,
+            baths=-0.08, baths_max=3, restaurant=-0.08, lounge=-0.08)
+LEAN_NAME = 0.25   # これをこえたら「ガチ勢寄り」「ビギナー寄り」と呼ぶ
 SKILL_MANNERS = (35, 70, 92)                     # 慣れごとのマナー（0〜100）
 RULES = ("sign", "patrol", "silent", "self_loyly")  # マナー掲示 / 巡回 / 黙浴ルール / セルフロウリュ（できる）
 START_RULES = {"sign": False, "patrol": False, "silent": False, "self_loyly": True}

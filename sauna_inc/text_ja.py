@@ -451,7 +451,7 @@ FEATURE_NOTES = {  # 開いたときのカードに出す 2 行: 何ができる
     "styles": ("部屋ごとに、香り・音・木などをえらべる", "お客さんの好みに合うと、満足が上がる"),
     "decor": ("空いた列に飾りを置ける。内装と外観も変えられる", "『建てる』の一覧の、右のほうにある"),
     "ads": ("チラシやSNS広告で、お客さんを呼べる", "下の『宣伝』ボタンから"),
-    "policy": ("客層の方針・営業時間・ルールを決められる", "『経営』→『方針』"),
+    "policy": ("営業時間・ルールを決め、客層の内わけを見られる", "『経営』→『方針』"),
     "brand": ("お店のロゴを作り、グッズを仕入れて売れる", "『経営』→『ブランド』"),
     "sameshi": ("この店だけの名物を作れる。客層の好みに合うと、よく売れる", "食事処をタップ →『サ飯』"),
 }
@@ -913,8 +913,8 @@ TITLE_WATER_TEMP = "COLD BATH  {v}℃"
 TABS = ("料金・温度", "方針", "損益", "スタッフ", "銀行", "ブランド", "その他")
 
 # --- M10・M11: 方針タブ ------------------------------------------------------
-POLICY_LABEL = "客層の方針"
-POLICY_NAMES = ("ビギナー歓迎", "ふつう", "ガチ勢向け")
+LEAN_LABEL = "客層"
+LEAN_NAMES = ("ビギナー寄り", "ふつう", "ガチ勢寄り")   # 店の中身で決まる（Game.guest_lean）
 HOURS_LABEL = "営業時間"
 HOURS_NAMES = ("～22時", "～深夜2時", "24時間")
 RULE_NAMES = {"sign": "マナー掲示", "patrol": "巡回", "silent": "黙浴ルール", "self_loyly": "セルフロウリュ"}
@@ -925,15 +925,19 @@ RULE_HINTS = {  # 右に出す、代わりに失うもの
     "silent": "ビギナー・家族が窮屈",
     "self_loyly": "マナーが悪いと故障",
 }
-POLICY_HINTS = ("客は多い・マナーは悪い", "", "客は少ない・高くても納得")
+LEAN_HINTS = ("・客は多い", "", "・高値も可")   # LEAN_NAMES のうしろに続ける
+LEAN_PARTS = {"heat": "サウナ{v}℃", "cold": "水風呂{v}℃", "stove": "薪・石のストーブ", "loyly": "ロウリュ", "fans": "熱波師のファン",
+              "silent": "黙浴", "baths": "お風呂{v}種", "restaurant": "食事処", "lounge": "ラウンジ"}
+LEAN_WHY = "{name}の理由: {parts}"
+LEAN_WHY_NONE = "客層は、温度・設備・ルールで決まる"
 HOURS_HINTS = ("", "仕事帰り増・給料割増", "仮眠代・掃除できない")
 MANNERS_LABEL = "マナー {v}"
 GUESTS_OPEN = "客層を見る"
 GUESTS_TITLE = {"last": "先月のお客さん 計{n:,}人", "now": "今月のお客さん（途中）計{n:,}人"}
 GUESTS_EMPTY = "お客さんが帰ると、ここに内わけが出る"
-GUESTS_PEOPLE = "{n:,}人"
+GUESTS_VISITS = {"new": "新規", "repeat": "リピーター"}
+FOCUS_REPEAT = "リピーター"
 GUESTS_STARS = "★{v:.1f}"
-GUESTS_TOP = "いちばん多いのは {ctype}・{skill}"
 MSG_STOVE = "{name}のストーブが故障 -{cost}"
 MSG_NOISE = "近所から苦情 -{cost}"
 BROKEN = "故障中"

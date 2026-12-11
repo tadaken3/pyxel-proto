@@ -26,7 +26,7 @@ RESERVE = 4_000_000  # これだけは手元に残して買う
 # (操作, 引数...) を上から順に、資金が足りたら実行する。部屋は種類で指す（同じ種類が複数あれば最初のもの）
 #   build 種類 [幅 奥行き [階]] / wide 種類（横に広げる）/ deep 種類（奥へ広げる）/ up 種類（グレード）
 #   hire 役職 / train 役職 / floor（2 階）/ demolish 種類
-#   policy 番号（客層の方針）/ hours 番号（営業時間）/ rule 名前 オンか（マナーのルール）
+#   hours 番号（営業時間）/ rule 名前 オンか（マナーのルール）
 #   stove 種類 ストーブ / temp 種類 温度（その部屋の温度）/ water 温度（水風呂）/ order グッズ
 #   sameshi 主役 味（サ飯を開発）
 #   loyly 番号（ロウリュの間隔。const.LOYLY_MINUTES の何番目か）
@@ -46,7 +46,7 @@ PLANS = {
     "pro": [("rule", "sign", True), ("water", 14), ("wide", "rest"), ("hire", "clean"), ("temp", "sauna", 86),
             ("build", "loyly"), ("hire", "aufguss"), ("temp", "loyly", 98), ("deep", "rest"), ("wide", "water"),
             ("stove", "loyly", "wood"), ("build", "shop"), ("order", "hat"), ("order", "towel"),
-            ("rule", "silent", True), ("policy", 2), ("hire", "front"), ("build", "tent"), ("train", "aufguss"),
+            ("rule", "silent", True), ("hire", "front"), ("build", "tent"), ("train", "aufguss"),
             ("loyly", 3),
             ("deep", "loyly"), ("up", "loyly"),
             ("up", "rest"), ("up", "water"), ("water", 13), ("train", "clean"), ("wide", "loyly"), ("up", "loyly"),
@@ -206,9 +206,6 @@ def do(game, action):
     if kind == "decor":  # 右はしの空いた列から置く（建てる場所をなるべくふさがない）
         spot = next(((x, sd) for sd in ("up", "down") for x in reversed(range(game.width)) if game.can_decorate(0, x, sd)), None)
         return spot is not None and game.add_decor(action[1], 0, spot[0], spot[1])
-    if kind == "policy":
-        game.policy = action[1]
-        return True
     if kind == "hours":
         game.hours = action[1]
         return True
