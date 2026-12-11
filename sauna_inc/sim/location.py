@@ -9,7 +9,7 @@ import const as c
 from sim.business import TYPES
 
 # rooms: 開業時の間取り（なければ const.START_ROOMS。7 つ目は部屋の設定の上書き）。start: 開業時の建物の幅（マス。なければ const.START_WIDTH）。rent: 月の家賃の基本（ロビー・廊下）、rent_cell: 部屋 1 マスあたりの家賃（借りている広さに比例）。wage: Lv1 のスタッフの時給の目安。price: 客が納得する入浴料の倍率（都心は相場が高い）。width: 建物を広げられる最大の幅（マス。開業時は const.START_WIDTH）。extend: 増築 1 マス（列）あたりの工事費。mix: 客層ごとの来店の倍率（TYPES の順）。season: 春夏秋冬の来店の倍率
-# channels: 集客の経路の重み（通りすがり / 口コミ / SNS / 常連）。合計 1
+# channels: 集客の経路の重み（通りすがり / 口コミ / SNS / 常連）。合計はおよそ 1（都心は、常連が育つとそのぶん上に乗る。7-134）
 # regulars: 開業時の常連（なければ const.START_REGULARS = 0。地方都市は銭湯を継ぐので、先代からの常連がいる）。regular_rate: 常連が満足度に近づく速さの倍率（地元の人は評判がすぐ伝わる）
 # staff: 応募者のレベル 1 / 2 / 3 の出やすさ。applicant: 毎月、役職ごとに応募者が来る確率
 # water: 水風呂の質の上乗せ（天然水）。snow: 冬の各月に大雪で客足が止まる確率
@@ -19,7 +19,7 @@ from sim.business import TYPES
 STAGES = {
     # 都心: 狭いビルの 1 フロア。開業時は 17 列（浴場の手前の列はビルのテラス）
     "tokyo": dict(start=17, rent=300_000, rent_cell=25_000, wage=1_300, price=1.3, width=23, extend=5_000_000, brand=dict(name_a=4, name_b=0, mark=5), mix=(1.2, 0.9, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.05),
-                  channels=dict(walk=0.5, word=0.35, sns=0.1, regular=0.05),
+                  channels=dict(walk=0.5, word=0.35, sns=0.1, regular=0.15),
                   staff=(3, 4, 2), applicant=1.0, water=0.0, snow=0.0),
     # 地方都市: 街の銭湯を継ぐ。更衣室の先に洗い場・大きな内湯・小さめのサウナ・水風呂、坪庭に外気浴
     "city": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 3, 8),
