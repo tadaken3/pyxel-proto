@@ -30,6 +30,7 @@ class Facility:
         self.broken = 0  # 故障して使えない残りのティック数
         self.uses = 0    # 今月使われた回数（傷みの計算用）
         self.geometry = None
+        self.displaced = []  # せまくして席がなくなった客（Game._rooms_changed が引き取る）
         self.bounds = (0, None)  # 行列が並べる廊下の範囲（左, 右。右が None なら階段まで）。World が決める
         self.update(room)
 
@@ -47,6 +48,9 @@ class Facility:
         self.outdoor = self.outdoor_stage and self.floor == 0 and self.open
         self.spots, self.heights = fa.layout(self.kind, self.level, self.x, self.y, self.w, self.d, self.side)
         self.occupants += [None] * (len(self.spots) - len(self.occupants))
+        # せまくして席がへった: なくなった席の客は立ってもらう（Game が次へ進ませる）。席の数と名簿をそろえる
+        self.displaced = [cu for cu in self.occupants[len(self.spots):] if cu is not None]
+        del self.occupants[len(self.spots):]
         for i, cu in enumerate(self.occupants):  # 広げて席の位置が変わったら座り直す
             if cu is not None and cu.state == "use":
                 cu.x, cu.y = map(float, self.spots[i])

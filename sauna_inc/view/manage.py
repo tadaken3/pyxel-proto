@@ -18,7 +18,7 @@ from view.palette import C
 SETTING_ICONS = {"price": "coin", "sauna_temp": "thermo", "water_temp": "water", "bath_temp": "bath",
                  "loyly": "ladle"}
 
-TAB_WIDTHS = (28, 28, 28, 40, 28, 40, 32)  # 設定 / 方針 / 損益 / スタッフ / 銀行 / ブランド / その他
+TAB_WIDTHS = (44, 26, 26, 38, 26, 38, 26)  # 料金・温度 / 方針 / 損益 / スタッフ / 銀行 / ブランド / その他
 TAB_FEATURES = {"方針": "policy", "スタッフ": "staff", "ブランド": "brand"}  # 目標を進めると開くタブ（sim/goals.FEATURES）
 CLOSE_W = 20
 BRAND_ROW = 14
@@ -46,14 +46,16 @@ class Manage:
         self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
+        self.lot = "normal"           # グッズを仕入れる量（少なめ・ふつう・大量）
         self.goods = False            # グッズの仕入れ・売れ行きの画面を開いている（ブランドのタブ）
+        self.guests = False           # 客層の内わけの画面を開いている（方針のタブ）
         self.chart = False            # グッズの画面: 仕入れのかわりに、月ごとの売れた数のグラフを出している
-        self.lot = "normal"           # 仕入れる量（const.GOODS_LOTS）
         self.meal = None              # サ飯の画面: None（閉じている）/ "list" / 開発中の {"slot", "main", "taste", "extra"}
         self.bill = False             # 損益のタブ: 先月の損益のかわりに、今月末の支払いの見こみを出している
 
     def open(self):
         self.is_open, self.armed, self.pick, self.goods, self.meal = True, None, None, False, None
+        self.guests = False
 
     def open_sameshi(self):
         """サ飯の画面を開く（食事処のパネル・『サ飯の開発』のカードから）。"""
@@ -93,7 +95,7 @@ class Manage:
         """応募者をえらぶ画面: もどる と、応募者ごとの札・やとうボタン。"""
         x = self.lay.ox
         cards = [(x + 4 + i * 126, TOP + 18, 122, c.BAR_Y - TOP - 22) for i in range(c.CANDIDATES_MAX)]
-        return {"back": (x + 206, TOP + 1, 48, 15), "cards": cards,
+        return {"back": (x + 206, TOP + 1, 48, 15), "jobs": (x + 100, TOP + 1, 102, 15), "cards": cards,
                 "hire": [(cx + 6, cy + ch - 24, cw - 12, 20) for cx, cy, cw, ch in cards]}
 
     def _bank_buttons(self):
@@ -114,6 +116,7 @@ class Manage:
                 if feature and not goals.is_open(self.game, feature):  # まだ開いていないタブ
                     return self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs(feature)]))
                 self.tab, self.armed, self.pick, self.goods, self.meal = i, None, None, False, None
+                self.guests = False
                 self.fresh.discard(feature)
                 return
         if self.meal:
@@ -130,33 +133,96 @@ class Manage:
             self.bill = not self.bill
 
     # --- 方針（客層・営業時間・マナーのルール）--------------------------
-    POLICY_ROWS = ("policy", "hours") + c.RULES
+    POLICY_ROWS = ("lean", "hours") + c.RULES
 
     def _pstep(self, row):
         """方針タブの 1 行の [−] と [＋]（右に一言を出すので、設定タブより左に置く）。"""
         x, y = self.lay.ox, TOP + row * ROW_H
         return (x + 80, y, 18, ROW_H), (x + 152, y, 18, ROW_H)
 
+    def _guests_button(self):
+        return self.lay.ox + 204, TOP + len(self.POLICY_ROWS) * ROW_H, 50, 13
+
+    def _guests_back(self):
+        return self.lay.ox + 206, TOP + 1, 48, 15
+
+    def _draw_guests(self):
+        """どんなお客さんが多かったか（先月。客層と慣れごとの割合・人数・★の平均）。"""
+        ox, rep = self.lay.ox, self.game.guest_report()
+        self._text(ox + 6, TOP + 3, t.GUESTS_TITLE[rep["month"]].format(n=rep["total"]), c.WHITE)
+        self._button(self._guests_back(), t.BTN_BACK)
+        if not rep["total"]:
+            self._text(ox + 6, TOP + 24, t.GUESTS_EMPTY, c.GRAY)
+            return self._text(ox + 6, TOP + 100, self._lean_why(), c.GRAY)
+        left = [(t.CUSTOMER_TYPES[k], n, share, stars) for k, n, share, stars in rep["types"]]
+        left += [None] + [(t.GUESTS_VISITS[k], n, share, stars) for k, n, share, stars, _ in rep["visits"]]
+        right = [(t.SKILLS[k], n, share, stars) for k, n, share, stars in rep["skills"]]
+        for x, rows in ((ox + 6, left), (ox + 134, right)):  # 左: 客層と 新規・リピーター、右: 慣れ
+            y = TOP + 19
+            for row in rows:
+                if row is None:
+                    y += 5
+                    continue
+                name, n, share, stars = row
+                self._text(x, y, name, c.WHITE if n else c.GRAY)
+                uikit.bar((x + 42, y + 2, 34, 6), share, "gold")
+                self._text(x + 79, y, f"{round(share * 100)}%", c.YELLOW if n else c.GRAY)
+                if n:
+                    self._text(x + 100, y, t.GUESTS_STARS.format(v=stars), c.LIME if stars >= 4 else (c.WHITE if stars >= 3 else c.PINK))
+                y += 11
+        for i, (k, n, _, _, back) in enumerate(rep["visits"]):  # リピーターになるハードル: また来たいと思った割合
+            if n:
+                self._text(ox + 134, TOP + 68 + i * 11, t.GUESTS_BACK[k].format(v=round(back * 100), n=c.RETURN_STARS[k]),
+                           c.LIME if back >= 0.5 else c.PINK)
+        y = TOP + 96
+        self._text(ox + 6, y + 3, self._lean_why(), c.GRAY)
+
+    def _lean_why(self):
+        """客層がかたむいている理由（効き目の大きいものから 3 つ）。"""
+        g = self.game
+        lean = g.guest_lean()
+        if abs(lean) <= c.LEAN_NAME:
+            return t.LEAN_WHY_NONE
+        parts = sorted((p for p in g.guest_lean_parts() if p[2] * lean > 0), key=lambda p: -abs(p[2]))[:3]
+        return t.LEAN_WHY.format(name=t.LEAN_NAMES[2 if lean > 0 else 0],
+                                 parts="・".join(t.LEAN_PARTS[k].format(v=v) for k, v, _ in parts))
+
     def _tap_policy(self, px, py):
         g = self.game
+        if self.guests:
+            if hit(self._guests_back(), px, py):
+                self.guests = False
+            return
+        if hit(self._guests_button(), px, py):
+            self.guests = True
+            return
         for row, name in enumerate(self.POLICY_ROWS):
             minus, plus = self._pstep(row)
-            if name in ("policy", "hours"):
+            if name == "lean":  # 客層のかたむきは、見るだけ（店の中身で決まる）
+                continue
+            if name == "hours":
                 step = -1 if hit(minus, px, py) else (1 if hit(plus, px, py) else 0)
                 if step:
-                    (g.change_policy if name == "policy" else g.change_hours)(step)
+                    g.change_hours(step)
             elif hit((minus[0], minus[1], plus[0] + plus[2] - minus[0], ROW_H), px, py):
                 g.toggle_rule(name)
 
     def _draw_policy(self):
         g, ox = self.game, self.lay.ox
+        if self.guests:
+            return self._draw_guests()
         for row, name in enumerate(self.POLICY_ROWS):
             y = TOP + row * ROW_H
             minus, plus = self._pstep(row)
-            if name in ("policy", "hours"):
-                label = t.POLICY_LABEL if name == "policy" else t.HOURS_LABEL
-                value = (t.POLICY_NAMES[g.policy] if name == "policy" else t.HOURS_NAMES[g.hours])
-                hint = (t.POLICY_HINTS[g.policy] if name == "policy" else t.HOURS_HINTS[g.hours])
+            if name == "lean":  # 左がビギナー寄り、右がガチ勢寄り
+                lean = g.guest_lean()
+                i = 0 if lean < -c.LEAN_NAME else (2 if lean > c.LEAN_NAME else 1)
+                self._text(ox + 6, y + 3, t.LEAN_LABEL, c.WHITE)
+                uikit.bar((minus[0], y + 5, plus[0] + plus[2] - minus[0], 6), (lean + 1) / 2, "gold")
+                self._text(ox + 176, y + 3, t.LEAN_NAMES[i] + t.LEAN_HINTS[i], c.YELLOW)
+                continue
+            if name == "hours":
+                label, value, hint = t.HOURS_LABEL, t.HOURS_NAMES[g.hours], t.HOURS_HINTS[g.hours]
                 self._text(ox + 6, y + 3, label, c.WHITE)
                 self._button(minus, "-")
                 self._button(plus, "+")
@@ -173,7 +239,8 @@ class Manage:
         y = TOP + len(self.POLICY_ROWS) * ROW_H + 2  # いまのマナー
         self._text(ox + 6, y, t.MANNERS_LABEL.format(v=round(g.manners)), c.WHITE)
         m = g.manners / 100
-        uikit.bar((ox + 60, y + 2, 140, 6), m, "lime" if m >= 0.6 else ("gold" if m >= 0.4 else "red"))
+        uikit.bar((ox + 60, y + 2, 136, 6), m, "lime" if m >= 0.6 else ("gold" if m >= 0.4 else "red"))
+        self._button(self._guests_button(), t.GUESTS_OPEN)
 
     # --- ブランド（店名・ロゴ・グッズ）-----------------------------------
     def _brand_buttons(self, row):
@@ -205,12 +272,13 @@ class Manage:
         return self.lay.ox + 132, TOP + 88, 122, 20
 
     def _goods_buttons(self):
-        """グッズの画面: もどる、仕入れる量の 3 つ、品ごとの発注。"""
+        """グッズの画面: もどる・グラフ、仕入れる量の 3 つ、品ごとの発注と毎月の発注。"""
         x = self.lay.ox
+        rows = [TOP + 32 + row * GOODS_VIEW_ROW for row in range(len(c.GOODS_ORDER))]
         return {"back": (x + 206, TOP + 1, 48, 15), "chart": (x + 156, TOP + 1, 48, 15),
-                "lots": [(x + 62 + i * 40, TOP + 17, 38, 14) for i in range(len(c.GOODS_LOTS))],
-                "order": [(x + 190, TOP + 34 + row * GOODS_VIEW_ROW, 64, GOODS_VIEW_ROW - 2)
-                          for row in range(len(c.GOODS_ORDER))]}
+                "lots": [(x + 52 + i * 34, TOP + 17, 33, 13) for i in range(len(c.GOODS_LOTS))],
+                "order": [(x + 156, y, 52, GOODS_VIEW_ROW - 2) for y in rows],
+                "auto": [(x + 210, y, 44, GOODS_VIEW_ROW - 2) for y in rows]}
 
     def _tap_goods(self, px, py):
         g, b = self.game, self._goods_buttons()
@@ -226,8 +294,20 @@ class Manage:
             if hit(rect, px, py):
                 self.lot, self.armed = size, None
                 return
-        for item, rect in zip(c.GOODS_ORDER, b["order"]):
-            if not hit(rect, px, py):
+        for row, item in enumerate(c.GOODS_ORDER):
+            if hit(b["auto"][row], px, py):  # 毎月の発注: 押すたびに OFF → 8 割 → 同じ → 1.2 倍 → OFF
+                self.armed = None
+                modes = [""] + [row[0] for row in c.GOODS_AUTO]
+                mode = modes[(modes.index(g.goods_auto[item]) + 1) % len(modes)]
+                if mode and "shop" not in g.kinds:
+                    return self.flash(t.MSG_GOODS_NO_SHOP)
+                g.set_goods_auto(item, mode)
+                if mode:
+                    self.flash(t.MSG_AUTO_ON.format(name=t.GOODS_NAMES[item], mode=t.GOODS_AUTO[mode]))
+                else:
+                    self.flash(t.MSG_AUTO_OFF.format(name=t.GOODS_NAMES[item]))
+                return
+            if not hit(b["order"][row], px, py):
                 continue
             cost = g.order_cost(item, self.lot)
             if cost is None:
@@ -239,25 +319,35 @@ class Manage:
                 self.armed = ("order", item)
                 return
             self.armed = None
+            new = item in c.GOODS_SEASONAL and g.new_season_goods()
             if g.order(item, self.lot):
-                self.flash(t.MSG_ORDERED.format(name=t.GOODS_NAMES[item]))
+                self.flash((t.MSG_ORDERED_NEW if new else t.MSG_ORDERED).format(name=t.GOODS_NAMES[item]))
             return
         self.armed = None
 
     def _goods_hint(self, item):
         """その品の、いま気をつけること（品切れ・型落ち・期限切れ・あと何か月ぶん）と色。"""
         g = self.game
+        new = item in c.GOODS_SEASONAL and g.new_season_goods()  # 2 月・3 月: いま仕入れるぶんは来年度の新作
         if g.stock[item] == 0:
-            return t.GOODS_EMPTY, c.PINK
+            return (t.GOODS_EMPTY_NEW if new else t.GOODS_EMPTY), c.PINK
+        if new:
+            old = g.goods_old(item)
+            return (t.GOODS_SEASONAL_OLD.format(n=old), c.PINK) if old else (t.GOODS_NEW, c.LIME)
         if item in c.GOODS_SEASONAL:
             left = 12 - g.month % 12
             if left <= 3:
                 return t.GOODS_SEASONAL.format(n=left), c.PINK
+        if g.goods_auto[item]:  # 毎月の発注: 来月とどく数と値段（今月の売れ行きで変わるので、先月の数での見こみ）
+            units = g.auto_units(item)
+            if units == 0:
+                return t.GOODS_AUTO_NONE, c.GRAY
+            return t.GOODS_AUTO_NEXT.format(n=units, cost=t.yen_short(g.auto_cost(item))), c.YELLOW
         months = g.goods_months_left(item)
         if item in c.GOODS_SPOIL and (months is None or months > 3):
             return t.GOODS_SPOIL, c.PINK
         if months is None:
-            return (t.GOODS_SEASONAL.format(n=12 - g.month % 12), c.GRAY) if item in c.GOODS_SEASONAL else ("", c.GRAY)
+            return (t.GOODS_SEASONAL.format(n=12 - g.month % 12), c.GRAY) if item in c.GOODS_SEASONAL else (t.GOODS_FANS[item], c.GRAY)
         return t.GOODS_MONTHS.format(v=f"{months:.1f}" if months < 10 else "10"), c.LBLUE
 
     def _draw_goods(self):
@@ -265,7 +355,9 @@ class Manage:
         b = self._goods_buttons()
         self._text(ox + 6, TOP + 3, t.GOODS_TITLE, c.WHITE)
         if "shop" in g.kinds:
-            self._text(ox + 40, TOP + 3, t.GOODS_APPEAL.format(v=round(g.goods_appeal() * 100)), c.YELLOW)
+            self._text(ox + 34, TOP + 3, t.GOODS_APPEAL.format(v=round(g.goods_appeal() * 100)), c.YELLOW)
+            storage = c.STORAGE_PER_ITEM * sum(g.stock.values())
+            self._text(ox + 96, TOP + 3, t.GOODS_STORAGE.format(cost=t.yen_short(storage)), c.PINK if storage else c.GRAY)
         else:
             self._text(ox + 40, TOP + 3, t.GOODS_NO_SHOP, c.PINK)
         self._button(b["back"], t.BTN_BACK)
@@ -275,32 +367,34 @@ class Manage:
         self._text(ox + 6, TOP + 20, t.GOODS_LOT_LABEL, c.WHITE)
         for (size, _, _), rect in zip(c.GOODS_LOTS, b["lots"]):
             uikit.button(rect, t.GOODS_LOTS[size], self.font.font, "tab_on" if size == self.lot else "tab")
-        self._text(ox + 186, TOP + 20, t.GOODS_LOT_NOTES[self.lot], c.LBLUE)
-        for row, (item, rect) in enumerate(zip(c.GOODS_ORDER, b["order"])):
-            y = TOP + 34 + row * GOODS_VIEW_ROW
-            self._text(ox + 6, y, t.GOODS_NAMES[item], c.WHITE)
-            self._text(ox + 6, y + 8, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.LBLUE if g.stock[item] else c.GRAY)
-            sold = g.goods_last[item]
-            if sold:
-                self._text(ox + 78, y, t.GOODS_LAST.format(n=sold, profit="+" + t.yen(sold * g.goods_margin(item))), c.LIME)
+        self._text(ox + 158, TOP + 20, t.GOODS_LOT_NOTES[self.lot], c.LBLUE)
+        for row, item in enumerate(c.GOODS_ORDER):
+            y = TOP + 32 + row * GOODS_VIEW_ROW
+            self._text(ox + 6, y - 1, t.GOODS_NAMES[item], c.WHITE)
+            self._text(ox + 6, y + 7, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.LBLUE if g.stock[item] else c.GRAY)
+            price, sold = c.GOODS[item]["price"], g.goods_last[item]
+            wanted = g.goods_wanted_last[item]
+            if wanted > sold:  # 品切れで買えなかった人がいた: ほしがられた数を出す
+                self._text(ox + 58, y - 1, t.GOODS_LAST_WANTED.format(n=sold, w=wanted), c.PINK)
+            elif sold:
+                self._text(ox + 58, y - 1, t.GOODS_LAST.format(price=price, n=sold), c.LIME)
             else:
-                self._text(ox + 78, y, t.GOODS_LAST_NONE, c.GRAY)
+                self._text(ox + 58, y - 1, t.GOODS_LAST_NONE.format(price=price), c.GRAY)
             hint, col = self._goods_hint(item)
-            self._text(ox + 78, y + 8, hint, col)
+            self._text(ox + 58, y + 7, hint, col)
             cost = g.order_cost(item, self.lot)
             armed = self.armed == ("order", item)
             if cost is None:
-                self._button(rect, t.GOODS_FULL, enabled=False)
+                self._button(b["order"][row], t.GOODS_FULL, enabled=False)
             else:
                 label = t.BTN_AGAIN if armed else t.BTN_ORDER.format(n=g.order_units(item, self.lot), cost=t.yen_short(cost))
-                self._button(rect, label, cost <= g.funds, armed)
-        y = TOP + 34 + 4 * GOODS_VIEW_ROW
-        storage = c.STORAGE_PER_ITEM * sum(g.stock.values())
-        self._text(ox + 6, y + 1, t.GOODS_STORAGE.format(cost=t.yen(storage)), c.PINK if storage else c.GRAY)
+                self._button(b["order"][row], label, cost <= g.funds, armed)
+            auto = g.goods_auto[item]
+            uikit.button(b["auto"][row], t.GOODS_AUTO[auto] if auto else t.BTN_AUTO_OFF, self.font.font, "tab_on" if auto else "tab")
+        y = TOP + 99
         if g.goods_missed_last:
-            self._text(ox + 100, y + 1, t.GOODS_MISSED.format(n=g.goods_missed_last), c.PINK)
+            self._text(ox + 6, y, t.GOODS_MISSED.format(n=g.goods_missed_last), c.PINK)
 
-    # --- サ飯（通常メニューとは別の、この店だけの名物。sim/sameshi.py）-----
     def _sameshi_buttons(self):
         x = self.lay.ox
         out = {"back": (x + 206, TOP + 1, 48, 15),
@@ -538,13 +632,13 @@ class Manage:
             else:
                 self._center((ox + 60, y, 46, BRAND_ROW - 1), self._brand_value(part), c.YELLOW)
         pyxel.line(ox + 126, TOP, ox + 126, c.BAR_Y - 4, c.NAVY)
-        for row, item in enumerate(c.GOODS_ORDER):  # グッズ: 在庫と先月の売れた数だけ。くわしくは下のボタンから
+        for row, item in enumerate(c.GOODS_ORDER):  # グッズ: 在庫と、先月の売れた数だけ。くわしくは下のボタンから
             y = TOP + 2 + row * 20
-            self._text(ox + 132, y + 1, t.GOODS_NAMES[item], c.WHITE)
-            hint, col = self._goods_hint(item)
-            self._text(ox + 132, y + 10, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.LBLUE if g.stock[item] else c.GRAY)
-            self._text(ox + 180, y + 10, hint, col)
-        self._button(self._goods_open_button(), t.GOODS_OPEN, armed=False)
+            on = g.stock[item] > 0
+            self._text(ox + 132, y + 1, t.GOODS_NAMES[item], c.WHITE if on else c.GRAY)
+            brief = t.GOODS_BRIEF.format(n=g.stock[item], sold=g.goods_last[item]) if on else t.GOODS_BRIEF_EMPTY
+            self._text(ox + 132, y + 10, brief, c.LBLUE if on else c.PINK)
+        self._button(self._goods_open_button(), t.GOODS_OPEN)
 
     def _tap_other(self, px, py):
         b = self._other_buttons()
@@ -584,6 +678,17 @@ class Manage:
             if hit(b["back"], px, py) or game.staff[self.pick] or not cands:
                 self.pick = None
                 return
+            if hit(b["jobs"], px, py) and goals.is_open(game, "ads"):  # 気に入らない: 求人広告で入れかえる
+                if not game.can_run_ad("jobs"):
+                    self.armed = None
+                    self.flash(t.BTN_JOBS_AD_RUNNING if "jobs" in game.ads else t.MSG_NO_FUNDS)
+                elif self.armed != ("jobs", self.pick):
+                    self.armed = ("jobs", self.pick)
+                elif game.run_ad("jobs"):
+                    self.armed = None
+                    self.flash(t.MSG_JOBS_AD)
+                return
+            self.armed = None
             for i in range(len(cands)):
                 if hit(b["hire"][i], px, py) and game.hire(self.pick, i):
                     self.pick = None
@@ -610,6 +715,8 @@ class Manage:
                         return self.flash(t.MSG_NO_FUNDS)
                 if self.armed != (action, role):
                     self.armed = (action, role)
+                    if action == "fire" and role == "aufguss" and int(game.fans):  # 失うものを、決める前に見せる
+                        self.flash(t.MSG_FIRE_MASTER.format(n=int(game.fans)))
                     return
                 self.armed = None
                 game.train(role) if action == "train" else game.fire(role)
@@ -644,7 +751,8 @@ class Manage:
         style = "armed" if armed else ("normal" if enabled else "disabled")
         uikit.button(rect, label, self.font.font, style, sub=label2)
 
-    def draw(self, message):
+    def draw(self, message, look=("pink", c.PINK)):
+        """look: 知らせの (わくの色, 字の色)。メイン画面の知らせの重さに合わせる。"""
         g, ox = self.game, self.lay.ox
         pyxel.cls(C["ui4"])
         pyxel.rect(0, 0, self.lay.w, c.HUD_H, c.BLACK)
@@ -672,8 +780,8 @@ class Manage:
         if message:  # 資金不足などの知らせ
             tw = self.font.text_width(message)
             mx, my = ox + (c.CORE_W - tw) // 2, 1  # 上の帯に出す（ボタンや数字にかぶらない）
-            uikit.panel((mx - 5, my - 2, tw + 10, 14), border="pink", shadow=False)
-            self._text(mx, my, message, c.PINK)
+            uikit.panel((mx - 5, my - 2, tw + 10, 14), border=look[0], shadow=False)
+            self._text(mx, my, message, look[1])
 
     def _draw_other(self):
         ox = self.lay.ox
@@ -745,7 +853,12 @@ class Manage:
         after = g.funds - total
         self._text(ox + 10, y + 11, t.PL_BILL_AFTER, c.WHITE)
         self._right(ox + 126, y + 11, t.yen(after), c.WHITE if after >= 0 else c.RED)
-        self._text(ox + 6, y + 21, t.PL_BILL_NOTE, c.GRAY)
+        forecast = g.month_forecast()  # 売上も入れた、月末の着地（いまのペースが続いたら）
+        self._text(ox + 10, y + 20, t.PL_FORECAST_SALES, c.WHITE)
+        self._right(ox + 126, y + 20, "+" + t.yen(forecast["sales"]), c.LIME)
+        self._text(ox + 10, y + 29, t.PL_FORECAST_AFTER, c.YELLOW)
+        self._right(ox + 126, y + 29, t.yen(forecast["after"]), c.YELLOW if forecast["after"] >= 0 else c.RED)
+        self._text(ox + 6, y + 38, t.PL_BILL_NOTE, c.GRAY)
 
     def _draw_pl(self):
         g, ox = self.game, self.lay.ox
@@ -769,6 +882,15 @@ class Manage:
             h = round(v / top * (gh - 2))
             col = c.YELLOW if i == len(bars) - 1 else c.LBLUE  # 今月だけ金色
             pyxel.rect(gx + i * bw + 1, gy + gh - h, bw - 2, h, col)
+        for i, month in enumerate(g.history):  # 過去の月の利益: 黒字は棒の中に緑の線、赤字は軸の下に赤い印
+            profit = month["profit"]
+            if profit >= 0:
+                py = gy + gh - round(min(profit, top) / top * (gh - 2))
+                pyxel.rect(gx + i * bw + 1, py - 1, bw - 2, 2, c.LIME)
+            else:
+                pyxel.rect(gx + i * bw + 1, gy + gh + 1, bw - 2, 2, c.RED)
+        if g.history:
+            self._text(gx, TOP, t.PL_PROFIT_MARK, c.LIME)
 
     def _draw_last_month(self):
         g, ox = self.game, self.lay.ox
@@ -803,27 +925,35 @@ class Manage:
         b = self._pick_buttons()
         self._text(ox + 6, TOP + 3, t.STAFF_PICK_TITLE.format(role=t.ROLES[self.pick]), c.WHITE)
         self._button(b["back"], t.BTN_BACK)
+        if goals.is_open(g, "ads"):  # 気に入らなければ、求人広告で入れかえられる（宣伝が開いてから）
+            armed = self.armed == ("jobs", self.pick)
+            label = t.BTN_AGAIN if armed else t.BTN_JOBS_AD.format(cost=t.yen_short(g.ad_cost("jobs")))
+            self._button(b["jobs"], label, g.can_run_ad("jobs"), armed)
         for i, cand in enumerate(g.candidates.get(self.pick) or []):
             x, y, w, h = b["cards"][i]
             uikit.panel((x, y, w, h), shadow=False)
             name, effect = t.TRAITS.get(cand.get("trait"), (t.STAFF_NO_TRAIT, ""))
             who = cand.get("who")
+            monthly = t.STAFF_MONTHLY.format(v=t.yen(g.staff_monthly(cand["ask"])))  # 雇うと毎月いくらかかるか
             if who is not None and self.pick != "aufguss":  # 受付・清掃・調理: 名前と顔、腕と時給、特徴
                 isov.staff_portrait((x + w - 28) * c.UI_SCALE, (y + 4) * c.UI_SCALE, self.pick, who)
                 self._text(x + 6, y + 4, t.staff_name(self.pick, who), c.YELLOW)
-                self._text(x + 6, y + 18, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
-                self._text(x + 6, y + 32, name, c.LBLUE)
-                self._text(x + 6, y + 44, effect, c.LBLUE)
+                self._text(x + 6, y + 16, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
+                self._text(x + 6, y + 27, monthly, c.GRAY)
+                self._text(x + 6, y + 38, name, c.LBLUE)
+                self._text(x + 6, y + 49, effect, c.LBLUE)
             elif who is None:
                 self._text(x + 6, y + 5, name, c.YELLOW)
-                self._text(x + 6, y + 19, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
-                self._text(x + 6, y + 33, effect, c.LBLUE)
+                self._text(x + 6, y + 17, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
+                self._text(x + 6, y + 28, monthly, c.GRAY)
+                self._text(x + 6, y + 39, effect, c.LBLUE)
             else:  # 熱波師: 名前・人となり・腕と時給・特徴
                 isov.master_portrait((x + w - 28) * c.UI_SCALE, (y + 4) * c.UI_SCALE, who)  # 顔の絵（右上）
                 self._text(x + 6, y + 4, t.MASTER_NAMES[who], c.YELLOW)
-                self._text(x + 6, y + 16, t.MASTER_PROFILES[who], c.GRAY)
-                self._text(x + 6, y + 28, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
-                self._text(x + 6, y + 40, t.STAFF_TRAIT_LINE.format(name=name, effect=effect), c.LBLUE)
+                self._text(x + 6, y + 15, t.MASTER_PROFILES[who], c.GRAY)
+                self._text(x + 6, y + 26, t.STAFF_CANDIDATE.format(**cand), c.WHITE)
+                self._text(x + 6, y + 37, monthly, c.GRAY)
+                self._text(x + 6, y + 48, t.STAFF_TRAIT_LINE.format(name=name, effect=effect), c.LBLUE)
             self._button(b["hire"][i], t.BTN_HIRE)
 
     def _draw_staff(self):
@@ -846,6 +976,7 @@ class Manage:
                     self._text(ox + 6, y + 14, t.STAFF_NEEDS[c.ROLE_NEEDS[role]], c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
                     continue
+                self._text(ox + 80, y + 2, t.STAFF_TURNOVER, c.GRAY)  # いつ変わるか（月末）
                 if not cands:  # 人の集まりにくいステージでは、応募のない月がある
                     self._text(ox + 6, y + 14, t.STAFF_NO_APPLICANT, c.GRAY)
                     self._button(b["hire"], t.BTN_CHOOSE, enabled=False)
@@ -894,6 +1025,10 @@ class Manage:
         self._text(ox + 6, TOP + 44, t.BANK_NOTE_2 if g.debt_months else t.BANK_NOTE_1, c.GRAY)
         if g.debt_months:
             self._right(ox + c.CORE_W - 8, TOP + 44, t.BANK_DEBT.format(n=g.debt_months), c.RED)
+        else:  # 借りる前に、月末にいくら残るか（損益の「月末の着地」と同じ数）
+            landing = g.month_forecast()["after"]
+            self._right(ox + c.CORE_W - 8, TOP + 44, t.BANK_LANDING.format(v=t.yen_short(landing)),
+                        c.YELLOW if landing >= 0 else c.RED)
         if g.bank_refuses() or g.shark:  # 銀行がもう貸さない: まちかど金融が出てくる
             pyxel.rectb(ox + 4, TOP + 54, c.CORE_W - 8, 33, c.RED)
             if g.bank_refuses():

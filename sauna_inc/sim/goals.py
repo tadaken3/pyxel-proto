@@ -42,6 +42,21 @@ def current(game):
     return GOALS[game.goal] if game.goal < len(GOALS) else None
 
 
+# お金を使って達成する目標。月末に資金が足りない見こみのときは、すすめずに「まず黒字に」と出す
+SPENDING = ("chairs", "cleaner", "item", "style", "decor", "build5", "build7", "floor2")
+
+
+def tight(game):
+    """いまの目標がお金を使うもので、月末に資金が足りない見こみか。足りない額（なければ 0）を返す。
+
+    銀行で借りて足りるなら、すすめてよい。まちかど金融で借りたお金は足りている数に入れない（game.landing）。
+    """
+    goal = current(game)
+    if goal is None or goal[0] not in SPENDING:
+        return 0
+    return max(0, -game.landing())
+
+
 # 目標を進めるごとに、できることが増える: (機能, 目標をいくつ達成したら開くか)。新しく足したものはなく、
 # もとからある機能を出す順番を決めただけ。案内つき（game.guided）で始めた店でだけ効く。画面（view）が見て隠す
 #   staff: 経営のスタッフ / items: 部屋の小物 / styles: 部屋のこだわり / decor: 飾りと内装・外観

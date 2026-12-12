@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """iOS のアイコンと起動画面の絵を作る（Pillow が必要）。絵を変えたいときだけ実行する。
 
-絵: 線画で描いた、サウナ室の断面図（アイソメトリック）と、点で書いた「THE SAUNA」。
+絵: 線画で描いた、サウナ室の断面図（アイソメトリック）。起動画面には、点で書いた「THE SAUNA」も入れる（アイコンは絵だけ）。
 3 段のひな壇・石を山盛りにしたストーブ・窓つきのドア・温度計・サウナハット・ヴィヒタ・桶。
 色はストーブの火・木の座面・ハット・ヴィヒタの葉・湯気だけ。128×128 で描いて、ドットのまま 8 倍にする。
 
@@ -173,21 +173,24 @@ def paper(size):
     return image
 
 
-def art(size=N):
+def art(size=N, title=True):
+    """title: 下に「THE SAUNA」を入れる（起動画面）。入れないとき（アイコン）は、部屋をまん中に寄せる。"""
     image = paper(size)
-    pen = Pen(image, size // 2, size // 2 - 23)
+    pen = Pen(image, size // 2, size // 2 - (23 if title else 12))
     room(pen)
     stove(pen)
     benches(pen)
     props(pen)
-    dot_title(pen.d, "THE SAUNA", size - 15, size)
-    if MONO:  # 図面の表題欄のような細い線
-        pen.d.line((14, size - 19, size - 15, size - 19), fill=INK)
+    if title:
+        dot_title(pen.d, "THE SAUNA", size - 15, size)
+        if MONO:  # 図面の表題欄のような細い線
+            pen.d.line((14, size - 19, size - 15, size - 19), fill=INK)
     return image
 
 
 def icon_image():
-    return art().resize((1024, 1024), Image.NEAREST)
+    """アイコンは絵だけ（字は、ホーム画面で角が丸く切られると端が欠けた）。"""
+    return art(title=False).resize((1024, 1024), Image.NEAREST)
 
 
 def splash_image():

@@ -52,6 +52,18 @@ def took_hidden():
     return False
 
 
+def is_dev():
+    """開発用のビルドか（TestFlight・手元で SAUNA_DEV=1）。研修をいつでもはじめから受けられる、など。"""
+    import os
+    try:
+        import build_info
+        if build_info.DEV is True:
+            return True
+    except ImportError:
+        pass
+    return os.environ.get("SAUNA_DEV") == "1"
+
+
 def is_touch():
     return js is not None and bool(js.window.matchMedia("(pointer: coarse)").matches)
 

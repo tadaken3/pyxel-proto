@@ -25,6 +25,14 @@ def _water_pref(game, fac, skill):
     return game.water_temp, c.PREF_WATER[skill], c.TEMP_SPAN_WATER
 
 
+def water_quality(game, fac, skill):
+    """その水風呂の、温度の合い方（MIN_QUALITY〜1）。ガチ勢は、好みより冷たくても下がらない。"""
+    temp, pref, span = _water_pref(game, fac, skill)
+    if skill >= c.COLD_OK_SKILL and temp <= pref:
+        return 1.0
+    return _quality(temp, pref, span)
+
+
 def _plan(rng, ctype, kinds, inner=(), meal_draw=1.0):
     """来店時に、店にある施設を見て行き先を決める。inner: 更衣室の先（2 階）にもある食堂・休憩所。
     meal_draw: 食事処に寄る確率の倍率（相性のよいサ飯があると上がる）。"""
@@ -112,6 +120,7 @@ class Customer:
         self.paid = False
         self.satisfaction = 0.0  # サウナーにとっては「ととのい度」
         self.unhappy = 0.0
+        self.repeat = False    # リピーター（前にも来た客）。来たときに Game が決める
         self.q_warm = self.q_water = 0.0
         self.sets_log = []     # 終えたセットごとの (あたため, ひやし, やすみ) の質（審査用）
         self.bath_log = []     # 入ったお風呂ごとの湯の質（審査用）
@@ -185,7 +194,7 @@ class Customer:
         if self.kind == "warm":  # サウナは、好みの温度に近くて質の良い部屋をえらぶ
             score = lambda f: game.warm_quality(f) * game.warm_match(f, self.skill)  # noqa: E731
         elif self.kind == "water":  # 水風呂も、好みの冷たさに近いほう（ガチ勢はシングルへ）
-            score = lambda f: f.quality * _quality(*_water_pref(game, f, self.skill))  # noqa: E731
+            score = lambda f: f.quality * water_quality(game, f, self.skill)  # noqa: E731
         where = None
         if fa.FACILITIES.get(self.kind, {}).get("upstairs"):  # 食堂・休憩所: 着替える前は 2 階、着替えたあとはロビー
             upstairs = "locker" in self.steps[self.step:]
@@ -266,7 +275,7 @@ class Customer:
             self.bathed.add(fac.kind)
             self.q_warm = c.BATH_WARM_QUALITY * q
         elif fac.group == "water":
-            self.q_water = min(1.0, _quality(*_water_pref(game, fac, self.skill)) + game.style_quality(fac)
+            self.q_water = min(1.0, water_quality(game, fac, self.skill) + game.style_quality(fac)
                                + game.stage["water"]  # 山あいの天然水
                                + (c.OUTDOOR_WATER if fac.outdoor else 0.0))  # 川の水
             self.used_water = True
@@ -295,9 +304,9 @@ class Customer:
             self.changed = not self.changed
         elif fac.group == "wash":  # 体を洗う
             self.washed = True
-        elif fac.group == "shop":  # 在庫のあるグッズを 1 つ買う。何もなければ見るだけ
+        elif fac.group == "shop":  # 棚のグッズ（か限定品）を 1 つ買う。何もなければ見るだけ
             self.satisfaction += c.SHOP_GAIN
-            self.shopped = sum(game.stock[k] > 0 for k in c.GOODS_ORDER) / len(c.GOODS_ORDER)
+            self.shopped = len(game.in_stock()) / len(c.GOODS_ORDER)
             self.bought = game.sell_goods(self)
             if self.bought:
                 self.liked.add("goods")

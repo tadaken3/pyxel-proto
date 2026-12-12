@@ -95,7 +95,10 @@ class AdsMenu:
         x, y, w, h = self.rect()
         uikit.panel((x, y, w, h), border="gold")
         self._text(x + 6, y + 4, t.ADS_TITLE, c.YELLOW)
-        self._text(x + 56, y + 4, t.ADS_NOTE, c.GRAY)
+        if g.is_crowded():  # 満員の店に客を呼んでも、入れない客と不満がふえるだけ
+            self._text(x + 56, y + 4, t.ADS_CROWDED, c.PINK)
+        else:
+            self._text(x + 56, y + 4, t.ADS_NOTE, c.GRAY)
         uikit.button(self._close_button(), t.SCORE_CLOSE, self.font.font, "primary")
         for i, key in enumerate(ROWS):
             rx, ry, rw, rh = self._row(i)

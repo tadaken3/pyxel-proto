@@ -77,7 +77,8 @@ START_SAUNA_TEMP = 90
 START_WATER_TEMP = 16
 BASE_FAIR_PRICE = 800       # 何もない店でも払える額。施設がこれを押し上げる（sim/business.py）
 PREF_SAUNA = (84, 90, 96)   # 慣れごとの好みの温度
-PREF_WATER = (19, 16, 13)
+PREF_WATER = (19, 16, 11)
+COLD_OK_SKILL = 2             # この慣れ（ガチ勢）からは、好みより冷たい水風呂でも質が下がらない（1 けたにも入る）
 WASH_DIRT = 0.6              # 洗い場で体を洗ったお客さんが店を汚す割合
 SINGLE_TEMP = 9               # シングル水風呂の温度（いつもこれ）
 PREF_SINGLE = (20, 14, 9)     # シングル水風呂を好む温度（ガチ勢はこれが目当て）
@@ -127,7 +128,7 @@ BUSINESS_BONUS = {           # 業態が客層の来店を押し上げる倍率
 # --- 経営メニューで変えられる設定: (最小, 最大, きざみ) -------------------
 PRICE_RANGE = (500, 5_000, 100)
 SAUNA_RANGE = (70, 110, 2)  # サウナ室ごとの温度（経営メニューの「サウナ」は全室まとめて）
-WATER_RANGE = (12, 20, 1)
+WATER_RANGE = (7, 20, 1)    # ふつうの人に合うのは 15～17℃。1 けたはガチ勢向け
 BATH_RANGE = (38, 44, 1)
 START_BATH_TEMP = 41
 PREF_BATH = (40, 41, 43)    # 慣れごとの好みの湯温
@@ -358,6 +359,7 @@ GOAL_CHECK_TICKS = 30
 AUTOSAVE_FRAMES = 10 * FPS  # 月末のほかに、この間隔でもセーブする（アプリが急に閉じられても失うのは数秒）
 
 # --- ムシュラン（M9: 5 年の期限と年 1 回の審査）---------------------------
+ENDING_POPULAR_GUESTS = 410_000  # 5 年の来客がこれ以上なら、選出されなくても「街でいちばんの人気店」で終わる
 DEADLINE_YEARS = 5              # この年数の審査が終わるとエンディング（そのあとも続けられる）
 INSPECTOR_VISITS = 5            # 発表から次の発表までに覆面調査員が来る回数（審査員 5 人が 1 回ずつ）
 INSPECTOR_MARGIN = 2            # 発表の前のこの月数は、調査員が来ない
@@ -380,8 +382,9 @@ PLACE_DIRT, PLACE_UNHAPPY, PLACE_MANNERS = 0.35, 0.35, 0.3  # 「場」の配分
 HAT_SCORES = (70, 82, 92)       # 合計がこれ以上でハット 1 / 2 / 3 個
 AWARD_ASPECT = 17               # 部門賞（熱・冷・場）に必要な観点の点
 BIB_RATIO, BIB_TOTAL = 0.9, 50  # ビブ・ロウリュ: 入浴料が「サウナーが納得する額」のこの割合以下で、合計がこれ以上
-ROOKIE_YEARS, ROOKIE_TOTAL = 2, 45  # 新人賞: この年までで、合計がこれ以上
+ROOKIE_YEARS, ROOKIE_TOTAL = 1, 55  # 新人賞: 1 回目の発表（この回まで）で、合計がこれ以上
 FAME_PER_HAT, FAME_PER_AWARD = 0.08, 0.03  # 受賞の翌年 1 年間の来店の上乗せ
+FAME_SELECTED = 0.10                        # 「今行くべき 11 施設」に選ばれた翌年 1 年間の来店の上乗せ
 
 # --- 集客の経路（ステージごとに重みがちがう: sim/location.STAGES の channels）------------
 START_BUZZ = 1.0            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
@@ -391,23 +394,31 @@ BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "ten
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）
-START_REGULARS = 0.8        # 常連（0〜REGULARS_MAX）。満足した客の割合に近づいていく
+START_REGULARS = 0.0        # 常連（0〜REGULARS_MAX）。はじめは 0（みんな新規）。また来たいと思った客（RETURN_STARS）の割合 × 上限に近づいていく
 REGULARS_MAX = 1.5
 REGULARS_RATE = 0.15        # 毎月、目標にこの割合だけ近づく
+RETURN_STARS_BEGINNER = 3   # ビギナーの新規は、★3 でもまた来たいと思う（はじめてのサウナが悪くなければ通う）
+RETURN_STARS = dict(new=4, repeat=3)  # また来たいと思う★の数。新規は★4 から、リピーターは★3 でも続けて来る（7-132）
 SNOW = dict(arrival=0.15)   # 大雪の月の来店の倍率
 
 # --- 客層の方針とマナー（M10）---------------------------------------------
-POLICIES = ("beginner", "normal", "hardcore")   # ビギナー歓迎 / ふつう / ガチ勢向け
-START_POLICY = 1
+# 客層のかたむき（7-131）: 店の中身で決まる。-1（ビギナー寄り）〜 0（ふつう）〜 +1（ガチ勢寄り）。
+# 下の 3 つは (ビギナー寄り, ふつう, ガチ勢寄り) の値で、かたむきに合わせてあいだを取る
 POLICY_SKILLS = ((55, 35, 10), (30, 50, 20), (10, 40, 50))  # 来る客の慣れ（ビギナー / ふつう / ガチ勢）の割合
 POLICY_ARRIVAL = (1.2, 1.0, 0.8)                 # 来店の倍率
 POLICY_FAIR = (0.95, 1.0, 1.15)                  # サウナーが納得する料金の倍率
+POLICY_ADS = (1.3, 1.0, 1.0)                     # 宣伝の効き目の倍率（入りやすい店は、宣伝で来た人がそのまま入る）
+# かたむきを作るもの。heat・cold は (基準の温度, この幅で満点, 重み)。ほかは重み（マイナスはビギナー寄り）
+LEAN = dict(heat=(90, 10, 0.35), cold=(16, 4, 0.30), icy=(12, 4, 0.15), stove=0.10, loyly=0.15, fans=0.10, silent=0.10,
+            baths=-0.10, baths_max=3, restaurant=-0.10, lounge=-0.10)
+LEAN_NAME = 0.10   # これをこえたら「ガチ勢寄り」「ビギナー寄り」と呼び、客層が変わりはじめる（ここまでは「ふつう」。ぬるめの店でも届く幅にしてある）
 SKILL_MANNERS = (35, 70, 92)                     # 慣れごとのマナー（0〜100）
 RULES = ("sign", "patrol", "silent", "self_loyly")  # マナー掲示 / 巡回 / 黙浴ルール / セルフロウリュ（できる）
 START_RULES = {"sign": False, "patrol": False, "silent": False, "self_loyly": True}
 RULE_MANNERS = {"sign": 8, "patrol": 12, "silent": 20}  # ルールで上がるマナー
 START_MANNERS = 70.0
 MANNERS_FOLLOW = 0.01         # 1 ティックに、店内の客のマナーの平均へ近づく割合
+SIGN_PLACE = 2.0              # マナー掲示をしていると、審査の「場」がこれだけ下がる（貼り紙は雰囲気をこわす）
 PATROL_CLEANING = 0.7         # 巡回すると、清掃の汚れ取りがこれだけになる
 SILENT_UNHAPPY = 10           # 黙浴ルールで、ビギナーと家族連れが帰るときに足す不満
 CHATTER_UNHAPPY = (60, 6)     # マナーが a 未満だと、ガチ勢がサウナを出るたびに (a − マナー) / b の不満
@@ -457,7 +468,7 @@ LOGO_COLORS = (("gold", "ui0"), ("text", "accent0"), ("water3", "noren0"), ("lim
 LOGO_FRAMES = ("circle", "square", "noren")
 START_BRAND = {"mark": 0, "color": 0, "frame": 0, "name_a": 0, "name_b": 0}
 NAME_MAX = 10   # 自分で入力するお店の名前の長さ（字）。入口の看板に収まるように
-# グッズ: cost 仕入れ値（1 個）、price 売値、lot 1 回の発注の個数
+# グッズ（7-128）: cost 仕入れ値（1 個）、price 売値（相場で決まっていて、変えられない）、lot ふつうの量の個数
 GOODS = {
     "hat": dict(cost=1_200, price=3_000, lot=500),
     "tshirt": dict(cost=1_000, price=2_500, lot=500),
@@ -465,21 +476,32 @@ GOODS = {
     "drink": dict(cost=100, price=400, lot=3_000),
 }
 GOODS_ORDER = ("hat", "tshirt", "towel", "drink")
-STOCK_MAX = 20_000                  # 1 種類あたりの在庫の上限
-STORAGE_PER_ITEM = 30               # 在庫 1 個あたり、毎月の保管代
-# 仕入れる量: (名前, 個数の倍率, 1 個の仕入れ値の倍率)。少なく買うと割高で売り切れやすく、たくさん買うと安いが売れ残る
+STOCK_MAX = 20_000        # 1 品の在庫の上限
+STORAGE_PER_ITEM = 30     # 在庫 1 個の保管代（月）
+# 仕入れる量: (名前, ふつうの量の何倍, 1 個の値段の倍率)。まとめて買うほど安いが、余れば保管代と処分で損をする
 GOODS_LOTS = (("small", 0.4, 1.25), ("normal", 1.0, 1.0), ("large", 3.0, 0.8))
+# 毎月の発注（7-129）: (名前, 先月売れた数の何倍をとどけるか)。在庫があっても、月のはじめにとどく
+GOODS_AUTO = (("low", 0.8), ("same", 1.0), ("high", 1.2))
+GOODS_SEASONAL = ("hat", "tshirt")  # 4 月に型落ちする品
+GOODS_FILL_MIN = 10   # 審査の「物」: 今年度にこれだけの組が品をほしがっていれば、1 年の品切れの少なさで見る
+GOODS_CLEARANCE = 0.5               # 型落ちの処分で戻る割合（仕入れ値の）
+GOODS_NEW_MONTHS = 2                # 年度替わりの前のこの月数に仕入れたぶんは、来年度の新作（型落ちしない）
+GOODS_SPOIL = {"drink": 0.1}        # 月末に期限が切れる割合
+# 品ごとに喜ぶ客（えらぶときの重み）。gachi・beginner は、慣れた人・はじめての人にかける倍率
+GOODS_LIKES = {
+    "hat": dict(sauner=1.5, other=0.2, gachi=2.0),
+    "tshirt": dict(family=2.0, other=0.8, beginner=1.5),
+    "towel": dict(bather=2.5, other=1.0),
+    "drink": dict(other=2.0),
+}
 # グッズの売れ行き（売店に寄った客が買う確率）: 基本 ＋ ★ ＋ SNS の話題 ＋ 熱波師のファン。人気が出るほどよく売れる
 # サウナーは売店にもよく寄る（CUSTOMER の p_shop）
 GOODS_APPEAL = dict(base=0.35, rating=0.25, buzz=0.2, fans=0.2, rating_from=2.5, rating_span=2.0, fans_full=300,
                     sauner=0.2, gachi=0.35)  # サウナーはよく買う（ガチ勢はさらに）
-GOODS_SEASONAL = ("hat", "tshirt")  # 年度が替わる（4 月）と型落ち: 残りは仕入れ値の GOODS_CLEARANCE 倍で処分する
-GOODS_CLEARANCE = 0.5
 GOODS_HISTORY = 12  # グッズの売れた数を残す月数（売れ行きのグラフ）
 GOODS_OWNERS = dict(full=4_000, max=0.4)  # 売れた数がたまると、店のグッズを身につけて来る客がふえる（見た目だけ）
-GOODS_SPOIL = {"drink": 0.1}        # 月末に、残りのこの割合が期限切れで捨てられる
 GOODS_BUZZ = 0.0001                 # 売れたグッズ 1 個（ドリンクを除く）で、月末に SNS の話題が増える量
-GOODS_CHARACTER = (2, 2)            # 在庫のあるグッズが a 種類以上で、審査の個性 ＋b
+GOODS_CHARACTER = (2, 2)            # 棚にならべたグッズ（ドリンクを除く）が a 種類以上で、審査の個性 ＋b
 
 # --- 電気・ガス・水道（光熱費を使用量 × 単価で出す）------------------------------
 # 電気は「契約 kW × 基本料金」＋「使った kWh × 単価」。設備を大きくすると、使わなくても基本料金が上がる。

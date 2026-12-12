@@ -17,7 +17,7 @@ import const as c
 ASPECTS = ("heat", "cold", "rest", "bath", "food", "goods", "hosp", "fun", "place", "character")
 VISIT_ASPECTS = ASPECTS[:-1]  # 審査員の体験から出す観点（個性は店の姿から）
 AWARDS = ("bib", "stove", "cold", "towel", "bath", "food", "goods", "hosp", "fun", "rookie")  # 部門賞（text_ja.AWARDS）
-ENDINGS = ("legend", "listed", "local", "struggle")       # text_ja.ENDINGS
+ENDINGS = ("legend", "listed", "popular", "local", "struggle")  # text_ja.ENDINGS
 
 # 審査員: 来店するときの客の姿（ctype・慣れ）、回る順路、観点の重み（合計 1）
 JUDGES = (
@@ -80,13 +80,15 @@ def visit(customer, game):
         out["food"] = _scale(customer.meal_quality, *c.ASPECT_RANGE["food"])
         seen.append("food")
     if customer.shopped is not None:  # グッズ: 品ぞろえと、自分の店のグッズ
-        out["goods"] = c.ASPECT_MAX * (0.7 * customer.shopped + 0.3 * (game.goods_kinds() >= 1))
+        out["goods"] = game.goods_score(customer.shopped)
         seen.append("goods")
     clean = max(0.0, 1 - game.dirt / 100)
     calm = max(0.0, 1 - customer.unhappy / c.UNHAPPY_LIMIT)
     out["place"] = min(c.ASPECT_MAX, c.ASPECT_MAX * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm
                                                      + c.PLACE_MANNERS * game.manners / 100)
                        + game.item_points("place"))
+    if game.rules["sign"]:  # 貼り紙は雰囲気をこわす（マナーが足りている店は、はがしたほうがいい）
+        out["place"] = max(0.0, out["place"] - c.SIGN_PLACE)
     hired = [s for s in game.staff.values() if s]
     morale = _avg([s["morale"] for s in hired]) / 100
     smile = c.TRAIT["smile"] if game.trait("front") == "smile" else 0.0  # 笑顔の受付は、腕より感じがいい
@@ -187,11 +189,14 @@ def judge(game, visits):
     for key in VISIT_ASPECTS:
         values = [v[key] for v in by_judge.values() if key in _seen(v)]
         scores[key] = round(_avg(values))
+    if "goods" in offer and visits:
+        # 「物」は、調査員が来た日ではなく、発表までの 1 年の品ぞろえで決める（だれも売店に寄れなかった年も 0 点にしない）
+        scores["goods"] = game.goods_score()
     panel = []
     for spec in JUDGES:
         seen = by_judge.get(spec["key"])
         own = _seen(seen) if seen else set()  # 体験しなかった観点は、体験した審査員の点を聞く
-        mine = {k: (seen[k] if k in own else scores[k]) for k in VISIT_ASPECTS}
+        mine = {k: (seen[k] if k in own and k != "goods" else scores[k]) for k in VISIT_ASPECTS}
         points = judge_points(spec, mine, offer) if seen else 0.0
         recommend = hats(points + char)
         if specialty(spec) not in offer:
@@ -221,17 +226,23 @@ def judge(game, visits):
 
 def fame(result):
     """受賞による、翌年の来店の倍率。"""
-    return 1 + c.FAME_PER_HAT * result["hats"] + c.FAME_PER_AWARD * len(result["awards"])
+    selected = c.FAME_SELECTED if result.get("selected") else 0.0  # 11 施設に選ばれた（古い結果にはない）
+    return 1 + c.FAME_PER_HAT * result["hats"] + c.FAME_PER_AWARD * len(result["awards"]) + selected
 
 
 def ending(results, funds):
     """5 回の結果からエンディングを決める（text_ja.ENDINGS のキー）。
 
-    legend: 選出されてハット 3 個、listed: 選出された、それ以外は資金で local / struggle。
+    legend: 選出されてハット 3 個、listed: 選出された。
+    popular: 賞はなくても、5 年でたくさんの客が来た（ENDING_POPULAR_GUESTS 人。赤字でなければ）。
+    それ以外は資金で local / struggle。
     """
     chosen = [r for r in results if r.get("selected")]
     if any(r["hats"] >= 3 for r in chosen):
         return "legend"
     if chosen:
         return "listed"
+    guests = sum((r.get("report") or {}).get("guests", 0) for r in results)
+    if funds >= 0 and guests >= c.ENDING_POPULAR_GUESTS:
+        return "popular"
     return "local" if funds >= 0 else "struggle"

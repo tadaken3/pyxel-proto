@@ -79,7 +79,7 @@ def _using(cu, game):
         return "sauna_cool" if diff <= -5 else "sauna_too_hot" if diff >= 5 else "warm_good"
     if fac.group == "water":
         temp, pref, _ = _water_pref(game, fac, cu.skill)
-        return "water_warm" if temp - pref >= 3 else "water_too_cold" if temp - pref <= -3 else "water_good"
+        return "water_warm" if temp - pref >= 3 else "water_too_cold" if temp - pref <= -3 and cu.skill < c.COLD_OK_SKILL else "water_good"
     if fac.group == "rest":
         return "rest_totonou" if cu.ctype == "sauner" and cu.q_warm * (cu.q_water or c.SKIP_QUALITY) >= 0.6 else "rest"
     if fac.group == "bath":
