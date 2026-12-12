@@ -3279,7 +3279,7 @@ def test_water_can_go_single_digit_for_hardcore():
     from sim.customer import _quality
     assert const.WATER_RANGE[0] == 7
     span = const.TEMP_SPAN_WATER
-    begin, normal, hard = (lambda temp: _quality(temp, const.PREF_WATER[s], span) for s in range(3))
+    begin, normal, hard = (lambda temp, s=s: _quality(temp, const.PREF_WATER[s], span) for s in range(3))
     assert hard(9) > hard(16) and hard(7) > hard(16)      # ガチ勢は 1 けたのほうがいい
     assert normal(16) > normal(12) > normal(9)            # ふつうの人は 15～17℃
     assert begin(9) == const.MIN_QUALITY                  # ビギナーには無理
