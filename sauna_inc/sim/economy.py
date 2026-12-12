@@ -29,7 +29,7 @@ def energy(game):
         elif group == "water":
             chiller = c.CHILLER_KW_PER_CELL * cells * (1.6 if room["kind"] == "single" else 1.0)
             temp = c.SINGLE_TEMP if room["kind"] == "single" else game.water_temp
-            duty = max(0.3, min(1.0, 0.5 + 0.06 * (20 - temp)))  # 冷たくするほど長く動く
+            duty = max(0.3, min(1.3, 0.5 + 0.06 * (20 - temp)))  # 冷たくするほど長く動く（1 けたは余分に電気を食う）
             kw += chiller
             kwh += chiller * duty * hours
         elif group == "bath":

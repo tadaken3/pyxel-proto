@@ -52,7 +52,7 @@ PLANS = {
             ("rule", "silent", True), ("hire", "front"), ("build", "tent"), ("train", "aufguss"),
             ("loyly", 3),
             ("deep", "loyly"), ("up", "loyly"),
-            ("up", "rest"), ("up", "water"), ("water", 13), ("train", "clean"), ("wide", "loyly"), ("up", "loyly"),
+            ("up", "rest"), ("up", "water"), ("water", 11), ("train", "clean"), ("wide", "loyly"), ("up", "loyly"),
             ("build", "lounge"), ("train", "aufguss"), ("up", "sauna"), ("up", "reception"), ("deep", "water"),
             ("floor",), ("build", "rest", 5, 3, 1), ("build", "water", 4, 3, 1), ("build", "loyly", 5, 3, 1),
             ("temp", "loyly", 98), ("train", "front"), ("up", "reception"), ("wide", "lounge"), ("up", "rest"),
@@ -409,7 +409,8 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
         "/ 入浴料:", game.price, "/ 多い不満:", game.top_complaint())
     for r in game.judgments:
         s = r["scores"]
-        out(f"ムシュラン {r['year']}年目: 熱{s['heat']} 冷{s['cold']} 休{s['rest']} 場{s['place']} 個性{s['character']}"
+        out(f"ムシュラン {r['year']}年目: 熱{s['heat']} 冷{s['cold']} 休{s['rest']} 湯{s.get('bath', 0)} 食{s.get('food', 0)} 物{s.get('goods', 0)}"
+            f" 接{s.get('hosp', 0)} 楽{s.get('fun', 0)} 場{s['place']} 個性{s['character']}"
             f" = {r['total']}点 ハット{r['hats']} 部門賞{r['awards']} 調査{r['visits']}回")
     for d in game.sameshi:
         out("サ飯:", d["main"], d["taste"], d["extra"], "売れた数", d["sold"], "先月", d["last"], "客層ごと", d["orders"])

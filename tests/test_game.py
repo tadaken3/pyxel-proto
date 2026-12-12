@@ -3272,3 +3272,19 @@ def test_crowded_shop_is_flagged_for_ads():
     assert not g.is_crowded()
     g.stats["skips"] = 5
     assert g.is_crowded()
+
+
+def test_water_can_go_single_digit_for_hardcore():
+    """水風呂は 7℃ まで下げられる。1 けたはガチ勢には合い、ふつうの人とビギナーにはつめたすぎる。電気代も増える。"""
+    from sim.customer import _quality
+    assert const.WATER_RANGE[0] == 7
+    span = const.TEMP_SPAN_WATER
+    begin, normal, hard = (lambda temp: _quality(temp, const.PREF_WATER[s], span) for s in range(3))
+    assert hard(9) > hard(16) and hard(7) > hard(16)      # ガチ勢は 1 けたのほうがいい
+    assert normal(16) > normal(12) > normal(9)            # ふつうの人は 15～17℃
+    assert begin(9) == const.MIN_QUALITY                  # ビギナーには無理
+    g = G(1)
+    g.water_temp = 12
+    twelve = energy_cost(g)
+    g.water_temp = 7
+    assert energy_cost(g) > twelve
