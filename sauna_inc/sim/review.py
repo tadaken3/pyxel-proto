@@ -30,7 +30,7 @@ def comment(customer, stars, game, fair_price):
         diff = game.water_temp - c.PREF_WATER[cu.skill]
         if diff >= 3:
             bad.add("water_warm")
-        elif diff <= -3:
+        elif diff <= -3 and cu.skill < c.COLD_OK_SKILL:
             bad.add("water_too_cold")
     kinds = game.world.kinds()
     if cu.ctype == "bather" and len(cu.bathed) <= 1:

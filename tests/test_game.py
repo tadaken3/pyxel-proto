@@ -3276,15 +3276,46 @@ def test_crowded_shop_is_flagged_for_ads():
 
 def test_water_can_go_single_digit_for_hardcore():
     """水風呂は 7℃ まで下げられる。1 けたはガチ勢には合い、ふつうの人とビギナーにはつめたすぎる。電気代も増える。"""
-    from sim.customer import _quality
+    from sim.customer import water_quality
     assert const.WATER_RANGE[0] == 7
-    span = const.TEMP_SPAN_WATER
-    begin, normal, hard = (lambda temp, s=s: _quality(temp, const.PREF_WATER[s], span) for s in range(3))
-    assert hard(9) > hard(16) and hard(7) > hard(16)      # ガチ勢は 1 けたのほうがいい
-    assert normal(16) > normal(12) > normal(9)            # ふつうの人は 15～17℃
-    assert begin(9) == const.MIN_QUALITY                  # ビギナーには無理
     g = G(1)
+    fac = next(f for f in g.world.facilities if f.kind == "water")
+
+    def at(temp, skill):
+        g.water_temp = temp
+        return water_quality(g, fac, skill)
+    assert at(9, 2) == at(7, 2) == 1.0 > at(16, 2)        # ガチ勢は 1 けたでも下がらない
+    assert at(16, 1) > at(12, 1) > at(9, 1)               # ふつうの人は 15～17℃
+    assert at(9, 0) == const.MIN_QUALITY                  # ビギナーには無理
+    g.water_temp = 12
+    twelve_lean = g.guest_lean()
+    g.water_temp = 8
+    assert g.guest_lean() > twelve_lean                   # 1 けたにすると、さらにガチ勢寄りになる
     g.water_temp = 12
     twelve = energy_cost(g)
     g.water_temp = 7
     assert energy_cost(g) > twelve
+
+
+def test_goods_score_looks_at_the_whole_year():
+    """「物」の点は、調査員が来た日の棚ではなく、1 年のあいだにほしい品が棚にあった割合で決まる。"""
+    g = G(1)
+    for item in const.GOODS_ORDER:
+        g.stock[item] = 1_000
+    full = g.goods_score()
+    g.goods_fill = [100, 100]                 # 1 年ずっと買えた
+    for item in ("towel", "drink"):
+        g.stock[item] = 0                     # 調査員が来た日に、たまたま 2 品が切れていた
+    assert g.goods_score(0.5) == full
+    g.goods_fill = [100, 40]                  # 品切れが多かった年は、その日に棚がいっぱいでも低い
+    for item in const.GOODS_ORDER:
+        g.stock[item] = 1_000
+    assert g.goods_score(1.0) < full
+    g.goods_fill = [3, 0]                     # まだほとんど売れていない: その日の棚で見る
+    assert g.goods_score(1.0) == full
+    data = g.to_dict()
+    assert Game.from_dict(data).goods_fill == [3, 0]
+    del data["goods_fill"]                    # 古いセーブ
+    assert Game.from_dict(data).goods_fill == [0, 0]
+    data["goods_fill"] = [1, 5]               # こわれた値
+    assert Game.from_dict(data).goods_fill == [0, 0]

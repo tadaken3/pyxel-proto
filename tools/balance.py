@@ -4,6 +4,7 @@
 使い方: [STAGE=ステージ] python3 tools/balance.py [年数] [乱数の種] [遊び方]
         python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
         python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
+        python3 tools/balance.py guests 結果.json [前.json]            最後の年の客層（種類・サウナ歴・新規とリピーター）を並べる
 環境変数: GOODS（same / high / low / manual）、ADS（1 / always / 0）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
@@ -11,6 +12,8 @@
   sento お風呂中心の店を同じように育てる
   pro   新しい手を全部使う上手な遊び方（ガチ勢向け・黙浴・薪ストーブ・部屋ごとの温度・冷たい水風呂・グッズ）
   mix   お風呂とサウナを両方そろえる上手な遊び方（地方都市向け）
+  cold  pro の水風呂を 1 けた（8℃）にする / single  pro の水風呂は 16℃ のまま、シングル水風呂を足す
+  mild  play のサウナを 84℃、水風呂を 18℃ にする（ビギナー向け）
 """
 
 import os
@@ -266,7 +269,18 @@ def do(game, action):
 
 
 STAGES = ("tokyo", "city", "mountain")
-STYLES = ("play", "sento", "pro", "mix")
+STYLES = ("play", "sento", "pro", "mix", "cold", "single", "mild")
+
+
+def _swap(plan, old, new):
+    return [new if step == old else step for step in plan]
+
+
+# 客層の変わり方を見るためのシナリオ（上の遊び方の、水風呂とサウナの温度だけを変えたもの）
+PLANS["cold"] = _swap(_swap(PLANS["pro"], ("water", 14), ("water", 11)), ("water", 11), ("water", 8))  # ガチ勢向け: 水風呂を 1 けたに
+PLANS["cold"][1] = ("water", 11)  # はじめは 11℃、育ってから 8℃
+PLANS["single"] = _swap(_swap(PLANS["pro"], ("water", 14), ("water", 16)), ("water", 11), ("build", "single"))  # 水風呂は 16℃ のまま、シングルを足す
+PLANS["mild"] = [("temp", "sauna", 84), ("water", 18)] + PLANS["play"]  # ビギナー向け: ぬるめのサウナと水風呂
 _STAGE_LOOK = {"tokyo": ("industrial", "glass"), "city": ("retro", "sento"), "mountain": ("cabin", "lattice")}
 
 
@@ -315,6 +329,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
     env = os.environ if env is None else env
     plan = list(PLANS[style])
     gave_up = []
+    guest_years = []  # 年ごとの客層の数字 {キー: [組の数, ★の合計, また来たいと思った組の数]}
     if ("hire", "clean") in plan:  # 序盤の小さな目標（小物・こだわり・飾り）: 清掃をやとったら、安いものを 1 つずつ
         _i = plan.index(("hire", "clean")) + 1
         plan[_i:_i] = [("item", "mat"), ("style", "sauna", "aroma", "birch"), ("decor", "plant")]
@@ -368,6 +383,12 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                 total["missed"] += game.goods_missed_last
                 total["guests"] += last["guests"]
                 total["repeat"] += game.guest_stats_last["repeat"][0] * const.GROUP
+                year = total["months"] // 12
+                while len(guest_years) <= year:
+                    guest_years.append(Game._new_guest_stats())
+                for key, entry in game.guest_stats_last.items():  # 客層の数字を、年ごとに足していく
+                    for i, n in enumerate(entry):
+                        guest_years[year][key][i] += n
                 total["months"] += 1
                 if habit["ads"] == "always" or (habit["ads"] == "1" and not game.is_crowded()):
                     ad = run_best_ad(game)
@@ -412,6 +433,8 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
         out(f"ムシュラン {r['year']}年目: 熱{s['heat']} 冷{s['cold']} 休{s['rest']} 湯{s.get('bath', 0)} 食{s.get('food', 0)} 物{s.get('goods', 0)}"
             f" 接{s.get('hosp', 0)} 楽{s.get('fun', 0)} 場{s['place']} 個性{s['character']}"
             f" = {r['total']}点 ハット{r['hats']} 部門賞{r['awards']} 調査{r['visits']}回")
+    for i, stats in enumerate(guest_years):
+        out(f"客層 {i + 1}年目: {guest_line(stats)}")
     for d in game.sameshi:
         out("サ飯:", d["main"], d["taste"], d["extra"], "売れた数", d["sold"], "先月", d["last"], "客層ごと", d["orders"])
     repeat = total["repeat"] / total["guests"] if total["guests"] else 0.0
@@ -423,7 +446,49 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
     return dict(stage=stage, style=style, seed=seed, total=last["total"] if last else 0, hats=last["hats"] if last else 0,
                 first=game.judgments[0]["total"] if game.judgments else 0, ending=game.ending or "-", funds=game.funds,
                 profit=total["profit"], shop=total["shop"], goods_cost=total["goods_cost"], missed=total["missed"],
-                ads_cost=total["ads_cost"], repeat=round(repeat, 3), lean=round(game.guest_lean(), 2))
+                ads_cost=total["ads_cost"], repeat=round(repeat, 3), lean=round(game.guest_lean(), 2),
+                water=game.water_temp, cold=last["scores"]["cold"] if last else 0,
+                guests=guest_years[-1] if guest_years else Game._new_guest_stats())
+
+
+_TYPE_MARK = {"sauner": "サ", "bather": "湯", "family": "家", "worker": "仕"}
+_SKILL_MARK = ("ビ", "ふ", "ガ")
+
+
+def _share(stats, keys):
+    """[(割合, ★の平均)]。keys の中での割合。"""
+    total = sum(stats[k][0] for k in keys) or 1
+    return [(stats[k][0] / total, stats[k][1] / stats[k][0] if stats[k][0] else 0.0) for k in keys]
+
+
+def guest_line(stats):
+    """客層の 1 行: 客の種類・サウナ歴（割合と★）・新規とリピーター（割合と、また来たいと思った割合）。"""
+    types = " ".join(f"{_TYPE_MARK.get(k, k)}{p:.0%}(★{s:.1f})" for k, (p, s) in zip(const.CUSTOMER, _share(stats, list(const.CUSTOMER))))
+    keys = [f"skill{i}" for i in range(len(_SKILL_MARK))]
+    skills = " ".join(f"{m}{p:.0%}(★{s:.1f})" for m, (p, s) in zip(_SKILL_MARK, _share(stats, keys)))
+    visits = " ".join(f"{name}{p:.0%}(また来たい{stats[k][2] / stats[k][0] if stats[k][0] else 0:.0%})"
+                      for name, k, (p, _) in zip(("新規", "リピ"), ("new", "repeat"), _share(stats, ["new", "repeat"])))
+    return f"{types} | {skills} | {visits}"
+
+
+def guests_table(rows, base=None):
+    """(ステージ, 遊び方) ごとの、最後の年の客層。base（前の結果）を渡すと、その下に前の行もならべる。"""
+    def merged(group):
+        out = Game._new_guest_stats()
+        for r in group:
+            for key, entry in r.get("guests", {}).items():
+                for i, n in enumerate(entry):
+                    out[key][i] += n
+        return out
+    for stage in STAGES:
+        for style in STYLES:
+            for name, data in (("", rows), ("前", base)):
+                group = [r for r in data or () if r["stage"] == stage and r["style"] == style]
+                if not group:
+                    continue
+                n = len(group)
+                print(f"{stage:<8} {style:<5} {name or '  '} 水{sum(r.get('water', 0) for r in group) / n:>4.1f}℃ "
+                      f"冷{sum(r.get('cold', 0) for r in group) / n:>4.1f}点 かたむき{sum(r['lean'] for r in group) / n:+.2f} | {guest_line(merged(group))}")
 
 
 def _job(args):
@@ -483,6 +548,10 @@ def main(argv):
     if argv[1:2] == ["matrix"]:  # matrix [年数] [種の数] [残すファイル]
         matrix(int(argv[2]) if len(argv) > 2 else 5, int(argv[3]) if len(argv) > 3 else 3, argv[4] if len(argv) > 4 else None)
         return
+    if argv[1:2] == ["guests"]:  # guests 結果.json [前.json]: 最後の年の客層をならべる
+        import json
+        rows = [json.loads(Path(p).read_text(encoding="utf-8")) for p in argv[2:4]]
+        return guests_table(rows[0], rows[1] if len(rows) > 1 else None)
     if argv[1:2] == ["compare"]:  # compare 前.json 後.json
         before, after = (json.loads(Path(p).read_text(encoding="utf-8")) for p in argv[2:4])
         print_table(summarize(after), summarize(before))

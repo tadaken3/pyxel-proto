@@ -25,6 +25,14 @@ def _water_pref(game, fac, skill):
     return game.water_temp, c.PREF_WATER[skill], c.TEMP_SPAN_WATER
 
 
+def water_quality(game, fac, skill):
+    """その水風呂の、温度の合い方（MIN_QUALITY〜1）。ガチ勢は、好みより冷たくても下がらない。"""
+    temp, pref, span = _water_pref(game, fac, skill)
+    if skill >= c.COLD_OK_SKILL and temp <= pref:
+        return 1.0
+    return _quality(temp, pref, span)
+
+
 def _plan(rng, ctype, kinds, inner=(), meal_draw=1.0):
     """来店時に、店にある施設を見て行き先を決める。inner: 更衣室の先（2 階）にもある食堂・休憩所。
     meal_draw: 食事処に寄る確率の倍率（相性のよいサ飯があると上がる）。"""
@@ -186,7 +194,7 @@ class Customer:
         if self.kind == "warm":  # サウナは、好みの温度に近くて質の良い部屋をえらぶ
             score = lambda f: game.warm_quality(f) * game.warm_match(f, self.skill)  # noqa: E731
         elif self.kind == "water":  # 水風呂も、好みの冷たさに近いほう（ガチ勢はシングルへ）
-            score = lambda f: f.quality * _quality(*_water_pref(game, f, self.skill))  # noqa: E731
+            score = lambda f: f.quality * water_quality(game, f, self.skill)  # noqa: E731
         where = None
         if fa.FACILITIES.get(self.kind, {}).get("upstairs"):  # 食堂・休憩所: 着替える前は 2 階、着替えたあとはロビー
             upstairs = "locker" in self.steps[self.step:]
@@ -267,7 +275,7 @@ class Customer:
             self.bathed.add(fac.kind)
             self.q_warm = c.BATH_WARM_QUALITY * q
         elif fac.group == "water":
-            self.q_water = min(1.0, _quality(*_water_pref(game, fac, self.skill)) + game.style_quality(fac)
+            self.q_water = min(1.0, water_quality(game, fac, self.skill) + game.style_quality(fac)
                                + game.stage["water"]  # 山あいの天然水
                                + (c.OUTDOOR_WATER if fac.outdoor else 0.0))  # 川の水
             self.used_water = True

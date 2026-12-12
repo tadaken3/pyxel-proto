@@ -106,6 +106,7 @@ class Game:
         self.goods_wanted_last = dict.fromkeys(const.GOODS_ORDER, 0)  # 先月ほしがられた数（毎月の発注のもと）
         self.goods_total = dict.fromkeys(const.GOODS_ORDER, 0)  # これまでに売れた数（品ごと。身につけて来る客の多さ）
         self.goods_missed_last = 0
+        self.goods_fill = [0, 0]  # 今年度（発表から次の発表まで）に [品をほしがった組の数, ほしい品が棚にあった組の数]。審査の「物」のもと
         self.goods_history = []  # 月ごとの売れた数（品ごと。新しい月がうしろ。const.GOODS_HISTORY か月ぶん）
         self.sameshi = []        # 開発したサ飯（sim/sameshi.py。2 品まで）
         self.month_repairs = 0   # 今月の修理代（故障。決算の「修繕費」に入る）
@@ -270,7 +271,9 @@ class Game:
         if "single" in self.kinds or "water" in self.kinds:  # いちばん冷たい水風呂
             base, span, w = k["cold"]
             temp = const.SINGLE_TEMP if "single" in self.kinds else self.water_temp
-            out.append(("cold", temp, w * max(-1.0, min(1.0, (base - temp) / span))))
+            icy_base, icy_span, icy_w = k["icy"]  # 12℃ より下は、さらにガチ勢寄り（1 けたの水風呂）
+            icy = icy_w * max(0.0, min(1.0, (icy_base - temp) / icy_span))
+            out.append(("cold", temp, w * max(-1.0, min(1.0, (base - temp) / span)) + icy))
         if any(r.get("stove") in ("wood", "stone") for r in self.rooms):
             out.append(("stove", 0, k["stove"]))
         if "loyly" in self.kinds and self.staff["aufguss"]:
@@ -467,8 +470,16 @@ class Game:
         return max(0, self.stock[item] - self.stock_new[item]) if item in self.stock_new else 0
 
     def goods_score(self, shelf=None):
-        """審査の「物」の点（調査員が売店に寄ったとき）: 在庫のある品の数が 7 割、自分の店のグッズ（ドリンク以外）があれば 3 割。"""
-        shelf = len(self.in_stock()) / len(const.GOODS_ORDER) if shelf is None else shelf
+        """審査の「物」の点（調査員が売店に寄ったとき）: 品ぞろえが 7 割、自分の店のグッズ（ドリンク以外）があれば 3 割。
+
+        品ぞろえは、今年度に「ほしい品が棚にあった」客の割合（1 年の品切れの少なさ）。調査員が来た日の棚だけでは決めない。
+        まだほとんど売れていない店は、いまの棚（shelf。なければ在庫のある品の割合）で見る。
+        """
+        wanted, got = self.goods_fill
+        if wanted >= const.GOODS_FILL_MIN:
+            shelf = got / wanted
+        elif shelf is None:
+            shelf = len(self.in_stock()) / len(const.GOODS_ORDER)
         return round(const.ASPECT_MAX * (0.7 * shelf + 0.3 * (self.goods_kinds() >= 1)))
 
     def in_stock(self):
@@ -524,6 +535,8 @@ class Game:
         want = self.rng.choices(const.GOODS_ORDER, [self.goods_like(k, customer) for k in const.GOODS_ORDER])[0]
         self.goods_wanted[want] += const.GROUP  # ほしかった品（なくても数える）
         items = self.in_stock()
+        self.goods_fill[0] += 1
+        self.goods_fill[1] += want in items
         if not items:
             self.goods_missed += const.GROUP
             return None
@@ -1857,6 +1870,7 @@ class Game:
         result["rivals"] = rivals.results(self.location, result["year"], self.rival_bonus)
         result["report"] = self.year_report()
         self.year_stats = self._new_year_stats()
+        self.goods_fill = [0, 0]
         for cu in self.customers:
             cu.counter = self.year_stats["rooms"]
         self.judgments.append(result)
@@ -2152,7 +2166,8 @@ class Game:
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
-                 "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last")
+                 "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
+                 "goods_fill")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2397,6 +2412,9 @@ class Game:
         if not ok:
             game.goods_history = []
         game.goods_missed, game.goods_missed_last = max(0, game.goods_missed), max(0, game.goods_missed_last)
+        fill = game.goods_fill  # 今年度の品切れの少なさ: 形がおかしければ 0 から
+        if not (isinstance(fill, list) and len(fill) == 2 and all(type(n) is int for n in fill) and 0 <= fill[1] <= fill[0]):
+            game.goods_fill = [0, 0]
         for name in ("guest_stats", "guest_stats_last"):  # 客の内わけ: 形がおかしければ 0 から
             v = getattr(game, name)
             if not (isinstance(v, dict) and set(v) == set(cls.GUEST_KEYS)
