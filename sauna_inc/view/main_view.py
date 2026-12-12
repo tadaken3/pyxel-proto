@@ -1602,10 +1602,8 @@ class MainView:
     def _overlay_rect(self):
         if self.overlay == "incident":
             return self.lay.ox + 18, 24, 220, 100
-        if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy", "awards"):
+        if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy", "awards", "ending"):
             return self.lay.ox + 8, 12, 240, 120
-        if self.overlay == "ending":
-            return self.lay.ox + 12, 30, 232, 84
         return self.lay.ox + 28, 30, 200, 84
 
     def _overlay_button(self):
@@ -1626,6 +1624,10 @@ class MainView:
         if self.overlay == "trophy":
             self._draw_trophy(x, y, w, h, self.overlay_data)
             label = t.TROPHY_NEXT
+            uikit.button(self._overlay_button(), label, self.font.font, "primary")
+            return
+        if self.overlay == "ending":
+            self._draw_ending(x, y, w, h, self.overlay_data)
             uikit.button(self._overlay_button(), label, self.font.font, "primary")
             return
         if self.overlay == "incident":
@@ -1652,11 +1654,6 @@ class MainView:
                 ui.rect(tx + 2, ty + 14, 10, 3, c.YELLOW)
                 ui.rect(tx + 2, ty + 1, 2, 6, c.WHITE)
                 title, sub = t.WIN_TITLE, t.WIN_SUB.format(business=t.BUSINESS[g.business])
-            elif self.overlay == "ending":
-                title, sub = t.ENDINGS[self.overlay_data]
-                for i in range(3):
-                    self._hat(x + 8 + i * 18, y + 6, c.YELLOW if i < g.best_hats else c.NAVY)
-                self._text(x + (w - self.font.text_width(t.ENDING_NOTE)) // 2, y + 44, t.ENDING_NOTE, c.GRAY)
             elif self.overlay == "debt":
                 title, label = t.DEBT_TITLE, t.DEBT_BANK
                 sub = t.DEBT_SUB.format(n=self.overlay_data)
@@ -1789,6 +1786,80 @@ class MainView:
                 self._text(nx, ty + 20, names, c.LIME)
             bonus = t.TROPHY_BONUS.format(n=round((judging.fame(result) - 1) * 100))
             self._text(x + 8, y + h - 17, bonus, c.LBLUE)
+
+    def _fireworks(self, n=18):
+        """花火: 画面のどこかから、紙ふぶきが丸く広がる。"""
+        import random
+        rng = random.Random(ui.frame_count)
+        fx, fy = rng.uniform(40, self.screen_w - 40), rng.uniform(30, c.SCREEN_H * 0.6)
+        col = isov.C[rng.choice(("gold", "pink", "lime", "water2", "fire1"))]
+        for i in range(n):
+            a, v = i * 2 * math.pi / n, rng.uniform(1.6, 2.6)
+            self.confetti.append([fx, fy, math.cos(a) * v, math.sin(a) * v, col, rng.randrange(22, 34)])
+        self.confetti = self.confetti[-320:]
+
+    def _draw_ending(self, x, y, w, h, key):
+        """5 年の区切り: 光の筋・大きな見出し・ハットが飛びこむ・5 年の数字が数え上がる・花火と紙ふぶき。
+
+        「まだ道なかば」は静かに出す（光も花火もなし）。
+        """
+        g, age, S = self.game, self.overlay_age, c.UI_SCALE
+        title, sub = t.ENDINGS[key]
+        party = key != "struggle"
+        grand = key in ("legend", "listed", "popular")
+        if party:
+            if age == 0:
+                audio.play("win")
+                self.celebrate(80)
+            if age % (8 if grand else 20) == 0:
+                self.celebrate(12 if grand else 6)
+            if grand and age % 16 == 4:
+                self._fireworks()
+            pyxel.clip((x + 2) * S, (y + 2) * S, (w - 4) * S, (h - 4) * S)  # 光の筋（ゆっくり回る）
+            cx, cy = (x + w // 2) * S, (y + 22) * S
+            for i in range(12):
+                a0 = age * 0.012 + i * math.pi / 6
+                a1 = a0 + math.pi / 12
+                pyxel.tri(cx, cy, cx + math.cos(a0) * 400, cy + math.sin(a0) * 400,
+                          cx + math.cos(a1) * 400, cy + math.sin(a1) * 400, isov.C["ui4"])
+            pyxel.clip()
+        self._text(x + (w - self.font.text_width(t.ENDING_HEAD)) // 2, y + 2, t.ENDING_HEAD, c.GRAY)
+        tw = self.font.text_width(title)
+        tx = x + (w - tw) // 2
+        col = (c.YELLOW if age // 8 % 2 == 0 or age >= 64 else c.WHITE) if party else c.PINK
+        self._zoom(tx, y + 15, tw, 10, lambda: self._text(tx, y + 15, title, col))
+        self._text(x + (w - self.font.text_width(sub)) // 2, y + 33, sub, c.WHITE)
+        hats = g.best_hats  # これまでの最高のハット: 1 つずつ上から飛びこむ
+        pyxel.clip((x + 2) * S, (y + 43) * S, (w - 4) * S, (h - 45) * S)
+        for i in range(3):
+            hx, hy = x + w // 2 - 27 + i * 19, y + 46
+            start = 20 + i * 16
+            if i >= hats:
+                self._hat(hx, hy, c.NAVY)
+            elif age >= start:
+                k = age - start
+                drop = max(0, 8 - k) * 3 if k < 8 else (2 if k < 11 else 0)
+                if k == 0:
+                    audio.play("goal" if i == hats - 1 else "ok")
+                    if party:
+                        self.celebrate(40)
+                self._hat(hx, hy - drop, c.YELLOW)
+        pyxel.clip()
+        # 5 年の数字: 数え上がる
+        reports = [r.get("report") or {} for r in g.judgments]
+        values = (sum(r.get("guests", 0) for r in reports) / 10_000, sum(r.get("totonou", 0) for r in reports) / 10_000,
+                  max((r["total"] for r in g.judgments), default=0), sum(r.get("profit", 0) for r in reports))
+        begin = 20 + hats * 16 + 8
+        k = max(0.0, min(1.0, (age - begin) / 50))
+        if age == begin + 50 and party:
+            audio.play("goal")
+        for i, value in enumerate(values):
+            shown = value * k
+            text = (t.yen(int(shown)) if i == 3 else f"{shown:.1f}" if i < 2 else str(round(shown)))
+            line = t.ENDING_STATS[i].format(v=text)
+            lx = x + 16 + (i % 2) * 112
+            self._text(lx, y + 63 + (i // 2) * 11, line, c.LIME if k >= 1 else c.LBLUE)
+        self._text(x + (w - self.font.text_width(t.ENDING_NOTE)) // 2, y + 86, t.ENDING_NOTE, c.GRAY)
 
     def _draw_awards(self, x, y, w, h, result):
         """部門賞の一覧: 10 の賞と、何がほめられる賞か。ことし取れた賞は金色（点は出さない）。"""
