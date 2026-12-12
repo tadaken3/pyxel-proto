@@ -418,6 +418,7 @@ START_RULES = {"sign": False, "patrol": False, "silent": False, "self_loyly": Tr
 RULE_MANNERS = {"sign": 8, "patrol": 12, "silent": 20}  # ルールで上がるマナー
 START_MANNERS = 70.0
 MANNERS_FOLLOW = 0.01         # 1 ティックに、店内の客のマナーの平均へ近づく割合
+SIGN_PLACE = 2.0              # マナー掲示をしていると、審査の「場」がこれだけ下がる（貼り紙は雰囲気をこわす）
 PATROL_CLEANING = 0.7         # 巡回すると、清掃の汚れ取りがこれだけになる
 SILENT_UNHAPPY = 10           # 黙浴ルールで、ビギナーと家族連れが帰るときに足す不満
 CHATTER_UNHAPPY = (60, 6)     # マナーが a 未満だと、ガチ勢がサウナを出るたびに (a − マナー) / b の不満

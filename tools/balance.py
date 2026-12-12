@@ -5,7 +5,7 @@
         python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
         python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
         python3 tools/balance.py guests 結果.json [前.json]            最後の年の客層（種類・サウナ歴・新規とリピーター）を並べる
-環境変数: GOODS（same / high / low / manual）、ADS（1 / always / 0）で、毎月のくせを変えられる（habits を見る）
+環境変数: GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
@@ -334,6 +334,10 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
     if ("hire", "clean") in plan:  # 序盤の小さな目標（小物・こだわり・飾り）: 清掃をやとったら、安いものを 1 つずつ
         _i = plan.index(("hire", "clean")) + 1
         plan[_i:_i] = [("item", "mat"), ("style", "sauna", "aroma", "birch"), ("decor", "plant")]
+    if env.get("SIGN") in ("0", "1"):  # 環境変数 SIGN: マナー掲示を、どの遊び方でも 貼らない（0）/ はじめから貼る（1）
+        plan = [step for step in plan if step != ("rule", "sign", True)]
+        if env["SIGN"] == "1" and style != "idle":
+            plan.insert(0, ("rule", "sign", True))
     game = Game(seed, stage)
     # 環境変数 LOOKS（styles,look,moves をカンマで）: こだわりを選ぶ操作を、計画の 8 手目のあとに足す（効き目を測る）
     extra = {

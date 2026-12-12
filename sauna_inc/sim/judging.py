@@ -87,6 +87,8 @@ def visit(customer, game):
     out["place"] = min(c.ASPECT_MAX, c.ASPECT_MAX * (c.PLACE_DIRT * clean + c.PLACE_UNHAPPY * calm
                                                      + c.PLACE_MANNERS * game.manners / 100)
                        + game.item_points("place"))
+    if game.rules["sign"]:  # 貼り紙は雰囲気をこわす（マナーが足りている店は、はがしたほうがいい）
+        out["place"] = max(0.0, out["place"] - c.SIGN_PLACE)
     hired = [s for s in game.staff.values() if s]
     morale = _avg([s["morale"] for s in hired]) / 100
     smile = c.TRAIT["smile"] if game.trait("front") == "smile" else 0.0  # 笑顔の受付は、腕より感じがいい

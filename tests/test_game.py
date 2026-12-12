@@ -3354,3 +3354,18 @@ def test_beginner_shop_gets_more_from_ads_and_keeps_beginners():
     assert begin.run_ad("flyer") and base.run_ad("flyer")
     assert begin.channels()["walk"] / before > base.channels()["walk"] > 1
     assert const.RETURN_STARS_BEGINNER < const.RETURN_STARS["new"]
+
+
+def test_manner_sign_costs_some_atmosphere():
+    """マナー掲示は、マナーを上げる代わりに、審査の「場」を少し下げる（一択にしない）。"""
+    from sim import judging
+    from sim.customer import Customer
+
+    def place(sign):
+        g = G(1)
+        g.rules["sign"] = sign
+        cu = next(iter(g.customers), None) or Customer(g.rng, "sauner", g.world.kinds())
+        cu.inspector = "hot"
+        return judging.visit(cu, g)["place"]
+    assert place(False) - place(True) == const.SIGN_PLACE
+    assert text_ja.RULE_HINTS["sign"] != "デメリットなし"

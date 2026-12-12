@@ -921,7 +921,7 @@ HOURS_NAMES = ("～22時", "～深夜2時", "24時間")
 RULE_NAMES = {"sign": "マナー掲示", "patrol": "巡回", "silent": "黙浴ルール", "self_loyly": "セルフロウリュ"}
 RULE_STATES = {"self_loyly": ("禁止", "できる")}  # ほかは (オフ, オン)
 RULE_HINTS = {  # 右に出す、代わりに失うもの
-    "sign": "デメリットなし",
+    "sign": "雰囲気がこわれる",
     "patrol": "掃除が遅くなる",
     "silent": "ビギナー・家族が窮屈",
     "self_loyly": "マナーが悪いと故障",
