@@ -450,6 +450,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                 ads_cost=total["ads_cost"], repeat=round(repeat, 3), lean=round(game.guest_lean(), 2),
                 water=game.water_temp, cold=last["scores"]["cold"] if last else 0,
                 goods_pts=[r["scores"].get("goods", 0) for r in game.judgments],
+                guests_total=sum(r["report"]["guests"] for r in game.judgments),
                 guests=guest_years[-1] if guest_years else Game._new_guest_stats())
 
 

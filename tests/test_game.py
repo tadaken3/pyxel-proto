@@ -1236,6 +1236,11 @@ def test_ending_branches():
     assert judging.ending([res(2, False)], 10) == "local"           # ハットがあっても選出されなければ
     assert judging.ending([res(0, False)], 10) == "local"
     assert judging.ending([res(0, False)], -10) == "struggle"
+    crowd = dict(res(0, False), report={"guests": const.ENDING_POPULAR_GUESTS})
+    assert judging.ending([crowd], 10) == "popular"                 # 賞はなくても、客がたくさん来た
+    assert judging.ending([crowd], -10) == "struggle"               # 赤字なら人気店ではない
+    assert judging.ending([crowd, res(1)], 10) == "listed"          # 選出のほうが上
+    assert set(judging.ENDINGS) == set(text_ja.ENDINGS)
 
 
 def test_national_rank_picks_eleven():

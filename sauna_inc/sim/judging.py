@@ -17,7 +17,7 @@ import const as c
 ASPECTS = ("heat", "cold", "rest", "bath", "food", "goods", "hosp", "fun", "place", "character")
 VISIT_ASPECTS = ASPECTS[:-1]  # 審査員の体験から出す観点（個性は店の姿から）
 AWARDS = ("bib", "stove", "cold", "towel", "bath", "food", "goods", "hosp", "fun", "rookie")  # 部門賞（text_ja.AWARDS）
-ENDINGS = ("legend", "listed", "local", "struggle")       # text_ja.ENDINGS
+ENDINGS = ("legend", "listed", "popular", "local", "struggle")  # text_ja.ENDINGS
 
 # 審査員: 来店するときの客の姿（ctype・慣れ）、回る順路、観点の重み（合計 1）
 JUDGES = (
@@ -231,11 +231,16 @@ def fame(result):
 def ending(results, funds):
     """5 回の結果からエンディングを決める（text_ja.ENDINGS のキー）。
 
-    legend: 選出されてハット 3 個、listed: 選出された、それ以外は資金で local / struggle。
+    legend: 選出されてハット 3 個、listed: 選出された。
+    popular: 賞はなくても、5 年でたくさんの客が来た（ENDING_POPULAR_GUESTS 人。赤字でなければ）。
+    それ以外は資金で local / struggle。
     """
     chosen = [r for r in results if r.get("selected")]
     if any(r["hats"] >= 3 for r in chosen):
         return "legend"
     if chosen:
         return "listed"
+    guests = sum((r.get("report") or {}).get("guests", 0) for r in results)
+    if funds >= 0 and guests >= c.ENDING_POPULAR_GUESTS:
+        return "popular"
     return "local" if funds >= 0 else "struggle"
