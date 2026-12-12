@@ -187,6 +187,8 @@ def judge(game, visits):
     for key in VISIT_ASPECTS:
         values = [v[key] for v in by_judge.values() if key in _seen(v)]
         scores[key] = round(_avg(values))
+    if "goods" in offer and not any("goods" in _seen(v) for v in by_judge.values()) and visits:
+        scores["goods"] = game.goods_score()  # だれも売店に寄れなかった年も、1 年の品ぞろえで見る（0 点にしない）
     panel = []
     for spec in JUDGES:
         seen = by_judge.get(spec["key"])

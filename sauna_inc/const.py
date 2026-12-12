@@ -408,7 +408,7 @@ POLICY_FAIR = (0.95, 1.0, 1.15)                  # サウナーが納得する�
 # かたむきを作るもの。heat・cold は (基準の温度, この幅で満点, 重み)。ほかは重み（マイナスはビギナー寄り）
 LEAN = dict(heat=(90, 10, 0.35), cold=(16, 4, 0.30), icy=(12, 4, 0.15), stove=0.10, loyly=0.15, fans=0.10, silent=0.10,
             baths=-0.10, baths_max=3, restaurant=-0.10, lounge=-0.10)
-LEAN_NAME = 0.25   # これをこえたら「ガチ勢寄り」「ビギナー寄り」と呼び、客層が変わりはじめる（ここまでは「ふつう」）
+LEAN_NAME = 0.10   # これをこえたら「ガチ勢寄り」「ビギナー寄り」と呼び、客層が変わりはじめる（ここまでは「ふつう」。ぬるめの店でも届く幅にしてある）
 SKILL_MANNERS = (35, 70, 92)                     # 慣れごとのマナー（0〜100）
 RULES = ("sign", "patrol", "silent", "self_loyly")  # マナー掲示 / 巡回 / 黙浴ルール / セルフロウリュ（できる）
 START_RULES = {"sign": False, "patrol": False, "silent": False, "self_loyly": True}

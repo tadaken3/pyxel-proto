@@ -1304,7 +1304,7 @@ def test_guest_lean_follows_what_the_shop_offers():
     assert abs(sum(hard.skill_mix()) - 100) < 1e-9
     assert begin.arrival_rate() > hard.arrival_rate() and begin.arrival_rate() > g.arrival_rate()
     mild = G(1)                                                               # 少しのかたむきでは、客層は「ふつう」のまま
-    mild.water_temp = 14
+    mild.water_temp = 15
     assert 0 < mild.guest_lean() <= const.LEAN_NAME and mild.skill_mix() == g.skill_mix() and mild.arrival_rate() == g.arrival_rate()
     assert hard.fair_price("sauner") > g.fair_price("sauner") > begin.fair_price("sauner")
     assert hard.fair_price("family") == begin.fair_price("family")
@@ -3319,3 +3319,17 @@ def test_goods_score_looks_at_the_whole_year():
     assert Game.from_dict(data).goods_fill == [0, 0]
     data["goods_fill"] = [1, 5]               # こわれた値
     assert Game.from_dict(data).goods_fill == [0, 0]
+
+
+def test_goods_are_scored_even_when_no_judge_reached_the_shop():
+    """売店のある店で、調査員がだれも売店に寄れなかった年も、「物」は 1 年の品ぞろえでつく（0 点にならない）。"""
+    from sim import judging
+    g = G(1)
+    spot = g.find_space("shop")
+    assert g.build("shop", 0, spot[0], spot[1]) is not None
+    for item in const.GOODS_ORDER:
+        g.stock[item] = 1_000
+    g.goods_fill = [50, 50]
+    visit = dict.fromkeys(judging.VISIT_ASPECTS, 0.0)
+    visit.update(judge="hot", seen=["place", "hosp"])
+    assert judging.judge(g, [visit])["scores"]["goods"] == g.goods_score() > 0
