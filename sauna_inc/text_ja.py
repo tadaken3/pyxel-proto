@@ -926,7 +926,7 @@ RULE_HINTS = {  # 右に出す、代わりに失うもの
     "silent": "ビギナー・家族が窮屈",
     "self_loyly": "マナーが悪いと故障",
 }
-LEAN_HINTS = ("・客は多い", "", "・高値も可")   # LEAN_NAMES のうしろに続ける
+LEAN_HINTS = ("・宣伝が効く", "", "・高値も可")   # LEAN_NAMES のうしろに続ける
 LEAN_PARTS = {"heat": "サウナ{v}℃", "cold": "水風呂{v}℃", "stove": "薪・石のストーブ", "loyly": "ロウリュ", "fans": "熱波師のファン",
               "silent": "黙浴", "baths": "お風呂{v}種", "restaurant": "食事処", "lounge": "ラウンジ"}
 LEAN_WHY = "{name}の理由: {parts}"

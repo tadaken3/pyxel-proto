@@ -13,7 +13,7 @@
   pro   新しい手を全部使う上手な遊び方（ガチ勢向け・黙浴・薪ストーブ・部屋ごとの温度・冷たい水風呂・グッズ）
   mix   お風呂とサウナを両方そろえる上手な遊び方（地方都市向け）
   cold  pro の水風呂を 1 けた（8℃）にする / single  pro の水風呂は 16℃ のまま、シングル水風呂を足す
-  mild  play のサウナを 84℃、水風呂を 18℃ にする（ビギナー向け）
+  mild  play のサウナを 84℃、水風呂を 18℃ にする（ビギナー向け）/ begin  80℃・19℃ でロウリュなし（もっとビギナー向け）
 """
 
 import os
@@ -269,7 +269,7 @@ def do(game, action):
 
 
 STAGES = ("tokyo", "city", "mountain")
-STYLES = ("play", "sento", "pro", "mix", "cold", "single", "mild")
+STYLES = ("play", "sento", "pro", "mix", "cold", "single", "mild", "begin")
 
 
 def _swap(plan, old, new):
@@ -280,6 +280,7 @@ def _swap(plan, old, new):
 PLANS["cold"] = _swap(_swap(PLANS["pro"], ("water", 14), ("water", 11)), ("water", 11), ("water", 8))  # ガチ勢向け: 水風呂を 1 けたに
 PLANS["cold"][1] = ("water", 11)  # はじめは 11℃、育ってから 8℃
 PLANS["single"] = _swap(_swap(PLANS["pro"], ("water", 14), ("water", 16)), ("water", 11), ("build", "single"))  # 水風呂は 16℃ のまま、シングルを足す
+PLANS["begin"] = [("temp", "sauna", 80), ("water", 19)] + [x for x in PLANS["play"] if "loyly" not in x and "aufguss" not in x]  # もっとビギナー向け: ロウリュなし
 PLANS["mild"] = [("temp", "sauna", 84), ("water", 18)] + PLANS["play"]  # ビギナー向け: ぬるめのサウナと水風呂
 _STAGE_LOOK = {"tokyo": ("industrial", "glass"), "city": ("retro", "sento"), "mountain": ("cabin", "lattice")}
 

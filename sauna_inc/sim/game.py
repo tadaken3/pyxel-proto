@@ -204,12 +204,17 @@ class Game:
         """集客の経路ごとの強さ（開業時のふつうの店で、どれもおよそ 1）。"""
         a, b = const.RATING_ARRIVAL
         power = {"walk": 1.0, "word": a + b * self.rating, "sns": self.buzz, "regular": self.regulars}
+        k = self.ad_power()
         for key in self.ads:  # 出している宣伝の上乗せ
             for channel, mult in const.ADS[key].get("boost", {}).items():
-                power[channel] *= mult
+                power[channel] *= 1 + (mult - 1) * k
         return power
 
     # --- 宣伝 ---------------------------------------------------------
+    def ad_power(self):
+        """宣伝の効き目の倍率。ビギナー寄りの店ほどよく効く。"""
+        return self._by_lean(const.POLICY_ADS)
+
     def ad_cost(self, key):
         return int(round(const.ADS[key]["cost"] * self.stage["price"] / 10_000) * 10_000)
 
@@ -220,9 +225,10 @@ class Game:
         """その宣伝で、来店がおよそ何 % ふえるか（求人広告は 0）。ステージの集客の経路で効き方がちがう。"""
         spec, weights, power = const.ADS[key], self.stage["channels"], self.channels()
         reach = sum(weights[k] * power[k] for k in weights) or 1.0
-        gain = sum(weights[ch] * power[ch] * (m - 1) for ch, m in spec.get("boost", {}).items()
+        k = self.ad_power()
+        gain = sum(weights[ch] * power[ch] * (m - 1) * k for ch, m in spec.get("boost", {}).items()
                    if key not in self.ads)
-        gain += weights["sns"] * spec.get("buzz", 0)
+        gain += weights["sns"] * spec.get("buzz", 0) * k
         return round(100 * gain / reach)
 
     def is_crowded(self):
@@ -242,7 +248,7 @@ class Game:
         self.month_ads += cost
         self.ads[key] = spec["months"]
         if "buzz" in spec:
-            self.buzz = min(const.BUZZ_MAX, self.buzz + spec["buzz"])
+            self.buzz = min(const.BUZZ_MAX, self.buzz + spec["buzz"] * self.ad_power())
         if "staff" in spec:  # 求人広告: すぐ全役職に応募が来る
             weights = [a + b for a, b in zip(self.stage["staff"], spec["staff"])]
             for role in const.STAFF_ROLES:
@@ -1981,7 +1987,10 @@ class Game:
             self.season_served += 1
             self.season_happy += stars >= 4
             visit = "repeat" if getattr(customer, "repeat", False) else "new"
-            back = stars >= const.RETURN_STARS[visit]  # また来たいと思ったか（新規のほうが、ハードルが高い）
+            need = const.RETURN_STARS[visit]  # また来たいと思ったか（新規のほうが、ハードルが高い。ビギナーの新規は低い）
+            if visit == "new" and customer.skill == 0:
+                need = const.RETURN_STARS_BEGINNER
+            back = stars >= need
             self.month_served += 1
             self.month_happy += back
             for key in (customer.ctype, f"skill{customer.skill}", visit):  # どんなお客さんが多かったか

@@ -396,6 +396,7 @@ VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の
 START_REGULARS = 0.0        # 常連（0〜REGULARS_MAX）。はじめは 0（みんな新規）。また来たいと思った客（RETURN_STARS）の割合 × 上限に近づいていく
 REGULARS_MAX = 1.5
 REGULARS_RATE = 0.15        # 毎月、目標にこの割合だけ近づく
+RETURN_STARS_BEGINNER = 3   # ビギナーの新規は、★3 でもまた来たいと思う（はじめてのサウナが悪くなければ通う）
 RETURN_STARS = dict(new=4, repeat=3)  # また来たいと思う★の数。新規は★4 から、リピーターは★3 でも続けて来る（7-132）
 SNOW = dict(arrival=0.15)   # 大雪の月の来店の倍率
 
@@ -405,6 +406,7 @@ SNOW = dict(arrival=0.15)   # 大雪の月の来店の倍率
 POLICY_SKILLS = ((55, 35, 10), (30, 50, 20), (10, 40, 50))  # 来る客の慣れ（ビギナー / ふつう / ガチ勢）の割合
 POLICY_ARRIVAL = (1.2, 1.0, 0.8)                 # 来店の倍率
 POLICY_FAIR = (0.95, 1.0, 1.15)                  # サウナーが納得する料金の倍率
+POLICY_ADS = (1.3, 1.0, 1.0)                     # 宣伝の効き目の倍率（入りやすい店は、宣伝で来た人がそのまま入る）
 # かたむきを作るもの。heat・cold は (基準の温度, この幅で満点, 重み)。ほかは重み（マイナスはビギナー寄り）
 LEAN = dict(heat=(90, 10, 0.35), cold=(16, 4, 0.30), icy=(12, 4, 0.15), stove=0.10, loyly=0.15, fans=0.10, silent=0.10,
             baths=-0.10, baths_max=3, restaurant=-0.10, lounge=-0.10)

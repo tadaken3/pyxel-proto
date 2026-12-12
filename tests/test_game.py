@@ -3333,3 +3333,19 @@ def test_goods_are_scored_even_when_no_judge_reached_the_shop():
     visit = dict.fromkeys(judging.VISIT_ASPECTS, 0.0)
     visit.update(judge="hot", seen=["place", "hosp"])
     assert judging.judge(g, [visit])["scores"]["goods"] == g.goods_score() > 0
+
+
+def test_beginner_shop_gets_more_from_ads_and_keeps_beginners():
+    """ビギナー寄りの店は宣伝がよく効き、ビギナーの新規は★3 でもまた来たいと思う。"""
+    base, begin = Game(1, "tokyo"), Game(1, "tokyo")
+    for room in begin.rooms:
+        if room.get("temp") is not None:
+            room["temp"] = 76
+    begin.water_temp = 20
+    assert begin.guest_lean() < -const.LEAN_NAME and begin.ad_power() > base.ad_power() == 1.0
+    assert begin.ad_effect("flyer") > base.ad_effect("flyer")
+    before = begin.channels()["walk"]
+    begin.funds = base.funds = 10**8
+    assert begin.run_ad("flyer") and base.run_ad("flyer")
+    assert begin.channels()["walk"] / before > base.channels()["walk"] > 1
+    assert const.RETURN_STARS_BEGINNER < const.RETURN_STARS["new"]
