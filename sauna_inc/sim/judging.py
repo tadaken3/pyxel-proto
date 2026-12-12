@@ -187,13 +187,14 @@ def judge(game, visits):
     for key in VISIT_ASPECTS:
         values = [v[key] for v in by_judge.values() if key in _seen(v)]
         scores[key] = round(_avg(values))
-    if "goods" in offer and not any("goods" in _seen(v) for v in by_judge.values()) and visits:
-        scores["goods"] = game.goods_score()  # だれも売店に寄れなかった年も、1 年の品ぞろえで見る（0 点にしない）
+    if "goods" in offer and visits:
+        # 「物」は、調査員が来た日ではなく、発表までの 1 年の品ぞろえで決める（だれも売店に寄れなかった年も 0 点にしない）
+        scores["goods"] = game.goods_score()
     panel = []
     for spec in JUDGES:
         seen = by_judge.get(spec["key"])
         own = _seen(seen) if seen else set()  # 体験しなかった観点は、体験した審査員の点を聞く
-        mine = {k: (seen[k] if k in own else scores[k]) for k in VISIT_ASPECTS}
+        mine = {k: (seen[k] if k in own and k != "goods" else scores[k]) for k in VISIT_ASPECTS}
         points = judge_points(spec, mine, offer) if seen else 0.0
         recommend = hats(points + char)
         if specialty(spec) not in offer:
