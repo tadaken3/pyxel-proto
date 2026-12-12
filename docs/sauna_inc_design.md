@@ -2392,3 +2392,10 @@ iOS で、裏から戻ってタップしたときに、画面いっぱいに「I
 - 画像は `docs/images/manual/` に置く。`tools/make_manual_shots.py` がゲームを自動で動かして撮る（512×288 を 2 倍に拡大）。画面を変えたら撮り直す
 - 店の作り方は `tools/make_store_shots.py` と同じ（都心で、ロウリュ・内湯・食事処・売店のある育った店）
 - 5 年目の結末の画面だけは、1 回目の発表の結果を 5 回ならべて出している（5 年ぶん回すと時間がかかるため）。数字は本物の 5 年ぶんではない
+
+### 7-148. 説明書を HTML と PDF にする
+
+`tools/make_manual_pdf.py [出力のフォルダ]` で、`docs/manual.md` から `manual.html`（画像を埋めこんだ 1 ファイル）と `manual.pdf`（A4）を作る。出力先を省くと `dist/manual/`。
+
+- Python の `markdown` と、Node の Playwright（Chromium）が要る。日本語のフォントは IPA ゴシックを使う
+- できたファイルはリポジトリに入れない。説明書を直したら作り直す
