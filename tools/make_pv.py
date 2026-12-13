@@ -52,6 +52,7 @@ ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "
                        "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", OUT], stdin=subprocess.PIPE)
 font = pyxel.Font("assets/umplus_j12r.bdf")
 count = 0
+title_frame = None
 cuts = []   # 字幕ごとの場面 [字幕, はじめのコマ, おわりのコマ]（プレビュー動画の早回しに使う）
 marks = []  # タップの印 [x, y, 残りコマ]
 
@@ -94,7 +95,7 @@ def emit(frame_rgb, caption):
             m[2] -= 1
         marks[:] = [m for m in marks if m[2] > 0]
         canvas = np.asarray(img)
-    if caption:
+    if caption and not (PREVIEW and frame_rgb is title_frame):   # しめのタイトルは、ロゴが字幕の帯に隠れるので帯なし
         cap = caption_img(caption)
         ch, cw = cap.shape[:2]
         x0, y0 = (VW - cw) // 2, GY + H * K + 40
@@ -192,12 +193,14 @@ def zoom_to(z, center, n, caption):
 CAP1 = "THE SAUNA　サウナ経営シミュレーション"
 # プレビュー動画での、場面（字幕）ごとの長さ（秒）。下の台本の字幕と同じ文で書く。0 は入れない場面
 PREVIEW_CUTS = {
-    CAP1: 1.4, "舞台をえらんで": 0.45, "名前をつけて、開店！": 0.2,
-    "小さなサウナ小屋から、はじめよう": 2.2, "指で置いて、建てる": 3.0, "内装も、こだわりも、自分好みに": 3.5,
-    "ロウリュの蒸気。熱波師にはファンがつく": 3.0, "サウナー、風呂好き、家族連れ、仕事帰り": 2.2,
-    "珍客とハプニング。どう対応する？": 2.6, "小江戸の町で、銭湯を継ぐ": 1.6, "湖畔の森の丸太小屋。冬は雪": 1.7,
-    "めざせ、ムシュラン「今行くべき11施設」": 2.4, "部門賞は、何がほめられたのかも分かる": 1.3, "10の観点で採点される": 0,
-    "クセの強い審査員たち": 1.4, "ライバルと比べ合う": 0, "1年のまとめと、店の称号をシェア": 1.7,
+    # Apple の手引き（App Store asset best practices）に合わせる: はじめの数秒で見せ場を出す・短すぎるカットと
+    # 速すぎる動きを避ける・くり返し再生でつながる。早回しは 1.7 倍まで、1 場面は 1.6 秒以上にしてある
+    CAP1: 1.6, "舞台をえらんで": 0, "名前をつけて、開店！": 0,
+    "小さなサウナ小屋から、はじめよう": 2.6, "指で置いて、建てる": 3.2, "内装も、こだわりも、自分好みに": 4.0,
+    "ロウリュの蒸気。熱波師にはファンがつく": 3.6, "サウナー、風呂好き、家族連れ、仕事帰り": 0,
+    "珍客とハプニング。どう対応する？": 3.0, "小江戸の町で、銭湯を継ぐ": 2.0, "湖畔の森の丸太小屋。冬は雪": 2.0,
+    "めざせ、ムシュラン「今行くべき11施設」": 3.0, "部門賞は、何がほめられたのかも分かる": 0, "10の観点で採点される": 0,
+    "クセの強い審査員たち": 2.0, "ライバルと比べ合う": 0, "1年のまとめと、店の称号をシェア": 2.0,
 }
 frames(55, CAP1)
 a.draw(); title_frame = grab().copy()
@@ -344,6 +347,8 @@ if PREVIEW:
     PREVIEW_SECONDS = 29.0
     PREVIEW_REST = 1.2
     cuts = [x for x in cuts if PREVIEW_CUTS.get(x[0], PREVIEW_REST) > 0]
+    if cuts and cuts[0][0] == CAP1:   # はじめのタイトルは入れない（お店の場面から始める。タイトルは最後に出る）
+        cuts = cuts[1:]
     total = sum(min((b0 - a0) / 30, PREVIEW_CUTS.get(cap, PREVIEW_REST)) for cap, a0, b0 in cuts)
     scale = min(1.0, PREVIEW_SECONDS / total)   # それでも長ければ、全体をもう少し早回し
     parts, names = [], []
