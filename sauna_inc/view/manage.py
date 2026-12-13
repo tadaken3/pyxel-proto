@@ -391,7 +391,7 @@ class Manage:
         self._text(ox + 6, TOP + 3, t.GOODS_TITLE, c.WHITE)
         if "shop" in g.kinds:
             self._text(ox + 34, TOP + 3, t.GOODS_APPEAL.format(v=round(g.goods_appeal() * 100)), c.YELLOW)
-            storage = c.STORAGE_PER_ITEM * sum(g.stock.values())
+            storage = g.goods_storage()
             self._text(ox + 96, TOP + 3, t.GOODS_STORAGE.format(cost=t.yen_short(storage)), c.PINK if storage else c.GRAY)
         else:
             self._text(ox + 40, TOP + 3, t.GOODS_NO_SHOP, c.PINK)

@@ -471,6 +471,7 @@ CONVERT_RATE = 1.2    # ドライサウナ → ロウリュサウナの改修は
 FUN_SALT = 0.3        # 楽しさ: 塩サウナで塩をぬった
 SALT_COST = 50_000    # 塩サウナ 1 室の塩代（月）
 MILD_CHARACTER = 2    # 審査の「革新」: スチームか塩サウナがある
+WARM_PICKY = 0.75               # サウナ室えらび: いちばん合う部屋のこの割合に届かない部屋には、空いていても入らない（ガチ勢はスチームに流れず、並ぶ）
 
 # --- ロゴとグッズ（M13）-----------------------------------------------------
 LOGO_MARKS = ("flame", "hat", "snow", "tree", "wave", "moon")
@@ -479,17 +480,20 @@ LOGO_COLORS = (("gold", "ui0"), ("text", "accent0"), ("water3", "noren0"), ("lim
 LOGO_FRAMES = ("circle", "square", "noren")
 START_BRAND = {"mark": 0, "color": 0, "frame": 0, "name_a": 0, "name_b": 0}
 NAME_MAX = 10   # 自分で入力するお店の名前の長さ（字）。入口の看板に収まるように
-# グッズ（7-128）: cost 仕入れ値（1 個）、price 売値（相場で決まっていて、変えられない）、lot ふつうの量の個数
+# グッズ（7-128）: cost 仕入れ値（1 個）、price 売値（相場で決まっていて、変えられない）、lot ふつうの量の個数、
+# storage 在庫 1 個の保管代（月。書かなければ STORAGE_PER_ITEM）
 GOODS = {
     "hat": dict(cost=1_200, price=3_000, lot=500),
     "tshirt": dict(cost=1_000, price=2_500, lot=500),
     "towel": dict(cost=400, price=1_200, lot=1_000),
-    "sticker": dict(cost=100, price=400, lot=3_000),  # ステッカー（前はドリンク。セーブの "drink" は読むときに直す）
+    # ステッカー（前はドリンク。セーブの "drink" は読むときに直す）: とても安くて、もうけはほとんど出ない。
+    # たくさん出て、貼られて歩く広告になるのが役目（GOODS_BUZZ）。かさばらないので保管代も安い
+    "sticker": dict(cost=150, price=200, lot=3_000, storage=2),
 }
 GOODS_ORDER = ("hat", "tshirt", "towel", "sticker")
 GOODS_RENAMED = {"drink": "sticker"}  # 前のセーブの品の名前 → いまの名前
 STOCK_MAX = 20_000        # 1 品の在庫の上限
-STORAGE_PER_ITEM = 30     # 在庫 1 個の保管代（月）
+STORAGE_PER_ITEM = 30     # 在庫 1 個の保管代（月）。品ごとに GOODS の storage で変えられる
 # 仕入れる量: (名前, ふつうの量の何倍, 1 個の値段の倍率)。まとめて買うほど安いが、余れば保管代と処分で損をする
 GOODS_LOTS = (("small", 0.4, 1.25), ("normal", 1.0, 1.0), ("large", 3.0, 0.8))
 # 毎月の発注（7-129）: (名前, 先月売れた数の何倍をとどけるか)。在庫があっても、月のはじめにとどく

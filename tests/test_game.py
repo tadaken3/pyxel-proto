@@ -3512,3 +3512,39 @@ def test_sticker_replaces_drink_and_old_saves_carry_over():
     assert back.stock["sticker"] == g.stock["sticker"] and back.goods_total["sticker"] == 77
     assert back.goods_history == [{"hat": 1, "tshirt": 2, "towel": 3, "sticker": 4}]
     assert set(back.to_dict()["stock"]) == set(const.GOODS_ORDER)
+
+
+def test_sticker_is_cheap_and_barely_profitable():
+    """ステッカーはとても安くて、もうけはほとんど出ない。かさばらないので、保管代も安い。"""
+    g = _shop_owner()
+    sticker = const.GOODS["sticker"]
+    others = [const.GOODS[k] for k in const.GOODS_ORDER if k != "sticker"]
+    assert sticker["price"] < min(o["price"] for o in others) / 4                      # いちばん安い品の 1/4 より安い
+    assert 0 < g.goods_margin("sticker") < min(o["price"] - o["cost"] for o in others) / 10   # もうけはごくわずか
+    assert g.order_cost("sticker", "small") / g.order_units("sticker", "small") < sticker["price"]  # 少しだけ仕入れても赤字にはならない
+    base = eco.monthly_costs(g)["rent"]
+    assert g.order("sticker") and g.order("hat")
+    assert g.goods_storage() == sticker["storage"] * g.stock["sticker"] + const.STORAGE_PER_ITEM * g.stock["hat"]
+    assert eco.monthly_costs(g)["rent"] == base + g.goods_storage()
+    assert sticker["storage"] * 12 < g.goods_margin("sticker")                         # 1 年置いても、保管代でもうけが消えない
+
+
+def test_guests_wait_for_a_room_that_suits_them_rather_than_a_free_steam_room():
+    """ドライサウナが満員でも、ガチ勢と審査員は空いているスチームに流れない（合う部屋に並ぶ）。ビギナーはスチームへ。"""
+    from sim.customer import Customer
+    import random
+    g = rich(1, "tokyo")
+    sauna = g.world.by_id[next(r for r in g.rooms if r["kind"] == "sauna")["id"]]
+    steam = g.world.by_id[_put(g, "steam")]
+    sauna.occupants = [object()] * len(sauna.occupants)   # ドライサウナは満員
+
+    def choice(skill, inspector=False):
+        cu = Customer(random.Random(1), "sauner", g.world.kinds(), inspector)
+        cu.skill, cu.steps, cu.step = (cu.skill if inspector else skill), ["warm"], 0
+        cu.next_step(g)
+        return cu.facility
+
+    assert choice(2) is sauna and choice(2, "hot") is sauna    # ガチ勢・熱の審査員は並ぶ
+    assert choice(0) is steam                                   # ビギナーは、合うスチームへ
+    score = lambda f, skill: g.warm_quality(f) * g.warm_match(f, skill)  # noqa: E731
+    assert score(steam, 2) < const.WARM_PICKY * score(sauna, 2)

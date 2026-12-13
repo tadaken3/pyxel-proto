@@ -199,7 +199,8 @@ class Customer:
         if fa.FACILITIES.get(self.kind, {}).get("upstairs"):  # 食堂・休憩所: 着替える前は 2 階、着替えたあとはロビー
             upstairs = "locker" in self.steps[self.step:]
             where = lambda f: (f.floor > 0) == upstairs  # noqa: E731
-        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score, where)
+        picky = c.WARM_PICKY if self.kind == "warm" else 0.0  # 合わないサウナ室には、空いていても入らない
+        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score, where, picky)
         if fac is None:
             return self._skip(game)
         # まず出入口の前まで歩く。席を取るのは着いてから（歩いている間に席をふさがない）

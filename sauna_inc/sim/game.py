@@ -542,6 +542,10 @@ class Game:
         o = const.GOODS_OWNERS
         return min(o["max"], o["max"] * self.goods_total[item] / o["full"])
 
+    def goods_storage(self):
+        """いまの在庫の保管代（月）。ステッカーはかさばらないので安い。"""
+        return sum(const.GOODS[k].get("storage", const.STORAGE_PER_ITEM) * n for k, n in self.stock.items())
+
     def sell_goods(self, customer):
         """売店に寄った客が、在庫のある品を好みで 1 つ買う。買ったものを返す（なければ None）。
 

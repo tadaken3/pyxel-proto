@@ -61,7 +61,7 @@ def monthly_costs(game):
     if "loyly" in game.kinds and game.staff["aufguss"]:
         supplies += c.LOYLY_COST[game.loyly]  # アロマ水・タオル
     supplies += c.SALT_COST * sum(r["kind"] == "salt" for r in game.rooms)  # 塩サウナの塩
-    storage = c.STORAGE_PER_ITEM * sum(game.stock.values())  # グッズの保管代
+    storage = game.goods_storage()  # グッズの保管代
     return {"wages": wages, "electric": electric, "gas": gas, "water": water,
             "rent": game.rent + storage, "repair": maintenance, "supplies": supplies}
 

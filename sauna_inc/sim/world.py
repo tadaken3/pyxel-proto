@@ -176,12 +176,16 @@ class World:
     def kinds(self):
         return {f.kind for f in self.by_id.values()}
 
-    def pick(self, kinds, score=None, where=None):
+    def pick(self, kinds, score=None, where=None, picky=0.0):
         """kinds のどれかの施設を 1 つ選ぶ。空きがあれば良いもの（score。なければ質）、なければ行列の短いもの。
-        where があれば、それに合う施設だけから選ぶ。"""
+        where があれば、それに合う施設だけから選ぶ。
+        picky があれば、いちばん合う施設の picky 倍に届かない施設は選ばない（空いていても入らず、合うほうに並ぶ）。"""
         found = [f for f in self.by_id.values() if f.kind in kinds and not f.broken and (where is None or where(f))]
         if not found:
             return None
+        if score and picky and len(found) > 1:
+            floor = picky * max(score(f) for f in found)
+            found = [f for f in found if score(f) >= floor]
         free = [f for f in found if f.free_spot() is not None and not f.queue]
         if free:
             return max(free, key=lambda f: (score(f) if score else f.quality, -f.used / f.capacity))
