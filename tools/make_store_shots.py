@@ -5,7 +5,8 @@
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone65
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone63
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py ipad
-出力: store/screenshots/iphone69/（2868×1320）、iphone65/（2778×1284）、iphone63/（2622×1206）、ipad13/（2752×2064）
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py art     （商品ページのヘッダーと、検索結果用の画像）
+出力: store/creative/header.png（3840×1646）・search.png（3840×2560）、store/screenshots/iphone69/（2868×1320）、iphone65/（2778×1284）、iphone63/（2622×1206）、ipad13/（2752×2064）
 numpy と Pillow が要る。ゲームの画面は整数倍に拡大する（ドットがにじまない）。場面と字幕は下の SHOTS。
 """
 import ctypes
@@ -21,7 +22,8 @@ DEVICE = sys.argv[1] if len(sys.argv) > 1 else "iphone"
 #   iphone65 … 6.5 インチ（Face ID・大）         2778×1284
 #   iphone63 … 6.3 インチ（Dynamic Island・中）  2622×1206
 SPEC = {"iphone": (2868, 1320, 640, 4, "iphone69", 7), "iphone65": (2778, 1284, 640, 4, "iphone65", 5),
-        "iphone63": (2622, 1206, 640, 3, "iphone63", 8), "ipad": (2752, 2064, 512, 5, "ipad13", 9)}[DEVICE]
+        "iphone63": (2622, 1206, 640, 3, "iphone63", 8), "ipad": (2752, 2064, 512, 5, "ipad13", 9),
+        "art": (0, 0, 640, 1, "../creative", 1)}[DEVICE]   # art: ヘッダーと検索結果用の画像（下の ART）
 VW, VH, GAME_W, K, FOLDER, CAP_SCALE = SPEC
 PHONE = DEVICE.startswith("iphone")
 ROOT = os.path.abspath("sauna_inc")
@@ -189,6 +191,49 @@ g.fame, g.fans, g.month, g.funds = 1.3, 340.0, 13, 28_400_000
 v.speed_index = 1
 run(520)
 v.reset_zoom()            # 建てたときに見る場所が動いている。店の正面（入口の側）にもどす
+
+# --- ヘッダーと検索結果用の画像（App Store の「クリエイティブアセット」）-----------------
+# お店の絵だけ（HUD もボタンも字もなし）を整数倍にして、画像いっぱいに敷く。
+# どちらも、大事なものは真ん中の「セーフエリア」に入れる決まり（端は端末によって切れる・字が重なる）:
+#   ヘッダー   3840×1646（21:9）  セーフエリア 1646×661（左上 1097, 493）
+#   検索結果   3840×2560（3:2）   セーフエリア 2168×1030（左上 836, 765）
+# 真ん中に来るのは、サウナ室と水風呂のあたり（見る場所の真ん中 = 画像の真ん中）。
+ART = {"header": (3840, 1646, 6), "search": (3840, 2560, 9)}   # 名前: (幅, 高さ, 拡大の倍率)
+
+
+def clean_scene(zoom, focus):
+    """UI のない、お店の絵（客・湯気・看板つき）。view/main_view.py の _share と同じ描き方。"""
+    from view import iso as isov
+    v._draw_scene()
+    isov.steam(v.iso, g, v.floor)
+    isov.LABELS = []          # 「待ち 22」の札は絵に入れない（集めて捨てる）
+    v._draw_guests(solid=True)
+    isov.scenery(v.iso, g, v.floor)
+    isov.LABELS = None
+    keep = (v.zoom_free, v.center)
+    v.zoom_free, v.center = zoom, focus
+    v._present_world()
+    for fn, x, y, args in v.scene_labels:
+        sx, sy = v.to_screen(x, y)
+        fn(round(sx), round(sy), *args)
+    v.zoom_free, v.center = keep
+    return grab(), v._anchor()   # 絵と、見る場所の真ん中が写っている点（画面の px）
+
+
+if DEVICE == "art":
+    room = next(r for r in g.rooms if r["kind"] == "sauna")
+    focus = v.iso.p(room["x"] + room["w"] / 2 + 1.5, room["y"] + room["d"] / 2, 8)   # サウナ室と水風呂のあいだ
+    for name, (aw, ah, k) in ART.items():
+        frame, (ax, ay) = clean_scene(1.0, focus)
+        big = np.repeat(np.repeat(frame, k, axis=0), k, axis=1)
+        # 見る場所の真ん中を、画像の真ん中へ（はみ出すぶんは、絵のある範囲に収める）
+        x0 = max(0, min(big.shape[1] - aw, round(ax * k) - aw // 2))
+        y0 = max(0, min(big.shape[0] - ah, round(ay * k) - ah // 2))
+        assert big.shape[0] >= ah and big.shape[1] >= aw, (name, big.shape)
+        path = os.path.join(OUT, name + ".png")
+        Image.fromarray(big[y0:y0 + ah, x0:x0 + aw]).save(path, optimize=True)
+        print(path, f"{aw}x{ah}")
+    sys.exit(0)
 save(1, "自分だけのサウナを作って、ととのえよう", shot())
 
 # --- 2. 建てる --------------------------------------------------------------
