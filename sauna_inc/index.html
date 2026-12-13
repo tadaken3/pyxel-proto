@@ -155,8 +155,14 @@
       if (meta && dpr > 1) {
         var s = 1 / dpr;
         var width = Math.round(window.innerWidth * dpr);
-        meta.setAttribute("content", "width=" + width + ", initial-scale=" + s + ", minimum-scale=" + s +
-                          ", maximum-scale=" + s + ", user-scalable=no, viewport-fit=cover");
+        var want = "width=" + width + ", initial-scale=" + s + ", minimum-scale=" + s +
+                   ", maximum-scale=" + s + ", user-scalable=no, viewport-fit=cover";
+        meta.setAttribute("content", want);
+        // Pyxel は起動の途中で、この指定を等倍（initial-scale=1.0）に書きもどす（ピンチの拡大を止めるため）。
+        // そのままだと 1 ドットが画面の 3 画素だったり 6 画素だったりして、文字がにじむ。書きもどされたら、指定し直す
+        new MutationObserver(function () {
+          if (meta.getAttribute("content") !== want) meta.setAttribute("content", want);
+        }).observe(meta, { attributes: true, attributeFilter: ["content"] });
       }
     })();
     function saunaFitCanvas() {
