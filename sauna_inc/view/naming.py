@@ -63,7 +63,7 @@ class Naming:
     def _buttons(self):
         ox = self.ox
         out = {"input": (ox + 24, 74, 100, 18), "random": (ox + 132, 74, 100, 18),
-               "start": (ox + 68, 120, 120, 20)}
+               "start": (ox + 68, 120, 120, 20), "back": (ox + 4, 2, 40, 14)}
         for row, (part, _) in enumerate(t.NAMING_LOGO):
             y = 96 + row * 0
             x = ox + 24 + row * 108
@@ -72,8 +72,10 @@ class Naming:
         return out
 
     def tap(self, tx, ty):
-        """「この名前で開店」が押されたら True。"""
+        """「この名前で開店」が押されたら True。「もどる」なら "back"。"""
         b, g = self._buttons(), self.game
+        if hit(b["back"], tx, ty):
+            return "back"
         if hit(b["input"], tx, ty) and device.can_type():
             self.note = ask_name(g)
         elif hit(b["random"], tx, ty):
@@ -122,3 +124,4 @@ class Naming:
         else:
             self._center(112, t.NAMING_NOTE, c.GRAY)
         uikit.button(b["start"], t.NAMING_START, self.font.font, "primary")
+        uikit.button(b["back"], t.BTN_BACK, self.font.font, "normal")

@@ -22,13 +22,13 @@ def energy(game):
             if stove in ("electric", "stone"):
                 kw += heater
                 kwh += heater * duty * hours
-            elif stove == "gas":  # 同じ熱をガスで出す
+            elif stove in ("gas", "boiler"):  # 同じ熱をガスで出す（スチーム・塩のボイラーは低温なので、あまり動かない）
                 m3 += heater * duty * hours / c.GAS["kwh_per_m3"]
             else:  # 薪
                 wood += c.WOOD_FUEL_PER_CELL * cells
         elif group == "water":
             chiller = c.CHILLER_KW_PER_CELL * cells * (1.6 if room["kind"] == "single" else 1.0)
-            temp = c.SINGLE_TEMP if room["kind"] == "single" else game.water_temp
+            temp = game.water_temp_of(room["id"])
             duty = max(0.3, min(1.3, 0.5 + 0.06 * (20 - temp)))  # 冷たくするほど長く動く（1 けたは余分に電気を食う）
             kw += chiller
             kwh += chiller * duty * hours
@@ -60,7 +60,8 @@ def monthly_costs(game):
     supplies = c.SUPPLIES_PER_GUEST * c.GROUP * game.month_served + round(c.MISC_RATE * sum(game.sales.values()))
     if "loyly" in game.kinds and game.staff["aufguss"]:
         supplies += c.LOYLY_COST[game.loyly]  # アロマ水・タオル
-    storage = c.STORAGE_PER_ITEM * sum(game.stock.values())  # グッズの保管代
+    supplies += c.SALT_COST * sum(r["kind"] == "salt" for r in game.rooms)  # 塩サウナの塩
+    storage = game.goods_storage()  # グッズの保管代
     return {"wages": wages, "electric": electric, "gas": gas, "water": water,
             "rent": game.rent + storage, "repair": maintenance, "supplies": supplies}
 

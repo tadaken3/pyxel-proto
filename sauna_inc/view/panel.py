@@ -24,15 +24,26 @@ CARD_W, CARD_H, CARD_GAP = 72, 38, 2
 ARROW_W = 16
 PER_PAGE = 3
 PICK_W = 50  # 建てる一覧のカードの幅（横にすべらせる）
+TAB_H = 12   # 建てる一覧の上の、ジャンルのタブの高さ
+# 建てる一覧のジャンル: (キー, 施設の種類)。all はぜんぶ、look は内装・外観・飾り
+GENRES = (("all", ()), ("warm", ("sauna", "loyly", "tent", "steam", "salt")), ("water", ("water", "single")),
+          ("bath", ("bath", "open_bath", "soda", "jet", "wash")), ("rest", ("rest", "indoor_rest", "lounge")),
+          ("shop", ("restaurant", "shop")), ("look", ()))
+STATUS_ROW, STATUS_GAP, STATUS_LINES = 12, 2, 2  # いまの状況の札: 項目の行の高さ、項目のあいだ、項目の行の数
+STATUS_ICON, STATUS_PAD, STATUS_BAR_W = 7, 3, 24    # アイコンの幅、項目の左右のすきま、人数の棒の幅
+STATUS_WEAR = 40  # 傷みがここを超えたら、札に出す
 
 
 class Panel:
+    genre = "all"  # 建てる一覧で、えらんでいるジャンル（GENRES のキー）
+
     def __init__(self, game, lay, font, flash):
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.room_id = None   # えらんだ部屋
         self.empty = None     # 建てる一覧を開いている: (階, 目安の列, 上か下か or None)
         self.place = None     # 建てる前の枠 {"kind", "x", "w", "d", "side"}
         self.scroll = 0       # 建てる一覧をすべらせた量（部品の px）
+        self.genre = "all"    # 建てる一覧で、えらんでいるジャンル（GENRES のキー）
         self.prefer_top = None  # 建てる枠の位置からメイン画面が決める、パネルを上に出すか
         self.force_top = None   # 研修が決める、部屋のパネルを上に出すか（おまかせなら None）
         self.look = None      # テーマ・外観をえらんでいる {"what": "theme"/"facade", "option"}（絵はためしに変わる）
@@ -72,6 +83,7 @@ class Panel:
         self.room_id = self.empty = self.place = self.armed = self.look = self.decor_index = None
         self.pointed = None
         self.page = self.scroll = 0
+        self.genre = "all"
 
     @property
     def top_side(self):
@@ -194,8 +206,9 @@ class Panel:
 
     # --- 位置 ---------------------------------------------------------
     def rect(self):
-        y = c.HUD_H if self.top_side else c.BAR_Y - PANEL_H
-        return self.lay.ox, y, c.CORE_W, PANEL_H
+        h = PANEL_H + (TAB_H if self.picking() else 0)  # 建てる一覧は、上にジャンルのタブが乗る
+        y = c.HUD_H if self.top_side else c.BAR_Y - h
+        return self.lay.ox, y, c.CORE_W, h
 
     def _card_rect(self, slot):
         """部屋のパネルの slot 番目のカード（すべらせた量をふくむ）。"""
@@ -204,6 +217,8 @@ class Panel:
 
     def _arrows(self):
         x, y, w, h = self.rect()
+        if self.picking():  # タブの下だけ
+            y, h = y + TAB_H, h - TAB_H
         return (x, y, ARROW_W + 2, h), (x + w - ARROW_W - 2, y, ARROW_W + 2, h)
 
     def _place_buttons(self):
@@ -217,14 +232,55 @@ class Panel:
     def _pick_rect(self, i):
         """建てる一覧の i 番目のカード（すべらせた量をふくむ）。"""
         x, y, _, _ = self.rect()
-        return x + ARROW_W + 3 + i * (PICK_W + CARD_GAP) - self.scroll, y + 6, PICK_W, CARD_H
+        return x + ARROW_W + 3 + i * (PICK_W + CARD_GAP) - self.scroll, y + TAB_H + 6, PICK_W, CARD_H
 
     def _pick_area(self):
         x, y, w, _ = self.rect()
+        if self.picking():
+            y += TAB_H
         return x + ARROW_W + 3, y + 4, w - 2 * ARROW_W - 6, CARD_H + 4
+
+    # --- 建てる一覧のジャンル（サウナ・水風呂・お風呂…）のタブ --------------------
+    @staticmethod
+    def _genre_of(card):
+        action, kind = card
+        if action != "build":
+            return "look"
+        return next((key for key, kinds in GENRES if kind in kinds), "all")
+
+    def _all_builds(self):
+        """建てる一覧のカードぜんぶ（ジャンルでしぼる前）。"""
+        floor = self.empty[0]  # テントサウナは屋外のあるところでだけ出す
+        g = self.game
+        outdoor = bool(g.stage.get("outdoor")) and floor == 0
+        looks = [("theme", "theme"), ("facade", "facade")] if floor == 0 else [("theme", "theme")]
+        if not goals.is_open(g, "decor"):  # 飾りと内装・外観は、目標を進めてから
+            looks = []
+        builds = [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
+                  if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
+                  and (outdoor or not fa.outdoor_only(k))]
+        here = [card for card in builds if self._fits_here(card[1])]  # えらんだ場所に置けるものを先に
+        rest = [card for card in builds if card not in here]
+        return here + looks + rest + ([("decor", k) for k in c.DECOR_ORDER] if goals.is_open(g, "decor") else [])
+
+    def genres(self):
+        """いま出すタブ（カードが 1 枚もないジャンルは出さない）。"""
+        have = {self._genre_of(card) for card in self._all_builds()}
+        return [key for key, _ in GENRES if key == "all" or key in have]
+
+    def _tab_rects(self):
+        x, y, w, _ = self.rect()
+        keys = self.genres()
+        tw = (w - 8) // len(keys)
+        return [(key, (x + 4 + i * tw, y + 3, tw - 1, TAB_H)) for i, key in enumerate(keys)]
+
+    def set_genre(self, key):
+        self.genre, self.scroll, self.armed = key, 0, None
 
     def point(self, card):
         """目標の案内: そのカードが見えるところまで送って、黄色い枠でさす。一覧になければ False。"""
+        if self.picking() and card not in self._cards():  # ほかのジャンルにしぼっていたら、ぜんぶに戻す
+            self.genre = "all"
         cards = self._cards()
         if card not in cards:
             return False
@@ -261,25 +317,21 @@ class Panel:
     def _cards(self):
         """(種類, 引数) の一覧。種類は build / info / upgrade / expand_w / expand_d / demolish。"""
         if self.empty is not None:
-            floor = self.empty[0]  # テントサウナは屋外のあるところでだけ出す
-            g = self.game
-            outdoor = bool(g.stage.get("outdoor")) and floor == 0
-            looks = [("theme", "theme"), ("facade", "facade")] if floor == 0 else [("theme", "theme")]
-            if not goals.is_open(g, "decor"):  # 飾りと内装・外観は、目標を進めてから
-                looks = []
-            builds = [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
-                      if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
-                      and (outdoor or not fa.outdoor_only(k))]
-            here = [card for card in builds if self._fits_here(card[1])]  # えらんだ場所に置けるものを先に
-            rest = [card for card in builds if card not in here]
-            return here + looks + rest + ([("decor", k) for k in c.DECOR_ORDER] if goals.is_open(g, "decor") else [])
+            cards = self._all_builds()
+            if self.genre != "all":  # ジャンルのタブでしぼる
+                cards = [card for card in cards if self._genre_of(card) == self.genre]
+            return cards
         room = self.game.room(self.room_id)
         kind = room["kind"]
         cards = [("info", kind)]
-        if room["temp"] is not None:  # サウナ室: 温度とストーブ
+        if room["temp"] is not None and fa.fixed_temp(kind) is None:  # サウナ室: 温度とストーブ（スチーム・塩は決まっている）
             cards += [("temp_down", kind), ("temp_up", kind)]
             if self.game.next_stove(self.room_id):  # テントは薪ストーブだけ
                 cards += [("stove", kind)]
+        if kind in fa.CONVERT:  # ドライサウナ: ロウリュサウナに改修できる
+            cards += [("convert", kind)]
+        if kind == "water":  # 水風呂: 部屋ごとの水温
+            cards += [("temp_down", kind), ("temp_up", kind)]
         if kind == "restaurant":  # 食事処: サ飯（この店だけの名物）の画面へ
             cards += [("sameshi", kind)]
         cards += [("upgrade", kind)]
@@ -329,6 +381,8 @@ class Panel:
             return g.expand_cost(self.room_id, action[-1])
         if action == "stove":
             return g.stove_cost(self.room_id, g.next_stove(self.room_id))
+        if action == "convert":
+            return g.convert_cost(self.room_id)
         if action == "repair":
             return g.repair_cost(self.room_id)
         if action == "move":
@@ -344,7 +398,7 @@ class Panel:
             return g.style_cost(self.room_id, part, g.next_style(self.room_id, part))
         return 0
 
-    CHANGES = ("upgrade", "expand_w", "stove")  # えらんだとき、毎月の費用の増減を操作バーに出すカード
+    CHANGES = ("upgrade", "expand_w", "stove", "convert")  # えらんだとき、毎月の費用の増減を操作バーに出すカード
 
     def _buying(self):
         """いまえらんでいるもの（建てる枠・2 回タップで買うカード）の、払う額 ＋ 毎月ふえる費用。買いものでなければ 0。"""
@@ -381,6 +435,8 @@ class Panel:
                 return t.running_delta(delta) + " " + t.REPAY_NOTE.format(v=t.yen_short(repay))
             if self.armed[0] == "stove":
                 return t.running_delta(delta) + " " + t.STOVE_HINTS[g.next_stove(self.room_id)]
+            if self.armed[0] == "convert":
+                return t.running_delta(delta) + " " + t.CONVERT_HINT
             return t.CHANGE_RUNNING.format(v=t.signed_short(delta))
         if repay:  # ほかの買いもの: 返済と、買ったあとの着地
             after = g.landing() - self._buying()
@@ -437,6 +493,10 @@ class Panel:
         return True
 
     def _tap_pick(self, px, py):
+        for key, rect in self._tab_rects():  # ジャンルのタブ
+            if hit(rect, px, py):
+                self.set_genre(key)
+                return True
         left, right = self._arrows()
         step = 3 * (PICK_W + CARD_GAP)
         if hit(left, px, py) or hit(right, px, py):
@@ -613,6 +673,9 @@ class Panel:
             stove = game.next_stove(self.room_id)
             if game.set_stove(self.room_id, stove):
                 self.flash(t.MSG_STOVE_SET.format(name=t.STOVE_NAMES[stove]))
+        elif action == "convert" and game.convert(self.room_id):
+            self.flash(t.MSG_CONVERTED.format(name=t.FACILITIES[fa.CONVERT[kind]][0]))
+            self.page = 0  # 部屋の種類が変わって、カードの並びも変わる
         elif action == "demolish" and game.demolish(self.room_id):
             self.flash(t.MSG_DEMOLISHED)
             self.close()
@@ -620,6 +683,126 @@ class Panel:
     # --- 描画 ---------------------------------------------------------
     def _text(self, x, y, s, col):
         pyxel.text(x, y, s, col, self.font)
+
+    # --- いまの状況の札（部屋をタップしたとき、パネルのとなりに出す）-------------
+    def status(self):
+        """えらんだ部屋のいまの状況。部屋のカードを出していないときは None。
+
+        {"kind", "name", "level", "used", "capacity", "queue", "alerts": [文], "chips": [(アイコン, 文, 明るさ)]}
+        明るさ: "main"（温度など）/ "on"（変えたこだわり・置いてある小物）/ "off"（まだない小物）
+        """
+        g = self.game
+        room = g.room(self.room_id) if self.room_id is not None else None
+        fac = g.world.by_id.get(self.room_id) if room else None
+        if fac is None or self.place or self.look or self.picking():
+            return None
+        kind = room["kind"]
+        alerts = [t.STATUS_BROKEN] if fac.broken else []
+        if room["wear"] >= STATUS_WEAR:
+            alerts.append(t.CARD_WEAR.format(v=round(room["wear"])))
+        chips = []
+        if fac.group == "warm":  # サウナ室: 温度・ストーブ・ロウリュ・質
+            stove = room["stove"]
+            chips += [("thermo", f"{room['temp']}℃", "main"),
+                      ("warm", t.STOVE_NAMES[stove] if stove == "boiler" else t.STATUS_STOVE.format(name=t.STOVE_NAMES[stove]), "main")]
+            if kind == "loyly":
+                minutes = c.LOYLY_MINUTES[g.loyly]
+                chips.append(("ladle", t.STATUS_LOYLY.format(m=minutes) if minutes else t.STATUS_LOYLY_OFF, "main" if minutes else "off"))
+            chips.append(("star", t.STATUS_QUALITY.format(v=round(g.warm_quality(fac) * 100)), "main"))
+        elif kind in ("water", "single"):  # 水風呂: 水温
+            chips.append(("water", f"{g.water_temp_of(self.room_id)}℃", "main"))
+        elif fac.group == "bath":  # お風呂: 湯温
+            chips.append(("bath", f"{g.bath_temp}℃", "main"))
+        for part in g.style_parts(self.room_id):  # こだわり（木・音・深さ…）: 標準から変えたものだけ
+            pick = g.style(self.room_id)[part]
+            if pick != next(iter(c.STYLES[part])):
+                chips.append((None, t.STATUS_STYLE.format(part=t.STYLE_PARTS[part], name=t.STYLE_NAMES[part][pick]), "on"))
+        if goals.is_open(g, "items"):  # 小物（12 分計・マットなど）が、あるか。目標を進めるまでは出さない
+            for key in c.ITEMS_ORDER:
+                if kind in c.ITEMS[key]["rooms"]:
+                    have = key in g.items
+                    chips.append((None, t.ITEMS[key][0] if have else t.STATUS_ITEM_NONE.format(name=t.ITEMS[key][0]),
+                                  "on" if have else "off"))
+        return dict(kind=kind, name=t.FACILITIES[kind][0], level=room["level"],
+                    used=sum(o is not None for o in fac.occupants), capacity=fac.capacity, queue=len(fac.queue),
+                    alerts=alerts, chips=chips)
+
+    def _chip_width(self, chip):
+        icon, text, _ = chip
+        return self.font.text_width(text) + (STATUS_ICON if icon else 0) + 2 * STATUS_PAD
+
+    def _status_rows(self, st):
+        """札に入るぶんずつ、行に分けた項目（STATUS_LINES 行まで）。"""
+        rows, limit = [[]], c.CORE_W - 14
+        for chip in st["chips"]:
+            width = sum(self._chip_width(x) + STATUS_GAP for x in rows[-1]) + self._chip_width(chip)
+            if rows[-1] and width > limit:
+                rows.append([])
+            rows[-1].append(chip)
+        return [row for row in rows if row][:STATUS_LINES]
+
+    def _status_head(self, st):
+        """1 行目の右がわ（人数・待ち・故障など）の文と幅。"""
+        count = t.STATUS_NOW.format(a=st["used"], b=st["capacity"])
+        extra = ([t.QUEUE_BADGE.format(n=st["queue"])] if st["queue"] else []) + st["alerts"]
+        left = STATUS_ICON + self.font.text_width(st["name"]) + 4 + self.font.text_width(f"Lv{st['level']}")
+        right = STATUS_ICON + self.font.text_width(count) + 3 + STATUS_BAR_W + sum(self.font.text_width(s) + 4 for s in extra)
+        return count, extra, left, right
+
+    def status_rect(self):
+        """いまの状況の札の場所（パネルの、部屋が見える側のとなり）。出さないときは None。"""
+        st = self.status()
+        if st is None:
+            return None
+        x, y, _, h = self.rect()
+        rows = self._status_rows(st)
+        _, _, left, right = self._status_head(st)
+        inner = max([left + 10 + right] + [sum(self._chip_width(ch) + STATUS_GAP for ch in row) - STATUS_GAP for row in rows])
+        sh = 14 + len(rows) * STATUS_ROW + 1
+        return x + 2, (y + h + 1 if self.top_side else y - sh - 1), min(c.CORE_W - 4, inner + 10), sh
+
+    def _draw_status(self):
+        rect = self.status_rect()
+        if rect is None:
+            return
+        st = self.status()
+        x, y, w, _ = rect
+        uikit.panel(rect)
+        s = c.UI_SCALE
+        # 1 行目: 左に名前とグレード、右にいまの人数（棒）と待ち
+        count, extra, _, right = self._status_head(st)
+        uikit.icon(uikit.facility_icon(st["kind"]), (x + 5) * s, (y + 3) * s + 1)
+        tx = x + 5 + STATUS_ICON
+        self._text(tx, y + 3, st["name"], c.YELLOW)
+        self._text(tx + self.font.text_width(st["name"]) + 4, y + 3, f"Lv{st['level']}", c.GRAY)
+        rx = x + w - 5 - right
+        uikit.icon("guest", rx * s, (y + 3) * s + 1)
+        full = st["used"] >= st["capacity"]
+        self._text(rx + STATUS_ICON, y + 3, count, c.YELLOW if full else c.WHITE)
+        bx = rx + STATUS_ICON + self.font.text_width(count) + 3
+        uikit.bar((bx, y + 5, STATUS_BAR_W, 4), st["used"] / max(1, st["capacity"]),
+                  "red" if st["queue"] else "gold" if full else "lime")
+        bx += STATUS_BAR_W
+        for text in extra:
+            self._text(bx + 4, y + 3, text, c.PINK)
+            bx += self.font.text_width(text) + 4
+        # 2 行目から: 項目の札（温度・ストーブ・こだわり・小物）
+        for i, row in enumerate(self._status_rows(st)):
+            cx, cy = x + 5, y + 14 + i * STATUS_ROW
+            for chip in row:
+                icon, text, tone = chip
+                cw = self._chip_width(chip)
+                X, Y, W, H = cx * s, cy * s, cw * s, (STATUS_ROW - 1) * s
+                if tone == "off":  # まだない: ふちだけ
+                    uikit._round_border(X, Y, W, H, uikit.C["ui2"], 2)
+                else:
+                    uikit._round_rect(X, Y, W, H, uikit.C["ui2" if tone == "main" else "ui1"], 2)
+                tx = cx + STATUS_PAD
+                if icon:
+                    uikit.icon(icon, tx * s - 1, cy * s + 4)
+                    tx += STATUS_ICON
+                self._text(tx, cy + 1, text, {"main": c.WHITE, "on": c.LIME, "off": c.GRAY}[tone])
+                cx += cw + STATUS_GAP
 
     def _center_text(self, rect, y, s, col):
         x, _, w, _ = rect
@@ -639,6 +822,7 @@ class Panel:
         if self.picking():
             return self._draw_pick()
         self.scroll = max(0, min(self._max_scroll(), self.scroll))
+        self._draw_status()
         cy = y + h // 2
         if self.scroll > 0:
             pyxel.tri(x + 12, cy - 6, x + 12, cy + 6, x + 5, cy, c.LBLUE)
@@ -657,7 +841,10 @@ class Panel:
         """建てるものの一覧（横にすべる）。はしのカードは切れて見え、続きがあるとわかる。"""
         x, y, w, h = self.rect()
         ax, ay, aw, ah = self._pick_area()
-        cy = y + h // 2
+        for key, rect in self._tab_rects():  # ジャンルのタブ（えらんでいるものが明るい）
+            uikit.button(rect, t.GENRES[key], self.font.font, "armed" if key == self.genre else "normal")
+        self.scroll = max(0, min(self._max_scroll(), self.scroll))
+        cy = y + TAB_H + (h - TAB_H) // 2
         if self.scroll > 0:
             pyxel.tri(x + 12, cy - 6, x + 12, cy + 6, x + 5, cy, c.LBLUE)
         if self.scroll < self._max_scroll():
@@ -862,8 +1049,9 @@ class Panel:
             lines = [t.SAMESHI_CARD, t.sameshi_name(dish) if dish else t.SAMESHI_CARD_NONE,
                      t.SAMESHI_STAGES[sameshi.stage(dish)] if dish else t.SAMESHI_CARD_OPEN]
         elif action in ("temp_down", "temp_up"):
-            low, high, step = c.SAUNA_RANGE
-            now = room["temp"]
+            water = room["kind"] == "water"
+            low, high, step = c.WATER_RANGE if water else c.SAUNA_RANGE
+            now = game.water_temp_of(self.room_id) if water else room["temp"]
             new = max(low, min(high, now + (step if action == "temp_up" else -step)))
             label = t.CARD_TEMP_UP if action == "temp_up" else t.CARD_TEMP_DOWN
             lines = [label, t.CARD_TEMP.format(v=now, n=new),
@@ -873,6 +1061,9 @@ class Panel:
             nxt = game.next_stove(self.room_id)
             lines = [t.CARD_STOVE, t.CARD_STOVE_NEXT.format(name=t.STOVE_NAMES[nxt]) + " " + t.yen(cost),
                      t.CARD_STOVE_NOW.format(name=t.STOVE_NAMES[room["stove"]])]
+        elif action == "convert":
+            lines = [t.CARD_CONVERT, t.CARD_PRICE.format(cost=t.yen(cost)),
+                     t.CARD_CONVERT_TO.format(name=t.FACILITIES[fa.CONVERT[kind]][0])]
         else:
             lines = [t.CARD_DEMOLISH, t.CARD_NO_REFUND, ""]
 

@@ -22,7 +22,7 @@ def _water_pref(game, fac, skill):
     """(その水風呂の温度, 好む温度, 幅)。シングル水風呂はいつも 9℃ で、好みもちがう。"""
     if fac.kind == "single":
         return c.SINGLE_TEMP, c.PREF_SINGLE[skill], c.TEMP_SPAN_WATER
-    return game.water_temp, c.PREF_WATER[skill], c.TEMP_SPAN_WATER
+    return game.water_temp_of(fac.id), c.PREF_WATER[skill], c.TEMP_SPAN_WATER
 
 
 def water_quality(game, fac, skill):
@@ -199,7 +199,8 @@ class Customer:
         if fa.FACILITIES.get(self.kind, {}).get("upstairs"):  # 食堂・休憩所: 着替える前は 2 階、着替えたあとはロビー
             upstairs = "locker" in self.steps[self.step:]
             where = lambda f: (f.floor > 0) == upstairs  # noqa: E731
-        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score, where)
+        picky = c.WARM_PICKY if self.kind == "warm" else 0.0  # 合わないサウナ室には、空いていても入らない
+        fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score, where, picky)
         if fac is None:
             return self._skip(game)
         # まず出入口の前まで歩く。席を取るのは着いてから（歩いている間に席をふさがない）
@@ -251,7 +252,9 @@ class Customer:
             match = game.warm_match(fac, self.skill)
             self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
             self.used_warm = True
-            self.warm_temp = fac.temp  # 口コミの一言用
+            self.warm_temp = None if fa.fixed_temp(fac.kind) is not None else fac.temp  # 口コミの一言用
+            if fac.kind == "salt":  # 塩をぬるのが楽しい
+                self.fun = max(self.fun, c.FUN_SALT)
             if self.skill == 0:  # ガスストーブのカラカラの熱さは、ビギナーにはきつい
                 self.unhappy += c.STOVE[fac.stove]["beginner"]
             if self.skill == 2:  # ガチ勢: おしゃべりが気になる。セルフロウリュができないと物足りない
@@ -279,6 +282,7 @@ class Customer:
                                + game.stage["water"]  # 山あいの天然水
                                + (c.OUTDOOR_WATER if fac.outdoor else 0.0))  # 川の水
             self.used_water = True
+            self.water_temp = None if fac.kind == "single" else game.water_temp_of(fac.id)  # 口コミの一言用（入った水風呂の温度）
             self._react_to_style(game, fac)
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")

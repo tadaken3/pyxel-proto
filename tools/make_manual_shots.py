@@ -31,7 +31,7 @@ device.save = lambda data, key=device.SAVE_KEY: None
 device.load_meta = lambda: {"best_rank": 100, "cleared": ["tokyo", "city"], "bgm": False, "se": False,
                             "tutorial": "done", "achievements": []}
 device.save_meta = lambda m: None
-device.clear_save = lambda: None
+device.clear_save = lambda slot=0: None
 device.save_archive = lambda a: None
 device.load_archive = lambda: []
 device.is_touch = lambda: True
@@ -117,7 +117,7 @@ for part, opt in (("wood", "hinoki"), ("sound", "tv"), ("light", "window"), ("ar
     g.set_style(sid, part, opt)
 g.set_style(lid, "wood", "kelo")
 g.set_style(lid, "move", "fan")
-for item, mode in (("hat", "high"), ("tshirt", "same"), ("towel", "same"), ("drink", "same")):
+for item, mode in (("hat", "high"), ("tshirt", "same"), ("towel", "same"), ("sticker", "same")):
     g.order(item)
     g.set_goods_auto(item, mode)
 g.fame, g.fans, g.month, g.funds = 1.3, 340.0, 13, 28_400_000

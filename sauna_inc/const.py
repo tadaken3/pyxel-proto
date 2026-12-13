@@ -302,7 +302,7 @@ ITEMS = {
     "dryer": dict(rooms=("locker",), cost=80_000, hosp=1.0, color="metal2"),
     "shampoo": dict(rooms=("wash",), cost=60_000, hosp=0.5, quality=0.03, color="towel3"),
     "amenity": dict(rooms=("locker",), cost=60_000, hosp=1.0, color="towel2"),
-    "mat": dict(rooms=("sauna", "loyly", "tent"), cost=100_000, quality=0.03, color="towel1"),
+    "mat": dict(rooms=("sauna", "loyly", "tent", "steam", "salt"), cost=100_000, quality=0.03, color="towel1"),
     "timer": dict(rooms=("sauna", "loyly", "tent"), cost=50_000, fun=1.0, color="red"),
     "pail": dict(rooms=("water", "single"), cost=50_000, quality=0.03, color="cedar3"),
     "server": dict(rooms=("rest",), cost=120_000, quality=0.03, hosp=0.5, color="water2"),
@@ -348,8 +348,12 @@ ADS = {
     "magazine": dict(cost=800_000, months=2, boost={"word": 1.35, "regular": 1.2}),  # 地域情報誌: 口コミと常連
     "sns": dict(cost=500_000, months=1, buzz=0.8),                                  # SNS 広告: 話題がすぐ上がる
     "jobs": dict(cost=300_000, months=1, staff=(0, 3, 2)),                          # 求人広告: すぐ全役職に応募（腕の良い人が来やすい）
+    # テレビ CM: 貯まったお金の使い道。全国に流れて、新規の経路がぜんぶ上がる。flat: 費用はステージの相場をかけない
+    "tv_cm": dict(cost=100_000_000, months=3, boost={"walk": 1.5, "word": 1.5}, buzz=2.0, flat=True),
 }
-ADS_ORDER = ("flyer", "magazine", "sns", "jobs")
+TV_CM_SEEN_BUZZ = 0.1   # テレビ CM が、サウナ室のテレビ（こだわりの「テレビ」）に映った月に増える SNS の話題
+TV_CM_YEAR = 12  # テレビ CM をこの月数つづけて流すと、実績「国民的サウナ」（3 か月ごとに打ち直す）
+ADS_ORDER = ("flyer", "magazine", "sns", "jobs", "tv_cm")
 AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
 COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
 TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以上）
@@ -390,7 +394,7 @@ FAME_SELECTED = 0.10                        # 「今行くべき 11 施設」に
 START_BUZZ = 1.0            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
 BUZZ_MAX = 3.0
 BUZZ_DECAY = 0.8            # 毎月、話題がこれだけ残る
-BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05, "single": 0.03}  # 映える部屋 1 つで毎月増える量
+BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05, "single": 0.03, "salt": 0.03}  # 映える部屋 1 つで毎月増える量
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）
@@ -409,8 +413,9 @@ POLICY_ARRIVAL = (1.2, 1.0, 0.8)                 # 来店の倍率
 POLICY_FAIR = (0.95, 1.0, 1.15)                  # サウナーが納得する料金の倍率
 POLICY_ADS = (1.3, 1.0, 1.0)                     # 宣伝の効き目の倍率（入りやすい店は、宣伝で来た人がそのまま入る）
 # かたむきを作るもの。heat・cold は (基準の温度, この幅で満点, 重み)。ほかは重み（マイナスはビギナー寄り）
+# mild: スチーム・塩サウナ 1 種類ごと（ビギナーが入りやすい）
 LEAN = dict(heat=(90, 10, 0.35), cold=(16, 4, 0.30), icy=(12, 4, 0.15), stove=0.10, loyly=0.15, fans=0.10, silent=0.10,
-            baths=-0.10, baths_max=3, restaurant=-0.10, lounge=-0.10)
+            baths=-0.10, baths_max=3, restaurant=-0.10, lounge=-0.10, mild=-0.10)
 LEAN_NAME = 0.10   # これをこえたら「ガチ勢寄り」「ビギナー寄り」と呼び、客層が変わりはじめる（ここまでは「ふつう」。ぬるめの店でも届く幅にしてある）
 SKILL_MANNERS = (35, 70, 92)                     # 慣れごとのマナー（0〜100）
 RULES = ("sign", "patrol", "silent", "self_loyly")  # マナー掲示 / 巡回 / 黙浴ルール / セルフロウリュ（できる）
@@ -445,7 +450,7 @@ NOISE_COMPLAINT = dict(chance=0.2, cost=500_000, stages=("city",))  # 24 時間�
 # loyly: ロウリュの効き（0 はロウリュできない）。電気・ガス・薪の使い方は sim/economy.energy
 # breaks: セルフロウリュでの壊れやすさの倍率。beginner: ビギナーがこの部屋を出るときの不満
 # character: 審査の「個性」の点。keeper: 世話をする人（熱波師か清掃）がいないと質が下がる
-STOVES = ("electric", "gas", "wood", "stone")
+STOVES = ("electric", "gas", "wood", "stone")  # 入れかえられるストーブ（スチーム・塩の boiler は入れかえられない）
 # 自然の庭（山あいの 1 階の屋外の列）: 森の外気浴は質が上がり、川の水の水風呂はよく冷える
 OUTDOOR_QUALITY = {"rest": 0.2}
 OUTDOOR_WATER = 0.1
@@ -458,8 +463,16 @@ STOVE = {
                  character=3, keeper=True),
     "stone": dict(cost=12_000_000, quality=0.05, loyly=1.5, breaks=2.0, beginner=0,
                   character=2, keeper=False),
+    # スチーム・塩サウナの蒸気ボイラー（ガスで動く。ロウリュはできず、壊れない）
+    "boiler": dict(cost=0, quality=0.0, loyly=0.0, breaks=0.0, beginner=0,
+                   character=0, keeper=False),
 }
 WOOD_NO_KEEPER = 0.1  # 薪ストーブの世話をする人がいないときに下がる質
+CONVERT_RATE = 1.2    # ドライサウナ → ロウリュサウナの改修は、建設費の差の 1.2 倍（建て直すより安い）
+FUN_SALT = 0.3        # 楽しさ: 塩サウナで塩をぬった
+SALT_COST = 50_000    # 塩サウナ 1 室の塩代（月）
+MILD_CHARACTER = 2    # 審査の「革新」: スチームか塩サウナがある
+WARM_PICKY = 0.75               # サウナ室えらび: いちばん合う部屋のこの割合に届かない部屋には、空いていても入らない（ガチ勢はスチームに流れず、並ぶ）
 
 # --- ロゴとグッズ（M13）-----------------------------------------------------
 LOGO_MARKS = ("flame", "hat", "snow", "tree", "wave", "moon")
@@ -468,16 +481,20 @@ LOGO_COLORS = (("gold", "ui0"), ("text", "accent0"), ("water3", "noren0"), ("lim
 LOGO_FRAMES = ("circle", "square", "noren")
 START_BRAND = {"mark": 0, "color": 0, "frame": 0, "name_a": 0, "name_b": 0}
 NAME_MAX = 10   # 自分で入力するお店の名前の長さ（字）。入口の看板に収まるように
-# グッズ（7-128）: cost 仕入れ値（1 個）、price 売値（相場で決まっていて、変えられない）、lot ふつうの量の個数
+# グッズ（7-128）: cost 仕入れ値（1 個）、price 売値（相場で決まっていて、変えられない）、lot ふつうの量の個数、
+# storage 在庫 1 個の保管代（月。書かなければ STORAGE_PER_ITEM）
 GOODS = {
     "hat": dict(cost=1_200, price=3_000, lot=500),
     "tshirt": dict(cost=1_000, price=2_500, lot=500),
     "towel": dict(cost=400, price=1_200, lot=1_000),
-    "drink": dict(cost=100, price=400, lot=3_000),
+    # ステッカー（前はドリンク。セーブの "drink" は読むときに直す）: とても安くて、もうけはほとんど出ない。
+    # たくさん出て、貼られて歩く広告になるのが役目（GOODS_BUZZ）。かさばらないので保管代も安い
+    "sticker": dict(cost=150, price=200, lot=3_000, storage=2),
 }
-GOODS_ORDER = ("hat", "tshirt", "towel", "drink")
+GOODS_ORDER = ("hat", "tshirt", "towel", "sticker")
+GOODS_RENAMED = {"drink": "sticker"}  # 前のセーブの品の名前 → いまの名前
 STOCK_MAX = 20_000        # 1 品の在庫の上限
-STORAGE_PER_ITEM = 30     # 在庫 1 個の保管代（月）
+STORAGE_PER_ITEM = 30     # 在庫 1 個の保管代（月）。品ごとに GOODS の storage で変えられる
 # 仕入れる量: (名前, ふつうの量の何倍, 1 個の値段の倍率)。まとめて買うほど安いが、余れば保管代と処分で損をする
 GOODS_LOTS = (("small", 0.4, 1.25), ("normal", 1.0, 1.0), ("large", 3.0, 0.8))
 # 毎月の発注（7-129）: (名前, 先月売れた数の何倍をとどけるか)。在庫があっても、月のはじめにとどく
@@ -486,13 +503,13 @@ GOODS_SEASONAL = ("hat", "tshirt")  # 4 月に型落ちする品
 GOODS_FILL_MIN = 10   # 審査の「物」: 今年度にこれだけの組が品をほしがっていれば、1 年の品切れの少なさで見る
 GOODS_CLEARANCE = 0.5               # 型落ちの処分で戻る割合（仕入れ値の）
 GOODS_NEW_MONTHS = 2                # 年度替わりの前のこの月数に仕入れたぶんは、来年度の新作（型落ちしない）
-GOODS_SPOIL = {"drink": 0.1}        # 月末に期限が切れる割合
+GOODS_SPOIL = {}                    # 月末に期限が切れる割合（ドリンクがあったころは 1 割。ステッカーは切れない）
 # 品ごとに喜ぶ客（えらぶときの重み）。gachi・beginner は、慣れた人・はじめての人にかける倍率
 GOODS_LIKES = {
     "hat": dict(sauner=1.5, other=0.2, gachi=2.0),
     "tshirt": dict(family=2.0, other=0.8, beginner=1.5),
     "towel": dict(bather=2.5, other=1.0),
-    "drink": dict(other=2.0),
+    "sticker": dict(other=2.0),  # だれでも気軽に買う
 }
 # グッズの売れ行き（売店に寄った客が買う確率）: 基本 ＋ ★ ＋ SNS の話題 ＋ 熱波師のファン。人気が出るほどよく売れる
 # サウナーは売店にもよく寄る（CUSTOMER の p_shop）
@@ -500,8 +517,8 @@ GOODS_APPEAL = dict(base=0.35, rating=0.25, buzz=0.2, fans=0.2, rating_from=2.5,
                     sauner=0.2, gachi=0.35)  # サウナーはよく買う（ガチ勢はさらに）
 GOODS_HISTORY = 12  # グッズの売れた数を残す月数（売れ行きのグラフ）
 GOODS_OWNERS = dict(full=4_000, max=0.4)  # 売れた数がたまると、店のグッズを身につけて来る客がふえる（見た目だけ）
-GOODS_BUZZ = 0.0001                 # 売れたグッズ 1 個（ドリンクを除く）で、月末に SNS の話題が増える量
-GOODS_CHARACTER = (2, 2)            # 棚にならべたグッズ（ドリンクを除く）が a 種類以上で、審査の個性 ＋b
+GOODS_BUZZ = 0.0001                 # 売れたグッズ 1 個で、月末に SNS の話題が増える量（ステッカーも、貼られて歩く広告になる）
+GOODS_CHARACTER = (2, 2)            # 棚にならべたグッズが a 種類以上で、審査の個性 ＋b
 
 # --- 電気・ガス・水道（光熱費を使用量 × 単価で出す）------------------------------
 # 電気は「契約 kW × 基本料金」＋「使った kWh × 単価」。設備を大きくすると、使わなくても基本料金が上がる。

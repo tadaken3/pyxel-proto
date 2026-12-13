@@ -3,6 +3,7 @@
 # ブランチの運用（docs/ios_testflight.md）:
 #   - develop に変更が入る → ビルドを送る → TestFlight に届く
 #   - main に変更が入る   → ビルドを送ったあと、App Store のバージョンに紐付ける（審査への提出は人が行う）
+#                            そのあと、版のタグ（v1.0.0 の形）と GitHub のリリースを作る（下の release）
 #   どちらも、ゲームやアプリに関わるファイルが変わったときだけ動く。
 #   ビルド番号はこのワークフローの通し番号。develop と main で同じワークフローを使うので重ならない
 #   （このファイルの名前を変えると番号が 1 に戻り、送ったことのある番号とぶつかるので変えない）。
@@ -250,3 +251,54 @@ jobs:
           rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/signing"
           rm -f "$HOME/Library/MobileDevice/Provisioning Profiles"/*.mobileprovision \
                 "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mobileprovision
+
+  # main のビルドを送れたら、その版のタグ（v1.0.0 の形）と GitHub のリリースを作る。
+  # リリースノートは、ストアに出す「このバージョンの新機能」（store/metadata/ja/release_notes.txt）と同じ文。
+  # 同じ版をもう一度送ったとき（審査の前の直し）は、タグをそのビルドのコミットへ動かし、リリースの文も書き直す
+  # （タグがいつも「ストアに送った最後のビルド」を指すように）。
+  release:
+    needs: testflight
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: タグとリリースを作る
+        run: |
+          set -euo pipefail
+          version=$(grep -m1 "MARKETING_VERSION" ios/App/App.xcodeproj/project.pbxproj | sed -E 's/.*= ([^;]+);/\1/')
+          case "$version" in
+            ""|*[!0-9.]*) echo "版が読めません: '$version'" >&2; exit 1 ;;
+          esac
+          case "$version" in           # タグは v1.0.0 の形にそろえる（1.0 → v1.0.0、2 → v2.0.0）
+            *.*.*) ;;
+            *.*) version="${version}.0" ;;
+            *) version="${version}.0.0" ;;
+          esac
+          tag="v${version}"
+          {
+            cat store/metadata/ja/release_notes.txt
+            echo
+            echo "---"
+            echo "ビルド ${BUILD_NUMBER}（${SHA:0:7}）"
+          } > "$RUNNER_TEMP/notes.md"
+          if gh api "repos/${REPO}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+            echo "タグ ${tag} はもうある: このビルドのコミットへ動かす"
+            gh api -X PATCH "repos/${REPO}/git/refs/tags/${tag}" -f sha="$SHA" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/${REPO}/git/refs" -f ref="refs/tags/${tag}" -f sha="$SHA" >/dev/null
+          fi
+          if id=$(gh api "repos/${REPO}/releases/tags/${tag}" --jq .id 2>/dev/null); then
+            gh api -X PATCH "repos/${REPO}/releases/${id}" -f name="$tag" -F body=@"$RUNNER_TEMP/notes.md" >/dev/null
+          else
+            gh api -X POST "repos/${REPO}/releases" -f tag_name="$tag" -f name="$tag" -F body=@"$RUNNER_TEMP/notes.md" >/dev/null
+          fi
+          echo "リリース: ${tag}（ビルド ${BUILD_NUMBER}）"

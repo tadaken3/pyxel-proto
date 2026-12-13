@@ -38,12 +38,12 @@ for role in ("front", "clean"):
 for role in ("front", "clean", "aufguss"):
     g.staff[role]["wage"] = g.staff[role]["ask"]
 g.loyly, g.rules["sign"] = 3, True
-for item in ("hat", "drink"):
+for item in ("hat", "sticker"):
     g.order(item)
 g.fame, g.fans, g.funds = 0.55, 180.0, 38_000_000   # 混みすぎると絵が団子になるので、来店はひかえめに
 v.speed_index = 1
 run_quiet(700)
-g.goods_last.update(hat=140, drink=520)
+g.goods_last.update(hat=140, sticker=520)
 
 # 1) にぎわう店。でも…
 play(60, "お客は来た。でも、満足している？")

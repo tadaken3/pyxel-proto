@@ -36,9 +36,11 @@ FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げる
     "reception": ("受付", "入浴料をうけとる", "券売機"),
     "locker": ("更衣室", "着替えて浴場へ", "ロッカー新調"),
     "wash": ("洗い場", "体を洗ってから入る", "カラン増設"),
-    "sauna": ("サウナ室", "横に広げると席がふえる", "ストーブ強化"),
+    "sauna": ("ドライサウナ", "横に広げると席がふえる", "ストーブ強化"),
     "loyly": ("ロウリュサウナ", "熱波でととのう", "ストーブ強化"),
     "tent": ("テントサウナ", "屋外だけ・薪", "テント新調"),
+    "steam": ("スチームサウナ", "55℃。ビギナー向け・低温多湿", "ボイラー強化"),
+    "salt": ("塩サウナ", "50℃。ビギナー向け・塩をぬる", "塩釜新調"),
     "water": ("水風呂", "ひやす", "チラー強化"),
     "single": ("シングル水風呂", "9℃。ガチ勢が来る", "チラー強化"),
     "rest": ("外気浴", "屋外でやすませる", "イス新調"),
@@ -247,7 +249,12 @@ BTN_TRAIN = "研修"
 BTN_TRAIN_MAX = "最高"
 BTN_FIRE = "解雇"
 BTN_AGAIN = "もう一度"
-MSG_QUIT = "{role}がやめてしまった…"
+# スタッフがやめたときの知らせ（止めて見せる）
+QUIT_TITLE = "{role}がやめてしまった…"
+QUIT_SUB = "やる気が 0 になりました"
+QUIT_SUB_POACH = "やる気の低い人は、引き抜かれます"
+QUIT_ADVICE = ("時給が希望より低い・深夜営業で下がる", "スタッフの画面で、新しい人をやとえる")
+QUIT_STAFF = "スタッフへ"
 MSG_LOW_MORALE = "{role}のやる気が低い"
 
 BANK_LOAN = "借入残高"
@@ -675,13 +682,14 @@ ADS_TITLE = "宣伝"
 ADS_NOTE = "タップしてえらび、もう一度で決定"
 ADS_CROWDED = "満員ぎみ。客をふやす宣伝は効きにくい"
 ADS_NAMES = {"event": "熱波師イベント", "flyer": "チラシ配り", "magazine": "地域情報誌に載せる",
-             "sns": "SNS 広告", "jobs": "求人広告"}
+             "sns": "SNS 広告", "jobs": "求人広告", "tv_cm": "テレビCM"}
 ADS_EFFECTS = {
     "event": "1か月、来店とサウナの質が上がる",
     "flyer": "1か月、通りすがりの新規 → 来店 +{p}%",
     "magazine": "2か月、新規と常連 → 来店 +{p}%",
     "sns": "話題で新規がふえる → 来店 +{p}%",
     "jobs": "すぐ全役職に応募（腕の良い人が来やすい）",
+    "tv_cm": "3か月、全国に流れる → 来店 +{p}%",
 }
 ADS_RUNNING = "開催中"
 ADS_RUNNING_FOR = "実施中（あと{n}か月）"
@@ -718,6 +726,8 @@ ACHIEVEMENTS = {
     "decorator": ("飾りつけ名人", "飾りを6つ置く"),
     "quotes5": ("迷言コレクター", "迷言を5つ集める"),
     "ending": ("5年のれんを守る", "5年目のムシュランまで続ける"),
+    "tv_cm": ("お茶の間デビュー", "テレビCMを流す"),
+    "tv_cm_year": ("国民的サウナ", "テレビCMを1年流しつづける"),
     "no_water": ("水風呂なし", "水風呂なしでハットを取る"),
     "one_sauna": ("一室入魂", "サウナ室1つでハット2つ"),
     "tiny": ("小さな名店", "6部屋以下でハットを取る"),
@@ -810,6 +820,9 @@ MEMORIES_SELECTED = "今行くべき11施設に選出"
 MEMORIES_HATS = "ハット {n}個・部門賞 {a}"
 MEMORIES_FUNDS = "資金 {funds}"
 MEMORIES_PAGE = "{i} / {n}"
+MEMORIES_ERASE = "けす"
+MEMORIES_ERASE_CONFIRM = "もう一度押すと、この思い出を消します"
+MEMORIES_ERASE_LIVE = "いまあるお店の思い出は消せません"
 
 # --- ライセンス -------------------------------------------------------------
 LICENSES_TITLE = "ライセンス"
@@ -882,6 +895,7 @@ SHARE_TEXT = "サウナ経営ゲーム『THE SAUNA』で「{name}」を経営中
 PACKS = {}  # 追加パックの名前（sim/location.PACKS と同じ id）
 SELECT_BEST = "最高順位 {rank}位"
 MSG_VIRAL = "SNSでバズった！"
+MSG_TV_CM_SEEN = "{name}のテレビに、うちの店のCMが映った！"
 STAFF_NO_APPLICANT = "今月は応募なし。宣伝の『求人広告』ですぐ来る"
 STAFF_TURNOVER = "応募者は毎月入れかわる"
 STAFF_NEEDS = {"restaurant": "食事処を建てると募集できます"}
@@ -907,7 +921,16 @@ TITLE_SUB = "サウナ経営シミュレーション"
 TITLE_CONTINUE = "つづきから"
 TITLE_NEW = "はじめから"
 TITLE_START = "はじめる"
-TITLE_ERASE = "いまの店は消えます"
+TITLE_SLOTS = "お店をえらぶ"            # セーブがあるとき: 枠（3 つ）をえらぶ画面へ
+SLOTS_TITLE = "どのお店であそぶ？"
+SLOTS_EMPTY = "あき"
+SLOTS_PLAY = "つづける"
+SLOTS_CLOSE = "閉店する"
+SLOTS_WHERE = "{stage}・{year}年目"
+SLOTS_RANK = "全国{rank}位"
+SLOTS_NO_RANK = "発表まだ"
+SLOTS_HINT = "お店は3つまで残せます"
+SLOTS_CONFIRM = "もう一度押すと閉店します（思い出には残ります）"
 TITLE_SAUNA_TEMP = "SAUNA ROOM {v}℃"    # タイトルの表題欄
 TITLE_WATER_TEMP = "COLD BATH  {v}℃"
 
@@ -928,7 +951,7 @@ RULE_HINTS = {  # 右に出す、代わりに失うもの
 }
 LEAN_HINTS = ("・宣伝が効く", "", "・高値も可")   # LEAN_NAMES のうしろに続ける
 LEAN_PARTS = {"heat": "サウナ{v}℃", "cold": "水風呂{v}℃", "stove": "薪・石のストーブ", "loyly": "ロウリュ", "fans": "熱波師のファン",
-              "silent": "黙浴", "baths": "お風呂{v}種", "restaurant": "食事処", "lounge": "ラウンジ"}
+              "mild": "スチーム・塩サウナ", "silent": "黙浴", "baths": "お風呂{v}種", "restaurant": "食事処", "lounge": "ラウンジ"}
 LEAN_WHY = "{name}の理由: {parts}"
 LEAN_WHY_NONE = "客層は、温度・設備・ルールで決まる"
 HOURS_HINTS = ("", "仕事帰り増・給料割増", "仮眠代・掃除できない")
@@ -945,7 +968,18 @@ MSG_NOISE = "近所から苦情 -{cost}"
 BROKEN = "故障中"
 
 # --- M12: サウナ室のつくり込み ---------------------------------------------
-STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン"}
+STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン", "boiler": "ボイラー"}
+# 建てる一覧のジャンルのタブ
+GENRES = {"all": "すべて", "warm": "サウナ", "water": "水風呂", "bath": "お風呂", "rest": "休憩", "shop": "お店", "look": "飾り"}
+# 部屋をタップしたときの「いまの状況」の札
+STATUS_NOW = "{a}/{b}人"
+STATUS_BROKEN = "故障中"
+STATUS_STOVE = "{name}ストーブ"
+STATUS_LOYLY = "{m}分ごと"
+STATUS_LOYLY_OFF = "ロウリュ なし"
+STATUS_QUALITY = "質{v}"
+STATUS_STYLE = "{part} {name}"
+STATUS_ITEM_NONE = "{name}なし"
 STOVE_HINTS = {"electric": "安い・壊れにくい", "gas": "光熱費安・ロウリュ不可", "wood": "質が高い・薪代",
                "stone": "ロウリュ最強・高い"}
 CARD_TEMP_DOWN = "温度を下げる"
@@ -955,6 +989,10 @@ CARD_STOVE = "ストーブ交換"
 CARD_STOVE_NOW = "いま {name}"
 CARD_STOVE_NEXT = "→{name}"
 MSG_STOVE_SET = "{name}ストーブにした！"
+CARD_CONVERT = "ロウリュ改修"
+CARD_CONVERT_TO = "→{name}"
+CONVERT_HINT = "ロウリュができる部屋に"
+MSG_CONVERTED = "{name}に改修した！"
 
 # --- M13: ロゴとグッズ -------------------------------------------------------
 NAME_A = ("湖畔の", "街の", "森の", "黄金の", "真夜中の", "ととのい")
@@ -962,7 +1000,7 @@ NAME_B = ("サウナ", "蒸し小屋", "湯", "サウナ道場", "ロウリュ�
 LOGO_MARKS = ("炎", "ハット", "雪", "木", "波", "月")
 LOGO_FRAMES = ("丸", "四角", "のれん")
 BRAND_PARTS = (("mark", "マーク"), ("color", "色"), ("frame", "枠"), ("name_a", "店名 前"), ("name_b", "店名 後"))
-GOODS_NAMES = {"hat": "サウナハット", "tshirt": "Tシャツ", "towel": "タオル", "drink": "ドリンク"}
+GOODS_NAMES = {"hat": "サウナハット", "tshirt": "Tシャツ", "towel": "タオル", "sticker": "ステッカー"}
 GOODS_OPEN = "仕入れ・売れ行き"
 GOODS_TITLE = "グッズ"
 GOODS_CHART_ON = "グラフ"
@@ -976,8 +1014,11 @@ GOODS_CHART_EMPTY = "月が変わると、ここに棒がふえていく"
 GOODS_APPEAL = "売れ行き {v}%"
 GOODS_STORAGE = "保管 月{cost}"
 GOODS_NO_SHOP = "売店を建てると、売れはじめる"
-GOODS_FANS = {"hat": "サウナー・ガチ勢に人気", "tshirt": "家族・ビギナーに人気", "towel": "風呂好きに人気", "drink": "だれでも買う"}
+GOODS_FANS = {"hat": "サウナー・ガチ勢に人気", "tshirt": "家族・ビギナーに人気", "towel": "風呂好きに人気", "sticker": "もうけは小さい・歩く広告"}
 GOODS_STOCK = "在庫{n}"
+GOODS_ART_PRICE = "売値 ¥{price:,}"
+GOODS_ART_BY = "{shop} の"
+GOODS_ART_CLOSE = "タップでとじる"
 GOODS_FULL = "在庫いっぱい"
 GOODS_LOT_LABEL = "仕入れる量"
 GOODS_LOTS = {"small": "少なめ", "normal": "ふつう", "large": "大量"}
@@ -1001,6 +1042,7 @@ GOODS_LAST_WANTED = "先月{n:,}個（需要{w:,}）"
 GOODS_BRIEF = "在庫{n:,} 先月{sold:,}個"
 GOODS_BRIEF_EMPTY = "品切れ"
 MSG_SOLD_OUT = "{name}が売り切れた！"
+MSG_SOLD_OUT_AUTO = "{name}が売り切れた（次は来月はじめにとどく）"
 MSG_CLEARANCE = "型落ちのハットとTシャツを処分した（{cost}もどる）"
 MSG_ORDERED = "{name}を発注した！"
 MSG_ORDERED_NEW = "{name}の新作を発注した！ 4月も売れる"

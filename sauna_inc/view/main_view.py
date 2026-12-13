@@ -168,6 +168,9 @@ class MainView:
                 if kind == "debt":  # 「銀行へ」: 経営メニューの銀行を開く
                     self.manage.open()
                     self.manage.tab = t.TABS.index("銀行")
+                elif kind == "quit" and not self.overlay:  # 「スタッフへ」: 新しい人をやとう画面へ（続きの知らせがあれば、そちらが先）
+                    self.manage.open()
+                    self.manage.tab = t.TABS.index("スタッフ")
                 return "restart" if kind == "over" else None
             return None
         if self._notice_shown() and hit(self._notice_rect(), px, py):  # 帯をタップ: その機能の画面へ
@@ -447,8 +450,9 @@ class MainView:
                 self._sparkle(x + 4, y + 4, floor)
             elif kind == "business":
                 self.flash(t.MSG_BUSINESS.format(name=t.BUSINESS[amount]), 90, "good")
-            elif kind == "quit":
-                self.flash(t.MSG_QUIT.format(role=t.ROLES[amount]), 120, "bad")
+            elif kind == "quit":  # スタッフがやめた: 月末のほかの知らせに流されないように、止めて見せる
+                audio.play("error")
+                self._show_overlay("quit", {"role": amount, "rival": None})
             elif kind == "fans":
                 name = t.master_name(self.game.staff["aufguss"])
                 fmt = t.MSG_FANS_STAR if amount == c.FANS["star"] else t.MSG_FANS
@@ -528,7 +532,8 @@ class MainView:
                                                           price=t.yen(self.game.sameshi_price(dish))), 180)
                     self.celebrate(30)
             elif kind == "sold_out":
-                self.flash(t.MSG_SOLD_OUT.format(name=t.GOODS_NAMES[amount]), 120, "warn")
+                auto = self.game.goods_auto.get(amount)  # 毎月の発注にしている品は、次にいつとどくかも知らせる
+                self.flash((t.MSG_SOLD_OUT_AUTO if auto else t.MSG_SOLD_OUT).format(name=t.GOODS_NAMES[amount]), 150 if auto else 120, "warn")
             elif kind == "clearance":
                 self.flash(t.MSG_CLEARANCE.format(cost=t.yen(amount)), 180, "warn")
             elif kind == "auto_ordered":
@@ -539,6 +544,10 @@ class MainView:
                 self.flash(t.MSG_GOODS_REPORT.format(name=t.GOODS_NAMES[amount], n=x, profit=t.yen(y)), 150)
             elif kind == "viral":
                 self.flash(t.MSG_VIRAL, 120, "good")
+            elif kind == "tv_cm_seen":  # サウナ室のテレビに、自分の店の CM が映った
+                room = self.game.room(x)
+                name = t.FACILITIES[room["kind"]][0] if room else t.FACILITIES["sauna"][0]
+                self.flash(t.MSG_TV_CM_SEEN.format(name=name), 180, "good")
             elif kind == "inspector":
                 self.flash(t.MSG_INSPECTOR, 150)
             elif kind == "win":
@@ -565,7 +574,11 @@ class MainView:
                 spec = rivals.roster(self.game.location)[x]
                 name = t.RIVALS[spec["key"]]
                 role = t.ROLES.get(y, "") if amount == "poach" else ""
-                self.flash(t.RIVAL_NEWS[amount].format(name=name, role=role), 150)
+                if amount == "poach":  # 引き抜かれた: やめたときと同じく、止めて見せる
+                    audio.play("error")
+                    self._show_overlay("quit", {"role": y, "rival": name})
+                else:
+                    self.flash(t.RIVAL_NEWS[amount].format(name=name, role=role), 150)
             elif kind == "ending":
                 self._show_overlay("ending", amount)
             elif kind == "unlock":
@@ -1132,7 +1145,7 @@ class MainView:
         staff = (g.staff["front"] is not None, g.staff["aufguss"] is not None)
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
-        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff,
+        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, tuple(sorted(g.water_temps.items())), staff,
                tuple(sorted(g.brand.items())), winter, tuple(g.items),
                tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())),
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
@@ -1654,6 +1667,13 @@ class MainView:
                 ui.rect(tx + 2, ty + 14, 10, 3, c.YELLOW)
                 ui.rect(tx + 2, ty + 1, 2, 6, c.WHITE)
                 title, sub = t.WIN_TITLE, t.WIN_SUB.format(business=t.BUSINESS[g.business])
+            elif self.overlay == "quit":
+                data, label = self.overlay_data, t.QUIT_STAFF
+                role = t.ROLES[data["role"]]
+                title = t.RIVAL_NEWS["poach"].format(name=data["rival"], role=role) if data["rival"] else t.QUIT_TITLE.format(role=role)
+                sub = t.QUIT_SUB_POACH if data["rival"] else t.QUIT_SUB
+                for i, line in enumerate(t.QUIT_ADVICE):
+                    self._text(x + (w - self.font.text_width(line)) // 2, y + 40 + i * 10, line, c.GRAY)
             elif self.overlay == "debt":
                 title, label = t.DEBT_TITLE, t.DEBT_BANK
                 sub = t.DEBT_SUB.format(n=self.overlay_data)

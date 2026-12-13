@@ -12,7 +12,7 @@ SDL_AUDIODRIVER=dummy xvfb-run -a python3 -m pytest tests -q
 # ブラウザで動かす（最初に 1 回だけ ./tools/fetch_pyxel_web.sh）
 python3 -m http.server 8000 --directory sauna_inc
 
-# バランスの確認: 年数 / 乱数の種 / 遊び方（なし・play・sento・pro・mix・cold・single・mild）。ステージは STAGE=city のように環境変数で
+# バランスの確認: 年数 / 乱数の種 / 遊び方（なし・play・sento・pro・mix・cold・single・mild・begin・steam・bsteam）。ステージは STAGE=city のように環境変数で
 python3 tools/balance.py 5 1 play
 
 # 3 ステージ × 4 つの遊び方 × 種 をまとめて回す。数字を変える前とあとで残して、compare で並べる

@@ -5,6 +5,7 @@
 """
 
 import const as c
+from sim import facilities as fa
 from sim import review
 from sim.customer import LEAVE, USE, WAIT, _water_pref
 
@@ -74,6 +75,8 @@ def likes(cu):
 def _using(cu, game):
     """部屋を使っている最中に思うこと。"""
     fac = cu.facility
+    if fac.group == "warm" and fa.fixed_temp(fac.kind) is not None:
+        return "warm_good"  # スチーム・塩: 温度は決まっている
     if fac.group == "warm":
         diff = fac.temp - c.PREF_SAUNA[cu.skill]
         return "sauna_cool" if diff <= -5 else "sauna_too_hot" if diff >= 5 else "warm_good"

@@ -574,7 +574,9 @@ def test_change_running_tells_the_monthly_cost_before_buying():
     assert g.rooms == rooms and g.funds == funds                   # 数えるだけで、店は変わらない
     assert plans["temp_up"] > 0 > plans["temp_down"]               # 熱くするほど電気代が上がる
     assert plans["upgrade"] > 0                                    # グレードを上げると保守が増える
-    assert g.change_running(WATER, "stove") is None and g.change_running(WATER, "temp_up") is None
+    assert g.change_running(WATER, "stove") is None
+    assert g.change_running(WATER, "temp_down") > 0 > g.change_running(WATER, "temp_up")   # 水風呂は、冷やすほど電気代が上がる
+    assert g.water_temps == {}                                     # 数えるだけで、水温は変わらない
     for action, do in (("temp_up", lambda: g.change_room_temp(SAUNA, 1)),
                        ("upgrade", lambda: g.upgrade(SAUNA)),
                        ("stove", lambda: g.set_stove(SAUNA, g.next_stove(SAUNA)))):
@@ -1101,7 +1103,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": [], "review": [], "awake": False}
+                                  "achievements": [], "review": [], "awake": False, "slot": 0}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -1109,7 +1111,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
                       "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False}
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "slot": 0}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
     device.save_meta({"best_rank": 12, "awake": "yes"})
@@ -1120,6 +1122,104 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert device.load() is None and device.load_meta()["best_rank"] == 12
     (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
     assert device.load() is None
+
+
+def test_three_save_slots_are_kept_apart(tmp_path, monkeypatch):
+    """セーブの枠は 3 つ。1 つめは昔からの保存先（古いセーブがそのまま読める）。消すのは選んだ枠だけ。"""
+    import device
+    monkeypatch.setattr(device, "js", None)
+    monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
+    assert device.SLOTS == 3 and device.slot_key(0) == device.SAVE_KEY
+    assert len({device.slot_key(i) for i in range(device.SLOTS)}) == 3
+    games = [Game(location=k) for k in ("tokyo", "city", "tokyo")]
+    device.save(games[0].to_dict())                          # 枠のない頃のセーブ → 1 つめの枠
+    for i in (1, 2):
+        device.save(games[i].to_dict(), device.slot_key(i))
+    assert [Game.from_dict(device.load(device.slot_key(i))).location for i in range(3)] == ["tokyo", "city", "tokyo"]
+    device.clear_save(1)
+    assert [device.load(device.slot_key(i)) is None for i in range(3)] == [False, True, False]
+    device.clear_save()                                      # 引数なしは 1 つめ
+    assert [device.load(device.slot_key(i)) is None for i in range(3)] == [True, True, False]
+    for bad, want in ((2, 2), (3, 0), (-1, 0), ("1", 0), (True, 0), (None, 0)):  # さいごに遊んだ枠は、確かめて読む
+        device.save_meta({"slot": bad})
+        assert device.load_meta()["slot"] == want
+
+
+def test_app_saves_also_go_to_the_backup(monkeypatch):
+    """アプリでは、セーブを localStorage のほかに控え（saunaBackup）にも書く。消すときは控えも消す。"""
+    import device
+    calls, ls = [], {}
+
+    class Backup:
+        def set(self, key, raw):
+            calls.append(("set", key, raw))
+
+        def remove(self, key):
+            calls.append(("remove", key))
+
+    class LS:
+        def getItem(self, key):
+            return ls.get(key)
+
+        def setItem(self, key, raw):
+            ls[key] = raw
+
+        def removeItem(self, key):
+            ls.pop(key, None)
+
+    fake = type("JS", (), {"localStorage": LS(), "window": type("W", (), {"saunaBackup": Backup()})()})()
+    monkeypatch.setattr(device, "js", fake)
+    device.save({"a": 1}, device.slot_key(1))
+    assert calls == [("set", device.slot_key(1), json.dumps({"a": 1}))] and device.load(device.slot_key(1)) == {"a": 1}
+    device.clear_save(1)
+    assert calls[-1] == ("remove", device.slot_key(1)) and device.load(device.slot_key(1)) is None
+    fake.window = object()                                   # 控えがなくても（ブラウザの古いページ）、セーブはできる
+    device.save({"b": 2})
+    assert device.load() == {"b": 2}
+
+
+def test_memories_can_be_erased_except_live_shops(monkeypatch):
+    """思い出は 2 回押して消せる。いま枠にあるお店の思い出は消せない。"""
+    import view.memories as vm
+    clock = type("P", (), {"frame_count": 100})()
+    monkeypatch.setattr(vm, "px", clock)
+    m = vm.Memories(256, 512, None, None, [{"id": "a"}, {"id": "b"}, {"id": "c"}], live=["a"])
+    mid = lambda r: (r[0] + r[2] // 2, r[1] + r[3] // 2)  # noqa: E731
+    erase, nxt = mid(m._buttons()["erase"]), mid(m._buttons()["next"])
+    assert not m.can_erase()
+    m.tap(*erase), m.tap(*erase)                             # 営業中のお店: 押しても消えない
+    assert len(m.entries) == 3 and not m.changed
+    m.tap(*nxt)
+    assert m.can_erase() and m.tap(*erase) is False and len(m.entries) == 3   # 1 回めは確かめるだけ
+    m.tap(*nxt), m.tap(*erase)                               # めくったら、確かめからやり直し
+    assert len(m.entries) == 3
+    m.tap(*erase)
+    assert [e["id"] for e in m.entries] == ["a", "b"] and m.changed and m.page == 1
+    m.tap(*erase)
+    clock.frame_count += vm.CONFIRM_FRAMES                   # 時間がたったら、確かめからやり直し
+    m.tap(*erase)
+    assert len(m.entries) == 2
+    m.tap(*erase)
+    assert [e["id"] for e in m.entries] == ["a"] and m.page == 0
+
+
+def test_slot_screen_taps(monkeypatch):
+    """枠えらび: うまった枠は「つづける」、あいた枠は「はじめる」。閉店は 2 回押して確定。"""
+    from view.slots import Slots, CONFIRM_FRAMES
+    monkeypatch.setattr("view.slots.px", type("P", (), {"frame_count": 100})())
+    import view.slots as vs
+    s = Slots(256, None, [{"name": "A"}, None, {"name": "C"}], current=2)
+    mid = lambda r: (r[0] + r[2] // 2, r[1] + r[3] // 2)  # noqa: E731
+    assert s.tap(*mid(s._play(0))) == ("play", 0)
+    assert s.tap(*mid(s._play(1))) == ("new", 1)
+    assert s.tap(*mid(s._erase(1))) is None                  # あいた枠に「閉店」はない
+    assert s.tap(*mid(s._erase(2))) is None                  # 1 回めは確かめるだけ
+    assert s.tap(*mid(s._erase(0))) is None                  # ほかの枠を押したら、そちらの確かめに変わる
+    assert s.tap(*mid(s._erase(0))) == ("erase", 0)
+    assert s.tap(*mid(s._erase(2))) is None
+    vs.px.frame_count += CONFIRM_FRAMES                      # 時間がたったら、確かめからやり直し
+    assert s.tap(*mid(s._erase(2))) is None
+    assert s.tap(*mid(s._back())) == "back"
 
 
 # --- M9: ムシュラン -------------------------------------------------------
@@ -1429,7 +1529,7 @@ def test_each_sauna_room_has_its_own_temperature():
     hot_fac, cool_fac = g.world.by_id[SAUNA], g.world.by_id[cool]
     assert g.warm_match(hot_fac, 2) > g.warm_match(cool_fac, 2)   # ガチ勢は熱い部屋が合う
     assert g.warm_match(cool_fac, 0) > g.warm_match(hot_fac, 0)   # ビギナーはぬるい部屋
-    assert g.room(WATER)["temp"] is None and not g.change_room_temp(WATER, 1)
+    assert g.room(WATER)["temp"] is None                           # 水風呂の温度は、部屋の外（water_temps）に持つ
     g.change("sauna_temp", 1)                  # 経営メニューの「サウナ」は全室をそろえる
     assert g.room(SAUNA)["temp"] == g.room(cool)["temp"] == 92
 
@@ -1526,7 +1626,7 @@ def test_brand_parts_cycle_and_are_saved():
     g.change_brand("mark", -1)
     assert g.brand["mark"] == len(const.LOGO_MARKS) - 1
     g.change_brand("name_b", 2)
-    g.goods_auto["drink"] = "high"
+    g.goods_auto["sticker"] = "high"
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert g2.brand == g.brand and g2.goods_auto == g.goods_auto
     bad = g.to_dict()
@@ -1988,6 +2088,126 @@ def test_ads_boost_the_right_channel_for_a_while():
     assert g.run_ad("jobs")
     assert len(g.candidates["clean"]) == 2                                      # すぐ応募が来る
     assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).ads == g.ads
+
+
+def test_tv_cm_costs_100m_and_counts_as_an_achievement():
+    from sim import achievements
+    tokyo, mountain = rich(1, "tokyo"), rich(1, "mountain")
+    assert tokyo.ad_cost("tv_cm") == mountain.ad_cost("tv_cm") == 100_000_000   # ステージの相場をかけない
+    g = tokyo
+    g.funds = 99_999_999
+    assert not g.run_ad("tv_cm") and "tv_cm" not in achievements.check(g)       # 1 億円に届かないと出せない
+    g.funds = 150_000_000
+    base, effect = g.arrival_rate(), g.ad_effect("tv_cm")
+    assert effect > g.ad_effect("flyer") and effect > g.ad_effect("magazine")   # ほかのどの宣伝よりも効く
+    assert g.run_ad("tv_cm") and g.funds == 50_000_000 and g.arrival_rate() > base
+    assert g.ads["tv_cm"] == 3 and "tv_cm" in achievements.check(g)
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.ads == g.ads and back.ever_tv_cm
+    run(g, MONTH * 3)
+    assert "tv_cm" not in g.ads and "tv_cm" in achievements.check(g)            # 切れても実績は残る
+    old = g.to_dict()
+    del old["ever_tv_cm"]                                                       # 前のセーブ（この項目がない）も読める
+    assert Game.from_dict(json.loads(json.dumps(old))).ever_tv_cm is False
+
+
+def test_tv_cm_for_a_whole_year_is_another_achievement():
+    from sim import achievements
+    g = rich(1, "tokyo")
+    for month in range(12):                                                     # 3 か月ごとに打ち直して 1 年
+        g.funds = 500_000_000
+        if "tv_cm" not in g.ads:
+            assert g.run_ad("tv_cm")
+        assert "tv_cm_year" not in achievements.check(g)
+        run(g, MONTH)
+    assert g.tv_cm_streak == 12 and "tv_cm_year" in achievements.check(g)
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.tv_cm_year and back.tv_cm_streak == 12
+    lazy = rich(2, "tokyo")                                                     # とちゅうで 1 か月あくと、数え直し
+    for month in range(13):
+        lazy.funds = 500_000_000
+        if "tv_cm" not in lazy.ads and month != 6:
+            assert lazy.run_ad("tv_cm")
+        run(lazy, MONTH)
+    assert not lazy.tv_cm_year and lazy.tv_cm_streak == 6
+
+
+def _put(g, kind):
+    x, side = g.find_space(kind)
+    return g.build(kind, 0, x, side)
+
+
+def test_steam_and_salt_saunas_are_for_beginners():
+    from sim import achievements, judging
+    g = rich(1, "tokyo")
+    sauna = next(r for r in g.rooms if r["kind"] == "sauna")
+    lean, supplies = g.guest_lean(), eco.monthly_costs(g)["supplies"]
+    steam, salt = g.room(_put(g, "steam")), g.room(_put(g, "salt"))
+    assert (steam["temp"], steam["stove"], salt["temp"], salt["stove"]) == (55, "boiler", 50, "boiler")
+    assert g.guest_lean() == pytest.approx(lean + 2 * const.LEAN["mild"])       # 1 種類ごとにビギナー寄りへ
+    assert ("mild", 2, 2 * const.LEAN["mild"]) in g.guest_lean_parts()
+    assert eco.monthly_costs(g)["supplies"] == supplies + const.SALT_COST       # 塩代
+    for room in (steam, salt):                                                  # 温度もストーブも変えられない
+        fac = g.world.by_id[room["id"]]
+        assert not g.change_room_temp(room["id"], 1) and g.next_stove(room["id"]) is None
+        assert not g.set_stove(room["id"], "wood")
+        assert g.warm_match(fac, 0) == 1.0 > g.warm_match(fac, 1) > g.warm_match(fac, 2)  # ビギナーほど合う
+    hot = g.world.by_id[sauna["id"]]
+    cool = g.world.by_id[steam["id"]]
+    assert len(set(hot.heights)) > 1 and len(set(cool.heights)) == 1            # スチーム・塩は 1 段だけ（ドライはひな壇）
+    xs, ys = sorted({x for x, _ in cool.spots}), sorted({y for _, y in cool.spots})
+    inner = [(x, y) for x, y in cool.spots if xs[0] < x < xs[-1] and y != ys[0]]
+    assert not inner and len(cool.spots) >= 6                                   # コの字: 奥の壁と左右の壁ぞいだけ（まん中は空き）
+    assert g.warm_quality(cool) * g.warm_match(cool, 0) > g.warm_quality(hot) * g.warm_match(hot, 0)  # ビギナーはスチームへ
+    assert g.warm_quality(cool) * g.warm_match(cool, 2) < g.warm_quality(hot) * g.warm_match(hot, 2)  # ガチ勢はドライへ
+    g.change("sauna_temp", 1)                                                   # 全室まとめての温度でも動かない
+    assert steam["temp"] == 55 and sauna["temp"] == const.START_SAUNA_TEMP + const.SAUNA_RANGE[2]
+    assert "heat" in judging.offered(["reception", "steam"])
+    run(g, MONTH - 1)                                                           # 客が入る（月末の前に数える）
+    assert g.world.by_id[steam["id"]].uses + g.world.by_id[salt["id"]].uses > 0
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert [r["kind"] for r in back.rooms] == [r["kind"] for r in g.rooms]
+    bad = g.to_dict()
+    next(r for r in bad["rooms"] if r["kind"] == "steam")["temp"] = 90          # こわれたセーブは読まない
+    assert Game.from_dict(json.loads(json.dumps(bad))) is None
+    assert len(achievements._warm_rooms(g)) == 3
+
+
+def test_steam_room_is_not_blamed_for_being_cool():
+    g = rich(1, "tokyo")
+    g.demolish(next(r for r in g.rooms if r["kind"] == "sauna")["id"])
+    _put(g, "steam")
+    used = 0
+    for _ in range(3):
+        run(g, MONTH - 1)
+        used += g.world.by_id[g.rooms[-1]["id"]].uses
+        run(g, 1)
+    assert g.rooms[-1]["kind"] == "steam" and used > 20 and "sauna_cool" not in g.review_keys
+
+
+def test_dry_sauna_can_be_converted_to_loyly():
+    g = rich(1, "tokyo")
+    room = next(r for r in g.rooms if r["kind"] == "sauna")
+    rid = room["id"]
+    assert g.upgrade(rid) and g.set_stove(rid, "wood") and g.change_room_temp(rid, 1)
+    keep = {k: room[k] for k in ("x", "y", "w", "d", "level", "stove", "temp")}
+    cost = g.convert_cost(rid)
+    diff = (fa.build_cost("loyly", room["w"], room["d"]) - fa.build_cost("sauna", room["w"], room["d"])
+            + fa.FACILITIES["loyly"]["up_cost"] - fa.FACILITIES["sauna"]["up_cost"])
+    assert cost == round(diff * const.CONVERT_RATE, -4) > 0
+    assert cost < fa.build_cost("loyly", room["w"], room["d"])                  # 建て直すより安い
+    assert g.change_running(rid, "convert") is not None
+    g.funds = cost - 1
+    assert not g.convert(rid) and room["kind"] == "sauna"
+    g.funds = cost
+    seats = len(g.world.by_id[rid].spots)
+    assert g.convert(rid) and g.funds == 0
+    assert room["kind"] == "loyly" and {k: room[k] for k in keep} == keep       # 広さ・グレード・ストーブ・温度はそのまま
+    fac = g.world.by_id[rid]
+    assert fac.kind == "loyly" and len(fac.spots) == seats and "loyly" in g.kinds
+    assert g.convert_cost(rid) is None and not g.convert(rid)                   # ロウリュサウナは、もう改修できない
+    assert g.style_parts(rid) == const.STYLE_SETS["loyly"]                      # ロウリュのこだわりもえらべる
+    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).room(rid)["kind"] == "loyly"
 
 
 def test_premium_rooms_unlock_with_rating_and_single_bath_suits_gachi(monkeypatch):
@@ -2839,9 +3059,9 @@ def test_goods_are_ordered_in_lots_and_sold_at_the_shop():
     # グループの人数ぶん買う。売値は相場で決まっている
     assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] * const.GROUP and g.goods_sold == const.GROUP
     assert g.stock["hat"] == const.GOODS["hat"]["lot"] - const.GROUP
-    while g.order_cost("drink") is not None:
-        assert g.order("drink")
-    assert g.stock["drink"] <= const.STOCK_MAX and not g.order("drink")  # 在庫には上限
+    while g.order_cost("sticker") is not None:
+        assert g.order("sticker")
+    assert g.stock["sticker"] <= const.STOCK_MAX and not g.order("sticker")  # 在庫には上限
     g = _shop_owner()
     g.order("towel", "small")
     g.events.clear()
@@ -2874,14 +3094,14 @@ def test_goods_lot_sizes_trade_unit_cost_for_leftover_risk():
 
 
 def test_leftover_goods_lose_money():
-    """売れ残り: ドリンクは月末に期限切れ、4 月はハットと T シャツが型落ち（仕入れ値の半分で処分）。"""
+    """売れ残り: 4 月はハットと T シャツが型落ち（仕入れ値の半分で処分）。ステッカーは期限が切れない。"""
     g = _shop_owner()
-    for item in ("hat", "tshirt", "towel", "drink"):
+    for item in ("hat", "tshirt", "towel", "sticker"):
         g.order(item)
-    drink = g.stock["drink"]
+    sticker = g.stock["sticker"]
     g.month = 5
     g._close_goods()
-    assert g.stock["drink"] == drink - int(drink * const.GOODS_SPOIL["drink"]) and g.stock["hat"] > 0
+    assert g.stock["sticker"] == sticker and g.stock["hat"] > 0
     g.month, before = 12, g.funds
     back = int((g.stock["hat"] * const.GOODS["hat"]["cost"] + g.stock["tshirt"] * const.GOODS["tshirt"]["cost"])
                * const.GOODS_CLEARANCE)
@@ -2963,11 +3183,11 @@ def test_monthly_auto_order_follows_last_months_demand():
     for mode, _ in const.GOODS_AUTO:
         assert len(text_ja.GOODS_AUTO[mode]) <= 6
     g = _shop_owner()                                                      # ほしがられた数は、品切れでも数える
-    g.order("drink", "small")
+    g.order("sticker", "small")
     for _ in range(40):
         g.sell_goods(_shopper(g, "sauner", 2))
     assert sum(g.goods_wanted.values()) == 40 * const.GROUP and g.goods_wanted["hat"] > 0 == g.goods_month["hat"]
-    assert g.goods_missed == 40 * const.GROUP - g.goods_month["drink"]
+    assert g.goods_missed == 40 * const.GROUP - g.goods_month["sticker"]
     g.month = 5
     g._close_goods()
     assert g.goods_wanted_last["hat"] > 0 and sum(g.goods_wanted.values()) == 0
@@ -3045,12 +3265,12 @@ def test_goods_state_is_saved_and_older_saves_still_load():
         key = next(iter(bad))
         assert getattr(g3, key) == getattr(Game(1, "lab"), key)
     old = {k: v for k, v in data.items() if k not in ("stock", "stock_new", "goods_auto")}
-    old.update(shelf={"hat": True, "tshirt": False, "towel": False, "drink": True}, goods_tier=dict.fromkeys(const.GOODS_ORDER, 2),
+    old.update(shelf={"hat": True, "tshirt": False, "towel": False, "drink": True},  # ドリンクだったころの名前 goods_tier=dict.fromkeys(const.GOODS_ORDER, 2),
                design_year=1)                                              # 棚に置くだけだったころのセーブ
     g4 = Game.from_dict(old)
     assert g4 is not None and g4.funds == g.funds
-    assert g4.stock == {"hat": const.GOODS["hat"]["lot"], "tshirt": 0, "towel": 0, "drink": const.GOODS["drink"]["lot"]}
-    assert g4.goods_auto == {"hat": "same", "tshirt": "", "towel": "", "drink": "same"}
+    assert g4.stock == {"hat": const.GOODS["hat"]["lot"], "tshirt": 0, "towel": 0, "sticker": const.GOODS["sticker"]["lot"]}
+    assert g4.goods_auto == {"hat": "same", "tshirt": "", "towel": "", "sticker": "same"}
     older = {k: v for k, v in data.items() if k not in ("stock_new", "goods_auto")}   # もっと前の、在庫だけのセーブ
     g5 = Game.from_dict(older)
     assert g5.stock == g.stock and g5.stock_new == {"hat": 0, "tshirt": 0} and g5.goods_auto == dict.fromkeys(const.GOODS_ORDER, "")
@@ -3142,8 +3362,8 @@ def test_goods_score_follows_the_stock():
     """審査の「物」: 在庫のある品の数で決まる。4 品そろえると満点、切らすと下がる。"""
     g = _shop_owner()
     assert g.goods_score() == 0
-    g.order("drink")
-    assert g.goods_score() == round(const.ASPECT_MAX * 0.7 / 4)           # ドリンクだけ: 自分の店のグッズのぶんはなし
+    g.order("sticker")
+    assert g.goods_score() == round(const.ASPECT_MAX * (0.7 / 4 + 0.3))   # ステッカーだけでも、自分の店のグッズ
     g.order("hat")
     assert g.goods_score() == round(const.ASPECT_MAX * (0.7 * 2 / 4 + 0.3)) < const.ASPECT_MAX
     for item in const.GOODS_ORDER:
@@ -3309,7 +3529,7 @@ def test_goods_score_looks_at_the_whole_year():
         g.stock[item] = 1_000
     full = g.goods_score()
     g.goods_fill = [100, 100]                 # 1 年ずっと買えた
-    for item in ("towel", "drink"):
+    for item in ("towel", "sticker"):
         g.stock[item] = 0                     # 調査員が来た日に、たまたま 2 品が切れていた
     assert g.goods_score(0.5) == full
     g.goods_fill = [100, 40]                  # 品切れが多かった年は、その日に棚がいっぱいでも低い
@@ -3369,3 +3589,212 @@ def test_manner_sign_costs_some_atmosphere():
         return judging.visit(cu, g)["place"]
     assert place(False) - place(True) == const.SIGN_PLACE
     assert text_ja.RULE_HINTS["sign"] != "デメリットなし"
+
+
+def test_sticker_replaces_drink_and_old_saves_carry_over():
+    """ステッカー: 期限が切れない・売れると歩く広告・グッズの種類に数える。ドリンクだったころのセーブは引きつぐ。"""
+    g = _shop_owner()
+    assert "drink" not in const.GOODS and "sticker" in text_ja.GOODS_NAMES
+    assert g.order("sticker") and g.goods_kinds() == 1
+    stock = g.stock["sticker"]
+    g._close_goods()
+    assert g.stock["sticker"] == stock                                      # 月末に減らない（期限がない）
+    g.goods_sold = 0
+    for _ in range(40):
+        g.sell_goods(_shopper(g, "family", 0))
+    assert g.goods_month["sticker"] > 0 and g.goods_sold == g.goods_month["sticker"]  # 売れたぶんは歩く広告に数える
+    old = g.to_dict()
+    for name in ("stock", "goods_auto", "goods_month", "goods_last", "goods_total", "goods_wanted", "goods_wanted_last"):
+        old[name] = {("drink" if k == "sticker" else k): v for k, v in old[name].items()}
+    old["goods_history"] = [{"hat": 1, "tshirt": 2, "towel": 3, "drink": 4}]
+    old["goods_total"]["drink"] = 77
+    back = Game.from_dict(json.loads(json.dumps(old)))
+    assert back.stock["sticker"] == g.stock["sticker"] and back.goods_total["sticker"] == 77
+    assert back.goods_history == [{"hat": 1, "tshirt": 2, "towel": 3, "sticker": 4}]
+    assert set(back.to_dict()["stock"]) == set(const.GOODS_ORDER)
+
+
+def test_sticker_is_cheap_and_barely_profitable():
+    """ステッカーはとても安くて、もうけはほとんど出ない。かさばらないので、保管代も安い。"""
+    g = _shop_owner()
+    sticker = const.GOODS["sticker"]
+    others = [const.GOODS[k] for k in const.GOODS_ORDER if k != "sticker"]
+    assert sticker["price"] < min(o["price"] for o in others) / 4                      # いちばん安い品の 1/4 より安い
+    assert 0 < g.goods_margin("sticker") < min(o["price"] - o["cost"] for o in others) / 10   # もうけはごくわずか
+    assert g.order_cost("sticker", "small") / g.order_units("sticker", "small") < sticker["price"]  # 少しだけ仕入れても赤字にはならない
+    base = eco.monthly_costs(g)["rent"]
+    assert g.order("sticker") and g.order("hat")
+    assert g.goods_storage() == sticker["storage"] * g.stock["sticker"] + const.STORAGE_PER_ITEM * g.stock["hat"]
+    assert eco.monthly_costs(g)["rent"] == base + g.goods_storage()
+    assert sticker["storage"] * 12 < g.goods_margin("sticker")                         # 1 年置いても、保管代でもうけが消えない
+
+
+def test_guests_wait_for_a_room_that_suits_them_rather_than_a_free_steam_room():
+    """ドライサウナが満員でも、ガチ勢と審査員は空いているスチームに流れない（合う部屋に並ぶ）。ビギナーはスチームへ。"""
+    from sim.customer import Customer
+    import random
+    g = rich(1, "tokyo")
+    sauna = g.world.by_id[next(r for r in g.rooms if r["kind"] == "sauna")["id"]]
+    steam = g.world.by_id[_put(g, "steam")]
+    sauna.occupants = [object()] * len(sauna.occupants)   # ドライサウナは満員
+
+    def choice(skill, inspector=False):
+        cu = Customer(random.Random(1), "sauner", g.world.kinds(), inspector)
+        cu.skill, cu.steps, cu.step = (cu.skill if inspector else skill), ["warm"], 0
+        cu.next_step(g)
+        return cu.facility
+
+    assert choice(2) is sauna and choice(2, "hot") is sauna    # ガチ勢・熱の審査員は並ぶ
+    assert choice(0) is steam                                   # ビギナーは、合うスチームへ
+    score = lambda f, skill: g.warm_quality(f) * g.warm_match(f, skill)  # noqa: E731
+    assert score(steam, 2) < const.WARM_PICKY * score(sauna, 2)
+
+
+def test_tv_cm_shows_up_on_the_sauna_room_tv():
+    """テレビ CM を流すと、サウナ室にテレビがある店では「うちの店の CM が映った」と知らせが出る（流れている月ごと）。"""
+    g = rich(1, "tokyo")
+    g.funds = 500_000_000
+    sauna = next(r for r in g.rooms if r["kind"] == "sauna")
+    assert g.run_ad("tv_cm") and not [e for e in g.events if e[0] == "tv_cm_seen"]   # テレビがなければ出ない
+    g.ads.clear()
+    assert g.set_style(sauna["id"], "sound", "tv")
+    g.events.clear()
+    buzz = g.buzz = 0.0
+    assert g.run_ad("tv_cm")
+    assert ("tv_cm_seen", sauna["id"], 0, 0) in g.events
+    assert g.buzz >= buzz + const.TV_CM_SEEN_BUZZ
+    seen = 0
+    for _ in range(4):                                     # 流れている月（あと 2 か月）は、月はじめにも出る
+        g.events.clear()
+        g._close_month()
+        seen += sum(e[0] == "tv_cm_seen" for e in g.events)
+    assert seen == 2 and "tv_cm" not in g.ads
+    assert "{name}" in text_ja.MSG_TV_CM_SEEN
+
+
+def test_inspector_still_inside_at_the_announcement_is_judged():
+    """発表のときにまだ店にいる審査員も、そこまでの体験で採点に入れる。帰るときに、来年のぶんとして数え直さない。"""
+    from sim.customer import Customer
+    import random
+    g = rich(1, "tokyo")
+    g.inspections, g.inspector_tick = [], -1
+    cu = Customer(random.Random(1), "bather", g.world.kinds(), inspector="yu")
+    cu.sets_log.append((0.6, 1.0, 1.0))                # 水風呂と外気浴までは終えている
+    g.customers.append(cu)
+    g.visits = []
+    g._close_year()
+    result = g.judgments[-1]
+    assert result["visits"] == 1 and result["scores"]["cold"] == const.ASPECT_MAX   # いなかったことにならない
+    assert g.visits == [] and cu.judged
+    g._review(cu)                                       # 発表のあとに帰っても、次の年の調査には入らない
+    assert g.visits == []
+    late = Customer(random.Random(2), "bather", g.world.kinds(), inspector="yu")
+    g._review(late)                                     # 発表のあとに来た審査員は、ふつうに数える
+    assert len(g.visits) == 1
+
+
+def test_room_panel_shows_the_status_at_a_glance():
+    """部屋をタップすると、いまの状況（人数・温度・ストーブ・12 分計があるか）が、パネルのとなりの札に出る。"""
+    from view.panel import Panel
+    from view.layout import Layout
+    g = rich(1, "tokyo")
+
+    class Font:
+        def text_width(self, s):
+            return 8 * len(s)
+    panel = Panel(g, Layout(const.CORE_W), Font(), lambda *a, **k: None)
+    assert panel.status() is None and panel.status_rect() is None    # 部屋をえらんでいなければ出ない
+    sauna = next(r for r in g.rooms if r["kind"] == "sauna")
+    panel.open_room(sauna["id"])
+    chips = lambda: {text: tone for _, text, tone in panel.status()["chips"]}  # noqa: E731
+    fac = g.world.by_id[sauna["id"]]
+    st = panel.status()
+    assert (st["name"], st["used"], st["capacity"], st["queue"]) == (text_ja.FACILITIES["sauna"][0], 0, fac.capacity, 0)
+    assert chips()[f"{sauna['temp']}℃"] == "main"
+    assert text_ja.STATUS_STOVE.format(name=text_ja.STOVE_NAMES[sauna["stove"]]) in chips()
+    timer = text_ja.ITEMS["timer"][0]
+    assert chips()[text_ja.STATUS_ITEM_NONE.format(name=timer)] == "off"   # 12 分計がない: うすく出る
+    assert g.buy_item("timer")
+    assert chips()[timer] == "on"                                          # 置いたら、明るく出る
+    g.change_room_temp(sauna["id"], 1)
+    assert f"{sauna['temp']}℃" in chips()                                 # 温度を変えたら、すぐ変わる
+    fac.queue.append(object())
+    assert panel.status()["queue"] == 1
+    water = next(r for r in g.rooms if r["kind"] == "water")
+    panel.open_room(water["id"])
+    assert chips()[f"{g.water_temp}℃"] == "main" and panel.status()["name"] == text_ja.FACILITIES["water"][0]
+    for room in g.rooms:                                                   # どの部屋でも、パネルに重ならず、画面に収まる
+        panel.open_room(room["id"])
+        x, y, w, h = panel.status_rect()
+        px, py, pw, ph = panel.rect()
+        assert (y + h <= py or y >= py + ph) and x + w <= px + pw and y >= const.HUD_H
+
+
+def test_build_list_can_be_narrowed_by_genre_tabs():
+    """建てる一覧は、上のタブ（サウナ・水風呂・お風呂…）でジャンルごとにしぼれる。"""
+    from view.panel import Panel, GENRES
+    from view.layout import Layout
+    g = rich(1, "tokyo")
+    g.unlocked = list(const.UNLOCK_RATING)
+
+    class Font:
+        def text_width(self, s):
+            return 8 * len(s)
+    panel = Panel(g, Layout(const.CORE_W), Font(), lambda *a, **k: None)
+    panel.open_empty(0, g.gate[1] + 1, "up")
+    everything = panel._cards()
+    assert panel.genre == "all" and set(text_ja.GENRES) == {key for key, _ in GENRES}
+    tabs = dict(panel._tab_rects())
+    assert list(tabs)[0] == "all" and {"warm", "water", "bath"} <= set(tabs)
+    x, y, w, h = tabs["warm"]
+    assert panel.tap(x + 2, y + 2) and panel.genre == "warm"
+    warm = [k for _, k in panel._cards()]
+    assert warm and set(warm) <= set(fa.WARM_KINDS) and {"sauna", "steam", "salt"} <= set(warm)
+    x, y, w, h = tabs["water"]
+    panel.scroll = 30
+    panel.tap(x + 2, y + 2)
+    assert {k for _, k in panel._cards()} <= {"water", "single"} and panel.scroll == 0   # タブを変えたら、はじめから
+    assert panel.point(("build", "shop")) and panel.genre == "all"                    # 案内がさすときは「すべて」に戻す
+    assert panel._cards() == everything
+    shown = [card for key in tabs if key != "all" for card in (panel.set_genre(key) or panel._cards())]
+    assert sorted(shown) == sorted(everything)                                        # どのカードも、どこかのタブに入る
+    panel.set_genre("bath")
+    panel.close()
+    panel.open_empty(0, 1, "down")
+    assert panel.genre == "all"                                                       # 開き直すと「すべて」
+    for _, rect in panel._tab_rects():
+        assert rect[0] >= 0 and rect[0] + rect[2] <= const.CORE_W
+
+
+def test_each_water_bath_has_its_own_temperature():
+    """水風呂は部屋ごとに水温を決められる。経営メニューの水温は全室まとめて（部屋ごとの水温はそろう）。"""
+    from sim.customer import water_quality
+    g = rich(1, "tokyo")
+    first = next(r for r in g.rooms if r["kind"] == "water")
+    second = g.room(_put(g, "water"))
+    base = g.water_temp
+    assert g.water_temp_of(first["id"]) == g.water_temp_of(second["id"]) == base
+    for _ in range(base - 9):
+        assert g.change_room_temp(second["id"], -1)                    # 2 つ目だけ 9 ℃ に
+    assert (g.water_temp_of(first["id"]), g.water_temp_of(second["id"])) == (base, 9) and g.coldest_water() == 9
+    mild, icy = g.world.by_id[first["id"]], g.world.by_id[second["id"]]
+    assert water_quality(g, icy, 2) > water_quality(g, mild, 2)        # ガチ勢は冷たいほうが合う
+    assert water_quality(g, mild, 0) > water_quality(g, icy, 0)        # ビギナーはぬるいほう
+    cold = [p for p in g.guest_lean_parts() if p[0] == "cold"][0]
+    assert cold[1] == 9                                                # 客層のかたむきは、いちばん冷たい水風呂で決まる
+    low = const.WATER_RANGE[0]
+    for _ in range(20):
+        g.change_room_temp(second["id"], -1)
+    assert g.water_temp_of(second["id"]) == low and not g.change_room_temp(second["id"], -1)   # 下限で止まる
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.water_temps == {str(second["id"]): low}                # セーブに残る
+    old = g.to_dict()
+    del old["water_temps"]
+    assert Game.from_dict(json.loads(json.dumps(old))).water_temps == {}   # 前のセーブ（この項目がない）も読める
+    bad = g.to_dict()
+    bad["water_temps"] = {"999": 10}
+    assert Game.from_dict(json.loads(json.dumps(bad))).water_temps == {}   # ない部屋のぶんは捨てる
+    g.change("water_temp", -1)
+    assert g.water_temps == {} and g.water_temp_of(second["id"]) == base - 1   # 全室まとめて変えると、そろう
+    single = g.room(_put(g, "single"))
+    assert g.water_temp_of(single["id"]) == const.SINGLE_TEMP and not g.change_room_temp(single["id"], 1)

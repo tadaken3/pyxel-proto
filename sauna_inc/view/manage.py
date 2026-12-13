@@ -9,6 +9,7 @@ import text_ja as t
 from sim import economy as eco
 from sim import goals
 from sim import sameshi
+from view import goods_art
 from view import iso as isov
 from view import naming
 from view import uikit
@@ -48,6 +49,7 @@ class Manage:
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
         self.lot = "normal"           # グッズを仕入れる量（少なめ・ふつう・大量）
         self.goods = False            # グッズの仕入れ・売れ行きの画面を開いている（ブランドのタブ）
+        self.goods_view = None        # 大きな見本を出しているグッズ（見本をタップで開く。どこかをタップで閉じる）
         self.guests = False           # 客層の内わけの画面を開いている（方針のタブ）
         self.chart = False            # グッズの画面: 仕入れのかわりに、月ごとの売れた数のグラフを出している
         self.meal = None              # サ飯の画面: None（閉じている）/ "list" / 開発中の {"slot", "main", "taste", "extra"}
@@ -55,7 +57,7 @@ class Manage:
 
     def open(self):
         self.is_open, self.armed, self.pick, self.goods, self.meal = True, None, None, False, None
-        self.guests = False
+        self.guests, self.goods_view = False, None
 
     def open_sameshi(self):
         """サ飯の画面を開く（食事処のパネル・『サ飯の開発』のカードから）。"""
@@ -108,6 +110,9 @@ class Manage:
 
     # --- 入力 ---------------------------------------------------------
     def tap(self, px, py):
+        if self.goods_view:  # グッズの大きな見本: どこをタップしても閉じる
+            self.goods_view = None
+            return
         if hit(self._close_rect(), px, py):
             return self.close()
         for i in range(len(t.TABS)):
@@ -267,6 +272,32 @@ class Manage:
                 g.change_brand(part, 1)
         if hit(self._goods_open_button(), px, py):
             self.goods, self.armed = True, None
+        for row, item in enumerate(c.GOODS_ORDER):  # 見本をタップ: 大きな絵で見る
+            if hit(self._goods_icon_rect(row), px, py):
+                self.goods_view = item
+
+    def _goods_icon_rect(self, row):
+        """見本をタップできる範囲（見本と名前）。ブランドのタブと、仕入れの画面でちがう。"""
+        if self.goods:
+            return self.lay.ox + 4, TOP + 31 + row * GOODS_VIEW_ROW, 66, GOODS_VIEW_ROW
+        return self.lay.ox + 130, TOP + 2 + row * 20, 122, 19
+
+    def _draw_goods_view(self):
+        """グッズの大きな見本: 自分の店の色とロゴで作ったドット絵と、売値・人気の客層・在庫。"""
+        g, ox, item, S = self.game, self.lay.ox, self.goods_view, c.UI_SCALE
+        rect = (ox + 30, TOP + 6, 196, 94)
+        uikit.panel(rect, border="gold")
+        x, y = rect[0] + 6, rect[1] + 6
+        pyxel.rect(x, y, 82, 82, C["wall2"])           # 生成りの台紙（暗い色の品でも形が見える）
+        pyxel.rectb(x, y, 82, 82, C["ui3"])
+        goods_art.draw(item, g.brand, (x + 9) * S, (y + 9) * S, 2)
+        tx = x + 90
+        self._text(tx, y + 2, t.GOODS_ART_BY.format(shop=isov.store_name(g)), c.LBLUE)
+        self._text(tx, y + 13, t.GOODS_NAMES[item], c.YELLOW)
+        self._text(tx, y + 30, t.GOODS_ART_PRICE.format(price=c.GOODS[item]["price"]), c.WHITE)
+        self._text(tx, y + 41, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.WHITE if g.stock[item] else c.GRAY)
+        self._text(tx, y + 52, t.GOODS_FANS[item], c.LIME)
+        self._text(tx, y + 72, t.GOODS_ART_CLOSE, c.GRAY)
 
     def _goods_open_button(self):
         return self.lay.ox + 132, TOP + 88, 122, 20
@@ -293,6 +324,10 @@ class Manage:
         for (size, _, _), rect in zip(c.GOODS_LOTS, b["lots"]):
             if hit(rect, px, py):
                 self.lot, self.armed = size, None
+                return
+        for row, item in enumerate(c.GOODS_ORDER):  # 見本をタップ: 大きな絵で見る
+            if hit(self._goods_icon_rect(row), px, py):
+                self.goods_view, self.armed = item, None
                 return
         for row, item in enumerate(c.GOODS_ORDER):
             if hit(b["auto"][row], px, py):  # 毎月の発注: 押すたびに OFF → 8 割 → 同じ → 1.2 倍 → OFF
@@ -356,7 +391,7 @@ class Manage:
         self._text(ox + 6, TOP + 3, t.GOODS_TITLE, c.WHITE)
         if "shop" in g.kinds:
             self._text(ox + 34, TOP + 3, t.GOODS_APPEAL.format(v=round(g.goods_appeal() * 100)), c.YELLOW)
-            storage = c.STORAGE_PER_ITEM * sum(g.stock.values())
+            storage = g.goods_storage()
             self._text(ox + 96, TOP + 3, t.GOODS_STORAGE.format(cost=t.yen_short(storage)), c.PINK if storage else c.GRAY)
         else:
             self._text(ox + 40, TOP + 3, t.GOODS_NO_SHOP, c.PINK)
@@ -370,18 +405,19 @@ class Manage:
         self._text(ox + 158, TOP + 20, t.GOODS_LOT_NOTES[self.lot], c.LBLUE)
         for row, item in enumerate(c.GOODS_ORDER):
             y = TOP + 32 + row * GOODS_VIEW_ROW
-            self._text(ox + 6, y - 1, t.GOODS_NAMES[item], c.WHITE)
-            self._text(ox + 6, y + 7, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.LBLUE if g.stock[item] else c.GRAY)
+            uikit.goods_icon(item, (ox + 5) * c.UI_SCALE, y * c.UI_SCALE, 28, g.brand)  # 自分の店のデザイン
+            self._text(ox + 22, y - 1, t.GOODS_NAMES[item], c.WHITE)
+            self._text(ox + 22, y + 7, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.LBLUE if g.stock[item] else c.GRAY)
             price, sold = c.GOODS[item]["price"], g.goods_last[item]
             wanted = g.goods_wanted_last[item]
             if wanted > sold:  # 品切れで買えなかった人がいた: ほしがられた数を出す
-                self._text(ox + 58, y - 1, t.GOODS_LAST_WANTED.format(n=sold, w=wanted), c.PINK)
+                self._text(ox + 72, y - 1, t.GOODS_LAST_WANTED.format(n=sold, w=wanted), c.PINK)
             elif sold:
-                self._text(ox + 58, y - 1, t.GOODS_LAST.format(price=price, n=sold), c.LIME)
+                self._text(ox + 72, y - 1, t.GOODS_LAST.format(price=price, n=sold), c.LIME)
             else:
-                self._text(ox + 58, y - 1, t.GOODS_LAST_NONE.format(price=price), c.GRAY)
+                self._text(ox + 72, y - 1, t.GOODS_LAST_NONE.format(price=price), c.GRAY)
             hint, col = self._goods_hint(item)
-            self._text(ox + 58, y + 7, hint, col)
+            self._text(ox + 72, y + 7, hint, col)
             cost = g.order_cost(item, self.lot)
             armed = self.armed == ("order", item)
             if cost is None:
@@ -394,6 +430,8 @@ class Manage:
         y = TOP + 99
         if g.goods_missed_last:
             self._text(ox + 6, y, t.GOODS_MISSED.format(n=g.goods_missed_last), c.PINK)
+        if self.goods_view:
+            self._draw_goods_view()
 
     def _sameshi_buttons(self):
         x = self.lay.ox
@@ -635,10 +673,13 @@ class Manage:
         for row, item in enumerate(c.GOODS_ORDER):  # グッズ: 在庫と、先月の売れた数だけ。くわしくは下のボタンから
             y = TOP + 2 + row * 20
             on = g.stock[item] > 0
-            self._text(ox + 132, y + 1, t.GOODS_NAMES[item], c.WHITE if on else c.GRAY)
+            uikit.goods_icon(item, (ox + 131) * S, (y + 1) * S + 1, 32, g.brand)  # いまのロゴで作ると、こうなる
+            self._text(ox + 150, y + 1, t.GOODS_NAMES[item], c.WHITE if on else c.GRAY)
             brief = t.GOODS_BRIEF.format(n=g.stock[item], sold=g.goods_last[item]) if on else t.GOODS_BRIEF_EMPTY
-            self._text(ox + 132, y + 10, brief, c.LBLUE if on else c.PINK)
+            self._text(ox + 150, y + 10, brief, c.LBLUE if on else c.PINK)
         self._button(self._goods_open_button(), t.GOODS_OPEN)
+        if self.goods_view:
+            self._draw_goods_view()
 
     def _tap_other(self, px, py):
         b = self._other_buttons()

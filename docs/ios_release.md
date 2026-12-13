@@ -71,6 +71,14 @@ gh api -X POST repos/tadaken3/pyxel-proto/actions/workflows/asc-metadata.yml/dis
 - [ ] main にマージ → ビルドがバージョン 1.0 に紐付く → App Store Connect で「審査へ提出」
 - [ ] 実機で通しで遊ぶ（都心を 1 年目から 5 年目まで）
 
+## リリースのタグと GitHub のリリース
+
+- `main` のビルドを App Store Connect に送れたら、ワークフロー（`ios-testflight.yml` の `release`）が、その版のタグと GitHub のリリースを作る
+- タグは `v1.0.0` の形。版は Xcode のプロジェクトの `MARKETING_VERSION`（`1.0` なら `v1.0.0`）
+- リリースノートは `store/metadata/ja/release_notes.txt`（ストアの「このバージョンの新機能」と同じ文）に、ビルド番号とコミットを足したもの。版を上げるときは、マージの前にこのファイルを書き直す
+- 同じ版をもう一度 `main` に入れたとき（審査の前の直し）は、タグをそのコミットへ動かし、リリースの文も書き直す。タグはいつも「その版で最後に送ったビルド」を指す
+- `develop` や手動の配信では作らない
+
 ## 審査で聞かれそうなこと
 
 - ログイン・課金・広告はない。オフラインで動く

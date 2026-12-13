@@ -1,4 +1,4 @@
-"""宣伝メニュー（操作バーの「宣伝」）: 熱波師イベントと、チラシ・地域情報誌・SNS 広告・求人広告。部品の座標で描く。
+"""宣伝メニュー（操作バーの「宣伝」）: 熱波師イベントと、チラシ・地域情報誌・SNS 広告・求人広告・テレビ CM。部品の座標で描く。
 
 行をタップすると選び、もう一度タップで決める。効き目（来店がおよそ何 % ふえるか）はステージの集客の経路で変わる。
 """
@@ -9,7 +9,7 @@ from view import gfx as ui
 from view import uikit
 from view.layout import hit
 
-ROW_H = 18
+ROW_H = 16    # 6 行ぶん。行のあいだは 1px（押せる高さは 16px のまま）
 NAME_W = 66   # 名前の欄の幅（この右に効き目の文）
 ROWS = ("event",) + c.ADS_ORDER
 
@@ -27,15 +27,15 @@ class AdsMenu:
         self.is_open, self.armed = False, None
 
     def rect(self):
-        return self.lay.ox + 6, c.HUD_H + 2, c.CORE_W - 12, c.BAR_Y - c.HUD_H - 4
+        return self.lay.ox + 6, c.HUD_H + 1, c.CORE_W - 12, c.BAR_Y - c.HUD_H - 2
 
     def _close_button(self):
         x, y, w, h = self.rect()
-        return x + w - 40, y + 3, 36, 13
+        return x + w - 40, y + 2, 36, 12
 
     def _row(self, i):
         x, y, w, h = self.rect()
-        return x + 4, y + 18 + i * ROW_H, w - 8, ROW_H - 2
+        return x + 4, y + 16 + i * ROW_H, w - 8, ROW_H - 1
 
     # --- 行の中身 --------------------------------------------------------
     def _info(self, key):
@@ -94,11 +94,11 @@ class AdsMenu:
         g = self.game
         x, y, w, h = self.rect()
         uikit.panel((x, y, w, h), border="gold")
-        self._text(x + 6, y + 4, t.ADS_TITLE, c.YELLOW)
+        self._text(x + 6, y + 3, t.ADS_TITLE, c.YELLOW)
         if g.is_crowded():  # 満員の店に客を呼んでも、入れない客と不満がふえるだけ
-            self._text(x + 56, y + 4, t.ADS_CROWDED, c.PINK)
+            self._text(x + 56, y + 3, t.ADS_CROWDED, c.PINK)
         else:
-            self._text(x + 56, y + 4, t.ADS_NOTE, c.GRAY)
+            self._text(x + 56, y + 3, t.ADS_NOTE, c.GRAY)
         uikit.button(self._close_button(), t.SCORE_CLOSE, self.font.font, "primary")
         for i, key in enumerate(ROWS):
             rx, ry, rw, rh = self._row(i)

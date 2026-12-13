@@ -13,6 +13,7 @@
 """
 
 import const as c
+from sim import facilities as fa
 
 ASPECTS = ("heat", "cold", "rest", "bath", "food", "goods", "hosp", "fun", "place", "character")
 VISIT_ASPECTS = ASPECTS[:-1]  # 審査員の体験から出す観点（個性は店の姿から）
@@ -118,6 +119,8 @@ def character(game):
         points += 5
     if "tent" in kinds:  # アウトドアサウナ
         points += 3
+    if kinds & set(fa.MILD_KINDS):  # スチーム・塩サウナ
+        points += c.MILD_CHARACTER
     if "single" in kinds:  # シングル水風呂
         points += 2
     points += game.style_character() + game.look_character()  # サウナ室のこだわり（ケロ材・暗め・白樺の香りなど）
@@ -128,7 +131,7 @@ def character(game):
     points += max((c.STOVE[r["stove"]]["character"] for r in warm), default=0)  # 薪・大型ストーン
     kinds_needed, bonus = c.GOODS_CHARACTER  # 自分の店のグッズ
     points += bonus if game.goods_kinds() >= kinds_needed else 0
-    points += 2 if game.water_temp <= 14 else 0
+    points += 2 if min((game.water_temp_of(r["id"]) for r in game.rooms if r["kind"] == "water"), default=game.water_temp) <= 14 else 0
     points += min(5, max(0, len(kinds) - 4))  # 受付を含めた種類が 5 つ以上で 1 点ずつ
     return min(c.ASPECT_MAX, points)
 
@@ -145,7 +148,7 @@ def hats(total):
 
 
 # 観点 → それを採点するのに要る施設（店にひとつもなければ、その観点は採点しない）
-NEEDS = {"heat": ("sauna", "loyly", "tent"), "cold": ("water", "single"), "rest": ("rest", "indoor_rest"),
+NEEDS = {"heat": fa.WARM_KINDS, "cold": ("water", "single"), "rest": ("rest", "indoor_rest"),
          "bath": ("bath", "open_bath", "soda", "jet"), "food": ("restaurant",), "goods": ("shop",)}
 
 

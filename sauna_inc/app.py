@@ -15,6 +15,7 @@ from view.licenses import Licenses
 from view.memories import Memories
 from view.naming import Naming
 from view.select import Select
+from view.slots import Slots
 from view.title import Title
 
 # sim のできごと → 効果音
@@ -36,6 +37,8 @@ class App:
         self.meta.setdefault("achievements", [])
         self.meta.setdefault("review", [])
         self.review_pending = None  # 発表の画面を閉じたら、App Store の評価をお願いする場面
+        self.slot = self.meta.get("slot", 0)  # いま遊んでいるセーブの枠
+        self.from_slots = False               # 立地えらびに、枠えらびから来た（「もどる」の行き先）
         self.archive = plat.load_archive()  # 思い出: これまでに開いたお店の記録
         audio.bgm_on, audio.se_on = self.meta["bgm"], self.meta["se"]
         plat.set_keep_awake(self.meta.get("awake", False))
@@ -52,13 +55,43 @@ class App:
         pyxel.run(self.update, self.draw)
 
     # --- 画面の切り替え -----------------------------------------------
-    def _saved_game(self):
-        game = Game.from_dict(plat.load())
+    def _saved_game(self, slot=None):
+        """その枠（なければ、いまの枠）のセーブ。ない・壊れている・倒産したあとなら None。"""
+        game = Game.from_dict(plat.load(plat.slot_key(self.slot if slot is None else slot)))
         return game if game is not None and not game.bankrupt else None
+
+    def _save(self, game):
+        plat.save(game.to_dict(), plat.slot_key(self.slot))
+
+    def _use_slot(self, slot):
+        """これから遊ぶ枠を決めて、覚えておく（次の「つづきから」はこの枠）。"""
+        self.slot = slot
+        if self.meta.get("slot") != slot:
+            self.meta["slot"] = slot
+            plat.save_meta(self.meta)
+
+    def _show_slots(self):
+        """お店をえらぶ画面（セーブの枠 3 つ）。"""
+        self.game = None
+        entries = []
+        for slot in range(plat.SLOTS):
+            game = self._saved_game(slot)
+            try:
+                entries.append(archive.entry(game) if game is not None else None)
+            except Exception:  # 記録が作れないセーブは、あいた枠として見せない（上書きさせない）
+                entries.append({"name": "?"})
+        self.scene = Slots(self.ui_w, self.font, entries, self.slot)
 
     def _show_title(self):
         self.game = None
+        self.from_slots = False
         saved = self._saved_game()
+        if saved is None:  # さいごに遊んだ枠が空なら、セーブのある枠をさがす
+            for slot in range(plat.SLOTS):
+                saved = self._saved_game(slot)
+                if saved is not None:
+                    self.slot = slot
+                    break
         shop = None
         if saved is not None:  # 表題欄に、自分のお店の名前と、いちばん熱いサウナ室と水風呂の温度
             from view.iso import store_name
@@ -96,7 +129,7 @@ class App:
         tapped = pyxel.btnp(pyxel.MOUSE_BUTTON_LEFT)
         if plat.took_hidden():  # アプリが裏に回っていた
             if self.game is not None:
-                plat.save(self.game.to_dict())
+                self._save(self.game)
             self.waiting = True
             return
         if self.waiting:  # このタップで音も鳴らし直される（index.html）
@@ -104,7 +137,7 @@ class App:
             return
         audio.update_bgm()
         if self.game is not None and pyxel.frame_count % const.AUTOSAVE_FRAMES == 0:
-            plat.save(self.game.to_dict())
+            self._save(self.game)
         if tapped:
             audio.play("tap")
         px, py = pyxel.mouse_x, pyxel.mouse_y  # 実際の画面の座標
@@ -116,26 +149,58 @@ class App:
             if choice == "licenses":
                 self.scene = Licenses(self.ui_w, self.font, self.small)
             elif choice == "memories":
-                self.scene = Memories(self.ui_w, self.w, self.font, self.small, self.archive)
+                live = [g.store_id for g in map(self._saved_game, range(plat.SLOTS)) if g is not None]
+                self.scene = Memories(self.ui_w, self.w, self.font, self.small, self.archive, live)
             elif choice == "achievements":
                 self.scene = Achievements(self.ui_w, self.font, self.meta["achievements"])
-            elif choice == "continue":
+            elif choice == "continue":  # さいごに遊んだ枠のつづき
+                self._use_slot(self.slot)
                 self._play(self._saved_game())
-            elif choice == "new":  # いまのお店は閉店して、思い出に残す
-                old = self._saved_game()
-                if old is not None:
-                    self._record(old, closed=True)
-                plat.clear_save()
-                self._show_select()
+            elif choice == "new":
+                if scene.has_save:  # セーブがある: 枠をえらぶ（つづける・あいた枠ではじめる・閉店する）
+                    self._show_slots()
+                else:               # はじめて: 1 つめの枠で、そのまま立地えらびへ
+                    self.slot = 0
+                    self._show_select()
+        elif isinstance(scene, Slots):
+            choice = scene.tap(ux, uy) if tapped else None
+            if choice == "back":
+                self._show_title()
+            elif choice:
+                kind, slot = choice
+                saved = self._saved_game(slot)
+                if kind == "play" and saved is not None:
+                    audio.play("ok")
+                    self._use_slot(slot)
+                    self._play(saved)
+                elif kind == "new" and saved is None:  # あいた枠で新しい店（ほかの枠は消えない）
+                    self.slot = slot
+                    self.from_slots = True
+                    self._show_select()
+                elif kind == "erase":  # 閉店: 思い出に残して、枠をあける
+                    if saved is not None:
+                        self._record(saved, closed=True)
+                    plat.clear_save(slot)
+                    self._show_slots()
         elif isinstance(scene, Select):
             location = scene.tap(ux, uy) if tapped else None
-            if location:  # 開店の前に、お店の名前を決める
+            if location == "back":  # やめる: 来た画面へ（セーブはそのまま）
+                if self.from_slots:
+                    self._show_slots()
+                else:
+                    self._show_title()
+            elif location:  # 開店の前に、お店の名前を決める
                 audio.play("ok")
                 game = Game(location=location)
                 game.guided = not self.meta["cleared"]  # まだ受賞していない人には、できることを少しずつ開く
                 self.scene = Naming(self.ui_w, self.font, game)
         elif isinstance(scene, Memories):
-            if tapped and scene.tap(ux, uy):
+            closed = tapped and scene.tap(ux, uy)
+            if scene.changed:  # 思い出を消した: すぐ保存する
+                scene.changed = False
+                self.archive = list(scene.entries)
+                plat.save_archive(self.archive)
+            if closed:
                 self._show_title()
         elif isinstance(scene, Achievements):
             if tapped and scene.tap(ux, uy):  # 閉じたら、もとの画面へ
@@ -151,10 +216,17 @@ class App:
                 else:
                     self._show_title()
         elif isinstance(scene, Naming):
-            if tapped and scene.tap(ux, uy):
+            done = scene.tap(ux, uy) if tapped else None
+            if done == "back":  # 立地えらびへ（まだ何も消していない）
+                self._show_select()
+            elif done:
                 audio.play("ok")
+                old = self._saved_game()  # あいた枠にしか作らないが、念のため: 残っていたら閉店にして思い出へ
+                if old is not None:
+                    self._record(old, closed=True)
+                self._use_slot(self.slot)
                 self._play(scene.game, new=True)
-                plat.save(self.game.to_dict())
+                self._save(self.game)
                 self._record(self.game)
         else:
             self._update_play(tapped, px, py)
@@ -206,7 +278,8 @@ class App:
     def _update_play(self, tapped, px, py):
         view, game = self.scene, self.game
         if self._touch(view, tapped, px, py) == "restart":
-            plat.clear_save()
+            plat.clear_save(self.slot)  # 倒産: その枠をあけて、同じ枠でやり直す
+            self.from_slots = False
             return self._show_select()
         self._note_tutorial(view)
         if game.action_events:  # 建設などの操作で起きたこと。時間が止まっていても、その場で知らせる
@@ -228,7 +301,7 @@ class App:
             return
         if view.manage.to_title:
             self.review_pending = None
-            plat.save(game.to_dict())
+            self._save(game)
             return self._show_title()
 
         if self.review_pending and not view.overlay and not view.overlay_queue:  # 発表を見終わった
@@ -261,7 +334,7 @@ class App:
                             view.flash(t.MSG_ACHIEVEMENT.format(name=t.ACHIEVEMENTS[key][0]), 180)
                     view.celebrate(70)
             if month_changed:
-                plat.save(game.to_dict())
+                self._save(game)
                 self._record(game)  # 思い出も毎月書き直す
                 if game.bankrupt:
                     view.show_game_over()

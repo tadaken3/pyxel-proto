@@ -600,7 +600,7 @@ def _master(sx, sy, move, who=None):
 # 建物と部屋（変わったときだけ描き直して、絵として取っておく）
 # =========================================================================
 WARM_WALL = {"sauna": "cedar3", "loyly": "cedar3", "tent": "felt1"}
-TILE_WALL = ("water", "single", "wash", "bath", "soda", "jet")
+TILE_WALL = ("water", "single", "wash", "bath", "soda", "jet", "steam", "salt")
 
 
 def room_rect(room):
@@ -1158,6 +1158,54 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
         _sign(iso, (x0 + x1) / 2, y1, 16, f"{fac.temp}℃", font, "fire1", "line")
 
 
+def _mild(iso, game, fac, x0, y0, x1, y1, font):
+    """スチームサウナ・塩サウナ: 壁ぞいにコの字のベンチ（1 段）。まん中に蒸気の吹き出し口（スチーム）か、塩の山（塩）。"""
+    salt = fac.kind == "salt"  # 塩サウナは生成りの石、スチームは水色のタイル
+    floor, joint, top, left, right = (("hinoki0", "hinoki1", "cap", "wall1", "wall0") if salt
+                                      else ("tile2", "tile1", "tile3", "tile1", "tile0"))
+    iso.pfloor(x0, y0, x1, y1, C[floor])
+    _slats(iso, x0, y0, x1, y1, C[joint])
+    ys = sorted({sy for _, sy in fac.spots})  # コの字のベンチ: 奥（出入口から遠い壁）と、左右の壁ぞい
+    back = ys[0] if fac.side == "up" else ys[-1]
+    sides = [y for y in ys if y != back]
+    h = fac.heights[0]
+
+    def bench(bx0, by0, bx1, by1):
+        iso.pbox(bx0, by0, bx1, by1, 0, h, C[top], C[left], C[right], C[right])
+
+    def back_bench():
+        bench(x0 + 1, back + c.SPRITE - 8, x1 - 1, back + c.SPRITE + 1)
+
+    def middle():  # まん中の床に、蒸気の吹き出し口（スチーム）か、塩の山（塩）
+        sx0 = (x0 + x1) / 2 - 4.5
+        sy0 = (sides[0] + sides[-1]) / 2 + c.SPRITE / 2 - 4.5 if sides else (y0 + y1) / 2 - 4.5
+        if salt:  # 石の台に、白い塩の山
+            iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 6, C["stone2"], C["stone1"], C["stone0"], C["stone0"])
+            mx, my = iso.plan(sx0 + 4.5, sy0 + 4.5, 6)
+            pyxel.tri(mx - 6, my + 1, mx + 6, my + 1, mx, my - 7, C["snow"])
+            pyxel.line(mx, my - 7, mx + 5, my, C["tile1"])
+            pyxel.elli(mx - 6, my - 1, 13, 5, C["snow"])
+        else:  # 蒸気の吹き出し口（銀色の箱）
+            iso.pbox(sx0, sy0 + 1, sx0 + 8, sy0 + 8, 0, 7, C["metal2"], C["metal1"], C["metal2"], C["metal0"])
+            pyxel.rect(*iso.plan(sx0 + 8, sy0 + 3, 5), 3, 2, C["water3"])
+
+    if fac.side == "up":  # 奥から手前へ、順に描く
+        back_bench()
+    if sides:
+        sy0, sy1 = sides[0] + c.SPRITE - 8, sides[-1] + c.SPRITE + 1
+        bench(x0 + 1, sy0, x0 + 11, sy1)
+        middle()
+        bench(x1 - 11, sy0, x1 - 1, sy1)
+    else:
+        middle()
+    if fac.side != "up":
+        back_bench()
+    if fac.side == "up":
+        _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "water3", "noren0")
+    else:
+        _sign(iso, (x0 + x1) / 2, y1, 16, f"{fac.temp}℃", font, "water3", "noren0")
+
+
 def _wall_spot(fac, x0, y0, x1, y1, high=26):
     """壁かけの小物を置く (y, 高さ)。奥の部屋は奥の壁、手前の部屋は手前の低い壁の上。"""
     return (y0 + 1, high) if fac.side == "up" else (y1 - 1, CUT_H + 9)
@@ -1242,7 +1290,7 @@ def _water(iso, game, fac, x0, y0, x1, y1, font):
             pyxel.line(ax + 1, ay + k, ax + 2, ay + k, C["water3" if (k + step) % 3 else "water2"])
         pyxel.circb(ax + 2, ay + 12, 2 + step % 2, C["water3"])  # しぶき
     if fac.side == "up":
-        _sign(iso, (x0 + x1) / 2, y0, 22, f"{game.water_temp}℃", font, "water3", "noren0")
+        _sign(iso, (x0 + x1) / 2, y0, 22, f"{game.water_temp_of(fac.id)}℃", font, "water3", "noren0")
 
 
 def _bath(iso, game, fac, x0, y0, x1, y1, font):
@@ -1453,7 +1501,7 @@ def _river_water(iso, game, fac, x0, y0, x1, y1, font):
     _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("rock1", "rock0", "rock0"), "water0", "water2")
     for k in range(4):
         pyxel.circ(*iso.plan(x0 + 4 + k * (x1 - x0 - 8) / 3, y1 - 2, 5), 2, C["stone1"])
-    _sign(iso, (x0 + x1) / 2, y1, 16, f"{game.water_temp}℃", font, "water3", "noren0")
+    _sign(iso, (x0 + x1) / 2, y1, 16, f"{game.water_temp_of(fac.id)}℃", font, "water3", "noren0")
 
 
 def _single(iso, game, fac, x0, y0, x1, y1, font):
@@ -1468,7 +1516,7 @@ def _single(iso, game, fac, x0, y0, x1, y1, font):
 
 DRAW_OUTDOOR = {"rest": _forest_rest, "water": _river_water}
 
-DRAW_ROOM = {"wash": _wash, "single": _single, "locker": _locker, "sauna": _warm, "loyly": _warm, "tent": _ground_warm, "water": _water, "bath": _bath, "open_bath": _bath,
+DRAW_ROOM = {"wash": _wash, "single": _single, "locker": _locker, "sauna": _warm, "loyly": _warm, "tent": _ground_warm, "steam": _mild, "salt": _mild, "water": _water, "bath": _bath, "open_bath": _bath,
              "soda": _bath, "jet": _bath, "rest": _rest, "indoor_rest": _indoor_rest, "lounge": _lounge, "restaurant": _restaurant,
              "shop": _shop, "reception": _reception}
 
@@ -1500,12 +1548,8 @@ def customer_goods(game, cu):
 
 
 def shopping_bag(sx, sy, game, item):
-    """買ったグッズの袋（ドリンクはびん）を手に。"""
+    """買ったグッズの袋を手に。"""
     bg, fg = brand_colors(game)
-    if item == "drink":
-        pyxel.rect(sx + 7, sy - 12, 2, 5, C["bottle0"])
-        pyxel.pset(sx + 7, sy - 13, C["towel0"])
-        return
     pyxel.rect(sx + 6, sy - 9, 5, 5, bg)
     pyxel.rectb(sx + 6, sy - 9, 5, 5, C["line"])
     pyxel.pset(sx + 8, sy - 7, fg)
@@ -1549,6 +1593,15 @@ def steam(iso, game, floor):
             for i in range(5):
                 h = (i * 6 + f // 3) % 24
                 pyxel.pset(cx + int(2 * math.sin(i + f / 11)) + h // 6, cy - 14 - h, C["stone2" if i % 2 else "cloth"])
+            continue
+        if fac.kind == "steam" and fac.floor == floor:  # 部屋じゅうに、白い湯気がゆっくり立つ
+            x0, y0, x1, y1 = room_rect(fac)
+            for i in range(4 + 2 * fac.w):
+                px = x0 + 4 + (i * 37 + fac.id * 11) % max(1, x1 - x0 - 8)
+                py = y0 + 4 + (i * 53) % max(1, y1 - y0 - 8)
+                h = (i * 9 + f // 4) % 22
+                sx, sy = iso.plan(px, py, 4 + h)
+                pyxel.pset(sx + int(2 * math.sin(i + f / 13)), sy, C["towel0" if i % 3 else "tile3"])
             continue
         if fac.kind != "loyly" or fac.floor != floor:
             continue

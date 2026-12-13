@@ -36,7 +36,7 @@ device.save = lambda data, key=device.SAVE_KEY: None
 device.load_meta = lambda: {"best_rank": 100, "cleared": ["tokyo", "city"], "bgm": False, "se": False,
                             "tutorial": "done", "achievements": []}
 device.save_meta = lambda m: None
-device.clear_save = lambda: None
+device.clear_save = lambda slot=0: None
 device.save_archive = lambda a: None
 device.load_archive = lambda: []
 device.is_touch = lambda: True   # 実機と同じ見た目（拡大のボタンを出さない）
@@ -178,6 +178,7 @@ g.add_decor("lantern", 0, g.width - 1, "down")
 g.fame, g.fans, g.month, g.funds = 1.3, 340.0, 13, 28_400_000
 v.speed_index = 1
 run(520)
+v.reset_zoom()            # 建てたときに見る場所が動いている。店の正面（入口の側）にもどす
 save(1, "自分だけのサウナを作って、ととのえよう", shot())
 
 # --- 2. 建てる --------------------------------------------------------------
@@ -247,9 +248,8 @@ for _ in range(30000):   # ハットを取る年の発表まで進める（取�
         v.overlay = v.overlay_data = None
     elif v.overlay == "ceremony" and (g.judgments[-1]["hats"] >= 1 or len(g.judgments) >= 5):
         break
-    elif v.overlay:
-        v.overlay, v.overlay_data = None, None
-        v.overlay_queue.clear()
+    elif v.overlay:  # ほかの知らせ（スタッフが辞めた、など）は閉じて、次に並んでいるものへ
+        v.overlay, v.overlay_data = v.overlay_queue.pop(0) if v.overlay_queue else (None, None)
 print("overlay", v.overlay, g.year, [(r["total"], r["hats"]) for r in g.judgments])
 save(6, "めざせムシュラン「今行くべき11施設」", shot())
 for _ in range(4):

@@ -28,7 +28,6 @@ _GLYPHS = {
     " ": ("00000",) * 7,
 }
 LOGO, LOGO_PX = t.GAME_TITLE, 5  # ロゴの 1 ドット = 5px
-CONFIRM_FRAMES = 90
 
 
 class Title:
@@ -39,7 +38,6 @@ class Title:
         self.has_save = has_save
         # 表題欄: (お店の名前, サウナ室の温度, 水風呂の温度)。セーブがなければ開業時の温度
         self.shop = shop or ("THE SAUNA", c.START_SAUNA_TEMP, c.START_WATER_TEMP)
-        self.confirm_until = 0  # 「はじめから」でセーブを消す確認の期限
 
     def _buttons(self):
         lic = {"licenses": (self.ox + c.CORE_W - 56, 2, 52, 14),  # 右上の小さいボタン
@@ -50,18 +48,16 @@ class Title:
         return {"new": (self.ox + 89, 118, 78, 20), **lic}
 
     def tap(self, tx, ty):
-        """"continue" / "new" / "licenses" / "memories" を返す。セーブがあるときの「はじめから」は 2 タップで確定。
+        """"continue" / "new" / "licenses" / "memories" / "achievements" を返す。
+
+        セーブがあるときの "new" は「お店をえらぶ」（枠をえらぶ画面へ）。
 
         px はこのファイルでは pyxel のことなので、タップの位置は tx, ty で受け取る。
         """
         for name, rect in self._buttons().items():
             if not hit(rect, tx, ty):
                 continue
-            if name == "new" and self.has_save and px.frame_count >= self.confirm_until:
-                self.confirm_until = px.frame_count + CONFIRM_FRAMES
-                return None
             return name
-        self.confirm_until = 0
         return None
 
     # --- 描画（実際の画面の解像度で描く）------------------------------
@@ -84,34 +80,23 @@ class Title:
         # サウナ室の断面図と寸法線
         dr = bp.Drawing(ox + c.CORE_W * S // 2, 138, 9.0, 4.5, 9.0)
         bp.sauna_room(dr, f)
-        if px.frame_count >= self.confirm_until:  # 「いまの店は消えます」を出している間は、寸法（3,700 = サウナ）をかくす（重なる）
-            bp.dimension(dr, (0, 10, -0.8), (10, 10, -0.8), (-7, 7), "3,700", font)
-            bp.dimension(dr, (10, 0, -0.8), (10, 10, -0.8), (7, 7), "3,700", font)
+        bp.dimension(dr, (0, 10, -0.8), (10, 10, -0.8), (-7, 7), "3,700", font)
+        bp.dimension(dr, (10, 0, -0.8), (10, 10, -0.8), (7, 7), "3,700", font)
         # 表題欄（部屋の絵の左）: お店の名前、サウナ室と水風呂の温度
         name, sauna, water = self.shop
         rows = (name, t.TITLE_SAUNA_TEMP.format(v=sauna), t.TITLE_WATER_TEMP.format(v=water))
         width = max(font.text_width(r) for r in rows) + 12
         bp.title_block(max(16, ox + 20), 96, width, rows, font)
 
-        confirming = px.frame_count < self.confirm_until
         for name, rect in self._buttons().items():
-            armed = name == "new" and confirming
             if name in ("licenses", "memories", "achievements"):
                 label = {"licenses": t.LICENSES_BUTTON, "memories": t.MEMORIES_BUTTON,
                          "achievements": t.BTN_ACHIEVEMENTS}[name]
                 uikit.button(rect, label, self.font.font, "normal")
                 continue
-            label = t.TITLE_CONTINUE if name == "continue" else (t.TITLE_NEW if self.has_save else t.TITLE_START)
-            if armed:
-                label = t.BTN_AGAIN
-            style = "armed" if armed else ("primary" if name == "continue" or not self.has_save else "normal")
+            label = t.TITLE_CONTINUE if name == "continue" else (t.TITLE_SLOTS if self.has_save else t.TITLE_START)
+            style = "primary" if name == "continue" or not self.has_save else "normal"
             uikit.button(rect, label, self.font.font, style)
-        if confirming:
-            tw = self.font.font.text_width(t.TITLE_ERASE)
-            tx = ox + (c.CORE_W * S - tw) // 2
-            px.rect(tx - 8, 212, tw + 16, 20, C["ui0"])   # 下地を敷く（図面の寸法の字と重ならないように）
-            px.rectb(tx - 8, 212, tw + 16, 20, C["pink"])
-            px.text(tx, 216, t.TITLE_ERASE, C["pink"], self.font.font)
 
     def _logo(self, x, y, col):
         for i, ch in enumerate(LOGO):

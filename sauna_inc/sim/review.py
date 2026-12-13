@@ -20,14 +20,14 @@ def comment(customer, stars, game, fair_price):
         bad.add("pricey")
     if game.dirt > 50:
         bad.add("dirty")
-    if cu.used_warm:
+    if cu.used_warm and cu.warm_temp is not None:  # スチーム・塩（温度が決まっている）は、温度の不満にしない
         diff = cu.warm_temp - c.PREF_SAUNA[cu.skill]
         if diff <= -5:
             bad.add("sauna_cool")
         elif diff >= 5:
             bad.add("sauna_too_hot")
-    if cu.used_water:
-        diff = game.water_temp - c.PREF_WATER[cu.skill]
+    if cu.used_water and getattr(cu, "water_temp", game.water_temp) is not None:  # 入った水風呂の温度で見る（シングルは温度の不満にしない）
+        diff = getattr(cu, "water_temp", game.water_temp) - c.PREF_WATER[cu.skill]
         if diff >= 3:
             bad.add("water_warm")
         elif diff <= -3 and cu.skill < c.COLD_OK_SKILL:

@@ -5,7 +5,7 @@ kind: normal（ふつうの実績。毎月たしかめる）/ challenge（しば
 
 from sim import facilities as fa
 
-WARM = ("sauna", "loyly", "tent")
+WARM = fa.WARM_KINDS
 CHEAP_PRICE = 1500
 
 
@@ -35,6 +35,8 @@ RULES = (
     ("decorator", "normal", lambda g: len(g.decor) >= 6),
     ("quotes5", "normal", lambda g: len(g.quotes) >= 5),
     ("ending", "normal", lambda g: bool(g.ending)),
+    ("tv_cm", "normal", lambda g: g.ever_tv_cm),
+    ("tv_cm_year", "normal", lambda g: g.tv_cm_year),
     # --- しばり（発表のときにたしかめる）---
     ("no_water", "challenge", lambda g: _hats(g) >= 1 and not {"water", "single"} & set(g.kinds)),
     ("one_sauna", "challenge", lambda g: _hats(g) >= 2 and len(_warm_rooms(g)) == 1),

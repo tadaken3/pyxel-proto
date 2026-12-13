@@ -13,6 +13,7 @@
   pro   新しい手を全部使う上手な遊び方（ガチ勢向け・黙浴・薪ストーブ・部屋ごとの温度・冷たい水風呂・グッズ）
   mix   お風呂とサウナを両方そろえる上手な遊び方（地方都市向け）
   cold  pro の水風呂を 1 けた（8℃）にする / single  pro の水風呂は 16℃ のまま、シングル水風呂を足す
+  steam play にスチームサウナと塩サウナを足す（熱い店に、ビギナーの入れる部屋を作る）
   mild  play のサウナを 84℃、水風呂を 18℃ にする（ビギナー向け）/ begin  80℃・19℃ でロウリュなし（もっとビギナー向け）
 """
 
@@ -269,7 +270,7 @@ def do(game, action):
 
 
 STAGES = ("tokyo", "city", "mountain")
-STYLES = ("play", "sento", "pro", "mix", "cold", "single", "mild", "begin")
+STYLES = ("play", "sento", "pro", "mix", "cold", "single", "mild", "begin", "steam", "bsteam")
 
 
 def _swap(plan, old, new):
@@ -282,6 +283,12 @@ PLANS["cold"][1] = ("water", 11)  # はじめは 11℃、育ってから 8℃
 PLANS["single"] = _swap(_swap(PLANS["pro"], ("water", 14), ("water", 16)), ("water", 11), ("build", "single"))  # 水風呂は 16℃ のまま、シングルを足す
 PLANS["begin"] = [("temp", "sauna", 80), ("water", 19)] + [x for x in PLANS["play"] if "loyly" not in x and "aufguss" not in x]  # もっとビギナー向け: ロウリュなし
 PLANS["mild"] = [("temp", "sauna", 84), ("water", 18)] + PLANS["play"]  # ビギナー向け: ぬるめのサウナと水風呂
+# play にスチームと塩サウナを足す（ビギナーの受け皿）。1 階は売店までで埋まるので、2 階を作ってから置く
+_i = PLANS["play"].index(("build", "loyly", 6, 3, 1)) + 1
+PLANS["steam"] = PLANS["play"][:_i] + [("build", "steam", 4, 3, 1), ("build", "salt", 4, 3, 1)] + PLANS["play"][_i:]
+# ロウリュのないビギナー向けの店に、スチームと塩サウナを足す（熱くないサウナだけで、どこまで行けるか）
+_i = PLANS["begin"].index(("deep", "rest")) + 1
+PLANS["bsteam"] = PLANS["begin"][:_i] + [("build", "steam")] + PLANS["begin"][_i:] + [("build", "salt", 4, 3, 1)]
 _STAGE_LOOK = {"tokyo": ("industrial", "glass"), "city": ("retro", "sento"), "mountain": ("cabin", "lattice")}
 
 
@@ -292,17 +299,18 @@ def habits(style, env):
            なにも書かなければ same（idle はなにもしない）
     ADS:   宣伝。1 なら、お金にゆとりがあって店が混んでいない月に、いちばん効く宣伝を 1 つ出す。
            always なら混んでいても出す。0 なら出さない。なにも書かなければ 1
+    TVCM:  1 なら、1 億円の余裕ができるたびにテレビ CM を流す（お金の使い道としての効き目を測る）
     """
     if style == "idle":
-        return {"goods": None, "ads": "0"}
-    return {"goods": env.get("GOODS", "same"), "ads": env.get("ADS", "1")}
+        return {"goods": None, "ads": "0", "tv": False}
+    return {"goods": env.get("GOODS", "same"), "ads": env.get("ADS", "1"), "tv": env.get("TVCM") == "1"}
 
 
 def keep_goods(game, mode):
     """売店があれば、グッズを切らさないようにする。"""
     if mode is None or "shop" not in game.kinds:
         return
-    for item in ("drink", "hat", "towel", "tshirt"):
+    for item in ("sticker", "hat", "towel", "tshirt"):
         if mode == "manual":
             cost = game.order_cost(item)
             if game.stock[item] < 5 and cost is not None and game.funds >= cost + RESERVE:
@@ -395,6 +403,9 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                     for i, n in enumerate(entry):
                         guest_years[year][key][i] += n
                 total["months"] += 1
+                if habit["tv"] and "tv_cm" not in game.ads and game.funds >= game.ad_cost("tv_cm") + 10 * RESERVE:
+                    if game.run_ad("tv_cm"):
+                        done.append("ad tv_cm")
                 if habit["ads"] == "always" or (habit["ads"] == "1" and not game.is_crowded()):
                     ad = run_best_ad(game)
                     if ad:

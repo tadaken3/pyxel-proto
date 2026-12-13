@@ -234,53 +234,98 @@ def facility_icon(kind):
 
 
 # --- 店のロゴ（実際の画面の座標。size は一辺の px）------------------------------
-def logo(X, Y, size, brand):
-    """マーク × 色 × 枠 でできた店のロゴ。brand は game.brand。"""
+def logo(X, Y, size, brand, d=pyxel):
+    """マーク × 色 × 枠 でできた店のロゴ。brand は game.brand。d: 描く先（画面か pyxel.Image）。"""
     fg, bg = (C[n] for n in c.LOGO_COLORS[brand["color"]])
     frame = c.LOGO_FRAMES[brand["frame"]]
     r = size // 2
     cx, cy = X + r, Y + r
     if frame == "circle":
-        pyxel.circ(cx, cy, r, bg)
-        pyxel.circb(cx, cy, r, fg)
+        d.circ(cx, cy, r, bg)
+        d.circb(cx, cy, r, fg)
     elif frame == "square":
-        pyxel.rect(X, Y, size, size, bg)
-        pyxel.rectb(X, Y, size, size, fg)
+        d.rect(X, Y, size, size, bg)
+        d.rectb(X, Y, size, size, fg)
     else:  # のれん: 上の棒と、3 枚の布
-        pyxel.rect(X, Y, size, max(1, size // 10), fg)
+        d.rect(X, Y, size, max(1, size // 10), fg)
         w = size // 3
         for k in range(3):
-            pyxel.rect(X + k * w + (1 if k else 0), Y + size // 10, w - 1, size - size // 10, bg)
-    _mark(c.LOGO_MARKS[brand["mark"]], cx, cy + (size // 12 if frame == "noren" else 0), size * 0.55, fg, bg)
+            d.rect(X + k * w + (1 if k else 0), Y + size // 10, w - 1, size - size // 10, bg)
+    _mark(c.LOGO_MARKS[brand["mark"]], cx, cy + (size // 12 if frame == "noren" else 0), size * 0.55, fg, bg, d)
 
 
-def _mark(kind, cx, cy, s, fg, bg):
+def goods_icon(item, X, Y, size, brand):
+    """自分の店のグッズの見本（実際の画面の座標。一辺 size px）: 店の色の品に、ロゴのマークが入る。
+
+    品は地の色、ふちとマークはマークの色（暗い地の色でも、ふちで形がわかる）。
+    """
+    fg, bg = (C[n] for n in c.LOGO_COLORS[brand["color"]])
+    k = size / 16
+    mark = c.LOGO_MARKS[brand["mark"]]
+
+    def box(x, y, w, h, col):
+        pyxel.rect(X + round(x * k), Y + round(y * k), max(1, round(w * k)), max(1, round(h * k)), col)
+
+    def body(parts, grow, col):
+        for x, y, w, h in parts:
+            pyxel.rect(X + round(x * k) - grow, Y + round(y * k) - grow,
+                       max(1, round(w * k)) + 2 * grow, max(1, round(h * k)) + 2 * grow, col)
+
+    if item == "hat":  # サウナハット: 丸い山と、広いつば。てっぺんにひも
+        parts = [(5, 2, 6, 2), (4, 3, 8, 2), (3, 5, 10, 6), (1, 11, 14, 2)]
+        body(parts, 1, fg)
+        body(parts, 0, bg)
+        box(7.4, 0, 1.2, 2, fg)
+        _mark(mark, X + 8 * k, Y + 7.3 * k, 6.5 * k, fg, bg)
+    elif item == "tshirt":  # T シャツ: 胸にマーク
+        parts = [(4, 2, 8, 12), (1, 2, 14, 4)]
+        body(parts, 1, fg)
+        body(parts, 0, bg)
+        box(6.5, 1.4, 3, 1.6, fg)  # えり
+        _mark(mark, X + 8 * k, Y + 8.6 * k, 6 * k, fg, bg)
+    elif item == "towel":  # タオル: 上下に線、まん中にマーク
+        parts = [(3, 1, 10, 14)]
+        body(parts, 1, fg)
+        body(parts, 0, bg)
+        box(3, 2.6, 10, 0.8, fg)
+        box(3, 12.6, 10, 0.8, fg)
+        _mark(mark, X + 8 * k, Y + 7.8 * k, 6 * k, fg, bg)
+    else:  # ステッカー: 白いふちの丸に、店の色とマーク
+        r = round(6.5 * k)
+        cx, cy = X + round(8 * k), Y + round(8 * k)
+        pyxel.circ(cx, cy, r, C["text"])
+        pyxel.circ(cx, cy, r - max(1, round(k)), bg)
+        pyxel.circb(cx, cy, r, fg)
+        _mark(mark, cx, cy, 6.5 * k, fg, bg)
+
+
+def _mark(kind, cx, cy, s, fg, bg, d=pyxel):
     """ロゴのマーク。中心 (cx, cy)、大きさ s。"""
     h = s / 2
     if kind == "flame":
-        pyxel.tri(cx, cy - h, cx - h * 0.7, cy + h * 0.4, cx + h * 0.7, cy + h * 0.4, fg)
-        pyxel.circ(cx, cy + h * 0.35, h * 0.62, fg)
-        pyxel.circ(cx, cy + h * 0.45, h * 0.3, bg)
+        d.tri(cx, cy - h, cx - h * 0.7, cy + h * 0.4, cx + h * 0.7, cy + h * 0.4, fg)
+        d.circ(cx, cy + h * 0.35, h * 0.62, fg)
+        d.circ(cx, cy + h * 0.45, h * 0.3, bg)
     elif kind == "hat":
-        pyxel.circ(cx, cy - h * 0.1, h * 0.6, fg)
-        pyxel.rect(cx - h * 0.6, cy - h * 0.1, h * 1.2 + 1, h * 0.5, fg)
-        pyxel.rect(cx - h, cy + h * 0.4, h * 2 + 1, max(1, h * 0.25), fg)
+        d.circ(cx, cy - h * 0.1, h * 0.6, fg)
+        d.rect(cx - h * 0.6, cy - h * 0.1, h * 1.2 + 1, h * 0.5, fg)
+        d.rect(cx - h, cy + h * 0.4, h * 2 + 1, max(1, h * 0.25), fg)
     elif kind == "snow":
         for dx, dy in ((1, 0), (0.5, 0.87), (-0.5, 0.87)):
-            pyxel.line(cx - dx * h, cy - dy * h, cx + dx * h, cy + dy * h, fg)
-        pyxel.circ(cx, cy, max(1, h * 0.2), fg)
+            d.line(cx - dx * h, cy - dy * h, cx + dx * h, cy + dy * h, fg)
+        d.circ(cx, cy, max(1, h * 0.2), fg)
     elif kind == "tree":
         for k in range(3):
             y = cy - h + k * h * 0.55
             w = h * (0.45 + k * 0.25)
-            pyxel.tri(cx, y, cx - w, y + h * 0.6, cx + w, y + h * 0.6, fg)
-        pyxel.rect(cx - max(1, h * 0.12), cy + h * 0.65, max(2, h * 0.25), h * 0.35, fg)
+            d.tri(cx, y, cx - w, y + h * 0.6, cx + w, y + h * 0.6, fg)
+        d.rect(cx - max(1, h * 0.12), cy + h * 0.65, max(2, h * 0.25), h * 0.35, fg)
     elif kind == "wave":
         import math
         for row in (-0.35, 0.35):
             for i in range(int(-h), int(h) + 1):
                 y = cy + row * h + math.sin(i / max(1, h) * 3.2) * h * 0.25
-                pyxel.rect(cx + i, y, 1, max(1, h * 0.18), fg)
+                d.rect(cx + i, y, 1, max(1, h * 0.18), fg)
     else:  # moon
-        pyxel.circ(cx, cy, h * 0.8, fg)
-        pyxel.circ(cx + h * 0.35, cy - h * 0.25, h * 0.7, bg)
+        d.circ(cx, cy, h * 0.8, fg)
+        d.circ(cx + h * 0.35, cy - h * 0.25, h * 0.7, bg)

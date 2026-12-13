@@ -29,6 +29,12 @@ FACILITIES = {
     # テントサウナ: 安くて小さい。屋外（山あいの 1 階の手前）にだけ建てられ、ストーブは薪だけ
     "tent": dict(group="warm", size=((3, 2), (5, 3), (3, 2)), cost=5_000_000, up_cost=2_500_000, ticks=150,
                  quality=0.95, zone="open", outdoor_only=True),
+    # スチームサウナ・塩サウナ: 低温多湿でビギナー向け。温度は決まっていて（fixed_temp）、ストーブはない（蒸気のボイラー）。
+    # match: 慣れ（ビギナー / ふつう / ガチ勢）ごとの合い方。ガチ勢には物足りない
+    "steam": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=10_000_000, up_cost=5_000_000, ticks=150,
+                  quality=0.9, fixed_temp=55, match=(1.0, 0.85, 0.45)),
+    "salt": dict(group="warm", size=((3, 1), (6, 4), (4, 2)), cost=14_000_000, up_cost=6_000_000, ticks=150,
+                 quality=0.95, fixed_temp=50, match=(1.0, 0.9, 0.5)),
     "water": dict(group="water", size=((2, 2), (6, 4), (3, 2)), cost=10_000_000, up_cost=5_000_000, ticks=40,
                   per_cell=0.5),
     # 洗い場（カラン）: 更衣室のあとに体を洗う。洗ったお客さんは店をあまり汚さない
@@ -71,7 +77,9 @@ _fix_depth()
 BUILDABLE = [k for k in FACILITIES if k not in ("reception", "locker")]  # 建設メニューに出す順（受付と更衣室は 1 つずつ）
 REST_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "rest")
 BATH_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "bath")
-WARM_KINDS = ("loyly", "tent", "sauna")  # 質の高い順
+WARM_KINDS = ("loyly", "tent", "sauna", "salt", "steam")  # 質の高い順
+MILD_KINDS = tuple(k for k, f in FACILITIES.items() if "fixed_temp" in f)  # 低温のサウナ（スチーム・塩）
+CONVERT = {"sauna": "loyly"}  # 改修: ドライサウナ → ロウリュサウナ（広さ・グレード・こだわりはそのまま）
 SEAT_STEP = 8      # サウナのベンチで 1 人が座る幅（平面図の px）
 STOVE_W = 12       # サウナのストーブが取る幅
 
@@ -113,6 +121,26 @@ def upstairs(kind):
     return FACILITIES[kind].get("upstairs", False)
 
 
+def fixed_temp(kind):
+    """温度が決まっているサウナ（スチーム・塩）の温度。変えられるサウナ室や、ほかの部屋は None。"""
+    return FACILITIES[kind].get("fixed_temp")
+
+
+def start_stove(kind):
+    """建てたときのストーブ。テントは薪だけ、スチーム・塩はボイラーだけ（どちらも入れかえられない）。"""
+    return "wood" if kind == "tent" else "boiler" if fixed_temp(kind) is not None else "electric"
+
+
+def convert_cost(kind, w, d, level):
+    """改修の費用: 改修後との建設費・グレード代の差に、工事の手間（c.CONVERT_RATE）をかける。できなければ None。"""
+    to = CONVERT.get(kind)
+    if to is None:
+        return None
+    diff = build_cost(to, w, d) - build_cost(kind, w, d)
+    diff += sum((FACILITIES[to]["up_cost"] - FACILITIES[kind]["up_cost"]) * lv for lv in range(1, level))
+    return int(round(max(0, diff) * c.CONVERT_RATE / 10_000) * 10_000)
+
+
 def outdoor_only(kind):
     return FACILITIES[kind].get("outdoor_only", False)
 
@@ -149,6 +177,14 @@ def layout(kind, level, x, y, w, d, side):
     X0, Y0, W, D = x * c.CELL, y * c.CELL, w * c.CELL, d * c.CELL
     fac = FACILITIES[kind]
     if fac["group"] == "warm":  # 段ごとにベンチ。出入口から遠い段ほど高い
+        if "fixed_temp" in fac:  # スチーム・塩サウナ: ひな壇にしない。奥と左右の壁ぞいに、コの字のベンチ（1 段）
+            back = 0 if side == "up" else d - 1  # 出入口からいちばん遠い行
+            feet = [Y0 + r * c.CELL + 7 - c.SPRITE + 1 for r in range(d)]
+            spots = [(X0 + 2 + i * SEAT_STEP, feet[back]) for i in range(max(1, (W - 4) // SEAT_STEP))]
+            for r in range(d):
+                if r != back:
+                    spots += [(X0 + 2, feet[r]), (X0 + W - 2 - c.SPRITE, feet[r])]
+            return spots, [5] * len(spots)
         per_row = max(1, (W - STOVE_W - 2) // SEAT_STEP)
         spots, heights = [], []
         for r in range(d):
