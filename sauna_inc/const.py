@@ -351,6 +351,7 @@ ADS = {
     # テレビ CM: 貯まったお金の使い道。全国に流れて、新規の経路がぜんぶ上がる。flat: 費用はステージの相場をかけない
     "tv_cm": dict(cost=100_000_000, months=3, boost={"walk": 1.5, "word": 1.5}, buzz=2.0, flat=True),
 }
+TV_CM_SEEN_BUZZ = 0.1   # テレビ CM が、サウナ室のテレビ（こだわりの「テレビ」）に映った月に増える SNS の話題
 TV_CM_YEAR = 12  # テレビ CM をこの月数つづけて流すと、実績「国民的サウナ」（3 か月ごとに打ち直す）
 ADS_ORDER = ("flyer", "magazine", "sns", "jobs", "tv_cm")
 AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント

@@ -245,6 +245,14 @@ class Game:
         served = self.stats["served"]
         return self.top_complaint() == "crowded" or (served >= 10 and self.stats["skips"] > 0.1 * served)
 
+    def _tv_cm_on_air(self):
+        """テレビ CM が流れているあいだ、サウナ室にテレビがあれば、うちの店の CM が映る（ニュースと、SNS の話題が少し）。"""
+        room = next((r for r in self.rooms if self.style(r["id"]).get("sound") == "tv"), None)
+        if room is None:
+            return
+        self.buzz = min(const.BUZZ_MAX, self.buzz + const.TV_CM_SEEN_BUZZ)
+        self.events.append(("tv_cm_seen", room["id"], 0, 0))
+
     def run_ad(self, key):
         """宣伝を出す（お金はすぐ払う）。"""
         if not self.can_run_ad(key):
@@ -255,6 +263,7 @@ class Game:
         self.ads[key] = spec["months"]
         if key == "tv_cm":
             self.ever_tv_cm = True
+            self._tv_cm_on_air()
         if "buzz" in spec:
             self.buzz = min(const.BUZZ_MAX, self.buzz + spec["buzz"] * self.ad_power())
         if "staff" in spec:  # 求人広告: すぐ全役職に応募が来る
@@ -2066,6 +2075,8 @@ class Game:
         self.tv_cm_streak = self.tv_cm_streak + 1 if "tv_cm" in self.ads else 0  # この月に流れていたか
         self.tv_cm_year = self.tv_cm_year or self.tv_cm_streak >= const.TV_CM_YEAR
         self.ads = {k: m - 1 for k, m in self.ads.items() if m > 1}  # 宣伝は 1 か月ずつ切れていく
+        if "tv_cm" in self.ads:  # まだ流れている月は、サウナ室のテレビにも映る
+            self._tv_cm_on_air()
         self.history = (self.history + [{
             "sales": dict(self.sales), "costs": costs, "sales_total": sales_total,
             "profit": sales_total - sum(costs.values()),

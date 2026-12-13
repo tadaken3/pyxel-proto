@@ -539,6 +539,10 @@ class MainView:
                 self.flash(t.MSG_GOODS_REPORT.format(name=t.GOODS_NAMES[amount], n=x, profit=t.yen(y)), 150)
             elif kind == "viral":
                 self.flash(t.MSG_VIRAL, 120, "good")
+            elif kind == "tv_cm_seen":  # サウナ室のテレビに、自分の店の CM が映った
+                room = self.game.room(x)
+                name = t.FACILITIES[room["kind"]][0] if room else t.FACILITIES["sauna"][0]
+                self.flash(t.MSG_TV_CM_SEEN.format(name=name), 180, "good")
             elif kind == "inspector":
                 self.flash(t.MSG_INSPECTOR, 150)
             elif kind == "win":

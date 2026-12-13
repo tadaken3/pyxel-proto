@@ -3548,3 +3548,25 @@ def test_guests_wait_for_a_room_that_suits_them_rather_than_a_free_steam_room():
     assert choice(0) is steam                                   # ビギナーは、合うスチームへ
     score = lambda f, skill: g.warm_quality(f) * g.warm_match(f, skill)  # noqa: E731
     assert score(steam, 2) < const.WARM_PICKY * score(sauna, 2)
+
+
+def test_tv_cm_shows_up_on_the_sauna_room_tv():
+    """テレビ CM を流すと、サウナ室にテレビがある店では「うちの店の CM が映った」と知らせが出る（流れている月ごと）。"""
+    g = rich(1, "tokyo")
+    g.funds = 500_000_000
+    sauna = next(r for r in g.rooms if r["kind"] == "sauna")
+    assert g.run_ad("tv_cm") and not [e for e in g.events if e[0] == "tv_cm_seen"]   # テレビがなければ出ない
+    g.ads.clear()
+    assert g.set_style(sauna["id"], "sound", "tv")
+    g.events.clear()
+    buzz = g.buzz = 0.0
+    assert g.run_ad("tv_cm")
+    assert ("tv_cm_seen", sauna["id"], 0, 0) in g.events
+    assert g.buzz >= buzz + const.TV_CM_SEEN_BUZZ
+    seen = 0
+    for _ in range(4):                                     # 流れている月（あと 2 か月）は、月はじめにも出る
+        g.events.clear()
+        g._close_month()
+        seen += sum(e[0] == "tv_cm_seen" for e in g.events)
+    assert seen == 2 and "tv_cm" not in g.ads
+    assert "{name}" in text_ja.MSG_TV_CM_SEEN

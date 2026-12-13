@@ -887,6 +887,7 @@ SHARE_TEXT = "サウナ経営ゲーム『THE SAUNA』で「{name}」を経営中
 PACKS = {}  # 追加パックの名前（sim/location.PACKS と同じ id）
 SELECT_BEST = "最高順位 {rank}位"
 MSG_VIRAL = "SNSでバズった！"
+MSG_TV_CM_SEEN = "{name}のテレビに、うちの店のCMが映った！"
 STAFF_NO_APPLICANT = "今月は応募なし。宣伝の『求人広告』ですぐ来る"
 STAFF_TURNOVER = "応募者は毎月入れかわる"
 STAFF_NEEDS = {"restaurant": "食事処を建てると募集できます"}
