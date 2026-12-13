@@ -2011,6 +2011,101 @@ def test_tv_cm_costs_100m_and_counts_as_an_achievement():
     assert Game.from_dict(json.loads(json.dumps(old))).ever_tv_cm is False
 
 
+def test_tv_cm_for_a_whole_year_is_another_achievement():
+    from sim import achievements
+    g = rich(1, "tokyo")
+    for month in range(12):                                                     # 3 か月ごとに打ち直して 1 年
+        g.funds = 500_000_000
+        if "tv_cm" not in g.ads:
+            assert g.run_ad("tv_cm")
+        assert "tv_cm_year" not in achievements.check(g)
+        run(g, MONTH)
+    assert g.tv_cm_streak == 12 and "tv_cm_year" in achievements.check(g)
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.tv_cm_year and back.tv_cm_streak == 12
+    lazy = rich(2, "tokyo")                                                     # とちゅうで 1 か月あくと、数え直し
+    for month in range(13):
+        lazy.funds = 500_000_000
+        if "tv_cm" not in lazy.ads and month != 6:
+            assert lazy.run_ad("tv_cm")
+        run(lazy, MONTH)
+    assert not lazy.tv_cm_year and lazy.tv_cm_streak == 6
+
+
+def _put(g, kind):
+    x, side = g.find_space(kind)
+    return g.build(kind, 0, x, side)
+
+
+def test_steam_and_salt_saunas_are_for_beginners():
+    from sim import achievements, judging
+    g = rich(1, "tokyo")
+    sauna = next(r for r in g.rooms if r["kind"] == "sauna")
+    lean, supplies = g.guest_lean(), eco.monthly_costs(g)["supplies"]
+    steam, salt = g.room(_put(g, "steam")), g.room(_put(g, "salt"))
+    assert (steam["temp"], steam["stove"], salt["temp"], salt["stove"]) == (48, "boiler", 55, "boiler")
+    assert g.guest_lean() == pytest.approx(lean + 2 * const.LEAN["mild"])       # 1 種類ごとにビギナー寄りへ
+    assert ("mild", 2, 2 * const.LEAN["mild"]) in g.guest_lean_parts()
+    assert eco.monthly_costs(g)["supplies"] == supplies + const.SALT_COST       # 塩代
+    for room in (steam, salt):                                                  # 温度もストーブも変えられない
+        fac = g.world.by_id[room["id"]]
+        assert not g.change_room_temp(room["id"], 1) and g.next_stove(room["id"]) is None
+        assert not g.set_stove(room["id"], "wood")
+        assert g.warm_match(fac, 0) == 1.0 > g.warm_match(fac, 1) > g.warm_match(fac, 2)  # ビギナーほど合う
+    hot = g.world.by_id[sauna["id"]]
+    cool = g.world.by_id[steam["id"]]
+    assert g.warm_quality(cool) * g.warm_match(cool, 0) > g.warm_quality(hot) * g.warm_match(hot, 0)  # ビギナーはスチームへ
+    assert g.warm_quality(cool) * g.warm_match(cool, 2) < g.warm_quality(hot) * g.warm_match(hot, 2)  # ガチ勢はドライへ
+    g.change("sauna_temp", 1)                                                   # 全室まとめての温度でも動かない
+    assert steam["temp"] == 48 and sauna["temp"] == const.START_SAUNA_TEMP + const.SAUNA_RANGE[2]
+    assert "heat" in judging.offered(["reception", "steam"])
+    run(g, MONTH - 1)                                                           # 客が入る（月末の前に数える）
+    assert g.world.by_id[steam["id"]].uses + g.world.by_id[salt["id"]].uses > 0
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert [r["kind"] for r in back.rooms] == [r["kind"] for r in g.rooms]
+    bad = g.to_dict()
+    next(r for r in bad["rooms"] if r["kind"] == "steam")["temp"] = 90          # こわれたセーブは読まない
+    assert Game.from_dict(json.loads(json.dumps(bad))) is None
+    assert len(achievements._warm_rooms(g)) == 3
+
+
+def test_steam_room_is_not_blamed_for_being_cool():
+    g = rich(1, "tokyo")
+    g.demolish(next(r for r in g.rooms if r["kind"] == "sauna")["id"])
+    _put(g, "steam")
+    used = 0
+    for _ in range(3):
+        run(g, MONTH - 1)
+        used += g.world.by_id[g.rooms[-1]["id"]].uses
+        run(g, 1)
+    assert g.rooms[-1]["kind"] == "steam" and used > 20 and "sauna_cool" not in g.review_keys
+
+
+def test_dry_sauna_can_be_converted_to_loyly():
+    g = rich(1, "tokyo")
+    room = next(r for r in g.rooms if r["kind"] == "sauna")
+    rid = room["id"]
+    assert g.upgrade(rid) and g.set_stove(rid, "wood") and g.change_room_temp(rid, 1)
+    keep = {k: room[k] for k in ("x", "y", "w", "d", "level", "stove", "temp")}
+    cost = g.convert_cost(rid)
+    diff = (fa.build_cost("loyly", room["w"], room["d"]) - fa.build_cost("sauna", room["w"], room["d"])
+            + fa.FACILITIES["loyly"]["up_cost"] - fa.FACILITIES["sauna"]["up_cost"])
+    assert cost == round(diff * const.CONVERT_RATE, -4) > 0
+    assert cost < fa.build_cost("loyly", room["w"], room["d"])                  # 建て直すより安い
+    assert g.change_running(rid, "convert") is not None
+    g.funds = cost - 1
+    assert not g.convert(rid) and room["kind"] == "sauna"
+    g.funds = cost
+    seats = len(g.world.by_id[rid].spots)
+    assert g.convert(rid) and g.funds == 0
+    assert room["kind"] == "loyly" and {k: room[k] for k in keep} == keep       # 広さ・グレード・ストーブ・温度はそのまま
+    fac = g.world.by_id[rid]
+    assert fac.kind == "loyly" and len(fac.spots) == seats and "loyly" in g.kinds
+    assert g.convert_cost(rid) is None and not g.convert(rid)                   # ロウリュサウナは、もう改修できない
+    assert g.style_parts(rid) == const.STYLE_SETS["loyly"]                      # ロウリュのこだわりもえらべる
+    assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).room(rid)["kind"] == "loyly"
+
+
 def test_premium_rooms_unlock_with_rating_and_single_bath_suits_gachi(monkeypatch):
     monkeypatch.setattr(const, "UNLOCK_RATING", {"loyly": 3.0, "single": 3.8})
     g = rich()

@@ -276,10 +276,12 @@ class Panel:
         room = self.game.room(self.room_id)
         kind = room["kind"]
         cards = [("info", kind)]
-        if room["temp"] is not None:  # サウナ室: 温度とストーブ
+        if room["temp"] is not None and fa.fixed_temp(kind) is None:  # サウナ室: 温度とストーブ（スチーム・塩は決まっている）
             cards += [("temp_down", kind), ("temp_up", kind)]
             if self.game.next_stove(self.room_id):  # テントは薪ストーブだけ
                 cards += [("stove", kind)]
+        if kind in fa.CONVERT:  # ドライサウナ: ロウリュサウナに改修できる
+            cards += [("convert", kind)]
         if kind == "restaurant":  # 食事処: サ飯（この店だけの名物）の画面へ
             cards += [("sameshi", kind)]
         cards += [("upgrade", kind)]
@@ -329,6 +331,8 @@ class Panel:
             return g.expand_cost(self.room_id, action[-1])
         if action == "stove":
             return g.stove_cost(self.room_id, g.next_stove(self.room_id))
+        if action == "convert":
+            return g.convert_cost(self.room_id)
         if action == "repair":
             return g.repair_cost(self.room_id)
         if action == "move":
@@ -344,7 +348,7 @@ class Panel:
             return g.style_cost(self.room_id, part, g.next_style(self.room_id, part))
         return 0
 
-    CHANGES = ("upgrade", "expand_w", "stove")  # えらんだとき、毎月の費用の増減を操作バーに出すカード
+    CHANGES = ("upgrade", "expand_w", "stove", "convert")  # えらんだとき、毎月の費用の増減を操作バーに出すカード
 
     def _buying(self):
         """いまえらんでいるもの（建てる枠・2 回タップで買うカード）の、払う額 ＋ 毎月ふえる費用。買いものでなければ 0。"""
@@ -381,6 +385,8 @@ class Panel:
                 return t.running_delta(delta) + " " + t.REPAY_NOTE.format(v=t.yen_short(repay))
             if self.armed[0] == "stove":
                 return t.running_delta(delta) + " " + t.STOVE_HINTS[g.next_stove(self.room_id)]
+            if self.armed[0] == "convert":
+                return t.running_delta(delta) + " " + t.CONVERT_HINT
             return t.CHANGE_RUNNING.format(v=t.signed_short(delta))
         if repay:  # ほかの買いもの: 返済と、買ったあとの着地
             after = g.landing() - self._buying()
@@ -613,6 +619,9 @@ class Panel:
             stove = game.next_stove(self.room_id)
             if game.set_stove(self.room_id, stove):
                 self.flash(t.MSG_STOVE_SET.format(name=t.STOVE_NAMES[stove]))
+        elif action == "convert" and game.convert(self.room_id):
+            self.flash(t.MSG_CONVERTED.format(name=t.FACILITIES[fa.CONVERT[kind]][0]))
+            self.page = 0  # 部屋の種類が変わって、カードの並びも変わる
         elif action == "demolish" and game.demolish(self.room_id):
             self.flash(t.MSG_DEMOLISHED)
             self.close()
@@ -873,6 +882,9 @@ class Panel:
             nxt = game.next_stove(self.room_id)
             lines = [t.CARD_STOVE, t.CARD_STOVE_NEXT.format(name=t.STOVE_NAMES[nxt]) + " " + t.yen(cost),
                      t.CARD_STOVE_NOW.format(name=t.STOVE_NAMES[room["stove"]])]
+        elif action == "convert":
+            lines = [t.CARD_CONVERT, t.CARD_PRICE.format(cost=t.yen(cost)),
+                     t.CARD_CONVERT_TO.format(name=t.FACILITIES[fa.CONVERT[kind]][0])]
         else:
             lines = [t.CARD_DEMOLISH, t.CARD_NO_REFUND, ""]
 

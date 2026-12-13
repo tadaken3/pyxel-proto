@@ -251,7 +251,9 @@ class Customer:
             match = game.warm_match(fac, self.skill)
             self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
             self.used_warm = True
-            self.warm_temp = fac.temp  # 口コミの一言用
+            self.warm_temp = None if fa.fixed_temp(fac.kind) is not None else fac.temp  # 口コミの一言用
+            if fac.kind == "salt":  # 塩をぬるのが楽しい
+                self.fun = max(self.fun, c.FUN_SALT)
             if self.skill == 0:  # ガスストーブのカラカラの熱さは、ビギナーにはきつい
                 self.unhappy += c.STOVE[fac.stove]["beginner"]
             if self.skill == 2:  # ガチ勢: おしゃべりが気になる。セルフロウリュができないと物足りない

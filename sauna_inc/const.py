@@ -302,7 +302,7 @@ ITEMS = {
     "dryer": dict(rooms=("locker",), cost=80_000, hosp=1.0, color="metal2"),
     "shampoo": dict(rooms=("wash",), cost=60_000, hosp=0.5, quality=0.03, color="towel3"),
     "amenity": dict(rooms=("locker",), cost=60_000, hosp=1.0, color="towel2"),
-    "mat": dict(rooms=("sauna", "loyly", "tent"), cost=100_000, quality=0.03, color="towel1"),
+    "mat": dict(rooms=("sauna", "loyly", "tent", "steam", "salt"), cost=100_000, quality=0.03, color="towel1"),
     "timer": dict(rooms=("sauna", "loyly", "tent"), cost=50_000, fun=1.0, color="red"),
     "pail": dict(rooms=("water", "single"), cost=50_000, quality=0.03, color="cedar3"),
     "server": dict(rooms=("rest",), cost=120_000, quality=0.03, hosp=0.5, color="water2"),
@@ -351,6 +351,7 @@ ADS = {
     # テレビ CM: 貯まったお金の使い道。全国に流れて、新規の経路がぜんぶ上がる。flat: 費用はステージの相場をかけない
     "tv_cm": dict(cost=100_000_000, months=3, boost={"walk": 1.5, "word": 1.5}, buzz=2.0, flat=True),
 }
+TV_CM_YEAR = 12  # テレビ CM をこの月数つづけて流すと、実績「国民的サウナ」（3 か月ごとに打ち直す）
 ADS_ORDER = ("flyer", "magazine", "sns", "jobs", "tv_cm")
 AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
 COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
@@ -392,7 +393,7 @@ FAME_SELECTED = 0.10                        # 「今行くべき 11 施設」に
 START_BUZZ = 1.0            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
 BUZZ_MAX = 3.0
 BUZZ_DECAY = 0.8            # 毎月、話題がこれだけ残る
-BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05, "single": 0.03}  # 映える部屋 1 つで毎月増える量
+BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05, "single": 0.03, "salt": 0.03}  # 映える部屋 1 つで毎月増える量
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）
@@ -411,8 +412,9 @@ POLICY_ARRIVAL = (1.2, 1.0, 0.8)                 # 来店の倍率
 POLICY_FAIR = (0.95, 1.0, 1.15)                  # サウナーが納得する料金の倍率
 POLICY_ADS = (1.3, 1.0, 1.0)                     # 宣伝の効き目の倍率（入りやすい店は、宣伝で来た人がそのまま入る）
 # かたむきを作るもの。heat・cold は (基準の温度, この幅で満点, 重み)。ほかは重み（マイナスはビギナー寄り）
+# mild: スチーム・塩サウナ 1 種類ごと（ビギナーが入りやすい）
 LEAN = dict(heat=(90, 10, 0.35), cold=(16, 4, 0.30), icy=(12, 4, 0.15), stove=0.10, loyly=0.15, fans=0.10, silent=0.10,
-            baths=-0.10, baths_max=3, restaurant=-0.10, lounge=-0.10)
+            baths=-0.10, baths_max=3, restaurant=-0.10, lounge=-0.10, mild=-0.10)
 LEAN_NAME = 0.10   # これをこえたら「ガチ勢寄り」「ビギナー寄り」と呼び、客層が変わりはじめる（ここまでは「ふつう」。ぬるめの店でも届く幅にしてある）
 SKILL_MANNERS = (35, 70, 92)                     # 慣れごとのマナー（0〜100）
 RULES = ("sign", "patrol", "silent", "self_loyly")  # マナー掲示 / 巡回 / 黙浴ルール / セルフロウリュ（できる）
@@ -447,7 +449,7 @@ NOISE_COMPLAINT = dict(chance=0.2, cost=500_000, stages=("city",))  # 24 時間�
 # loyly: ロウリュの効き（0 はロウリュできない）。電気・ガス・薪の使い方は sim/economy.energy
 # breaks: セルフロウリュでの壊れやすさの倍率。beginner: ビギナーがこの部屋を出るときの不満
 # character: 審査の「個性」の点。keeper: 世話をする人（熱波師か清掃）がいないと質が下がる
-STOVES = ("electric", "gas", "wood", "stone")
+STOVES = ("electric", "gas", "wood", "stone")  # 入れかえられるストーブ（スチーム・塩の boiler は入れかえられない）
 # 自然の庭（山あいの 1 階の屋外の列）: 森の外気浴は質が上がり、川の水の水風呂はよく冷える
 OUTDOOR_QUALITY = {"rest": 0.2}
 OUTDOOR_WATER = 0.1
@@ -460,8 +462,15 @@ STOVE = {
                  character=3, keeper=True),
     "stone": dict(cost=12_000_000, quality=0.05, loyly=1.5, breaks=2.0, beginner=0,
                   character=2, keeper=False),
+    # スチーム・塩サウナの蒸気ボイラー（ガスで動く。ロウリュはできず、壊れない）
+    "boiler": dict(cost=0, quality=0.0, loyly=0.0, breaks=0.0, beginner=0,
+                   character=0, keeper=False),
 }
 WOOD_NO_KEEPER = 0.1  # 薪ストーブの世話をする人がいないときに下がる質
+CONVERT_RATE = 1.2    # ドライサウナ → ロウリュサウナの改修は、建設費の差の 1.2 倍（建て直すより安い）
+FUN_SALT = 0.3        # 楽しさ: 塩サウナで塩をぬった
+SALT_COST = 50_000    # 塩サウナ 1 室の塩代（月）
+MILD_CHARACTER = 2    # 審査の「革新」: スチームか塩サウナがある
 
 # --- ロゴとグッズ（M13）-----------------------------------------------------
 LOGO_MARKS = ("flame", "hat", "snow", "tree", "wave", "moon")

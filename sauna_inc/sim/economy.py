@@ -22,7 +22,7 @@ def energy(game):
             if stove in ("electric", "stone"):
                 kw += heater
                 kwh += heater * duty * hours
-            elif stove == "gas":  # 同じ熱をガスで出す
+            elif stove in ("gas", "boiler"):  # 同じ熱をガスで出す（スチーム・塩のボイラーは低温なので、あまり動かない）
                 m3 += heater * duty * hours / c.GAS["kwh_per_m3"]
             else:  # 薪
                 wood += c.WOOD_FUEL_PER_CELL * cells
@@ -60,6 +60,7 @@ def monthly_costs(game):
     supplies = c.SUPPLIES_PER_GUEST * c.GROUP * game.month_served + round(c.MISC_RATE * sum(game.sales.values()))
     if "loyly" in game.kinds and game.staff["aufguss"]:
         supplies += c.LOYLY_COST[game.loyly]  # アロマ水・タオル
+    supplies += c.SALT_COST * sum(r["kind"] == "salt" for r in game.rooms)  # 塩サウナの塩
     storage = c.STORAGE_PER_ITEM * sum(game.stock.values())  # グッズの保管代
     return {"wages": wages, "electric": electric, "gas": gas, "water": water,
             "rent": game.rent + storage, "repair": maintenance, "supplies": supplies}

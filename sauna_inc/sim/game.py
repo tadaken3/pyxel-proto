@@ -82,6 +82,8 @@ class Game:
         self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
         self.ever_loan = False     # 一度でも借りたか（しばり「借金なしで 5 年」用）
         self.ever_tv_cm = False    # テレビ CM を流したことがあるか（実績用）
+        self.tv_cm_streak = 0      # テレビ CM を流しつづけている月数（とぎれると 0）
+        self.tv_cm_year = False    # テレビ CM を 12 か月つづけて流したことがあるか（実績用）
         self.quotes = []           # 口コミの名言・迷言 [キー, ★]（新しいものがうしろ）
         self.year_stats = self._new_year_stats()  # 今年度（発表から次の発表まで）の数。年間レポート用
         self.guest_stats = self._new_guest_stats()       # 今月帰った客の内わけ: 客層・慣れごとの [組の数, ★の合計]
@@ -275,7 +277,10 @@ class Game:
     def guest_lean_parts(self):
         """客層のかたむきを作っているもの [(名前, 見せる値, 効き目)]。効き目がプラスはガチ勢寄り、マイナスはビギナー寄り。"""
         k, out = const.LEAN, []
-        temps = [r["temp"] for r in self.rooms if r.get("temp") is not None]
+        temps = [r["temp"] for r in self.rooms if r.get("temp") is not None and fa.fixed_temp(r["kind"]) is None]
+        mild = len({r["kind"] for r in self.rooms if r["kind"] in fa.MILD_KINDS})
+        if mild:  # スチーム・塩サウナ（低温で、ビギナーが入りやすい）
+            out.append(("mild", mild, k["mild"] * mild))
         if temps:  # サウナ室の温度の平均（ぬるめの部屋もある店は、ビギナーも入りやすい）
             base, span, w = k["heat"]
             temp = round(sum(temps) / len(temps))
@@ -914,12 +919,14 @@ class Game:
 
     def warm_match(self, fac, skill):
         """その慣れの客にとって、この部屋の温度がどれだけ好みに合うか（0〜1）。"""
+        if fa.fixed_temp(fac.kind) is not None:  # スチーム・塩: 温度は決まっていて、慣れごとの合い方も決まっている
+            return fa.FACILITIES[fac.kind]["match"][skill]
         return max(const.MIN_QUALITY, 1 - abs(fac.temp - const.PREF_SAUNA[skill]) / const.TEMP_SPAN_SAUNA)
 
     # --- サウナ室ごとの温度とストーブ -----------------------------------
     def change_room_temp(self, room_id, direction):
         room = self.room(room_id)
-        if room is None or room["temp"] is None:
+        if room is None or room["temp"] is None or fa.fixed_temp(room["kind"]) is not None:
             return False
         new = _step_value(room["temp"], const.SAUNA_RANGE, direction)
         if new == room["temp"]:
@@ -931,8 +938,8 @@ class Game:
     def next_stove(self, room_id):
         """入れかえ候補（いまの次の種類）。サウナ室でなければ None。"""
         room = self.room(room_id)
-        if room is None or room["stove"] is None or room["kind"] == "tent":
-            return None  # テントは薪ストーブだけ
+        if room is None or room["stove"] is None or room["stove"] not in const.STOVES or room["kind"] == "tent":
+            return None  # テントは薪ストーブだけ。スチーム・塩はボイラーだけ
         return const.STOVES[(const.STOVES.index(room["stove"]) + 1) % len(const.STOVES)]
 
     def stove_cost(self, room_id, stove):
@@ -941,7 +948,7 @@ class Game:
 
     def set_stove(self, room_id, stove):
         room = self.room(room_id)
-        if (room is None or room["stove"] is None or stove not in const.STOVE or stove == room["stove"]
+        if (room is None or room["stove"] not in const.STOVES or stove not in const.STOVES or stove == room["stove"]
                 or room["kind"] == "tent"):
             return False
         cost = self.stove_cost(room_id, stove)
@@ -967,7 +974,7 @@ class Game:
         elif name == "sauna_temp":  # 全室まとめて。部屋ごとの温度はそろう
             self.sauna_temp = _step_value(self.sauna_temp, const.SAUNA_RANGE, direction)
             for room in self.rooms:
-                if room["temp"] is not None:
+                if room["temp"] is not None and fa.fixed_temp(room["kind"]) is None:
                     room["temp"] = self.sauna_temp
             self._rooms_changed()
         else:
@@ -1195,8 +1202,8 @@ class Game:
     def _add_room(self, kind, floor, x, side, w, d, level=1):
         warm = fa.FACILITIES[kind]["group"] == "warm"  # サウナ室はストーブと温度を部屋ごとに持つ
         room = {"id": self.next_id, "kind": kind, "floor": floor, "x": x, "y": self.place_y(side, d),
-                "w": w, "d": d, "level": level, "stove": ("wood" if kind == "tent" else "electric") if warm else None,
-                "temp": self.sauna_temp if warm else None, "wear": 0.0}
+                "w": w, "d": d, "level": level, "stove": fa.start_stove(kind) if warm else None,
+                "temp": (fa.fixed_temp(kind) or self.sauna_temp) if warm else None, "wear": 0.0}
         self.next_id += 1
         self.rooms.append(room)
         return room
@@ -1377,7 +1384,11 @@ class Game:
             if stove is None:
                 return None
             change = {"stove": stove}
-        elif action in ("temp_up", "temp_down") and room["temp"] is not None:
+        elif action == "convert":
+            if room["kind"] not in fa.CONVERT:
+                return None
+            change = {"kind": fa.CONVERT[room["kind"]]}
+        elif action in ("temp_up", "temp_down") and room["temp"] is not None and fa.fixed_temp(room["kind"]) is None:
             change = {"temp": _step_value(room["temp"], const.SAUNA_RANGE, 1 if action == "temp_up" else -1)}
         else:
             return None
@@ -1592,6 +1603,23 @@ class Game:
         for cu in users:
             cu.facility = cu.spot = None
             cu.next_step(self)
+
+    def convert_cost(self, room_id):
+        """改修（ドライサウナ → ロウリュサウナ）の費用。改修できない部屋なら None。"""
+        room = self.room(room_id)
+        return fa.convert_cost(room["kind"], room["w"], room["d"], room["level"]) if room else None
+
+    def convert(self, room_id):
+        """部屋を改修する。広さ・グレード・ストーブ・温度・こだわりはそのまま、種類だけ変わる。"""
+        cost = self.convert_cost(room_id)
+        if cost is None or self.funds < cost:
+            return False
+        room = self.room(room_id)
+        self.funds -= cost
+        room["kind"] = fa.CONVERT[room["kind"]]
+        self._rooms_changed()
+        self._emit(("built", room_id, 0, room["kind"]))
+        return True
 
     def upgrade_cost(self, room_id):
         room = self.room(room_id)
@@ -2032,6 +2060,8 @@ class Game:
         self._close_goods()
         costs["goods"] = self.month_goods  # 今月のグッズの仕入れ（払ったときに引いてある。処分で戻ったぶんは引く）
         self.month_goods = 0
+        self.tv_cm_streak = self.tv_cm_streak + 1 if "tv_cm" in self.ads else 0  # この月に流れていたか
+        self.tv_cm_year = self.tv_cm_year or self.tv_cm_streak >= const.TV_CM_YEAR
         self.ads = {k: m - 1 for k, m in self.ads.items() if m > 1}  # 宣伝は 1 か月ずつ切れていく
         self.history = (self.history + [{
             "sales": dict(self.sales), "costs": costs, "sales_total": sales_total,
@@ -2182,7 +2212,7 @@ class Game:
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
-                 "goods_fill", "ever_tv_cm")
+                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2317,7 +2347,11 @@ class Game:
                     return False
                 if fa.FACILITIES[r["kind"]]["group"] == "warm":
                     low, high, _ = const.SAUNA_RANGE
-                    if r["stove"] not in const.STOVE or type(r["temp"]) is not int or not low <= r["temp"] <= high:
+                    fixed = fa.fixed_temp(r["kind"])
+                    if fixed is not None:  # スチーム・塩: 温度もボイラーも決まっている
+                        if r["stove"] != "boiler" or r["temp"] != fixed:
+                            return False
+                    elif r["stove"] not in const.STOVES or type(r["temp"]) is not int or not low <= r["temp"] <= high:
                         return False
                 elif r["stove"] is not None or r["temp"] is not None:
                     return False

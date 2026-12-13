@@ -37,6 +37,9 @@ class Facility:
     def update(self, room):
         """大きさやグレードが変わったら、席を作り直す。ストーブと温度はいつでも写す。"""
         self.stove, self.temp, self.wear = room["stove"], room["temp"], room["wear"]
+        if room["kind"] != self.kind:  # 改修で種類が変わった（ドライサウナ → ロウリュサウナ）。席はそのまま
+            self.kind = room["kind"]
+            self.group = fa.FACILITIES[self.kind]["group"]
         geometry = (room["x"], room["y"], room["w"], room["d"], room["level"])
         if geometry == self.geometry:
             return
