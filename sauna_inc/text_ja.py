@@ -951,7 +951,18 @@ MSG_NOISE = "近所から苦情 -{cost}"
 BROKEN = "故障中"
 
 # --- M12: サウナ室のつくり込み ---------------------------------------------
-STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン"}
+STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン", "boiler": "ボイラー"}
+# 部屋をタップしたときの「いまの状況」の札
+STATUS_NOW = "いま{a}/{b}人"
+STATUS_BROKEN = "故障中"
+STATUS_STOVE = "ストーブ {name}"
+STATUS_LOYLY = "ロウリュ {m}分ごと"
+STATUS_LOYLY_OFF = "ロウリュ なし"
+STATUS_QUALITY = "質{v}"
+STATUS_STYLE = "{part} {name}"
+STATUS_ITEM = "{name} {have}"
+STATUS_HAVE = "あり"
+STATUS_NONE = "なし"
 STOVE_HINTS = {"electric": "安い・壊れにくい", "gas": "光熱費安・ロウリュ不可", "wood": "質が高い・薪代",
                "stone": "ロウリュ最強・高い"}
 CARD_TEMP_DOWN = "温度を下げる"

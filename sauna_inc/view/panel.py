@@ -24,6 +24,8 @@ CARD_W, CARD_H, CARD_GAP = 72, 38, 2
 ARROW_W = 16
 PER_PAGE = 3
 PICK_W = 50  # 建てる一覧のカードの幅（横にすべらせる）
+STATUS_ROW, STATUS_GAP, STATUS_LINES = 9, 6, 3  # いまの状況の札: 行の高さ、項目のあいだ、行の数
+STATUS_WEAR = 40  # 傷みがここを超えたら、札に出す
 
 
 class Panel:
@@ -630,6 +632,78 @@ class Panel:
     def _text(self, x, y, s, col):
         pyxel.text(x, y, s, col, self.font)
 
+    # --- いまの状況の札（部屋をタップしたとき、パネルのとなりに出す）-------------
+    def status(self):
+        """えらんだ部屋のいまの状況: 行ごとの [(文, 色)]。部屋のカードを出していないときは空。"""
+        g = self.game
+        room = g.room(self.room_id) if self.room_id is not None else None
+        fac = g.world.by_id.get(self.room_id) if room else None
+        if fac is None or self.place or self.look or self.picking():
+            return []
+        kind = room["kind"]
+        used = sum(o is not None for o in fac.occupants)
+        head = [(t.FACILITIES[kind][0], c.YELLOW), (f"Lv{room['level']}", c.WHITE),
+                (t.STATUS_NOW.format(a=used, b=fac.capacity), c.WHITE)]
+        if fac.queue:
+            head.append((t.QUEUE_BADGE.format(n=len(fac.queue)), c.PINK))
+        if fac.broken:
+            head.append((t.STATUS_BROKEN, c.PINK))
+        if room["wear"] >= STATUS_WEAR:
+            head.append((t.CARD_WEAR.format(v=round(room["wear"])), c.PINK))
+        lines, now = [head], []
+        if fac.group == "warm":  # サウナ室: 温度・ストーブ・ロウリュ・質
+            now += [(f"{room['temp']}℃", c.ORANGE), (t.STATUS_STOVE.format(name=t.STOVE_NAMES[room["stove"]]), c.WHITE)]
+            if kind == "loyly":
+                minutes = c.LOYLY_MINUTES[g.loyly]
+                now.append((t.STATUS_LOYLY.format(m=minutes) if minutes else t.STATUS_LOYLY_OFF, c.WHITE if minutes else c.GRAY))
+            now.append((t.STATUS_QUALITY.format(v=round(g.warm_quality(fac) * 100)), c.LBLUE))
+        elif kind in ("water", "single"):  # 水風呂: 水温
+            now.append((f"{c.SINGLE_TEMP if kind == 'single' else g.water_temp}℃", c.LBLUE))
+        elif fac.group == "bath":  # お風呂: 湯温
+            now.append((f"{g.bath_temp}℃", c.ORANGE))
+        for part in g.style_parts(self.room_id):  # こだわり（木・音・深さ…）: 標準から変えたものだけ
+            pick = g.style(self.room_id)[part]
+            if pick != next(iter(c.STYLES[part])):
+                now.append((t.STATUS_STYLE.format(part=t.STYLE_PARTS[part], name=t.STYLE_NAMES[part][pick]), c.WHITE))
+        items = [(t.STATUS_ITEM.format(name=t.ITEMS[key][0], have=t.STATUS_HAVE if key in g.items else t.STATUS_NONE),
+                  c.WHITE if key in g.items else c.GRAY)
+                 for key in c.ITEMS_ORDER if kind in c.ITEMS[key]["rooms"]]  # 12 分計・マットなどが、あるか
+        if not goals.is_open(g, "items"):  # 小物は、目標を進めてから
+            items = []
+        limit = c.CORE_W - 12
+        for seg in now + items:  # 札の幅に入るぶんずつ、行に分ける
+            row = lines[-1] if len(lines) > 1 else None
+            if row is None or self._row_width(row + [seg]) > limit:
+                lines.append([seg])
+            else:
+                row.append(seg)
+        return lines[:STATUS_LINES]
+
+    def _row_width(self, row):
+        return sum(self.font.text_width(s) for s, _ in row) + STATUS_GAP * (len(row) - 1)
+
+    def status_rect(self):
+        """いまの状況の札の場所（パネルの、部屋が見える側のとなり）。出さないときは None。"""
+        lines = self.status()
+        if not lines:
+            return None
+        x, y, _, h = self.rect()
+        w = max(self._row_width(row) for row in lines) + 10
+        sh = len(lines) * STATUS_ROW + 4
+        return x + 2, (y + h + 1 if self.top_side else y - sh - 1), w, sh
+
+    def _draw_status(self):
+        rect = self.status_rect()
+        if rect is None:
+            return
+        uikit.panel(rect)
+        x, y = rect[0] + 5, rect[1] + 3
+        for i, row in enumerate(self.status()):
+            tx = x
+            for s, col in row:
+                self._text(tx, y + i * STATUS_ROW, s, col)
+                tx += self.font.text_width(s) + STATUS_GAP
+
     def _center_text(self, rect, y, s, col):
         x, _, w, _ = rect
         self._text(x + max(1, (w - self.font.text_width(s)) // 2), y, s, col)
@@ -648,6 +722,7 @@ class Panel:
         if self.picking():
             return self._draw_pick()
         self.scroll = max(0, min(self._max_scroll(), self.scroll))
+        self._draw_status()
         cy = y + h // 2
         if self.scroll > 0:
             pyxel.tri(x + 12, cy - 6, x + 12, cy + 6, x + 5, cy, c.LBLUE)

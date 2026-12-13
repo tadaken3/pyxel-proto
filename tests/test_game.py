@@ -3591,3 +3591,35 @@ def test_inspector_still_inside_at_the_announcement_is_judged():
     late = Customer(random.Random(2), "bather", g.world.kinds(), inspector="yu")
     g._review(late)                                     # 発表のあとに来た審査員は、ふつうに数える
     assert len(g.visits) == 1
+
+
+def test_room_panel_shows_the_status_at_a_glance():
+    """部屋をタップすると、いまの状況（人数・温度・ストーブ・12 分計があるか）が、パネルのとなりの札に出る。"""
+    from view.panel import Panel
+    from view.layout import Layout
+    g = rich(1, "tokyo")
+
+    class Font:
+        def text_width(self, s):
+            return 8 * len(s)
+    panel = Panel(g, Layout(const.CORE_W), Font(), lambda *a, **k: None)
+    assert panel.status() == [] and panel.status_rect() is None      # 部屋をえらんでいなければ出ない
+    sauna = next(r for r in g.rooms if r["kind"] == "sauna")
+    panel.open_room(sauna["id"])
+    flat = lambda: [s for row in panel.status() for s, _ in row]  # noqa: E731
+    fac = g.world.by_id[sauna["id"]]
+    assert text_ja.FACILITIES["sauna"][0] in flat() and f"{sauna['temp']}℃" in flat()
+    assert text_ja.STATUS_NOW.format(a=0, b=fac.capacity) in flat()
+    assert text_ja.STATUS_STOVE.format(name=text_ja.STOVE_NAMES[sauna["stove"]]) in flat()
+    timer = text_ja.ITEMS["timer"][0]
+    assert text_ja.STATUS_ITEM.format(name=timer, have=text_ja.STATUS_NONE) in flat()
+    assert g.buy_item("timer")
+    assert text_ja.STATUS_ITEM.format(name=timer, have=text_ja.STATUS_HAVE) in flat()   # 12 分計を置いたら「あり」
+    g.change_room_temp(sauna["id"], 1)
+    assert f"{sauna['temp']}℃" in flat()                                               # 温度を変えたら、すぐ変わる
+    water = next(r for r in g.rooms if r["kind"] == "water")
+    panel.open_room(water["id"])
+    assert f"{g.water_temp}℃" in flat() and text_ja.FACILITIES["water"][0] in flat()
+    x, y, w, h = panel.status_rect()
+    px, py, pw, ph = panel.rect()
+    assert (y + h <= py or y >= py + ph) and x + w <= px + pw and len(panel.status()) <= 3   # パネルに重ならず、画面に収まる
