@@ -560,6 +560,149 @@ def test_month_bill_and_running_cost_help_decide():
     assert bill["repair"] <= paid["repair"] <= bill["repair"] * 1.1   # 保守は、月のあいだの傷みのぶんだけ増える
 
 
+def test_change_running_tells_the_monthly_cost_before_buying():
+    """グレード・横に広げる・ストーブ・温度: 手を入れる前に、毎月の費用の増減がわかり、そのとおりに変わる。"""
+    g = rich()
+    run(g, MONTH // 3)
+
+    def running():
+        costs = eco.monthly_costs(g)
+        return sum(costs[k] for k in g.RUNNING_KEYS)
+
+    rooms, funds = [dict(r) for r in g.rooms], g.funds
+    plans = {a: g.change_running(SAUNA, a) for a in ("upgrade", "expand_w", "stove", "temp_up", "temp_down")}
+    assert g.rooms == rooms and g.funds == funds                   # 数えるだけで、店は変わらない
+    assert plans["temp_up"] > 0 > plans["temp_down"]               # 熱くするほど電気代が上がる
+    assert plans["upgrade"] > 0                                    # グレードを上げると保守が増える
+    assert g.change_running(WATER, "stove") is None and g.change_running(WATER, "temp_up") is None
+    for action, do in (("temp_up", lambda: g.change_room_temp(SAUNA, 1)),
+                       ("upgrade", lambda: g.upgrade(SAUNA)),
+                       ("stove", lambda: g.set_stove(SAUNA, g.next_stove(SAUNA)))):
+        plan, before = g.change_running(SAUNA, action), running()
+        assert do()
+        assert running() - before == plan, action
+    room = next(r for r in g.rooms if g.change_running(r["id"], "expand_w") is not None)  # 広げると家賃・光熱費が増える
+    plan, before = g.change_running(room["id"], "expand_w"), running()
+    assert plan > 0 and g.expand(room["id"], "w")
+    assert running() - before == plan
+
+
+def test_month_forecast_warns_before_cash_runs_out():
+    """月末の着地の見こみ: いまのペースが続いたら月末にいくら残るか。買うと足りなくなるかもわかる。"""
+    g = G(1, "tokyo")
+    run(g, MONTH + MONTH // 2)
+    f = g.month_forecast()
+    assert f["bill"] >= sum(g.month_bill().values())               # 客が来るぶん、支払いは増える見こみ
+    assert f["after"] == g.funds + f["sales"] - f["bill"]
+    run(g, MONTH - g.tick - 1)
+    near_end = g.month_forecast()["after"]
+    run(g, 1)
+    assert abs(near_end - g.funds) <= 0.1 * g.history[-1]["sales_total"] + 500_000  # 月末まぎわの見こみは、ほぼ当たる
+    assert g.short_after(0) == 0 or g.month_forecast()["after"] < 0
+    assert g.short_after(g.month_forecast()["after"] + 1_000_000) == 1_000_000   # 買うと 100 万円足りない
+    assert g.short_after(0, running=g.month_forecast()["after"] + 1) == 1
+    g2 = G(1, "tokyo")                                            # 開業した月も、来店の強さから売上を見こむ
+    run(g2, MONTH // 10)
+    assert g2.month_forecast()["sales"] > 0
+
+
+def test_spending_goal_waits_until_the_month_ends_in_the_black():
+    """お金を使う目標は、月末に資金が足りない見こみのあいだ、すすめない（足りない額を返す）。"""
+    from sim import goals
+    g = G(1, "tokyo")
+    run(g, MONTH // 2)
+    assert goals.current(g)[0] in goals.SPENDING
+    assert goals.tight(g) == 0                                     # 開業資金があるうちは、そのまますすめる
+    g.funds = 0
+    assert goals.tight(g) == -g.month_forecast()["after"] > 0      # 足りないなら、その額
+    g.goal = [k for k, _, _ in goals.GOALS].index("rating35")      # お金を使わない目標は、そのまま
+    assert goals.tight(g) == 0
+
+
+def test_bank_loan_clears_the_warning_but_a_loan_shark_does_not():
+    """銀行で借りて足りるなら目標をすすめる（返済は月末の支払いに入る）。まちかど金融で借りたお金は足りている数に入れない。"""
+    from sim import goals
+    g = G(1, "tokyo")
+    run(g, MONTH // 2)
+    g.funds = 0
+    short = goals.tight(g)
+    assert short > 0 and g.repay_monthly() == 0
+    assert g.borrow()
+    assert goals.tight(g) == 0                                     # 銀行で借りれば、すすめてよい
+    assert g.month_bill()["repay"] == g.repay_monthly() > 0        # その返済は、月末の支払いに入っている
+    g2 = G(1, "tokyo")
+    run(g2, MONTH // 2)
+    g2.funds = 0
+    before = goals.tight(g2)
+    g2.shark, g2.funds = const.SHARK["limit"], const.SHARK["limit"]   # まちかど金融で借りても
+    assert goals.tight(g2) >= before > 0                           # 「まず黒字に」のまま
+    assert g2.short_after(0) == goals.tight(g2)
+
+
+def test_room_panel_warns_before_buying_when_cash_runs_short():
+    """部屋のパネル: 買う前の 1 回目のタップで、毎月の費用の増減と、月末に足りなくなる知らせを出す。"""
+    from view.panel import Panel
+    from view.layout import Layout
+    import text_ja as t
+    g = G(1, "tokyo")
+    run(g, MONTH // 2)
+    panel = Panel(g, Layout(256), None, None)
+    panel.open_room(SAUNA)
+    panel.armed = ("upgrade", "sauna")
+    assert panel.shortage() == 0
+    assert panel.description() == t.CHANGE_RUNNING.format(v=t.signed_short(g.change_running(SAUNA, "upgrade")))
+    cost = g.upgrade_cost(SAUNA)
+    g.funds = cost + g.month_forecast()["bill"] - g.month_forecast()["sales"] - 1   # 買うと、ちょうど足りなくなる
+    short = panel.shortage()
+    assert short == g.short_after(cost, g.change_running(SAUNA, "upgrade")) > 0
+    assert panel.description() == t.MSG_SHORT_AFTER.format(v=t.yen_short(short))
+    panel.armed = ("info", "sauna")                                # 買わないカードでは知らせない
+    assert panel.shortage() == 0
+    g.funds = 10**10
+    assert g.borrow()                                             # 借りているときは、来月からの返済も添える
+    panel.armed = ("upgrade", "sauna")
+    assert t.REPAY_NOTE.format(v=t.yen_short(g.repay_monthly())) in panel.description()
+
+
+def test_star_target_points_to_the_next_unlock_or_half_star(monkeypatch):
+    """店の評価の「次の目標 ★」: まだ建てられない施設の★が近ければそれ、なければ 0.5 きざみの次。"""
+    from sim import scorecard
+    monkeypatch.setattr(const, "UNLOCK_RATING", {"open_bath": 3.0, "jet": 3.0, "soda": 3.3, "single": 3.6})
+    g = G(1)
+    g.reviews = [3] * const.REVIEW_WINDOW                         # ★3.0 ちょうど
+    g.review_keys = ["so_so"] * const.REVIEW_WINDOW
+    target = scorecard.star_target(g)
+    assert target == (3.3, "soda")                                # ★3.0 にはもう届いているので、その次の施設
+    g.unlocked = set(const.UNLOCK_RATING)
+    assert scorecard.star_target(g) == (3.5, None)                # みな建てられるなら 0.5 きざみ
+    g.reviews = [5] * const.REVIEW_WINDOW
+    assert scorecard.star_target(g) is None
+
+
+def test_todo_rows_lead_to_the_place_to_fix_it():
+    """やることの行から、直せるところへ: 混雑 → その部屋の「横に広げる」、汚れ → スタッフ、高い → 設定。"""
+    from sim import scorecard
+    g = G(1)
+    assert scorecard.fix_place(g, "minus", "dirty") == ("tab", "スタッフ")
+    assert scorecard.fix_place(g, "minus", "pricey") == ("tab", "料金・温度")
+    assert scorecard.fix_place(g, "minus", "manners") == ("tab", "方針")
+    assert scorecard.fix_place(g, "goal", "chairs") == ("goal",)
+    assert scorecard.fix_place(g, "want", "restaurant") == ("build", "restaurant")
+    assert scorecard.fix_place(g, "crowded", "rest") == ("room", REST, ("expand_w", "rest"))
+    assert scorecard.fix_place(g, "minus", "sauna_cool") == ("room", SAUNA, ("temp_up", "sauna"))
+    assert scorecard.fix_place(g, "aspect", "heat") == ("score", "heat")   # 観点は、評価のタブで上げ方を見せる
+
+
+def test_building_tells_the_screen_which_room_to_light_up():
+    """建てる・グレード・広げるは、どの部屋かを画面に知らせる（完成した部屋が光る）。"""
+    g = rich()
+    g.action_events.clear()
+    assert g.upgrade(SAUNA)
+    x, side = g.find_space("shop")
+    rid = g.build("shop", 0, x, side)
+    assert ("built", SAUNA, 0, "sauna") in g.action_events and ("built", rid, 0, "shop") in g.action_events
+
+
 def test_cook_needs_a_restaurant_and_rooms_can_shrink():
     g = rich()
     g.candidates["cook"] = [{"level": 1, "ask": 1100, "trait": "chef"}]
@@ -1093,6 +1236,11 @@ def test_ending_branches():
     assert judging.ending([res(2, False)], 10) == "local"           # ハットがあっても選出されなければ
     assert judging.ending([res(0, False)], 10) == "local"
     assert judging.ending([res(0, False)], -10) == "struggle"
+    crowd = dict(res(0, False), report={"guests": const.ENDING_POPULAR_GUESTS})
+    assert judging.ending([crowd], 10) == "popular"                 # 賞はなくても、客がたくさん来た
+    assert judging.ending([crowd], -10) == "struggle"               # 赤字なら人気店ではない
+    assert judging.ending([crowd, res(1)], 10) == "listed"          # 選出のほうが上
+    assert set(judging.ENDINGS) == set(text_ja.ENDINGS)
 
 
 def test_national_rank_picks_eleven():
@@ -1140,21 +1288,62 @@ def test_queues_stay_inside_the_building():
 
 
 # --- M10・M11: 客層の方針・マナー・営業時間 ----------------------------
-def test_policy_changes_who_comes_and_what_they_pay():
+def _lean_to(g, hard):
+    """店の温度を、ガチ勢寄り（熱いサウナ・冷たい水風呂）か、ビギナー寄り（ぬるめ）にする。"""
+    for r in g.rooms:
+        if r.get("temp") is not None:
+            r["temp"] = 100 if hard else 80
+    g.water_temp = 12 if hard else 20
+
+
+def test_guest_lean_follows_what_the_shop_offers():
+    """客層は、決めるものではなく、店の中身の結果: 熱いサウナと冷たい水風呂はガチ勢を、ぬるめとお風呂はビギナーを呼ぶ。"""
+    g = G(1)
+    assert g.guest_lean() == 0 and g.guest_lean_parts() == []                 # はじめの店（90℃・16℃）は、ふつう
+    assert g.skill_mix() == list(const.POLICY_SKILLS[1])
     begin, hard = G(1), G(1)
-    begin.change_policy(-1), hard.change_policy(1)
-    assert begin.arrival_rate() > hard.arrival_rate()
-    assert hard.fair_price("sauner") > begin.fair_price("sauner")
-    for g in (begin, hard):
-        run(g, MONTH * 3)
-    skill = {g.policy: sum(cu.skill for cu in g.customers) / max(1, len(g.customers)) for g in (begin, hard)}
-    assert skill[2] > skill[0]                 # ガチ勢向けの店にはガチ勢が多い
+    _lean_to(begin, False), _lean_to(hard, True)
+    assert begin.guest_lean() < -const.LEAN_NAME and hard.guest_lean() > const.LEAN_NAME
+    assert {k for k, _, _ in hard.guest_lean_parts()} == {"heat", "cold"}
+    assert begin.skill_mix()[0] > g.skill_mix()[0] > hard.skill_mix()[0] and hard.skill_mix()[2] > g.skill_mix()[2]
+    assert abs(sum(hard.skill_mix()) - 100) < 1e-9
+    assert begin.arrival_rate() > hard.arrival_rate() and begin.arrival_rate() > g.arrival_rate()
+    mild = G(1)                                                               # 少しのかたむきでは、客層は「ふつう」のまま
+    mild.water_temp = 15
+    assert 0 < mild.guest_lean() <= const.LEAN_NAME and mild.skill_mix() == g.skill_mix() and mild.arrival_rate() == g.arrival_rate()
+    assert hard.fair_price("sauner") > g.fair_price("sauner") > begin.fair_price("sauner")
+    assert hard.fair_price("family") == begin.fair_price("family")
+    lean = hard.guest_lean()
+    hard.toggle_rule("silent")                                                # 黙浴はガチ勢寄り、お風呂と食事処はビギナー寄り
+    assert hard.guest_lean() > lean
+    r = rich()
+    base = r.guest_lean()
+    x, side = r.find_space("bath")
+    assert r.build("bath", 0, x, side) is not None and r.guest_lean() < base
+    x, side = r.find_space("restaurant")
+    low = r.guest_lean()
+    assert r.build("restaurant", 0, x, side) is not None and r.guest_lean() < low
+    r2 = rich()
+    for room in r2.rooms:
+        if room.get("temp") is not None:
+            room["temp"] = 110
+    r2.water_temp = 12
+    r2.toggle_rule("silent")
+    assert -1 <= r2.guest_lean() <= 1
+    for key, _, _ in r.guest_lean_parts() + hard.guest_lean_parts():
+        assert key in text_ja.LEAN_PARTS
+    for g2 in (begin, hard):
+        run(g2, MONTH * 3)
+    skill = [sum(cu.skill for cu in g2.customers) / max(1, len(g2.customers)) for g2 in (begin, hard)]
+    assert skill[1] > skill[0]                 # ガチ勢寄りの店にはガチ勢が多い
     assert hard.manners > begin.manners        # マナーも良い
+    old = dict(hard.to_dict(), policy=0)       # 方針を決めていたころのセーブ: 方針は読まない
+    assert Game.from_dict(old).guest_lean() == hard.guest_lean()
 
 
 def test_rules_raise_manners_but_have_a_price():
     plain, strict = G(2), G(2)
-    plain.change_policy(-1), strict.change_policy(-1)
+    _lean_to(plain, False), _lean_to(strict, False)
     for rule in ("sign", "patrol", "silent"):
         strict.toggle_rule(rule)
     run(plain, MONTH * 2), run(strict, MONTH * 2)
@@ -1221,9 +1410,9 @@ def test_noise_complaints_only_for_24h_in_the_city(monkeypatch):
 
 def test_policy_hours_and_rules_are_saved():
     g = G(1)
-    g.change_policy(1), g.change_hours(1), g.toggle_rule("silent")
+    g.change_hours(1), g.toggle_rule("silent")
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
-    assert (g2.policy, g2.hours, g2.rules["silent"]) == (2, 1, True)
+    assert (g2.hours, g2.rules["silent"]) == (1, True)
     bad = g.to_dict()
     bad["rules"] = {"sign": True}
     assert Game.from_dict(bad) is None
@@ -1332,54 +1521,14 @@ def _shopper(g, ctype="sauner", skill=1):
     return cu
 
 
-def test_goods_are_ordered_in_lots_and_sold_at_the_shop():
-    g = rich()
-    assert g.sell_goods(_shopper(g)) is None             # 在庫がなければ何も売れない
-    cost = g.order_cost("hat")
-    before = g.funds
-    assert g.order("hat") and g.stock["hat"] == const.GOODS["hat"]["lot"] and g.funds == before - cost
-    sales = g.sales["shop"]
-    g.goods_appeal = lambda customer=None: 1.0   # かならず買う（売れ行きは別のテストで見る）
-    assert g.sell_goods(_shopper(g, skill=2)) == "hat"
-    # グループの人数ぶん買う
-    assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] * const.GROUP and g.goods_sold == const.GROUP
-    while g.order_cost("drink") is not None:
-        assert g.order("drink")
-    assert g.stock["drink"] <= const.STOCK_MAX and not g.order("drink")  # 在庫には上限
-
-
-def test_unsold_goods_cost_storage_and_sold_goods_warm_up_sns():
-    g = rich()
-    base = eco.monthly_costs(g)["rent"]
-    g.order("tshirt")
-    assert eco.monthly_costs(g)["rent"] == base + const.STORAGE_PER_ITEM * const.GOODS["tshirt"]["lot"]
-    g.buzz, g.goods_sold = 0.0, 50
-    const_viral = dict(const.VIRAL)
-    try:
-        const.VIRAL["chance"] = 0.0
-        g._update_reach()
-    finally:
-        const.VIRAL.update(const_viral)
-    assert g.buzz >= 50 * const.GOODS_BUZZ and g.goods_sold == 0
-
-
-def test_own_goods_add_character():
-    g = rich()
-    base = judging.character(g)
-    g.order("hat")
-    assert judging.character(g) == base           # 1 種類ではまだ
-    g.order("towel")
-    assert judging.character(g) == base + const.GOODS_CHARACTER[1]
-
-
 def test_brand_parts_cycle_and_are_saved():
     g = G(1)
     g.change_brand("mark", -1)
     assert g.brand["mark"] == len(const.LOGO_MARKS) - 1
     g.change_brand("name_b", 2)
-    g.order("drink")
+    g.goods_auto["drink"] = "high"
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
-    assert g2.brand == g.brand and g2.stock == g.stock
+    assert g2.brand == g.brand and g2.goods_auto == g.goods_auto
     bad = g.to_dict()
     bad["brand"] = dict(bad["brand"], color=99)
     assert Game.from_dict(bad) is None
@@ -1576,7 +1725,7 @@ def test_mountain_yard_is_outdoor_with_tent_sauna():
     city_rest = next(f for f in G(1, "city").world.facilities if f.kind == "rest")
     assert city_rest.open and not city_rest.outdoor      # 坪庭は屋外だが、森の上乗せはない
     base = judging.character(G(1))
-    assert judging.character(g) >= base + 3 + 2   # テントサウナと森の外気浴は革新
+    assert judging.character(g) >= base + 3 + 2   # テントサウナと森の外気浴は個性（前の呼び名は革新）
 
 
 def test_building_starts_small_and_extends_to_the_right():
@@ -1700,21 +1849,60 @@ def test_tutorial_steps_advance_on_the_asked_action():
     g.funds = 10**10
     g.expand(REST, "w")
     tut.update(view)
-    assert tut.key == "build"
-    add(g, "shop")
-    tut.update(view)
     assert tut.key == "staff"
     g.staff["clean"] = g._new_staff(1, 1_000)
     tut.update(view)
     assert tut.key == "end" and tut.pausing
     tut.advance(view)
     assert tut.done and not tut.pausing
-    again = tv.Tutorial(view, tv.KEYS.index("build"))   # もうやとっていれば、スタッフの章は飛ばす
+    again = tv.Tutorial(view, tv.KEYS.index("expand"))  # もうやとっていれば、スタッフの章は飛ばす
     again.advance(view)
     assert again.key == "end"
     assert set(text_ja.TUTORIAL) == set(tv.KEYS)
     for key in tv.KEYS:
         assert len(text_ja.TUTORIAL[key]) == 2
+
+
+def test_tutorial_has_the_player_build_the_water_bath():
+    """研修を受けると、開業時の水風呂をとりのぞいて（工事費はもどす）自分で建ててもらう。
+    とばした・途中でやめたときは、もとの場所にもどす。やり直し（replay）ではとりのぞかない。"""
+    from types import SimpleNamespace
+    from view import tutorial as tv
+    from sim import facilities as fa
+    for stage in ("tokyo", "mountain", "city"):
+        g = Game(seed=1, location=stage)
+        funds, spot = g.funds, g.start_water()
+        assert spot is not None
+        view = SimpleNamespace(game=g, focus=SimpleNamespace(is_open=False), manage=SimpleNamespace(is_open=False))
+        tut = tv.Tutorial(view, 0)
+        tut.accept(view)                                         # 「受ける」
+        assert "water" not in g.kinds and g.funds == funds + fa.build_cost("water", *spot[3:])
+        for _ in range(3):
+            tut.advance(view)
+        assert tut.key == "water"
+        tut.update(view)
+        assert tut.key == "water"                                # 建てるまで進まない
+        tut.finish(view)                                         # 途中でやめた: もとの場所に建てなおす
+        room = next(r for r in g.rooms if r["kind"] == "water")
+        assert (room["floor"], room["x"], room["w"], room["d"]) == (spot[0], spot[1], spot[3], spot[4])
+        assert g.funds == funds
+    g = G(1)                                                     # 自分で建てたら次の章へ
+    view = SimpleNamespace(game=g, focus=SimpleNamespace(is_open=False), manage=SimpleNamespace(is_open=False))
+    tut = tv.Tutorial(view, 0)
+    tut.accept(view)
+    tut.index = tv.KEYS.index("water")
+    x, side = g.find_space("water")
+    assert g.build("water", 0, x, side) is not None
+    tut.update(view)
+    assert tut.key == "guest"
+    g = G(1)                                                     # 水風呂のある店（やり直し・とばしたあと）は、この章を飛ばす
+    view = SimpleNamespace(game=g, focus=SimpleNamespace(is_open=False), manage=SimpleNamespace(is_open=False))
+    tut = tv.Tutorial(view, tv.KEYS.index("goal"), replay=True)
+    g.demolish(next(r["id"] for r in g.rooms if r["kind"] == "water"))   # 水風呂なしに挑戦中でも、建てさせない
+    tut.advance(view)
+    assert tut.key == "guest"
+    tut.finish(view)
+    assert "water" not in g.kinds
 
 
 def test_archive_keeps_one_entry_per_store_and_rebuilds_its_look():
@@ -2361,98 +2549,6 @@ def test_totonou_is_counted_from_the_start():
     assert g.year_stats["totonou"] == g.stats["totonou"]
 
 
-def test_goods_lot_sizes_trade_unit_cost_for_leftover_risk():
-    """仕入れる量: 少なめは割高、大量は割安。払ったお金は、その月の決算の「グッズ仕入れ」に出る。"""
-    g = rich()
-    small, normal, large = (g.order_cost("hat", size) / g.order_units("hat", size) for size in ("small", "normal", "large"))
-    assert small > normal > large and normal == const.GOODS["hat"]["cost"]
-    assert g.order_units("hat", "small") < const.GOODS["hat"]["lot"] < g.order_units("hat", "large")
-    cost = g.order_cost("hat", "large")
-    before = g.funds
-    assert g.order("hat", "large") and g.funds == before - cost and g.month_goods == cost
-    g.month = 5   # 年度替わり（型落ちの処分）ではない月
-    g._close_month()
-    assert g.history[-1]["costs"]["goods"] == cost and g.month_goods == 0
-
-
-def test_goods_sell_better_as_the_shop_gets_popular():
-    g = rich()
-    g.buzz, g.fans = 0.0, 0.0
-    g.reviews = [2] * 20
-    low = g.goods_appeal()
-    g.reviews = [5] * 20
-    g.buzz = const.BUZZ_MAX
-    high = g.goods_appeal()
-    assert 0 < low < high <= 1.0
-    g.buzz = 0.0   # サウナーはよく買う。ガチ勢はさらに
-    assert g.goods_appeal(_shopper(g, "family")) < g.goods_appeal(_shopper(g, "sauner", 0)) < g.goods_appeal(_shopper(g, "sauner", 2))
-    assert const.CUSTOMER["sauner"]["p_shop"] > const.CUSTOMER["bather"]["p_shop"]
-    g.order("towel")
-    sold = sum(g.sell_goods(_shopper(g)) is not None for _ in range(40))
-    assert 0 < sold <= 40 and g.goods_month["towel"] == const.GOODS["towel"]["lot"] - g.stock["towel"]
-
-
-def test_leftover_goods_lose_money():
-    """売れ残り: ドリンクは月末に期限切れ、4 月はハットと T シャツが型落ち（仕入れ値の半分で処分）。"""
-    g = rich()
-    for item in ("hat", "tshirt", "towel", "drink"):
-        g.order(item)
-    drink = g.stock["drink"]
-    g.month = 5
-    g._close_goods()
-    assert g.stock["drink"] == drink - int(drink * const.GOODS_SPOIL["drink"]) and g.stock["hat"] > 0
-    g.month, before = 12, g.funds
-    back = int((g.stock["hat"] * const.GOODS["hat"]["cost"] + g.stock["tshirt"] * const.GOODS["tshirt"]["cost"])
-               * const.GOODS_CLEARANCE)
-    g.events.clear()
-    g._close_goods()
-    assert g.stock["hat"] == 0 and g.stock["tshirt"] == 0 and g.stock["towel"] > 0
-    assert g.funds == before + back and ("clearance", 0, 0, back) in g.events
-
-
-def test_goods_stats_and_missed_sales_are_tracked_and_saved():
-    g = rich()
-    g.goods_appeal = lambda customer=None: 1.0
-    if "shop" not in g.kinds:
-        x, side = g.find_space("shop")
-        assert g.build("shop", 0, x, side) is not None
-    assert g.sell_goods(_shopper(g)) is None and g.goods_missed == const.GROUP   # 何もない: 売り逃し
-    g.order("towel", "small")
-    g.events.clear()
-    while g.stock["towel"]:
-        g.sell_goods(_shopper(g))
-    assert ("sold_out", 0, 0, "towel") in g.events
-    sold = g.goods_month["towel"]
-    g._close_goods()
-    assert g.goods_last["towel"] == sold and g.goods_month["towel"] == 0 and g.goods_missed_last == const.GROUP
-    assert any(e[0] == "goods_report" and e[3] == "towel" for e in g.events)
-    g.order("towel")
-    assert g.goods_months_left("towel") == g.stock["towel"] / sold and g.goods_months_left("hat") is None
-    data = g.to_dict()
-    g2 = Game.from_dict(json.loads(json.dumps(data)))
-    assert g2.goods_last == g.goods_last and g2.goods_missed_last == g.goods_missed_last
-    old = {k: v for k, v in data.items() if not k.startswith("goods_m") and k not in ("goods_last", "month_goods")}
-    g3 = Game.from_dict(old)
-    assert g3 is not None and g3.goods_last == dict.fromkeys(const.GOODS_ORDER, 0)
-    assert Game.from_dict(dict(data, goods_last={"hat": -1})) is not None   # おかしな値は 0 から
-    assert Game.from_dict(dict(data, goods_last={"hat": -1})).goods_last["hat"] == 0
-
-
-def test_sold_goods_show_up_on_customers():
-    """売れた数がたまると、店のグッズを身につけて来る客がふえる（見た目だけ）。買った人は、買ったものを持っている。"""
-    g = rich()
-    assert g.goods_owners("hat") == 0
-    g.goods_appeal = lambda customer=None: 1.0
-    g.order("hat")
-    cu = _shopper(g, skill=2)
-    assert g.sell_goods(cu) == "hat" and g.goods_total["hat"] == const.GROUP
-    assert 0 < g.goods_owners("hat") < const.GOODS_OWNERS["max"]
-    g.goods_total["hat"] = 10 ** 6
-    assert g.goods_owners("hat") == const.GOODS_OWNERS["max"]
-    g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
-    assert g2.goods_total == g.goods_total
-
-
 def test_other_staff_have_names_too():
     """受付・清掃・調理の応募者にも名前と顔の番号がつき、雇ったあとも同じ名前。"""
     g = Game(1, "lab")
@@ -2655,7 +2751,7 @@ def test_tutorial_frame_points_at_what_can_be_tapped():
     said = []
     view = SimpleNamespace(game=g, lay=lay, manage=manage, scorecard=off, ads=off, panel=panel,
                            focus=SimpleNamespace(is_open=False), flash=lambda text, frames=0: said.append(text))
-    tut = tv.Tutorial(view, tv.KEYS.index("build"))
+    tut = tv.Tutorial(view, tv.KEYS.index("water"))
     assert tut._target(view) == lay.btn_build
     manage.is_open = True                                                           # 経営メニューが下のボタンをかくしている
     assert tut._target(view) == manage._close_rect()
@@ -2665,11 +2761,611 @@ def test_tutorial_frame_points_at_what_can_be_tapped():
     assert tut._target(view) == (242, 19, 36, 13)
     # 研修のあいだは、枠の中しか押せない
     view.scorecard, manage.is_open = off, False
-    tut.index = tv.KEYS.index("build")
+    tut.index = tv.KEYS.index("water")
     assert tut.gate(view, 10, 60, 20, 120) == "block" and said == [text_ja.TUTORIAL_HINT]   # 枠の外: 受けずに、ひとこと
     assert tut.gate(view, 70, 130, 140, 260) == "pass"                                       # 枠の中: ふつうに処理
     tut.index = tv.KEYS.index("welcome")                                                     # 説明の章は、カードのボタンだけ
     assert tut.gate(view, 100, 5, 200, 10) == "block" and len(said) == 1
     assert tut.allows_drag("ghost") and not tut.allows_drag("pan") and not tut.allows_drag("strip")
-    tut.index = tv.KEYS.index("build")
+    tut.index = tv.KEYS.index("water")
     assert tut.allows_drag("strip")                                                          # 建てる一覧は、すべらせられる
+
+
+def test_dev_build_flag_is_off_in_the_repository(monkeypatch):
+    """リポジトリの build_info は App Store と同じ（開発用ではない）。手元では SAUNA_DEV=1 で開発用に。"""
+    import build_info
+    import device
+    assert build_info.DEV is False
+    monkeypatch.delenv("SAUNA_DEV", raising=False)
+    assert device.is_dev() is False
+    monkeypatch.setenv("SAUNA_DEV", "1")
+    assert device.is_dev() is True
+
+
+def test_extend_and_second_floor_tell_the_view():
+    """建物を広げる・2 階を足すと、画面の演出用に知らせる（広がった列の始めと終わり）。"""
+    g = Game(seed=1, location="tokyo")
+    g.funds = 10**10
+    before = g.lot_width
+    assert g.extend()
+    assert ("extended", before, 0, g.lot_width) in g.action_events and g.lot_width > before
+    assert g.buy_second_floor()
+    assert ("floor2", 0, 0, 0) in g.action_events
+    g.action_events.clear()
+    assert not g.buy_second_floor() and not g.action_events          # もうある: 知らせない
+
+
+def test_staff_monthly_matches_the_wage_bill():
+    """雇う前に見せる「月の人件費」は、雇ったあとに実際にふえる人件費と同じ。"""
+    g = G(1)
+    before = g.month_bill()["wages"]
+    cand = g._applicants("clean", g.stage["staff"], 1)[0]
+    g.candidates["clean"] = [cand]
+    shown = g.staff_monthly(cand["ask"])
+    assert g.hire("clean")
+    assert g.month_bill()["wages"] - before == shown > 0
+
+
+def test_jobs_ad_replaces_applicants_you_do_not_like():
+    """応募者がいても、求人広告を出すと空いている役職の応募者が入れかわる（その月は 1 回だけ）。"""
+    g = rich()
+    g.candidates["clean"] = g._applicants("clean", g.stage["staff"], 1)
+    assert g.can_run_ad("jobs") and g.run_ad("jobs")
+    assert len(g.candidates["clean"]) == const.CANDIDATES_MAX
+    assert not g.can_run_ad("jobs")
+
+
+# --- グッズ（7-128・7-129）: 在庫・仕入れる量・毎月の発注 ---------------------------
+def _shop_owner(width=None):
+    """売店のある、お金持ちの店（かならず買う設定）。width を渡すと、売店をその幅で建てる。"""
+    g = rich()
+    for r in [r for r in g.rooms if r["kind"] == "shop"]:
+        g.demolish(r["id"])
+    w = width or const.GOODS_ORDER.__len__()
+    x, side = g.find_space("shop", w=w)
+    assert g.build("shop", 0, x, side, w=w) is not None
+    g.goods_appeal = lambda customer=None: 1.0
+    return g
+
+
+def test_goods_are_ordered_in_lots_and_sold_at_the_shop():
+    g = _shop_owner()
+    assert g.sell_goods(_shopper(g)) is None and g.goods_missed == const.GROUP   # 在庫がなければ売れない: 売り逃し
+    cost = g.order_cost("hat")
+    before = g.funds
+    assert g.order("hat") and g.stock["hat"] == const.GOODS["hat"]["lot"] and g.funds == before - cost
+    sales = g.sales["shop"]
+    assert g.sell_goods(_shopper(g, skill=2)) == "hat"
+    # グループの人数ぶん買う。売値は相場で決まっている
+    assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] * const.GROUP and g.goods_sold == const.GROUP
+    assert g.stock["hat"] == const.GOODS["hat"]["lot"] - const.GROUP
+    while g.order_cost("drink") is not None:
+        assert g.order("drink")
+    assert g.stock["drink"] <= const.STOCK_MAX and not g.order("drink")  # 在庫には上限
+    g = _shop_owner()
+    g.order("towel", "small")
+    g.events.clear()
+    while g.stock["towel"]:
+        g.sell_goods(_shopper(g))
+    assert ("sold_out", 0, 0, "towel") in g.events
+    sold = g.goods_month["towel"]
+    g.month = 5
+    g._close_goods()
+    g.order("towel")
+    assert g.goods_months_left("towel") == g.stock["towel"] / sold and g.goods_months_left("hat") is None
+
+
+def test_goods_lot_sizes_trade_unit_cost_for_leftover_risk():
+    """仕入れる量: 少なめは割高、大量は割安。払ったお金は、その月の決算の「グッズ仕入れ」に出る。在庫には保管代。"""
+    g = _shop_owner()
+    small, normal, large = (g.order_cost("hat", size) / g.order_units("hat", size) for size in ("small", "normal", "large"))
+    assert small > normal > large and normal == const.GOODS["hat"]["cost"]
+    assert g.order_units("hat", "small") < const.GOODS["hat"]["lot"] < g.order_units("hat", "large")
+    base = eco.monthly_costs(g)["rent"]
+    cost = g.order_cost("hat", "large")
+    before = g.funds
+    assert g.order("hat", "large") and g.funds == before - cost and g.month_goods == cost
+    assert eco.monthly_costs(g)["rent"] == base + const.STORAGE_PER_ITEM * g.stock["hat"]
+    g.month = 5   # 年度替わり（型落ちの処分）ではない月
+    g._close_month()
+    assert g.history[-1]["costs"]["goods"] == cost and g.month_goods == 0
+    for size, _, _ in const.GOODS_LOTS:
+        assert size in text_ja.GOODS_LOTS and size in text_ja.GOODS_LOT_NOTES
+
+
+def test_leftover_goods_lose_money():
+    """売れ残り: ドリンクは月末に期限切れ、4 月はハットと T シャツが型落ち（仕入れ値の半分で処分）。"""
+    g = _shop_owner()
+    for item in ("hat", "tshirt", "towel", "drink"):
+        g.order(item)
+    drink = g.stock["drink"]
+    g.month = 5
+    g._close_goods()
+    assert g.stock["drink"] == drink - int(drink * const.GOODS_SPOIL["drink"]) and g.stock["hat"] > 0
+    g.month, before = 12, g.funds
+    back = int((g.stock["hat"] * const.GOODS["hat"]["cost"] + g.stock["tshirt"] * const.GOODS["tshirt"]["cost"])
+               * const.GOODS_CLEARANCE)
+    g.events.clear()
+    g._close_goods()
+    assert g.stock["hat"] == 0 and g.stock["tshirt"] == 0 and g.stock["towel"] > 0
+    assert g.funds == before + back and ("clearance", 0, 0, back) in g.events
+
+
+def test_goods_ordered_before_april_are_next_seasons():
+    """2 月・3 月に仕入れたハットと T シャツは来年度の新作: 4 月に型落ちしない。今年度のぶんから先に売れる。"""
+    g = _shop_owner()
+    g.month = 9                                  # 1 月: まだ今年度のぶん
+    assert not g.new_season_goods() and g.order("hat")
+    old = g.stock["hat"]
+    assert g.goods_old("hat") == old
+    g.month = 11                                 # 3 月: いま仕入れるぶんは新作
+    assert g.new_season_goods() and g.order("hat") and g.order("towel")
+    new = g.stock["hat"] - old
+    assert g.stock_new["hat"] == new and g.goods_old("hat") == old
+    g.month, before = 12, g.funds
+    g.events.clear()
+    g._close_goods()                             # 年度替わり: 今年度のぶんだけ処分
+    back = int(old * const.GOODS["hat"]["cost"] * const.GOODS_CLEARANCE)
+    assert g.stock["hat"] == new and g.stock_new["hat"] == 0 and g.funds == before + back
+    assert ("clearance", 0, 0, back) in g.events
+
+
+def test_monthly_auto_order_follows_last_months_demand():
+    """毎月の発注: 先月ほしがられた数（売れた数 ＋ 品切れで買えなかったぶん）の 8 割・同じ・1.2 倍が、在庫があっても月のはじめにとどく。お金がなければとどかない。"""
+    g = _shop_owner()
+    assert not g.set_goods_auto("hat", "huge") and not g.set_goods_auto("soap", "same")
+    funds = g.funds
+    small = g.order_units("hat", "small")
+    assert g.set_goods_auto("hat", "same") and g.goods_auto["hat"] == "same"
+    assert g.stock["hat"] == small and g.funds < funds                     # 売れた月がまだなく、在庫もない: 少なめを 1 回ぶん
+    g.month = 5
+    g._close_goods()
+    assert g.stock["hat"] == small                                         # 先月売れていなくて在庫がある: とどかない
+    g.goods_wanted["hat"] = 1_000
+    g.events.clear()
+    funds = g.funds
+    g._close_goods()                                                       # 先月 1,000 個: 在庫があっても 1,000 個とどく
+    assert g.goods_wanted_last["hat"] == 1_000 and g.stock["hat"] == small + 1_000
+    cost = 1_000 * const.GOODS["hat"]["cost"]                              # ふつうの量（500 個）以上・大量（1,500 個）未満: ふつうの値段
+    assert g.funds == funds - cost and ("auto_ordered", 0, 0, cost) in g.events
+    assert g.auto_units("hat", "low") == 800 and g.auto_units("hat", "high") == 1_200 and g.auto_units("hat", "") == 0
+    assert g.auto_cost("hat", "low") == 800 * const.GOODS["hat"]["cost"]
+    g.goods_wanted_last["hat"] = 2_000                                            # たくさん売れる店は、まとめて安く入る
+    assert g.auto_cost("hat", "same") == 2_000 * round(const.GOODS["hat"]["cost"] * 0.8)
+    g.goods_wanted_last["hat"] = const.GROUP                                      # 少ない店は割高
+    assert g.auto_cost("hat", "same") == const.GROUP * round(const.GOODS["hat"]["cost"] * 1.25)
+    g.goods_wanted["hat"], g.funds = 1_000, 0
+    stock = g.stock["hat"]
+    g.events.clear()
+    g._close_goods()
+    assert g.stock["hat"] == stock and ("auto_order_failed", 0, 0, 1) in g.events
+    g.funds = funds
+    assert g.set_goods_auto("hat", "") and g.stock["hat"] == stock        # やめる: もうとどかない
+    g.goods_wanted["hat"] = 1_000
+    g._close_goods()
+    assert g.stock["hat"] == stock and g.stock["towel"] == 0
+    g.set_goods_auto("towel", "high")                                      # 在庫の上限まで
+    g.stock["towel"], g.goods_wanted["towel"] = const.STOCK_MAX - 100, 1_000
+    g._close_goods()
+    assert g.stock["towel"] == const.STOCK_MAX
+    g.month, g.goods_wanted["tshirt"] = 10, 600                             # 2 月・3 月にとどくぶんは、来年度の新作
+    g.stock["tshirt"] = 300
+    g.set_goods_auto("tshirt", "same")
+    g._close_goods()
+    assert g.new_season_goods() and g.stock["tshirt"] == 900 and g.stock_new["tshirt"] == 600
+    g = rich()                                                             # 売店がなければ、とどかない
+    for r in [r for r in g.rooms if r["kind"] == "shop"]:
+        g.demolish(r["id"])
+    funds = g.funds
+    assert g.set_goods_auto("hat", "same") and g.stock["hat"] == 0
+    g._close_goods()
+    assert g.stock["hat"] == 0 and g.funds == funds
+    for mode, _ in const.GOODS_AUTO:
+        assert len(text_ja.GOODS_AUTO[mode]) <= 6
+    g = _shop_owner()                                                      # ほしがられた数は、品切れでも数える
+    g.order("drink", "small")
+    for _ in range(40):
+        g.sell_goods(_shopper(g, "sauner", 2))
+    assert sum(g.goods_wanted.values()) == 40 * const.GROUP and g.goods_wanted["hat"] > 0 == g.goods_month["hat"]
+    assert g.goods_missed == 40 * const.GROUP - g.goods_month["drink"]
+    g.month = 5
+    g._close_goods()
+    assert g.goods_wanted_last["hat"] > 0 and sum(g.goods_wanted.values()) == 0
+    again = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert again.goods_wanted_last == g.goods_wanted_last
+    assert Game.from_dict(dict(g.to_dict(), goods_wanted_last={"hat": -1})).goods_wanted_last["hat"] == 0
+
+
+def test_each_good_has_its_own_fans():
+    """品ごとに喜ぶ客がちがう: ハットはガチ勢、T シャツは家族とビギナー、タオルは風呂好き。"""
+    g = _shop_owner()
+    like = g.goods_like
+    assert like("hat", _shopper(g, "sauner", 2)) > like("hat", _shopper(g, "sauner", 1)) > like("hat", _shopper(g, "family"))
+    assert like("tshirt", _shopper(g, "family", 0)) > like("tshirt", _shopper(g, "family", 1)) > like("tshirt", _shopper(g, "sauner", 1))
+    assert like("towel", _shopper(g, "bather")) > like("towel", _shopper(g, "worker"))
+    g.stock = dict.fromkeys(const.GOODS_ORDER, const.STOCK_MAX)
+    bought = [g.sell_goods(_shopper(g, "sauner", 2)) for _ in range(60)]
+    assert bought.count("hat") > bought.count("tshirt") and bought.count("hat") > bought.count("towel")
+    for item in const.GOODS_ORDER:
+        assert item in text_ja.GOODS_NAMES and item in text_ja.GOODS_FANS
+
+
+def test_goods_sell_better_as_the_shop_gets_popular():
+    g = rich()
+    g.buzz, g.fans = 0.0, 0.0
+    g.reviews = [2] * 20
+    low = g.goods_appeal()
+    g.reviews = [5] * 20
+    g.buzz = const.BUZZ_MAX
+    high = g.goods_appeal()
+    assert 0 < low < high <= 1.0
+    g.buzz = 0.0   # サウナーはよく買う。ガチ勢はさらに
+    assert g.goods_appeal(_shopper(g, "family")) < g.goods_appeal(_shopper(g, "sauner", 0)) < g.goods_appeal(_shopper(g, "sauner", 2))
+    assert const.CUSTOMER["sauner"]["p_shop"] > const.CUSTOMER["bather"]["p_shop"]
+    g.buzz, g.goods_sold = 0.0, 50                 # 売れたグッズは歩く広告
+    const_viral = dict(const.VIRAL)
+    try:
+        const.VIRAL["chance"] = 0.0
+        g._update_reach()
+    finally:
+        const.VIRAL.update(const_viral)
+    assert g.buzz >= 50 * const.GOODS_BUZZ and g.goods_sold == 0
+
+
+def test_own_goods_add_character_and_show_up_on_customers():
+    g = _shop_owner()
+    base = judging.character(g)
+    g.order("hat")
+    assert judging.character(g) == base           # 1 種類ではまだ
+    g.order("towel")
+    assert judging.character(g) == base + const.GOODS_CHARACTER[1]
+    assert g.goods_owners("hat") == 0             # 売れた数がたまると、身につけて来る客がふえる（見た目だけ）
+    g.stock["towel"] = 0
+    assert g.sell_goods(_shopper(g, skill=2)) == "hat" and g.goods_total["hat"] == const.GROUP
+    assert 0 < g.goods_owners("hat") < const.GOODS_OWNERS["max"]
+    g.goods_total["hat"] = 10 ** 6
+    assert g.goods_owners("hat") == const.GOODS_OWNERS["max"]
+
+
+def test_goods_state_is_saved_and_older_saves_still_load():
+    g = _shop_owner()
+    g.month = 11
+    g.order("hat")
+    g.set_goods_auto("towel", "high")
+    g.sell_goods(_shopper(g))
+    data = g.to_dict()
+    g2 = Game.from_dict(json.loads(json.dumps(data)))
+    assert g2.stock == g.stock and g2.stock_new == g.stock_new and g2.goods_auto == g.goods_auto
+    assert g2.goods_total == g.goods_total and g2.goods_missed_last == g.goods_missed_last
+    for bad in (dict(stock={"hat": 1}), dict(stock=dict(g.stock, hat=10 ** 9)), dict(stock_new={"hat": 10 ** 9, "tshirt": 0}),
+                dict(goods_auto={"hat": True}), dict(goods_auto=dict(g.goods_auto, hat="huge")),
+                dict(goods_auto=dict(g.goods_auto, hat=["same"]))):
+        g3 = Game.from_dict(dict(data, **bad))                             # おかしな値は初期値から
+        assert g3 is not None
+        key = next(iter(bad))
+        assert getattr(g3, key) == getattr(Game(1, "lab"), key)
+    old = {k: v for k, v in data.items() if k not in ("stock", "stock_new", "goods_auto")}
+    old.update(shelf={"hat": True, "tshirt": False, "towel": False, "drink": True}, goods_tier=dict.fromkeys(const.GOODS_ORDER, 2),
+               design_year=1)                                              # 棚に置くだけだったころのセーブ
+    g4 = Game.from_dict(old)
+    assert g4 is not None and g4.funds == g.funds
+    assert g4.stock == {"hat": const.GOODS["hat"]["lot"], "tshirt": 0, "towel": 0, "drink": const.GOODS["drink"]["lot"]}
+    assert g4.goods_auto == {"hat": "same", "tshirt": "", "towel": "", "drink": "same"}
+    older = {k: v for k, v in data.items() if k not in ("stock_new", "goods_auto")}   # もっと前の、在庫だけのセーブ
+    g5 = Game.from_dict(older)
+    assert g5.stock == g.stock and g5.stock_new == {"hat": 0, "tshirt": 0} and g5.goods_auto == dict.fromkeys(const.GOODS_ORDER, "")
+    assert Game.from_dict(dict(data, goods_last={"hat": -1})).goods_last["hat"] == 0
+    lim = dict(data, limited=dict(kind="summer", units=500, left=10, months=1, tier=2), limited_ticket={"kind": "x"})
+    g6 = Game.from_dict(lim)                                               # 限定品があったころのセーブ: 残りはお金で戻る
+    assert g6.funds == g.funds + 10 * 1_500 and not hasattr(g6, "limited")
+    assert Game.from_dict(dict(data, limited="x", limited_ticket=3)).funds == g.funds
+
+
+
+def test_fans_limit_and_tips_tell_how_to_grow_the_master():
+    """熱波師のファン: いまのやり方で落ち着く人数と、まだ打てる手（回数・研修・技）が分かる。頭打ちは一度だけ知らせる。"""
+    g = rich()
+    assert g.fans_limit() == 0 and g.fans_tips() == []                      # 熱波師がいない
+    if not any(r["kind"] == "loyly" for r in g.rooms):
+        x, side = g.find_space("loyly")
+        g.build("loyly", 0, x, side)
+    g.staff["aufguss"] = dict(level=1, wage=2000, ask=1000, morale=70, trait=None)
+    g.loyly = len(const.LOYLY_BONUS) - 1
+    assert g.fans_tips() == ["train", "move"]
+    low = g.fans_limit()
+    assert 0 < low < const.FANS["star"]                                     # Lv1・タオルのままでは名物に届かない
+    g.fans, seen = 0.0, 0
+    for _ in range(60):
+        g.events.clear()
+        g._update_fans()
+        seen += sum(e[0] == "fans_stuck" for e in g.events)
+    assert seen == 1 and abs(g.fans - low) <= 1                            # 落ち着く人数は、見こみどおり
+    g.staff["aufguss"]["level"] = 3
+    assert g.fans_tips() == ["move"] and g.fans_limit() > const.FANS["star"]
+    g.loyly = 1
+    assert g.fans_tips() == ["loyly", "move"]
+    for key in ("loyly", "train", "move"):
+        assert key in text_ja.FANS_TIPS
+
+
+def test_move_style_stays_in_the_room_but_waits_for_a_skilled_master():
+    """技は部屋に残る。熱波師がいない・腕が足りないあいだは効かず、要る Lv が分かる。ファンは解雇で 0 に。"""
+    g = rich()
+    if not any(r["kind"] == "loyly" for r in g.rooms):
+        x, side = g.find_space("loyly")
+        g.build("loyly", 0, x, side)
+    room = next(r for r in g.rooms if r["kind"] == "loyly")
+    g.staff["aufguss"] = dict(level=3, wage=2000, ask=1000, morale=70, trait=None)
+    g.styles[str(room["id"])] = {"move": "show"}
+    g.fans = 400.0
+    assert g.style_waiting(room["id"], "move") == 0 and g.style_spec(room["id"], "move")["fun"] == const.STYLES["move"]["show"]["fun"]
+    assert g.fire("aufguss")
+    g._update_fans()
+    assert g.fans == 0 and g.style(room["id"])["move"] == "show"            # 技は残る
+    assert g.style_waiting(room["id"], "move") == const.STYLES["move"]["show"]["level"]
+    assert g.style_spec(room["id"], "move") == const.STYLES["move"]["towel"]  # いまは標準として数える
+    g.staff["aufguss"] = dict(level=1, wage=2000, ask=1000, morale=70, trait=None)
+    assert g.style_waiting(room["id"], "move") == 3
+    g.staff["aufguss"]["level"] = 3                                         # 育てれば、買い直さずに効く
+    assert g.style_waiting(room["id"], "move") == 0
+    assert g.style_waiting(room["id"], "wood") == 0
+
+
+def test_shrinking_a_full_room_moves_the_guests_on():
+    """満席の部屋をせまくしても落ちない: なくなった席の客は次へ進み、席の数と名簿がそろう（実機で落ちた）。"""
+    g = rich()
+    room = next((r for r in g.rooms if r["kind"] == "restaurant"), None)
+    if room is None:
+        x, side = g.find_space("restaurant", w=4)
+        room = g.room(g.build("restaurant", 0, x, side, w=4))
+    while g.can_shrink(room["id"]) is False and g.expand(room["id"], "w"):
+        pass
+    fac = g.world.by_id[room["id"]]
+    guests = []
+    for i in range(len(fac.spots)):                                        # 満席にする
+        cu = _shopper(g)
+        cu.facility, cu.spot, cu.state = fac, i, "use"
+        fac.occupants[i] = cu
+        g.customers.append(cu)
+        guests.append(cu)
+    before = len(fac.spots)
+    assert g.shrink(room["id"])
+    assert len(fac.spots) < before and len(fac.occupants) == len(fac.spots)
+    moved = [cu for cu in guests if cu.facility is not fac]
+    assert len(moved) == before - len(fac.spots) and all(cu.spot is None or cu.facility is not fac for cu in moved)
+    assert fac.free_spot() is None or fac.free_spot() < len(fac.spots)
+    for _ in range(600):                                                   # そのまま進めても落ちない
+        g.step()
+
+
+def test_goods_score_follows_the_stock():
+    """審査の「物」: 在庫のある品の数で決まる。4 品そろえると満点、切らすと下がる。"""
+    g = _shop_owner()
+    assert g.goods_score() == 0
+    g.order("drink")
+    assert g.goods_score() == round(const.ASPECT_MAX * 0.7 / 4)           # ドリンクだけ: 自分の店のグッズのぶんはなし
+    g.order("hat")
+    assert g.goods_score() == round(const.ASPECT_MAX * (0.7 * 2 / 4 + 0.3)) < const.ASPECT_MAX
+    for item in const.GOODS_ORDER:
+        g.order(item)
+    assert g.goods_score() == const.ASPECT_MAX
+    g.stock["hat"] = 0
+    assert g.goods_score() < const.ASPECT_MAX
+
+
+def test_every_award_says_what_it_praises():
+    for key in judging.AWARDS:
+        assert key in text_ja.AWARDS and 0 < len(text_ja.AWARD_NOTES[key]) <= 14
+
+
+def test_being_selected_brings_more_guests_next_year():
+    base = dict(hats=1, awards=["towel"])
+    plain = judging.fame(dict(base, selected=False))
+    assert plain == judging.fame(base) == 1 + const.FAME_PER_HAT + const.FAME_PER_AWARD   # 古い結果（selected なし）も読める
+    assert abs(judging.fame(dict(base, selected=True)) - (plain + const.FAME_SELECTED)) < 1e-9
+
+
+def test_rookie_award_is_for_the_first_year_only():
+    assert const.ROOKIE_YEARS == 1 and const.ROOKIE_TOTAL > 50      # 何もしない店（1 年目 49～51 点）では取れない
+    g = rich()
+    first = judging.judge(g, []) if hasattr(judging, "judge") else None
+    assert first is None or "rookie" not in first["awards"]         # 調査員が来なければ点がなく、取れない
+
+
+def test_guest_stats_tell_who_came_last_month():
+    """どんなお客さんが多かったか: 帰った客を客層・慣れごとに数え、月がわりに「先月」に移す。"""
+    g = rich()
+    assert g.guest_report()["total"] == 0 and g.guest_report()["month"] == "now"
+    for _ in range(const.TICKS_PER_MONTH * 3):
+        g.step()
+        if g.month_served >= 3:
+            break
+    now = g.guest_report()
+    assert now["month"] == "now" and now["total"] == g.month_served * const.GROUP > 0
+    assert sum(n for _, n, _, _ in now["types"]) == sum(n for _, n, _, _ in now["skills"]) == now["total"]
+    assert sum(row[1] for row in now["visits"]) == now["total"] and [k for k, *_ in now["visits"]] == ["new", "repeat"]
+    assert abs(sum(share for _, _, share, _ in now["types"]) - 1) < 1e-9
+    assert all(1 <= stars <= 5 for _, n, _, stars in now["types"] if n)
+    month = g.month
+    while g.month == month:
+        g.step()
+    last = g.guest_report()
+    assert last["month"] == "last" and last["total"] >= now["total"]
+    assert [k for k, *_ in last["types"]] == list(const.CUSTOMER) and [k for k, *_ in last["skills"]] == [0, 1, 2]
+    for k in const.CUSTOMER:
+        assert k in text_ja.CUSTOMER_TYPES
+    data = g.to_dict()
+    again = Game.from_dict(json.loads(json.dumps(data)))
+    assert again.guest_stats_last == g.guest_stats_last and again.guest_stats == g.guest_stats
+    old = {k: v for k, v in data.items() if not k.startswith("guest_stats")}      # 古いセーブ・おかしな値は 0 から
+    assert Game.from_dict(old).guest_report()["total"] == 0
+    for bad in ({"sauner": [1, 2]}, dict(data["guest_stats_last"], sauner=[-1, 0]), dict(data["guest_stats_last"], sauner="x")):
+        assert Game.from_dict(dict(data, guest_stats_last=bad)).guest_stats_last == Game._new_guest_stats()
+    _lean_to(g, True)                                                      # ガチ勢寄りの店にすると、次の月はガチ勢がふえる
+    month = g.month
+    while g.month == month:
+        g.step()
+    assert g.guest_report()["skills"][2][2] > last["skills"][2][2]
+
+
+def test_new_guests_and_repeaters():
+    """新規とリピーター: はじめはみんな新規。常連が育つとリピーターが来る。宣伝でふえるのは新規。"""
+    g = G(1)
+    assert g.regulars == 0 and g.repeat_share() == 0                       # 開業のとき: みんな新規
+    assert Game(1, "city").regulars > 0 and Game(1, "city").repeat_share() > 0.3   # 銭湯を継ぐ地方都市は、先代からの常連がいる
+    thin, thick = G(1), G(1)
+    thick.regulars = const.REGULARS_MAX
+    w = thick.stage["channels"]["regular"]
+    assert 0 < thick.repeat_share() < 1 and abs(thick.repeat_share() - w * thick.regulars / sum(
+        thick.stage["channels"][k] * thick.channels()[k] for k in thick.stage["channels"])) < 1e-9
+    for g2 in (thin, thick):
+        for _ in range(400):
+            g2._arrive()
+    assert not any(cu.repeat for cu in thin.customers)
+    share = sum(cu.repeat for cu in thick.customers) / len(thick.customers)
+    assert abs(share - thick.repeat_share()) < 0.01                        # 割合どおりに来る
+    thick = Game(1, "tokyo")
+    thick.regulars, thick.funds = const.REGULARS_MAX, 10 ** 8
+    before, rate = thick.repeat_share(), thick.arrival_rate()
+    assert thick.run_ad("flyer")                                           # チラシ: 来店はふえ、ふえたぶんは新規
+    assert thick.arrival_rate() > rate and thick.repeat_share() < before
+    assert abs(thick.arrival_rate() * thick.repeat_share() - rate * before) < 1e-12   # リピーターの来る数は変わらない
+    for key in ("new", "repeat"):
+        assert key in text_ja.GUESTS_VISITS and key in text_ja.GUESTS_BACK and key in const.RETURN_STARS
+    g = G(1)
+    run(g, MONTH * 6)                                                      # 回すと、常連が育つ
+    assert g.regulars > 0 and g.repeat_share() > 0
+
+
+def test_becoming_a_repeater_has_a_hurdle():
+    """リピーターになるハードル: 新規は★4 から「また来たい」。リピーターは★3 でも続けて来る。その割合で常連が育つ。"""
+    assert const.RETURN_STARS["new"] > const.RETURN_STARS["repeat"]
+    g = G(1)
+    run(g, MONTH)
+    month = g.month
+    while g.month == month:
+        g.step()
+    stats = g.guest_stats_last
+    for key in ("new", "repeat"):
+        n, stars, back = stats[key]
+        assert 0 <= back <= n and n <= stars <= 5 * n
+    assert stats["new"][2] + stats["repeat"][2] == sum(stats[k][2] for k in const.CUSTOMER)
+    rep = g.guest_report()
+    assert all(0 <= row[4] <= 1 for row in rep["visits"])
+    for stars, repeat, back in ((3, False, 0), (4, False, 1), (2, True, 0), (3, True, 1)):
+        g2 = G(1)
+        cu = _shopper(g2)
+        cu.repeat, cu.paid = repeat, True
+        cu.stars = lambda price, fair, s=stars: s
+        g2._review(cu)
+        assert g2.month_happy == back and g2.guest_stats["repeat" if repeat else "new"] == [1, stars, back]
+    g3 = G(1)                                                              # また来たい客が多いほど、常連が育つ
+    g3.month_served, g3.month_happy = 100, 100
+    g3._update_reach()
+    assert g3.regulars > 0
+
+
+def test_crowded_shop_is_flagged_for_ads():
+    """満員ぎみの店は is_crowded になる（宣伝メニューで「効きにくい」と出すため）。"""
+    g = Game(1, "lab")
+    assert not g.is_crowded()
+    g.review_keys = ["crowded"] * 3 + ["pricey"]
+    g.reviews = [2] * 4
+    assert g.is_crowded()
+    g.review_keys, g.reviews = [], []
+    g.stats["served"], g.stats["skips"] = 20, 1
+    assert not g.is_crowded()
+    g.stats["skips"] = 5
+    assert g.is_crowded()
+
+
+def test_water_can_go_single_digit_for_hardcore():
+    """水風呂は 7℃ まで下げられる。1 けたはガチ勢には合い、ふつうの人とビギナーにはつめたすぎる。電気代も増える。"""
+    from sim.customer import water_quality
+    assert const.WATER_RANGE[0] == 7
+    g = G(1)
+    fac = next(f for f in g.world.facilities if f.kind == "water")
+
+    def at(temp, skill):
+        g.water_temp = temp
+        return water_quality(g, fac, skill)
+    assert at(9, 2) == at(7, 2) == 1.0 > at(16, 2)        # ガチ勢は 1 けたでも下がらない
+    assert at(16, 1) > at(12, 1) > at(9, 1)               # ふつうの人は 15～17℃
+    assert at(9, 0) == const.MIN_QUALITY                  # ビギナーには無理
+    g.water_temp = 12
+    twelve_lean = g.guest_lean()
+    g.water_temp = 8
+    assert g.guest_lean() > twelve_lean                   # 1 けたにすると、さらにガチ勢寄りになる
+    g.water_temp = 12
+    twelve = energy_cost(g)
+    g.water_temp = 7
+    assert energy_cost(g) > twelve
+
+
+def test_goods_score_looks_at_the_whole_year():
+    """「物」の点は、調査員が来た日の棚ではなく、1 年のあいだにほしい品が棚にあった割合で決まる。"""
+    g = G(1)
+    for item in const.GOODS_ORDER:
+        g.stock[item] = 1_000
+    full = g.goods_score()
+    g.goods_fill = [100, 100]                 # 1 年ずっと買えた
+    for item in ("towel", "drink"):
+        g.stock[item] = 0                     # 調査員が来た日に、たまたま 2 品が切れていた
+    assert g.goods_score(0.5) == full
+    g.goods_fill = [100, 40]                  # 品切れが多かった年は、その日に棚がいっぱいでも低い
+    for item in const.GOODS_ORDER:
+        g.stock[item] = 1_000
+    assert g.goods_score(1.0) < full
+    g.goods_fill = [3, 0]                     # まだほとんど売れていない: その日の棚で見る
+    assert g.goods_score(1.0) == full
+    data = g.to_dict()
+    assert Game.from_dict(data).goods_fill == [3, 0]
+    del data["goods_fill"]                    # 古いセーブ
+    assert Game.from_dict(data).goods_fill == [0, 0]
+    data["goods_fill"] = [1, 5]               # こわれた値
+    assert Game.from_dict(data).goods_fill == [0, 0]
+
+
+def test_goods_are_scored_even_when_no_judge_reached_the_shop():
+    """売店のある店で、調査員がだれも売店に寄れなかった年も、「物」は 1 年の品ぞろえでつく（0 点にならない）。"""
+    from sim import judging
+    g = G(1)
+    spot = g.find_space("shop")
+    assert g.build("shop", 0, spot[0], spot[1]) is not None
+    for item in const.GOODS_ORDER:
+        g.stock[item] = 1_000
+    g.goods_fill = [50, 50]
+    visit = dict.fromkeys(judging.VISIT_ASPECTS, 0.0)
+    visit.update(judge="hot", seen=["place", "hosp"])
+    assert judging.judge(g, [visit])["scores"]["goods"] == g.goods_score() > 0
+
+
+def test_beginner_shop_gets_more_from_ads_and_keeps_beginners():
+    """ビギナー寄りの店は宣伝がよく効き、ビギナーの新規は★3 でもまた来たいと思う。"""
+    base, begin = Game(1, "tokyo"), Game(1, "tokyo")
+    for room in begin.rooms:
+        if room.get("temp") is not None:
+            room["temp"] = 76
+    begin.water_temp = 20
+    assert begin.guest_lean() < -const.LEAN_NAME and begin.ad_power() > base.ad_power() == 1.0
+    assert begin.ad_effect("flyer") > base.ad_effect("flyer")
+    before = begin.channels()["walk"]
+    begin.funds = base.funds = 10**8
+    assert begin.run_ad("flyer") and base.run_ad("flyer")
+    assert begin.channels()["walk"] / before > base.channels()["walk"] > 1
+    assert const.RETURN_STARS_BEGINNER < const.RETURN_STARS["new"]
+
+
+def test_manner_sign_costs_some_atmosphere():
+    """マナー掲示は、マナーを上げる代わりに、審査の「場」を少し下げる（一択にしない）。"""
+    from sim import judging
+    from sim.customer import Customer
+
+    def place(sign):
+        g = G(1)
+        g.rules["sign"] = sign
+        cu = next(iter(g.customers), None) or Customer(g.rng, "sauner", g.world.kinds())
+        cu.inspector = "hot"
+        return judging.visit(cu, g)["place"]
+    assert place(False) - place(True) == const.SIGN_PLACE
+    assert text_ja.RULE_HINTS["sign"] != "デメリットなし"

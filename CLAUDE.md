@@ -12,8 +12,13 @@ SDL_AUDIODRIVER=dummy xvfb-run -a python3 -m pytest tests -q
 # ブラウザで動かす（最初に 1 回だけ ./tools/fetch_pyxel_web.sh）
 python3 -m http.server 8000 --directory sauna_inc
 
-# バランスの確認: 年数 / 乱数の種 / 遊び方（なし・play・sento・pro・mix）。ステージは STAGE=city のように環境変数で
+# バランスの確認: 年数 / 乱数の種 / 遊び方（なし・play・sento・pro・mix・cold・single・mild）。ステージは STAGE=city のように環境変数で
 python3 tools/balance.py 5 1 play
+
+# 3 ステージ × 4 つの遊び方 × 種 をまとめて回す。数字を変える前とあとで残して、compare で並べる
+python3 tools/balance.py matrix 5 3 /tmp/before.json
+python3 tools/balance.py compare /tmp/before.json /tmp/after.json
+python3 tools/balance.py guests /tmp/after.json /tmp/before.json   # 客層（種類・サウナ歴・新規とリピーター）の変わり方
 
 # ストア用の文言と設定の点検
 python3 tools/asc_metadata.py check

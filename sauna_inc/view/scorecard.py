@@ -25,6 +25,7 @@ class Scorecard:
         self.tab = "todo"
         self.quote = 0           # 迷言のタブでえらんでいる行
         self.share_quote = None  # シェアを押した迷言 [キー, ★]（メイン画面が拾う）
+        self.go = None           # やることの行をタップ: 直せるところ（sim/scorecard.fix_place。メイン画面が拾う）
 
     def open(self):
         self.is_open, self.tab = True, "todo"
@@ -55,6 +56,10 @@ class Scorecard:
         x, y, w, h = self.rect()
         return x + 4, y + 26 + i * ROW, 118, ROW
 
+    def _todo_row(self, i):
+        x, y, w, h = self.rect()
+        return x + 6, y + 30 + i * 22, w - 12, 21
+
     def _minus_row(self, i):
         x, y, w, h = self.rect()
         return x + 128, y + 26 + i * MROW, w - 132, MROW
@@ -76,6 +81,16 @@ class Scorecard:
                     self.quote = i
             if self._quotes() and hit(self._quote_share(), px, py):
                 self.share_quote = self._quotes()[min(self.quote, len(self._quotes()) - 1)]
+            return True
+        if self.tab == "todo":
+            for i, (kind, key, _) in enumerate(scorecard.todo(self.game)):
+                if hit(self._todo_row(i), px, py):
+                    place = scorecard.fix_place(self.game, kind, key)
+                    if place[0] == "score":  # 直す場所がない: 評価のタブで上げ方を見せる
+                        self.tab = "score"
+                        self.selected = ("aspect" if kind == "aspect" else "minus", place[1])
+                    else:
+                        self.go = place
             return True
         if self.tab != "score":
             return True
@@ -129,14 +144,23 @@ class Scorecard:
 
     def _draw_todo(self, x, y, w, h):
         from sim import judging  # noqa: F401
+        target = scorecard.star_target(self.game)  # 次にめざす★
+        if target:
+            now = f"{self.game.rating:.1f}"
+            if target[1]:
+                line = t.STAR_TARGET_UNLOCK.format(now=now, v=target[0], name=t.FACILITIES[target[1]][0])
+            else:
+                line = t.STAR_TARGET.format(now=now, v=target[0])
+            self._text(x + 8, y + 18, line, c.YELLOW)
         items = scorecard.todo(self.game)
         if not items:
-            self._text(x + 8, y + 24, t.TODO_NONE, c.LIME)
+            self._text(x + 8, y + 32, t.TODO_NONE, c.LIME)
             return
         for i, (kind, key, value) in enumerate(items):
-            bx, by = x + 6, y + 19 + i * 25
-            ui.rect(bx, by, w - 12, 23, c.BLACK)
-            ui.rectb(bx, by, w - 12, 23, c.DBLUE)
+            bx, by, bw, bh = self._todo_row(i)
+            ui.rect(bx, by, bw, bh, c.BLACK)
+            ui.rectb(bx, by, bw, bh, c.DBLUE)
+            ui.tri(bx + bw - 8, by + 7, bx + bw - 8, by + 13, bx + bw - 4, by + 10, c.LBLUE)  # タップで直すところへ
             if kind == "minus":
                 name = t.MINUS_LABELS.get(key) or t.COMMENTS.get(key, key)
                 title, note = t.TODO_TITLES["minus"].format(name=name, v=value), t.MINUS_HINTS[key][0]
@@ -151,7 +175,7 @@ class Scorecard:
             else:
                 title, note = t.TODO_TITLES["want"].format(name=t.FACILITIES[key][0]), t.FACILITIES[key][1]
             self._text(bx + 5, by + 1, title, c.YELLOW if i == 0 else c.WHITE)
-            self._text(bx + 9, by + 12, "> " + note, c.LBLUE)
+            self._text(bx + 9, by + 11, "> " + note, c.LBLUE)
 
     def _draw_steps(self, x, y, w, h):
         """できること: 開いた機能にはチェック、次に開くものは名前と条件、その先は「？？？」。右に、★で建てられる施設。"""

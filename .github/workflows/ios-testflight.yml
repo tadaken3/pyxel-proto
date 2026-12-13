@@ -109,6 +109,8 @@ jobs:
           node-version: 22
 
       - name: アプリの中身を用意する
+        env:
+          SAUNA_DEV: ${{ github.ref_name != 'main' && '1' || '' }}  # main 以外（TestFlight）は開発用のビルド
         run: |
           npm ci
           npm run ios:prepare

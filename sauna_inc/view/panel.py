@@ -344,8 +344,47 @@ class Panel:
             return g.style_cost(self.room_id, part, g.next_style(self.room_id, part))
         return 0
 
+    CHANGES = ("upgrade", "expand_w", "stove")  # えらんだとき、毎月の費用の増減を操作バーに出すカード
+
+    def _buying(self):
+        """いまえらんでいるもの（建てる枠・2 回タップで買うカード）の、払う額 ＋ 毎月ふえる費用。買いものでなければ 0。"""
+        g = self.game
+        if self.place and not self.place["kind"].startswith("decor:"):
+            p = self.place
+            return fa.build_cost(p["kind"], p["w"], p["d"]) + g.running_cost(p["kind"], p["w"], p["d"])
+        if not self.armed or not isinstance(self.armed, tuple) or self.room_id is None:
+            return 0
+        action = self.armed[0]
+        if action in ("info", "master", "sameshi", "move", "shrink_w", "demolish"):
+            return 0
+        cost = self._cost(self.armed)
+        if not cost:
+            return 0
+        running = g.change_running(self.room_id, action) if action in self.CHANGES else 0
+        return cost + (running or 0)
+
+    def shortage(self):
+        """いまえらんでいるものを買うと、月末に足りなくなる額。なければ 0。"""
+        buying = self._buying()
+        return self.game.short_after(buying) if buying else 0
+
     def description(self):
-        """操作バーに出す一言。"""
+        """操作バーに出す一言。買うと月末に足りなくなるなら、その知らせ（shortage）を先に出す。"""
+        short = self.shortage()
+        if short:
+            return t.MSG_SHORT_AFTER.format(v=t.yen_short(short))
+        g = self.game
+        repay = g.repay_monthly() if self._buying() else 0
+        if self.armed and self.armed[0] in self.CHANGES and self.room_id is not None:
+            delta = g.change_running(self.room_id, self.armed[0]) or 0
+            if repay:  # 借りているときは、来月からも続く返済を添える
+                return t.running_delta(delta) + " " + t.REPAY_NOTE.format(v=t.yen_short(repay))
+            if self.armed[0] == "stove":
+                return t.running_delta(delta) + " " + t.STOVE_HINTS[g.next_stove(self.room_id)]
+            return t.CHANGE_RUNNING.format(v=t.signed_short(delta))
+        if repay:  # ほかの買いもの: 返済と、買ったあとの着地
+            after = g.landing() - self._buying()
+            return t.REPAY_NOTE.format(v=t.yen_short(repay)) + " " + t.LANDING_NOTE.format(v=t.yen_short(after))
         if self.place:
             return t.MSG_DECOR_HINT if self.place["kind"].startswith("decor:") else t.MSG_PLACE_HINT
         if self.look:
@@ -775,8 +814,10 @@ class Panel:
         elif action.startswith("style:"):
             part = action[6:]
             now, nxt = game.style(self.room_id)[part], game.next_style(self.room_id, part)
+            waiting = game.style_waiting(self.room_id, part)  # 熱波師がいない・腕が足りない: いまは効いていない
             lines = [t.CARD_STYLE.format(part=t.STYLE_PARTS[part], now=t.STYLE_NAMES[part][now]),
-                     t.CARD_STYLE_NEXT.format(name=t.STYLE_NAMES[part][nxt]), t.yen(cost) if cost else "¥0"]
+                     t.CARD_STYLE_WAITING.format(n=waiting) if waiting else t.CARD_STYLE_NEXT.format(name=t.STYLE_NAMES[part][nxt]),
+                     t.yen(cost) if cost else "¥0"]
         elif action.startswith("item:"):
             key = action[5:]
             spec = c.ITEMS[key]
@@ -787,9 +828,12 @@ class Panel:
         elif action == "master":
             s = game.staff["aufguss"]
             if s:
-                fans = t.CARD_MASTER_STAR if game.star_master() else t.CARD_MASTER_FANS.format(n=int(game.fans))
-                lines = [t.CARD_MASTER.format(name=t.master_name(s)), fans,
-                         t.CARD_MASTER_RENAME if device.can_type() else f"Lv{s['level']}"]
+                fans = t.CARD_MASTER_FANS.format(n=int(game.fans), limit=game.fans_limit())
+                tips = "・".join(t.FANS_TIPS_SHORT[k] for k in game.fans_tips())  # まだ打てる手があれば、それを先に見せる
+                last = t.CARD_MASTER_GROW.format(tips=tips) if tips else (
+                    t.CARD_MASTER_RENAME if device.can_type() else f"Lv{s['level']}")
+                lines = [(t.CARD_MASTER_STAR if game.star_master() else t.CARD_MASTER).format(name=t.master_name(s)),
+                         fans, last]
             else:
                 lines = [t.CARD_MASTER_NONE, t.CARD_MASTER_HIRE, ""]
         elif action == "info":
@@ -799,7 +843,9 @@ class Panel:
             lines = [t.CARD_REPAIR, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
                      t.CARD_WEAR.format(v=round(room["wear"]))]
         elif action == "upgrade":
-            lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)), f"Lv{room['level']}"]
+            lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
+                     f"Lv{room['level']}" if cost is None else
+                     f"Lv{room['level'] + 1} " + t.running_delta(game.change_running(self.room_id, "upgrade") or 0)]
         elif action in ("expand_w", "expand_d"):
             label = t.CARD_EXPAND_W if action == "expand_w" else t.CARD_EXPAND_D
             if cost is None:  # なぜ広げられないかを出す
@@ -820,7 +866,8 @@ class Panel:
             now = room["temp"]
             new = max(low, min(high, now + (step if action == "temp_up" else -step)))
             label = t.CARD_TEMP_UP if action == "temp_up" else t.CARD_TEMP_DOWN
-            lines = [label, t.CARD_TEMP.format(v=now, n=new), ""]
+            lines = [label, t.CARD_TEMP.format(v=now, n=new),
+                     t.running_delta(game.change_running(self.room_id, action) or 0) if new != now else ""]
             cost = 0 if new != now else None
         elif action == "stove":
             nxt = game.next_stove(self.room_id)

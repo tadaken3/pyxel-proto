@@ -32,6 +32,7 @@ GitHub Actions の macOS ビルド機でアプリを作り、TestFlight に送�
 - main での紐付けは、ビルドの処理（10〜30 分）が終わるのを最大 40 分待つ。審査への提出（スクリーンショット・説明文・「審査へ提出」）は App Store Connect で手で行う。
 - ゲームやアプリに関わるファイル（`sauna_inc/`・`ios/` など）が変わらないマージでは動かない。
 - `testflight-` で始まるタグをプッシュしても動く。
+- **main 以外のビルドは開発用**（`SAUNA_DEV=1` で `tools/build_web.sh` が `build_info.DEV = True` にする）。開発用のビルドでは、研修を終えていても、新しく店を開くたびに研修を受けるか聞く。main（App Store）のビルドでは出ない。手元の PC では `SAUNA_DEV=1` を付けて起動する。
 - ワークフローの名前は「iOS 配信（TestFlight / App Store）」。ただし GitHub の Actions の一覧に出る名前は既定のブランチ（`main`）のファイルで決まるので、`develop` を `main` に入れるまでは古い名前「iOS TestFlight」で出る。
 
 ## ① Apple 側の登録（済み）

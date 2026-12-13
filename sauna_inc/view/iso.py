@@ -1327,7 +1327,7 @@ def _shop(iso, game, fac, x0, y0, x1, y1, font):
     iso.pbox(x0 + 2, sy0, x1 - 10, sy0 + 5, 0, 16, C["cedar2"], C["cedar1"], C["cedar2"], C["cedar0"])
     bg, fg = brand_colors(game)
     slots = int((x1 - x0 - 12) / 4)
-    items = [k for k in c.GOODS_ORDER if game.stock[k] > 0]
+    items = game.in_stock()
     for k in range(slots):
         if not items:
             break
@@ -1347,7 +1347,7 @@ def _shop(iso, game, fac, x0, y0, x1, y1, font):
             else:
                 pyxel.rect(a[0], a[1] - 4, 2, 4, C["bottle0"])
     iso.pbox(x1 - 9, sy0, x1 - 2, sy0 + 6, 0, 20, C["fridge"], C["tile1"], C["fridge"], C["tile0"])
-    if not items:  # 何もない: 「品切れ」の札
+    if not items:  # 棚に何も置いていない: からっぽの札
         a = iso.plan((x0 + x1) / 2 - 4, sy0 + 5, 12)
         pyxel.rect(a[0] - 7, a[1] - 4, 15, 7, C["towel0"])
         pyxel.rectb(a[0] - 7, a[1] - 4, 15, 7, C["hatred"])
