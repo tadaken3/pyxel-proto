@@ -81,6 +81,7 @@ class Game:
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
         self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
         self.ever_loan = False     # 一度でも借りたか（しばり「借金なしで 5 年」用）
+        self.ever_tv_cm = False    # テレビ CM を流したことがあるか（実績用）
         self.quotes = []           # 口コミの名言・迷言 [キー, ★]（新しいものがうしろ）
         self.year_stats = self._new_year_stats()  # 今年度（発表から次の発表まで）の数。年間レポート用
         self.guest_stats = self._new_guest_stats()       # 今月帰った客の内わけ: 客層・慣れごとの [組の数, ★の合計]
@@ -216,7 +217,10 @@ class Game:
         return self._by_lean(const.POLICY_ADS)
 
     def ad_cost(self, key):
-        return int(round(const.ADS[key]["cost"] * self.stage["price"] / 10_000) * 10_000)
+        spec = const.ADS[key]
+        if spec.get("flat"):
+            return spec["cost"]
+        return int(round(spec["cost"] * self.stage["price"] / 10_000) * 10_000)
 
     def can_run_ad(self, key):
         return key not in self.ads and self.funds >= self.ad_cost(key)
@@ -247,6 +251,8 @@ class Game:
         self.funds -= cost
         self.month_ads += cost
         self.ads[key] = spec["months"]
+        if key == "tv_cm":
+            self.ever_tv_cm = True
         if "buzz" in spec:
             self.buzz = min(const.BUZZ_MAX, self.buzz + spec["buzz"] * self.ad_power())
         if "staff" in spec:  # 求人広告: すぐ全役職に応募が来る
@@ -2176,7 +2182,7 @@ class Game:
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
-                 "goods_fill")
+                 "goods_fill", "ever_tv_cm")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod

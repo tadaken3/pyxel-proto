@@ -348,8 +348,10 @@ ADS = {
     "magazine": dict(cost=800_000, months=2, boost={"word": 1.35, "regular": 1.2}),  # 地域情報誌: 口コミと常連
     "sns": dict(cost=500_000, months=1, buzz=0.8),                                  # SNS 広告: 話題がすぐ上がる
     "jobs": dict(cost=300_000, months=1, staff=(0, 3, 2)),                          # 求人広告: すぐ全役職に応募（腕の良い人が来やすい）
+    # テレビ CM: 貯まったお金の使い道。全国に流れて、新規の経路がぜんぶ上がる。flat: 費用はステージの相場をかけない
+    "tv_cm": dict(cost=100_000_000, months=3, boost={"walk": 1.5, "word": 1.5}, buzz=2.0, flat=True),
 }
-ADS_ORDER = ("flyer", "magazine", "sns", "jobs")
+ADS_ORDER = ("flyer", "magazine", "sns", "jobs", "tv_cm")
 AUFGUSS_EVENT = dict(cost=1_000_000, arrival=1.5, quality=0.15, cooldown=3)  # 熱波師イベント
 COLD_WAVE = dict(chance=0.3, arrival=1.3)          # 寒波（冬だけ）
 TV_SHOW = dict(chance=0.15, arrival=1.6, rating=4.0)  # TV 取材（★4.0 以上）

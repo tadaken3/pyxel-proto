@@ -1990,6 +1990,27 @@ def test_ads_boost_the_right_channel_for_a_while():
     assert Game.from_dict(json.loads(json.dumps(g.to_dict()))).ads == g.ads
 
 
+def test_tv_cm_costs_100m_and_counts_as_an_achievement():
+    from sim import achievements
+    tokyo, mountain = rich(1, "tokyo"), rich(1, "mountain")
+    assert tokyo.ad_cost("tv_cm") == mountain.ad_cost("tv_cm") == 100_000_000   # ステージの相場をかけない
+    g = tokyo
+    g.funds = 99_999_999
+    assert not g.run_ad("tv_cm") and "tv_cm" not in achievements.check(g)       # 1 億円に届かないと出せない
+    g.funds = 150_000_000
+    base, effect = g.arrival_rate(), g.ad_effect("tv_cm")
+    assert effect > g.ad_effect("flyer") and effect > g.ad_effect("magazine")   # ほかのどの宣伝よりも効く
+    assert g.run_ad("tv_cm") and g.funds == 50_000_000 and g.arrival_rate() > base
+    assert g.ads["tv_cm"] == 3 and "tv_cm" in achievements.check(g)
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.ads == g.ads and back.ever_tv_cm
+    run(g, MONTH * 3)
+    assert "tv_cm" not in g.ads and "tv_cm" in achievements.check(g)            # 切れても実績は残る
+    old = g.to_dict()
+    del old["ever_tv_cm"]                                                       # 前のセーブ（この項目がない）も読める
+    assert Game.from_dict(json.loads(json.dumps(old))).ever_tv_cm is False
+
+
 def test_premium_rooms_unlock_with_rating_and_single_bath_suits_gachi(monkeypatch):
     monkeypatch.setattr(const, "UNLOCK_RATING", {"loyly": 3.0, "single": 3.8})
     g = rich()
