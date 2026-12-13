@@ -1918,6 +1918,10 @@ class Game:
 
     def _close_year(self):
         """11 月「ととのいの日」: ムシュランの発表。5 回目のあとにエンディング。"""
+        for cu in self.customers:  # まだ店にいる審査員は、ここまでの体験で採点に入れる（回る場所の多い店で、発表に間に合わないことがある）
+            if cu.inspector and not getattr(cu, "judged", False):
+                self.visits.append(judging.visit(cu, self))
+                cu.judged = True  # 帰るときに、来年のぶんとして数え直さない
         result = judging.judge(self, self.visits)
         result["rivals"] = rivals.results(self.location, result["year"], self.rival_bonus)
         result["report"] = self.year_report()
@@ -2020,7 +2024,7 @@ class Game:
         self.stats["served"] += 1
         if self.rules["silent"] and (customer.skill == 0 or customer.ctype == "family"):
             customer.unhappy += const.SILENT_UNHAPPY  # 黙浴ルールは、ビギナーと家族連れには窮屈
-        if customer.inspector:
+        if customer.inspector and not getattr(customer, "judged", False):  # 発表のときに店にいて、もう採点に入れた審査員は数えない
             self.visits.append(judging.visit(customer, self))
             self.events.append(("inspector", customer.x, customer.y, 0))
         customer.unhappy += self.dirt * const.DIRT_UNHAPPY

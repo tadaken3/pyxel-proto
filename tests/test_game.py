@@ -3570,3 +3570,24 @@ def test_tv_cm_shows_up_on_the_sauna_room_tv():
         seen += sum(e[0] == "tv_cm_seen" for e in g.events)
     assert seen == 2 and "tv_cm" not in g.ads
     assert "{name}" in text_ja.MSG_TV_CM_SEEN
+
+
+def test_inspector_still_inside_at_the_announcement_is_judged():
+    """発表のときにまだ店にいる審査員も、そこまでの体験で採点に入れる。帰るときに、来年のぶんとして数え直さない。"""
+    from sim.customer import Customer
+    import random
+    g = rich(1, "tokyo")
+    g.inspections, g.inspector_tick = [], -1
+    cu = Customer(random.Random(1), "bather", g.world.kinds(), inspector="yu")
+    cu.sets_log.append((0.6, 1.0, 1.0))                # 水風呂と外気浴までは終えている
+    g.customers.append(cu)
+    g.visits = []
+    g._close_year()
+    result = g.judgments[-1]
+    assert result["visits"] == 1 and result["scores"]["cold"] == const.ASPECT_MAX   # いなかったことにならない
+    assert g.visits == [] and cu.judged
+    g._review(cu)                                       # 発表のあとに帰っても、次の年の調査には入らない
+    assert g.visits == []
+    late = Customer(random.Random(2), "bather", g.world.kinds(), inspector="yu")
+    g._review(late)                                     # 発表のあとに来た審査員は、ふつうに数える
+    assert len(g.visits) == 1
