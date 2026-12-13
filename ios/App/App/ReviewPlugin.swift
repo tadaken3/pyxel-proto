@@ -28,5 +28,6 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ReviewPlugin())
         bridge?.registerPluginInstance(KeepAwakePlugin())
         bridge?.registerPluginInstance(BackupPlugin())
+        bridge?.registerPluginInstance(LinksPlugin())
     }
 }

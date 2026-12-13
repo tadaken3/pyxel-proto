@@ -105,6 +105,17 @@
       window.saunaKeepAwake = function (on) { want = !!on; apply(); };
       document.addEventListener("visibilitychange", function () { if (want && document.visibilityState === "visible") apply(); });
     })();
+    // 外のページを開く（device.py の open_url から呼ぶ。お問い合わせの LINE）。アプリの中では LinksPlugin が
+    // iOS に開いてもらう。ブラウザでは新しいタブで開く（タップの直後でないと、ブラウザに止められることがある）
+    window.saunaOpenUrl = function (url) {
+      if (typeof url !== "string" || url.indexOf("https://") !== 0) return false;
+      var P = window.Capacitor && window.Capacitor.Plugins;
+      if (P && P.Links && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+        P.Links.open({ url: url }).catch(function (e) { console.log("open url failed: " + e); });
+        return true;
+      }
+      return !!window.open(url, "_blank", "noopener");
+    };
     // セーブの控え（アプリだけ）。セーブは localStorage に置くが、端末の空きが足りないと iOS が片づけることがある。
     // 同じ中身をアプリの書類置き場にも書いておき（BackupPlugin）、localStorage から消えていたら起動のときに戻す。
     // set / remove は device.py の save / clear_save から呼ぶ。ブラウザでは何もしない

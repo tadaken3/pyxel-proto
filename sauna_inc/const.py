@@ -541,3 +541,7 @@ WEAR_BREAK = (60, 400)        # 傷みが a% を超えると、月に (傷み �
 WEAR_REPAIR_COST = 0.05       # 故障の修理代（建てたときの費用に対する割合）
 REPAIR_RATE = 0.12            # 修繕（傷みを 0 に戻す）の費用（建てたときの費用に対する割合）
 REPAIR_TICKS = 300            # 故障して使えない長さ
+
+# お問い合わせ（経営 → その他）: LINE 公式アカウントの友だち追加のアドレス（https://lin.ee/… の形）。
+# 空のあいだは、ボタンを出さない
+CONTACT_LINE_URL = "https://lin.ee/5MsSO1C"   # the-sauna.app の Contact と同じ

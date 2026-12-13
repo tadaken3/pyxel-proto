@@ -205,6 +205,9 @@ class MainView:
                 self.manage.replay_tutorial = False
                 self.manage.close()
                 self.start_tutorial(1, replay=True)
+            if self.manage.contact_result is not None:  # 経営 → その他 →「お問い合わせ」
+                self.flash(t.MSG_CONTACT if self.manage.contact_result else t.MSG_CONTACT_FAILED)
+                self.manage.contact_result = None
             if self.manage.share_requested:  # 経営メニューを閉じて、お店の絵でシェアの画像を作る
                 self.manage.share_requested = False
                 self.manage.close()

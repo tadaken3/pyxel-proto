@@ -13,7 +13,7 @@
 | プライバシーの申告（アプリに同梱） | `ios/App/App/PrivacyInfo.xcprivacy` | ビルドに入る |
 | 暗号化の申告（輸出の手続きを省く） | `ios/App/App/Info.plist` の `ITSAppUsesNonExemptEncryption = false` | ビルドに入る |
 | アイコン・起動画面 | `tools/make_ios_art.py` → `ios/App/App/Assets.xcassets` | ビルドに入る |
-| バージョン番号 | `ios/App/App.xcodeproj` の `MARKETING_VERSION`（いま 1.0） | ビルドに入る |
+| バージョン番号 | `ios/App/App.xcodeproj` の `MARKETING_VERSION`（いま 1.0.1） | ビルドに入る |
 | ビルドの紐付け | `tools/asc_prepare_release.py`（main に入ると自動） | 自動 |
 | 紹介動画 | `tools/make_pv.py`（SNS 用）。App Store のプレビュー動画は `PREVIEW=1` をつけて同じ道具で作る: `store/previews/iphone63.mp4`（iPhone 6.1 / 6.3 インチの枠・1920×886・29 秒・音つき） | App Store Connect の画面で |
 | スクリーンショット | `store/screenshots/iphone69/`（6.9 インチ・2868×1320）、`iphone65/`（6.5 インチ・2778×1284）、`iphone63/`（6.3 インチ・2622×1206）、`ipad13/`（2752×2064）。各 7 枚。`tools/make_store_shots.py` で作り直せる | App Store Connect の画面で |
@@ -37,7 +37,7 @@ python3 tools/asc_metadata.py push
 ```
 
 送る。環境変数 `ASC_KEY_ID` / `ASC_ISSUER_ID` / `ASC_KEY_P8` が要る（GitHub の Secrets と同じ値）。
-App Store のバージョン（1.0）が App Store Connect にあること（main にビルドを入れると作られる）。
+App Store のバージョン（いまは 1.0.1）が App Store Connect にあること（main にビルドを入れると作られる）。
 TODO のままの URL・著作権は飛ばす。審査の連絡先とメモは送らない（App Store Connect の画面で入れる）。「このバージョンの新機能」は、はじめてのバージョンには入れられないので飛ばす。
 
 `push` と `push --dry-run` は App Store Connect と通信する。pyjwt と cryptography、API キーの環境変数（`ASC_KEY_ID`・`ASC_ISSUER_ID`・`ASC_KEY_P8`）が要る。
@@ -68,7 +68,7 @@ gh api -X POST repos/tadaken3/the-sauna/actions/workflows/asc-metadata.yml/dispa
 
 - [ ] スクリーンショットを App Store Connect に入れる（App Store Connect が求める枠に合うフォルダのものを入れる: 6.9 インチは `iphone69/`、6.5 インチは `iphone65/`、6.3 インチは `iphone63/`。枠と大きさが合わないと受けつけられない）。実機の画面と見え方が合っているかを確かめてから
 - [ ] App Store Connect の画面で: 年齢制限の質問票、App のプライバシー（「データを収集しない」）、価格および配信状況
-- [ ] main にマージ → ビルドがバージョン 1.0 に紐付く → App Store Connect で「審査へ提出」
+- [ ] main にマージ → ビルドがそのときのバージョン（いま 1.0.1）に紐付く → App Store Connect で「審査へ提出」
 - [ ] 実機で通しで遊ぶ（都心を 1 年目から 5 年目まで）
 
 ## ストアの画像と動画の手引き（Apple）

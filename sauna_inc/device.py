@@ -270,6 +270,19 @@ def set_keep_awake(on):
         return False
 
 
+def open_url(url):
+    """外のページを開く（お問い合わせの LINE など）。https だけ。開けたら True。"""
+    if not (isinstance(url, str) and url.startswith("https://")):
+        return False
+    try:
+        if js is not None:
+            return bool(js.window.saunaOpenUrl(url))
+        import webbrowser
+        return bool(webbrowser.open(url))
+    except Exception:
+        return False
+
+
 def request_review():
     """App Store の評価のお願いを出してもらう（アプリだけ。出すかどうかは iOS が決める）。"""
     if js is None:
