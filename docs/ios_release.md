@@ -87,6 +87,7 @@ gh api -X POST repos/tadaken3/pyxel-proto/actions/workflows/asc-metadata.yml/dis
   - 商品ページのヘッダー: `store/creative/header.png`（3840×1646・21:9。セーフエリアは真ん中の 1646×661）
   - 検索結果用: `store/creative/search.png`（3840×2560・3:2。セーフエリアは真ん中の 2168×1030）
   - どちらも、にぎわうお店の絵だけ（UI も字もなし）。真ん中にサウナ室と水風呂が来る。作り直しは `tools/make_store_shots.py art`
+  - ロゴを入れた版: `header_logo.png`・`search_logo.png`（タイトル画面と同じ点のロゴと「サウナ経営シミュレーション」を、セーフエリアの上に札で置く。お店はそのぶん下へずらしてある）。どちらの版を入れるかは、App Store Connect のプレビューで見て決める
   - 入れる場所: App Store Connect のバージョンのページ →「ヘッダーと検索結果」。入れたあと、プレビューで端末ごとの切れ方を見る
   - 大きさとセーフエリアの数字は、Apple の仕様ページ（creative assets specifications）を要約で読んだもの。App Store Connect の表示と照らすこと
 

@@ -199,6 +199,37 @@ v.reset_zoom()            # 建てたときに見る場所が動いている。�
 #   検索結果   3840×2560（3:2）   セーフエリア 2168×1030（左上 836, 765）
 # 真ん中に来るのは、サウナ室と水風呂のあたり（見る場所の真ん中 = 画像の真ん中）。
 ART = {"header": (3840, 1646, 6), "search": (3840, 2560, 9)}   # 名前: (幅, 高さ, 拡大の倍率)
+# ロゴを入れた版（header_logo.png・search_logo.png）: セーフエリアの上のほうに、タイトル画面と同じ点のロゴと
+# ひとことを、図面の紙の札にのせて置く。お店は、そのぶん下へずらす。
+# 名前: (セーフエリアの左上 x, y, 幅, ロゴの 1 点の大きさ, ひとことの倍率, お店を下へずらす量（ゲームの px）)
+ART_LOGO = {"header": (1097, 493, 1646, 18, 5, 46), "search": (836, 765, 2168, 26, 7, 40)}
+
+
+def logo_plate(dot, cap_scale):
+    """ロゴ（5×7 の点の字）とひとことを、紺の札にのせた絵。"""
+    import text_ja as t
+    from view.title import _GLYPHS, LOGO
+    cap, mask = caption_image(t.TITLE_SUB, cap_scale)
+    lw = (len(LOGO) * 6 - 1) * dot
+    pad = dot * 2
+    w = max(lw, cap.shape[1]) + pad * 2
+    h = pad + 7 * dot + dot + cap.shape[0] + pad // 2
+    plate = np.empty((h, w, 3), dtype=np.uint8)
+    plate[:] = rgb("bp0")
+    edge = max(4, dot // 4)
+    for sl in (np.s_[:edge, :], np.s_[-edge:, :], np.s_[:, :edge], np.s_[:, -edge:]):
+        plate[sl] = rgb("bpline")
+    x0 = (w - lw) // 2
+    for i, ch in enumerate(LOGO):
+        for row, line in enumerate(_GLYPHS[ch]):
+            for col, bit in enumerate(line):
+                if bit == "1":
+                    px0, py0 = x0 + (i * 6 + col) * dot, pad + row * dot
+                    plate[py0:py0 + dot - dot // 5, px0:px0 + dot - dot // 5] = rgb("bpline")
+    cx, cy = (w - cap.shape[1]) // 2, pad + 8 * dot
+    region = plate[cy:cy + cap.shape[0], cx:cx + cap.shape[1]]
+    region[mask] = rgb("bpdim")
+    return plate
 
 
 def clean_scene(zoom, focus):
@@ -232,6 +263,17 @@ if DEVICE == "art":
         assert big.shape[0] >= ah and big.shape[1] >= aw, (name, big.shape)
         path = os.path.join(OUT, name + ".png")
         Image.fromarray(big[y0:y0 + ah, x0:x0 + aw]).save(path, optimize=True)
+        print(path, f"{aw}x{ah}")
+        # ロゴを入れた版: お店を下へずらして撮りなおし、セーフエリアの上に札を置く
+        sx, sy, sw, dot, cap_scale, down = ART_LOGO[name]
+        frame, (ax, ay) = clean_scene(1.0, (focus[0], focus[1] - down))
+        art = np.repeat(np.repeat(frame, k, axis=0), k, axis=1)[y0:y0 + ah, x0:x0 + aw].copy()
+        plate = logo_plate(dot, cap_scale)
+        assert plate.shape[1] <= sw, (name, plate.shape)
+        px0, py0 = sx + (sw - plate.shape[1]) // 2, sy + 8
+        art[py0:py0 + plate.shape[0], px0:px0 + plate.shape[1]] = plate
+        path = os.path.join(OUT, name + "_logo.png")
+        Image.fromarray(art).save(path, optimize=True)
         print(path, f"{aw}x{ah}")
     sys.exit(0)
 save(1, "自分だけのサウナを作って、ととのえよう", shot())
