@@ -59,7 +59,7 @@ python3 tools/asc_metadata.py check
 - 作業は作業用のブランチで行い、PR は頼まれたときだけ作る（向き先は `develop`）
 - `ios/`・`sauna_inc/`・`tools/` などを変えた PR には iOS のビルド確認（`ios-build.yml`）が走る。Swift や Xcode のプロジェクトを変えたら、その結果を見る
 - 作業ブランチを TestFlight に送るとき:
-  `gh api -X POST repos/tadaken3/pyxel-proto/actions/workflows/ios-testflight.yml/dispatches -f ref=<ブランチ>`
+  `gh api -X POST repos/tadaken3/the-sauna/actions/workflows/ios-testflight.yml/dispatches -f ref=<ブランチ>`
 - 手順の詳しい説明: `docs/ios_testflight.md`（配信）、`docs/ios_release.md`（公開）、`docs/ios_build.md`（Mac でのビルド）
 
 ## 画面を確かめる

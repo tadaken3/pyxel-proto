@@ -2,6 +2,7 @@
   "name": "sauna-inc",
   "version": "1.0.0",
   "private": true,
+  "license": "UNLICENSED",
   "description": "THE SAUNA の iOS アプリ化（Capacitor）",
   "scripts": {
     "build:web": "bash tools/build_web.sh",

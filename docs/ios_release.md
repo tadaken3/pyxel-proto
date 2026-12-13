@@ -47,7 +47,7 @@ TODO のままの URL・著作権は飛ばす。審査の連絡先とメモは�
 GitHub Actions から動かすとき（鍵は Secrets のものを使う。ワークフローが `main` に入ってから起動できる）:
 
 ```bash
-gh api -X POST repos/tadaken3/pyxel-proto/actions/workflows/asc-metadata.yml/dispatches -f ref=main -F 'inputs[dry_run]=true'
+gh api -X POST repos/tadaken3/the-sauna/actions/workflows/asc-metadata.yml/dispatches -f ref=main -F 'inputs[dry_run]=true'
 ```
 
 `dry_run=true`（既定）は送らずに確かめるだけ。ログの「送る予定」を見てから、`false` にして送る。GitHub の画面（Actions →「ストアの文を送る」→ Run workflow）からも起動できる。

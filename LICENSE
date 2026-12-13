@@ -1,0 +1,62 @@
+THE SAUNA
+
+Copyright (c) 2026 Ken.T. All rights reserved.
+
+このリポジトリは、THE SAUNA の作り方を見てもらうために公開しています。
+オープンソースではありません。
+
+■ してよいこと
+・ソースコードと資料を読むこと。学習や調べもののために参照すること
+・自分の手元で動かして、中を確かめること
+・GitHub の機能（表示、Fork）を、GitHub の利用規約が定める範囲で使うこと
+
+■ 権利者の書面による許可なしには、してはいけないこと
+・このリポジトリの全部または一部（プログラム、ドット絵、文章、音楽、画面の設計、ストア用の画像と動画）を、
+  複製して配ること、公開すること、販売すること
+・改変したものを配ること、公開すること
+・これをもとにしたアプリやゲームを、App Store、Google Play、Web その他の場所で配信すること
+・「THE SAUNA」の名前、ロゴ、アイコンを使うこと
+・機械学習のための学習データとして、まとめて収集すること
+
+■ ほかの人が作ったもの
+同梱している、または利用している次のものは、それぞれの権利者のもので、それぞれのライセンスに従います
+（全文は sauna_inc/assets/licenses.txt）。この LICENSE は、それらには及びません。
+・Pyxel（MIT License）
+・Pyodide（Mozilla Public License 2.0）と、そこに含まれる Python
+・Capacitor（MIT License）
+・Umplus fonts / M+ BITMAP FONTS
+
+■ 保証
+このリポジトリの内容は「あるがまま」で提供され、いかなる保証もありません。
+利用によって生じた損害について、権利者は責任を負いません。
+
+問い合わせ: https://the-sauna.app
+
+----------------------------------------------------------------------
+
+English summary (the Japanese text above is the authoritative version)
+
+Copyright (c) 2026 Ken.T. All rights reserved.
+
+This repository is published so that people can see how THE SAUNA is made.
+It is NOT open source.
+
+You may read the source code and documents, refer to them for study, and run
+the project locally for your own inspection. You may use GitHub's own
+features (viewing, forking) as far as GitHub's Terms of Service provide.
+
+Without prior written permission from the copyright holder, you may NOT:
+copy and distribute, publish, or sell all or any part of this repository
+(code, pixel art, text, music, screen designs, store images and videos);
+distribute or publish modified versions; release any app or game based on it
+on the App Store, Google Play, the web, or anywhere else; use the name, logo,
+or icon of "THE SAUNA"; or collect it in bulk as training data for machine
+learning.
+
+Third-party components (Pyxel, Pyodide and Python, Capacitor, Umplus fonts /
+M+ BITMAP FONTS) belong to their respective owners and remain under their own
+licenses; see sauna_inc/assets/licenses.txt. This LICENSE does not apply to
+them.
+
+THE CONTENTS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. THE COPYRIGHT
+HOLDER IS NOT LIABLE FOR ANY DAMAGES ARISING FROM THEIR USE.
