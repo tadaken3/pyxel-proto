@@ -11,6 +11,7 @@ except ImportError:
 
 SAVE_KEY = "sauna_inc_save"
 META_KEY = "sauna_inc_meta"  # 何度遊んでも残るもの（最高順位）
+SLOTS = 3  # セーブの枠の数。1 つめは昔からの SAVE_KEY（古いセーブがそのまま 1 つめの枠になる）
 ARCHIVE_KEY = "sauna_inc_archive"  # 思い出: これまでに開いたお店の記録（sim/archive.py）
 
 
@@ -79,6 +80,11 @@ def _file(key):
     return os.path.join(_data_dir(), key + ".json")
 
 
+def slot_key(slot):
+    """セーブの枠（0 から）の保存先の名前。"""
+    return SAVE_KEY if slot == 0 else f"{SAVE_KEY}_{slot + 1}"
+
+
 def load(key=SAVE_KEY):
     """保存したものを読む。なければ、または壊れていれば None。"""
     try:
@@ -125,9 +131,12 @@ def load_meta():
     from sim import rating_ask
     asked = meta.get("review")  # App Store の評価をもうお願いした場面
     asked = [k for k in rating_ask.MOMENTS if isinstance(asked, list) and k in asked]
+    slot = meta.get("slot")  # さいごに遊んだセーブの枠（古い記録にはない: 1 つめ）
+    slot = slot if type(slot) is int and 0 <= slot < SLOTS else 0
     return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
             "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
-            "awake": meta.get("awake") is True}  # 画面を消さない（古い記録にはない: オフ）
+            "awake": meta.get("awake") is True,  # 画面を消さない（古い記録にはない: オフ）
+            "slot": slot}
 
 
 def save_meta(meta):
@@ -256,12 +265,12 @@ def request_review():
         return False
 
 
-def clear_save():
+def clear_save(slot=0):
     try:
         if js is not None:
-            js.localStorage.removeItem(SAVE_KEY)
+            js.localStorage.removeItem(slot_key(slot))
         else:
             import os
-            os.remove(_file(SAVE_KEY))
+            os.remove(_file(slot_key(slot)))
     except Exception:
         pass

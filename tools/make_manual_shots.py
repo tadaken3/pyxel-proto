@@ -31,7 +31,7 @@ device.save = lambda data, key=device.SAVE_KEY: None
 device.load_meta = lambda: {"best_rank": 100, "cleared": ["tokyo", "city"], "bgm": False, "se": False,
                             "tutorial": "done", "achievements": []}
 device.save_meta = lambda m: None
-device.clear_save = lambda: None
+device.clear_save = lambda slot=0: None
 device.save_archive = lambda a: None
 device.load_archive = lambda: []
 device.is_touch = lambda: True

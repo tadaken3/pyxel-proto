@@ -1103,7 +1103,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": [], "review": [], "awake": False}
+                                  "achievements": [], "review": [], "awake": False, "slot": 0}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -1111,7 +1111,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
                       "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False}
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "slot": 0}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
     device.save_meta({"best_rank": 12, "awake": "yes"})
@@ -1122,6 +1122,46 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     assert device.load() is None and device.load_meta()["best_rank"] == 12
     (tmp_path / (device.SAVE_KEY + ".json")).write_text("こわれたデータ", encoding="utf-8")
     assert device.load() is None
+
+
+def test_three_save_slots_are_kept_apart(tmp_path, monkeypatch):
+    """セーブの枠は 3 つ。1 つめは昔からの保存先（古いセーブがそのまま読める）。消すのは選んだ枠だけ。"""
+    import device
+    monkeypatch.setattr(device, "js", None)
+    monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
+    assert device.SLOTS == 3 and device.slot_key(0) == device.SAVE_KEY
+    assert len({device.slot_key(i) for i in range(device.SLOTS)}) == 3
+    games = [Game(location=k) for k in ("tokyo", "city", "tokyo")]
+    device.save(games[0].to_dict())                          # 枠のない頃のセーブ → 1 つめの枠
+    for i in (1, 2):
+        device.save(games[i].to_dict(), device.slot_key(i))
+    assert [Game.from_dict(device.load(device.slot_key(i))).location for i in range(3)] == ["tokyo", "city", "tokyo"]
+    device.clear_save(1)
+    assert [device.load(device.slot_key(i)) is None for i in range(3)] == [False, True, False]
+    device.clear_save()                                      # 引数なしは 1 つめ
+    assert [device.load(device.slot_key(i)) is None for i in range(3)] == [True, True, False]
+    for bad, want in ((2, 2), (3, 0), (-1, 0), ("1", 0), (True, 0), (None, 0)):  # さいごに遊んだ枠は、確かめて読む
+        device.save_meta({"slot": bad})
+        assert device.load_meta()["slot"] == want
+
+
+def test_slot_screen_taps(monkeypatch):
+    """枠えらび: うまった枠は「つづける」、あいた枠は「はじめる」。閉店は 2 回押して確定。"""
+    from view.slots import Slots, CONFIRM_FRAMES
+    monkeypatch.setattr("view.slots.px", type("P", (), {"frame_count": 100})())
+    import view.slots as vs
+    s = Slots(256, None, [{"name": "A"}, None, {"name": "C"}], current=2)
+    mid = lambda r: (r[0] + r[2] // 2, r[1] + r[3] // 2)  # noqa: E731
+    assert s.tap(*mid(s._play(0))) == ("play", 0)
+    assert s.tap(*mid(s._play(1))) == ("new", 1)
+    assert s.tap(*mid(s._erase(1))) is None                  # あいた枠に「閉店」はない
+    assert s.tap(*mid(s._erase(2))) is None                  # 1 回めは確かめるだけ
+    assert s.tap(*mid(s._erase(0))) is None                  # ほかの枠を押したら、そちらの確かめに変わる
+    assert s.tap(*mid(s._erase(0))) == ("erase", 0)
+    assert s.tap(*mid(s._erase(2))) is None
+    vs.px.frame_count += CONFIRM_FRAMES                      # 時間がたったら、確かめからやり直し
+    assert s.tap(*mid(s._erase(2))) is None
+    assert s.tap(*mid(s._back())) == "back"
 
 
 # --- M9: ムシュラン -------------------------------------------------------

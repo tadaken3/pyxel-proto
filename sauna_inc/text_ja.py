@@ -918,7 +918,16 @@ TITLE_SUB = "サウナ経営シミュレーション"
 TITLE_CONTINUE = "つづきから"
 TITLE_NEW = "はじめから"
 TITLE_START = "はじめる"
-TITLE_ERASE = "新しい店をひらくと、いまの店は消えます"
+TITLE_SLOTS = "お店をえらぶ"            # セーブがあるとき: 枠（3 つ）をえらぶ画面へ
+SLOTS_TITLE = "どのお店であそぶ？"
+SLOTS_EMPTY = "あき"
+SLOTS_PLAY = "つづける"
+SLOTS_CLOSE = "閉店する"
+SLOTS_WHERE = "{stage}・{year}年目"
+SLOTS_RANK = "全国{rank}位"
+SLOTS_NO_RANK = "発表まだ"
+SLOTS_HINT = "お店は3つまで残せます"
+SLOTS_CONFIRM = "もう一度押すと閉店します（思い出には残ります）"
 TITLE_SAUNA_TEMP = "SAUNA ROOM {v}℃"    # タイトルの表題欄
 TITLE_WATER_TEMP = "COLD BATH  {v}℃"
 

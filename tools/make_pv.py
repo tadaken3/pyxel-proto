@@ -22,7 +22,7 @@ device.load_meta = lambda: {"best_rank": 100, "cleared": ["tokyo", "city"], "bgm
                             "tutorial": "done", "achievements": []}
 device.is_touch = lambda: True   # 実機と同じ見た目（拡大のボタンを出さない）
 device.save_meta = lambda m: None
-device.clear_save = lambda: None
+device.clear_save = lambda slot=0: None
 device.save_archive = lambda a: None
 device.load_archive = lambda: []
 import app as appmod
