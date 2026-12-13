@@ -2,13 +2,23 @@
 
 使い方（リポジトリの直下で）: SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_pv.py 出力.mp4
 numpy・Pillow・ffmpeg が要る。台本（場面と字幕）はこのファイルの下のほう。
+
+App Store のプレビュー動画（iPhone 6.1 / 6.3 インチの枠: 1920×886・30 秒まで・音つき）は、同じ台本から作る:
+  PREVIEW=1 SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_pv.py store/previews/iphone63.mp4
+  ・ゲームの画面を 640×288 にして 3 倍（1920×864）で画面いっぱいに置き、字幕はいちばん上の帯（HUD）に重ねる
+  ・場面ごとに早回しして、ぜんぶで PREVIEW_SECONDS に収める（場面ごとの長さは PREVIEW_CUTS）
+  ・音はゲームの BGM を書き出して付ける（プレビュー動画は音の入った形でないと受けつけられない）
 """
 import ctypes, os, subprocess, sys
 import numpy as np
+FINAL = os.path.abspath(sys.argv[1])   # 作業フォルダを sauna_inc に移す前に、出力の場所を決めておく
 ROOT = os.path.abspath("sauna_inc"); sys.path.insert(0, ROOT); os.chdir(ROOT)
 import pyxel
 from PIL import Image, ImageDraw
 OUT = sys.argv[1]
+PREVIEW = os.environ.get("PREVIEW") == "1"
+if PREVIEW:  # いったん全部を撮ってから、場面ごとに早回しして仕上げる
+    OUT = FINAL + ".raw.mp4"
 MAXF = int(sys.argv[2]) if len(sys.argv) > 2 else 10 ** 9
 captured = {}
 pyxel.run = lambda u, d: captured.update(u=u, d=d)
@@ -16,6 +26,8 @@ tap = {"on": False}
 real_btnp = pyxel.btnp
 pyxel.btnp = lambda k, *a, **kw: tap["on"] if k == pyxel.MOUSE_BUTTON_LEFT else real_btnp(k, *a, **kw)
 import device
+if PREVIEW:
+    device.screen_size = lambda: (640, 288)
 device.load = lambda key=device.SAVE_KEY: None
 device.save = lambda data, key=device.SAVE_KEY: None
 device.load_meta = lambda: {"best_rank": 100, "cleared": ["tokyo", "city"], "bgm": False, "se": False,
@@ -33,12 +45,14 @@ import text_ja as t
 from view import iso as isov
 from view.palette import C
 W, H, K = pyxel.width, pyxel.height, 3
-VW, VH = 1920, 1080
-GX, GY = (VW - W * K) // 2, 70
+VW, VH = (1920, 886) if PREVIEW else (1920, 1080)
+GX, GY = ((VW - W * K) // 2, (VH - H * K) // 2) if PREVIEW else ((VW - W * K) // 2, 70)
+CAP_K = 3 if PREVIEW else 4
 ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{VW}x{VH}", "-r", "30",
                        "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", OUT], stdin=subprocess.PIPE)
 font = pyxel.Font("assets/umplus_j12r.bdf")
 count = 0
+cuts = []   # 字幕ごとの場面 [字幕, はじめのコマ, おわりのコマ]（プレビュー動画の早回しに使う）
 marks = []  # タップの印 [x, y, 残りコマ]
 
 
@@ -56,8 +70,8 @@ def caption_img(text):
         pyxel.cls(0)
         tw = font.text_width(text)
         pyxel.text((W - tw) // 2, 2, text, C["text"], font)
-        strip = grab()[:16, 16:496].copy()
-        _caps[text] = np.repeat(np.repeat(strip, 4, axis=0), 4, axis=1)
+        strip = grab()[:16, (W - 480) // 2:(W + 480) // 2].copy()
+        _caps[text] = np.repeat(np.repeat(strip, CAP_K, axis=0), CAP_K, axis=1)
     return _caps[text]
 
 
@@ -84,11 +98,19 @@ def emit(frame_rgb, caption):
         cap = caption_img(caption)
         ch, cw = cap.shape[:2]
         x0, y0 = (VW - cw) // 2, GY + H * K + 40
-        region = canvas[y0:y0 + ch, x0:x0 + cw].copy()
         mask = cap.sum(axis=2) > 0
+        canvas = canvas.copy()
+        if PREVIEW:  # 字幕の場所がないので、いちばん上の帯（日付と資金の HUD）に重ねる。下はボタンが多いので隠さない
+            band = GY + c.HUD_H * c.UI_SCALE * K
+            canvas[:band] = BG
+            y0 = (band - ch) // 2 + 2
+        region = canvas[y0:y0 + ch, x0:x0 + cw].copy()
         region[mask] = cap[mask]
-        canvas = canvas.copy(); canvas[y0:y0 + ch, x0:x0 + cw] = region
+        canvas[y0:y0 + ch, x0:x0 + cw] = region
     ff.stdin.write(canvas.tobytes())
+    if not cuts or cuts[-1][0] != caption:
+        cuts.append([caption, count, count])
+    cuts[-1][2] = count + 1
     count += 1
 
 
@@ -168,6 +190,15 @@ def zoom_to(z, center, n, caption):
 
 # 1) タイトル
 CAP1 = "THE SAUNA　サウナ経営シミュレーション"
+# プレビュー動画での、場面（字幕）ごとの長さ（秒）。下の台本の字幕と同じ文で書く。0 は入れない場面
+PREVIEW_CUTS = {
+    CAP1: 1.4, "舞台をえらんで": 0.45, "名前をつけて、開店！": 0.2,
+    "小さなサウナ小屋から、はじめよう": 2.2, "指で置いて、建てる": 3.0, "内装も、こだわりも、自分好みに": 3.5,
+    "ロウリュの蒸気。熱波師にはファンがつく": 3.0, "サウナー、風呂好き、家族連れ、仕事帰り": 2.2,
+    "珍客とハプニング。どう対応する？": 2.6, "小江戸の町で、銭湯を継ぐ": 1.6, "湖畔の森の丸太小屋。冬は雪": 1.7,
+    "めざせ、ムシュラン「今行くべき11施設」": 2.4, "部門賞は、何がほめられたのかも分かる": 1.3, "10の観点で採点される": 0,
+    "クセの強い審査員たち": 1.4, "ライバルと比べ合う": 0, "1年のまとめと、店の称号をシェア": 1.7,
+}
 frames(55, CAP1)
 a.draw(); title_frame = grab().copy()
 b = a.scene._buttons()["new"]; click((b[0] + 5) * 2, (b[1] + 5) * 2, CAP1, 16)
@@ -302,6 +333,36 @@ tapc(v._overlay_button(), "1年のまとめと、店の称号をシェア", 75)
 
 # 10) しめ
 for _ in range(60):
-    emit(title_frame, "THE SAUNA　iPhone 向けに開発中")
+    emit(title_frame, CAP1 if PREVIEW else "THE SAUNA　iPhone 向けに開発中")
 ff.stdin.close(); ff.wait()
 print("frames", count, "seconds", count / 30)
+for cap, a0, b0 in cuts:
+    print(f"  {b0 - a0:5d} コマ  {cap}")
+
+if PREVIEW:
+    # 場面ごとの長さ（秒）。ここにない場面は PREVIEW_REST 秒。もとより短くはしない（早回しだけ）
+    PREVIEW_SECONDS = 29.0
+    PREVIEW_REST = 1.2
+    cuts = [x for x in cuts if PREVIEW_CUTS.get(x[0], PREVIEW_REST) > 0]
+    total = sum(min((b0 - a0) / 30, PREVIEW_CUTS.get(cap, PREVIEW_REST)) for cap, a0, b0 in cuts)
+    scale = min(1.0, PREVIEW_SECONDS / total)   # それでも長ければ、全体をもう少し早回し
+    parts, names = [], []
+    for i, (cap, a0, b0) in enumerate(cuts):
+        want = min((b0 - a0) / 30, PREVIEW_CUTS.get(cap, PREVIEW_REST)) * scale
+        speed = want / ((b0 - a0) / 30)
+        parts.append(f"[0:v]trim=start_frame={a0}:end_frame={b0},setpts=(PTS-STARTPTS)*{speed:.5f}[v{i}]")
+        names.append(f"[v{i}]")
+    graph = ";".join(parts) + ";" + "".join(names) + f"concat=n={len(cuts)}:v=1:a=0,fps=30[v]"
+    wav = FINAL + ".bgm.wav"
+    import audio
+    audio.setup()
+    pyxel.musics[0].save(wav, 40)   # ゲームの BGM を 40 秒ぶん書き出す（動画の長さで切る。書き出しは音が小さいので上げる）
+    wav = wav if os.path.exists(wav) else wav + ".wav"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", OUT, "-i", wav, "-filter_complex", graph,
+                    "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-profile:v", "high", "-level", "4.0",
+                    "-pix_fmt", "yuv420p", "-crf", "17", "-r", "30", "-c:a", "aac", "-b:a", "256k", "-ar", "44100",
+                    "-ac", "2", "-af", "volume=15dB,afade=t=out:st=27.5:d=1.5", "-shortest", "-t", "30",
+                    "-movflags", "+faststart", FINAL], check=True)
+    os.remove(OUT)
+    os.remove(wav)
+    print("preview", FINAL)

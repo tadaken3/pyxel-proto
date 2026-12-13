@@ -15,7 +15,7 @@
 | アイコン・起動画面 | `tools/make_ios_art.py` → `ios/App/App/Assets.xcassets` | ビルドに入る |
 | バージョン番号 | `ios/App/App.xcodeproj` の `MARKETING_VERSION`（いま 1.0） | ビルドに入る |
 | ビルドの紐付け | `tools/asc_prepare_release.py`（main に入ると自動） | 自動 |
-| 紹介動画 | `tools/make_pv.py`（SNS 用。App Store のプレビュー動画は別の形） | 手で |
+| 紹介動画 | `tools/make_pv.py`（SNS 用）。App Store のプレビュー動画は `PREVIEW=1` をつけて同じ道具で作る: `store/previews/iphone63.mp4`（iPhone 6.1 / 6.3 インチの枠・1920×886・29 秒・音つき） | App Store Connect の画面で |
 | スクリーンショット | `store/screenshots/iphone69/`（6.9 インチ・2868×1320）、`iphone65/`（6.5 インチ・2778×1284）、`iphone63/`（6.3 インチ・2622×1206）、`ipad13/`（2752×2064）。各 7 枚。`tools/make_store_shots.py` で作り直せる | App Store Connect の画面で |
 
 ## 文をたしかめる・送る
