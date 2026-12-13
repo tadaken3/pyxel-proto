@@ -1178,6 +1178,31 @@ def test_app_saves_also_go_to_the_backup(monkeypatch):
     assert device.load() == {"b": 2}
 
 
+def test_memories_can_be_erased_except_live_shops(monkeypatch):
+    """思い出は 2 回押して消せる。いま枠にあるお店の思い出は消せない。"""
+    import view.memories as vm
+    clock = type("P", (), {"frame_count": 100})()
+    monkeypatch.setattr(vm, "px", clock)
+    m = vm.Memories(256, 512, None, None, [{"id": "a"}, {"id": "b"}, {"id": "c"}], live=["a"])
+    mid = lambda r: (r[0] + r[2] // 2, r[1] + r[3] // 2)  # noqa: E731
+    erase, nxt = mid(m._buttons()["erase"]), mid(m._buttons()["next"])
+    assert not m.can_erase()
+    m.tap(*erase), m.tap(*erase)                             # 営業中のお店: 押しても消えない
+    assert len(m.entries) == 3 and not m.changed
+    m.tap(*nxt)
+    assert m.can_erase() and m.tap(*erase) is False and len(m.entries) == 3   # 1 回めは確かめるだけ
+    m.tap(*nxt), m.tap(*erase)                               # めくったら、確かめからやり直し
+    assert len(m.entries) == 3
+    m.tap(*erase)
+    assert [e["id"] for e in m.entries] == ["a", "b"] and m.changed and m.page == 1
+    m.tap(*erase)
+    clock.frame_count += vm.CONFIRM_FRAMES                   # 時間がたったら、確かめからやり直し
+    m.tap(*erase)
+    assert len(m.entries) == 2
+    m.tap(*erase)
+    assert [e["id"] for e in m.entries] == ["a"] and m.page == 0
+
+
 def test_slot_screen_taps(monkeypatch):
     """枠えらび: うまった枠は「つづける」、あいた枠は「はじめる」。閉店は 2 回押して確定。"""
     from view.slots import Slots, CONFIRM_FRAMES

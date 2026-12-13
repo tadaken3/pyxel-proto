@@ -149,7 +149,8 @@ class App:
             if choice == "licenses":
                 self.scene = Licenses(self.ui_w, self.font, self.small)
             elif choice == "memories":
-                self.scene = Memories(self.ui_w, self.w, self.font, self.small, self.archive)
+                live = [g.store_id for g in map(self._saved_game, range(plat.SLOTS)) if g is not None]
+                self.scene = Memories(self.ui_w, self.w, self.font, self.small, self.archive, live)
             elif choice == "achievements":
                 self.scene = Achievements(self.ui_w, self.font, self.meta["achievements"])
             elif choice == "continue":  # さいごに遊んだ枠のつづき
@@ -194,7 +195,12 @@ class App:
                 game.guided = not self.meta["cleared"]  # まだ受賞していない人には、できることを少しずつ開く
                 self.scene = Naming(self.ui_w, self.font, game)
         elif isinstance(scene, Memories):
-            if tapped and scene.tap(ux, uy):
+            closed = tapped and scene.tap(ux, uy)
+            if scene.changed:  # 思い出を消した: すぐ保存する
+                scene.changed = False
+                self.archive = list(scene.entries)
+                plat.save_archive(self.archive)
+            if closed:
                 self._show_title()
         elif isinstance(scene, Achievements):
             if tapped and scene.tap(ux, uy):  # 閉じたら、もとの画面へ

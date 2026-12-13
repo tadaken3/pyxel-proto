@@ -820,6 +820,9 @@ MEMORIES_SELECTED = "今行くべき11施設に選出"
 MEMORIES_HATS = "ハット {n}個・部門賞 {a}"
 MEMORIES_FUNDS = "資金 {funds}"
 MEMORIES_PAGE = "{i} / {n}"
+MEMORIES_ERASE = "けす"
+MEMORIES_ERASE_CONFIRM = "もう一度押すと、この思い出を消します"
+MEMORIES_ERASE_LIVE = "いまあるお店の思い出は消せません"
 
 # --- ライセンス -------------------------------------------------------------
 LICENSES_TITLE = "ライセンス"

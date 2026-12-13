@@ -14,12 +14,18 @@ from view.layout import hit
 from view.palette import C
 
 
+CONFIRM_FRAMES = 90
+
+
 class Memories:
-    def __init__(self, ui_w, screen_w, font, small_font, entries):
+    def __init__(self, ui_w, screen_w, font, small_font, entries, live=()):
         self.w, self.screen_w = ui_w, screen_w
         self.ox = (ui_w - c.CORE_W) // 2
         self.font, self.small = font, small_font
         self.entries = list(entries)
+        self.live = set(live)  # いま枠にあるお店の id（遊んでいる店の思い出は消せない: セーブのたびに書き直すので）
+        self.changed = False   # 思い出を消した（app が保存する）
+        self.confirm_until = 0  # 「けす」を 1 回押したあとの、確かめの期限
         self.page = 0
         self.image = None      # いまのページのお店の絵（描き直すのは、めくったときだけ）
         self.image_page = None
@@ -27,13 +33,28 @@ class Memories:
     def _buttons(self):
         right = self.ox + c.CORE_W
         return {"close": (right - 54, 2, 50, 14), "prev": (right - 112, 2, 26, 14),
-                "next": (right - 84, 2, 26, 14)}
+                "next": (right - 84, 2, 26, 14), "erase": (right - 58, 126, 54, 14)}
+
+    def can_erase(self):
+        """いまのページの思い出を消せるか（枠にあるお店は消せない）。"""
+        return bool(self.entries) and self.entries[self.page].get("id") not in self.live
 
     def tap(self, tx, ty):
         """閉じるが押されたら True。"""
         b = self._buttons()
         if hit(b["close"], tx, ty):
             return True
+        if hit(b["erase"], tx, ty) and self.can_erase():  # 2 回押して確定
+            if px.frame_count < self.confirm_until:
+                del self.entries[self.page]
+                self.page = min(self.page, max(0, len(self.entries) - 1))
+                self.image_page = None
+                self.changed = True
+                self.confirm_until = 0
+            else:
+                self.confirm_until = px.frame_count + CONFIRM_FRAMES
+            return False
+        self.confirm_until = 0
         n = len(self.entries)
         if n and hit(b["prev"], tx, ty):
             self.page = (self.page - 1) % n
@@ -79,6 +100,17 @@ class Memories:
         uikit.button(b["prev"], "<", font, "normal" if many else "disabled")  # ◀ ▶ はフォントにない
         uikit.button(b["next"], ">", font, "normal" if many else "disabled")
         uikit.button(b["close"], t.MEMORIES_CLOSE, font, "primary")
+        if self.entries:
+            armed = px.frame_count < self.confirm_until
+            style = "armed" if armed else ("normal" if self.can_erase() else "disabled")
+            uikit.button(b["erase"], t.BTN_AGAIN if armed else t.MEMORIES_ERASE, font, style)
+            note = t.MEMORIES_ERASE_CONFIRM if armed else (None if self.can_erase() else t.MEMORIES_ERASE_LIVE)
+            if note:
+                x, y, w, _ = b["erase"]
+                tw = font.text_width(note)
+                tx, ty = (x + w) * S - tw, y * S - 20
+                px.rect(tx - 6, ty - 4, tw + 12, 20, C["ui0"])
+                px.text(tx, ty, note, C["pink"] if armed else C["muted"], font)
         if self.entries:
             page = t.MEMORIES_PAGE.format(i=self.page + 1, n=len(self.entries))
             px.text((b["prev"][0] - 4) * S - font.text_width(page), 8, page, C["text"], font)
