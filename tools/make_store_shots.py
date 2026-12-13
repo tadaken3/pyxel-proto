@@ -2,8 +2,10 @@
 
 使い方（リポジトリの直下で）:
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone65
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone63
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py ipad
-出力: store/screenshots/iphone69/（2868×1320）、store/screenshots/ipad13/（2752×2064）
+出力: store/screenshots/iphone69/（2868×1320）、iphone65/（2778×1284）、iphone63/（2622×1206）、ipad13/（2752×2064）
 numpy と Pillow が要る。ゲームの画面は整数倍に拡大する（ドットがにじまない）。場面と字幕は下の SHOTS。
 """
 import ctypes
@@ -14,8 +16,14 @@ import numpy as np
 
 DEVICE = sys.argv[1] if len(sys.argv) > 1 else "iphone"
 # 端末: (出力の幅, 高さ, ゲームの画面の幅, 拡大の倍率, 出力のフォルダ)
-SPEC = {"iphone": (2868, 1320, 640, 4, "iphone69"), "ipad": (2752, 2064, 512, 5, "ipad13")}[DEVICE]
-VW, VH, GAME_W, K, FOLDER = SPEC
+# 字幕の倍率も端末ごと。App Store Connect が受けつける大きさは、端末の枠ごとに決まっている:
+#   iphone   … 6.9 インチ（Dynamic Island・大）  2868×1320
+#   iphone65 … 6.5 インチ（Face ID・大）         2778×1284
+#   iphone63 … 6.3 インチ（Dynamic Island・中）  2622×1206
+SPEC = {"iphone": (2868, 1320, 640, 4, "iphone69", 7), "iphone65": (2778, 1284, 640, 4, "iphone65", 5),
+        "iphone63": (2622, 1206, 640, 3, "iphone63", 8), "ipad": (2752, 2064, 512, 5, "ipad13", 9)}[DEVICE]
+VW, VH, GAME_W, K, FOLDER, CAP_SCALE = SPEC
+PHONE = DEVICE.startswith("iphone")
 ROOT = os.path.abspath("sauna_inc")
 OUT = os.path.abspath(os.path.join("store", "screenshots", FOLDER))
 os.makedirs(OUT, exist_ok=True)
@@ -87,17 +95,19 @@ def save(index, caption, frame):
     for y in range(0, VH, 240):
         canvas[y:y + 3, :] = rgb("bp2")
     gw, gh = W * K, H * K
-    cap_scale = 7 if DEVICE == "iphone" else 9
-    cap, mask = caption_image(caption, cap_scale)
+    cap, mask = caption_image(caption, CAP_SCALE)
     cap_h = cap.shape[0]
     space = VH - gh
-    if space >= cap_h + 40:          # 上に字幕、下にゲーム
-        cy = (space - cap_h) // 2 if DEVICE == "iphone" else space // 2 - cap_h
-        gy = space if DEVICE == "iphone" else space // 2 + 60
+    if space >= cap_h + 30:          # 上に字幕、下にゲーム
+        cy = (space - cap_h) // 2 if PHONE else space // 2 - cap_h
+        gy = space if PHONE else space // 2 + 60
+        if PHONE and space > cap_h * 2:   # 余白が大きい端末: 字幕とゲームを、たてにまとめて真ん中へ
+            cy = (space - cap_h - 40) // 2
+            gy = cy + cap_h + 40
     else:
         cy, gy = 10, VH - gh
     gx = (VW - gw) // 2
-    gy = min(gy, VH - gh - (0 if DEVICE == "iphone" else 0))
+    gy = min(gy, VH - gh)
     canvas[gy - 6:gy + gh + 6, gx - 6:gx + gw + 6] = rgb("bpline")       # 白い枠
     canvas[gy:gy + gh, gx:gx + gw] = np.repeat(np.repeat(frame, K, axis=0), K, axis=1)
     cx = (VW - cap.shape[1]) // 2

@@ -16,7 +16,7 @@
 | バージョン番号 | `ios/App/App.xcodeproj` の `MARKETING_VERSION`（いま 1.0） | ビルドに入る |
 | ビルドの紐付け | `tools/asc_prepare_release.py`（main に入ると自動） | 自動 |
 | 紹介動画 | `tools/make_pv.py`（SNS 用。App Store のプレビュー動画は別の形） | 手で |
-| スクリーンショット | `store/screenshots/iphone69/`（2868×1320・7 枚）、`store/screenshots/ipad13/`（2752×2064・7 枚）。`tools/make_store_shots.py` で作り直せる | App Store Connect の画面で |
+| スクリーンショット | `store/screenshots/iphone69/`（6.9 インチ・2868×1320）、`iphone65/`（6.5 インチ・2778×1284）、`iphone63/`（6.3 インチ・2622×1206）、`ipad13/`（2752×2064）。各 7 枚。`tools/make_store_shots.py` で作り直せる | App Store Connect の画面で |
 
 ## 文をたしかめる・送る
 
@@ -66,7 +66,7 @@ gh api -X POST repos/tadaken3/pyxel-proto/actions/workflows/asc-metadata.yml/dis
 
 ## 残っていること
 
-- [ ] スクリーンショットを App Store Connect に入れる（iPhone 6.9 インチ。画像は `store/screenshots/iphone69/` にある）。実機の画面と見え方が合っているかを確かめてから
+- [ ] スクリーンショットを App Store Connect に入れる（App Store Connect が求める枠に合うフォルダのものを入れる: 6.9 インチは `iphone69/`、6.5 インチは `iphone65/`、6.3 インチは `iphone63/`。枠と大きさが合わないと受けつけられない）。実機の画面と見え方が合っているかを確かめてから
 - [ ] App Store Connect の画面で: 年齢制限の質問票、App のプライバシー（「データを収集しない」）、価格および配信状況
 - [ ] main にマージ → ビルドがバージョン 1.0 に紐付く → App Store Connect で「審査へ提出」
 - [ ] 実機で通しで遊ぶ（都心を 1 年目から 5 年目まで）
