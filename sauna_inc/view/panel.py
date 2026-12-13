@@ -24,7 +24,8 @@ CARD_W, CARD_H, CARD_GAP = 72, 38, 2
 ARROW_W = 16
 PER_PAGE = 3
 PICK_W = 50  # 建てる一覧のカードの幅（横にすべらせる）
-STATUS_ROW, STATUS_GAP, STATUS_LINES = 9, 6, 3  # いまの状況の札: 行の高さ、項目のあいだ、行の数
+STATUS_ROW, STATUS_GAP, STATUS_LINES = 12, 2, 2  # いまの状況の札: 項目の行の高さ、項目のあいだ、項目の行の数
+STATUS_ICON, STATUS_PAD, STATUS_BAR_W = 7, 3, 24    # アイコンの幅、項目の左右のすきま、人数の棒の幅
 STATUS_WEAR = 40  # 傷みがここを超えたら、札に出す
 
 
@@ -634,75 +635,123 @@ class Panel:
 
     # --- いまの状況の札（部屋をタップしたとき、パネルのとなりに出す）-------------
     def status(self):
-        """えらんだ部屋のいまの状況: 行ごとの [(文, 色)]。部屋のカードを出していないときは空。"""
+        """えらんだ部屋のいまの状況。部屋のカードを出していないときは None。
+
+        {"kind", "name", "level", "used", "capacity", "queue", "alerts": [文], "chips": [(アイコン, 文, 明るさ)]}
+        明るさ: "main"（温度など）/ "on"（変えたこだわり・置いてある小物）/ "off"（まだない小物）
+        """
         g = self.game
         room = g.room(self.room_id) if self.room_id is not None else None
         fac = g.world.by_id.get(self.room_id) if room else None
         if fac is None or self.place or self.look or self.picking():
-            return []
+            return None
         kind = room["kind"]
-        used = sum(o is not None for o in fac.occupants)
-        head = [(t.FACILITIES[kind][0], c.YELLOW), (f"Lv{room['level']}", c.WHITE),
-                (t.STATUS_NOW.format(a=used, b=fac.capacity), c.WHITE)]
-        if fac.queue:
-            head.append((t.QUEUE_BADGE.format(n=len(fac.queue)), c.PINK))
-        if fac.broken:
-            head.append((t.STATUS_BROKEN, c.PINK))
+        alerts = [t.STATUS_BROKEN] if fac.broken else []
         if room["wear"] >= STATUS_WEAR:
-            head.append((t.CARD_WEAR.format(v=round(room["wear"])), c.PINK))
-        lines, now = [head], []
+            alerts.append(t.CARD_WEAR.format(v=round(room["wear"])))
+        chips = []
         if fac.group == "warm":  # サウナ室: 温度・ストーブ・ロウリュ・質
-            now += [(f"{room['temp']}℃", c.ORANGE), (t.STATUS_STOVE.format(name=t.STOVE_NAMES[room["stove"]]), c.WHITE)]
+            stove = room["stove"]
+            chips += [("thermo", f"{room['temp']}℃", "main"),
+                      ("warm", t.STOVE_NAMES[stove] if stove == "boiler" else t.STATUS_STOVE.format(name=t.STOVE_NAMES[stove]), "main")]
             if kind == "loyly":
                 minutes = c.LOYLY_MINUTES[g.loyly]
-                now.append((t.STATUS_LOYLY.format(m=minutes) if minutes else t.STATUS_LOYLY_OFF, c.WHITE if minutes else c.GRAY))
-            now.append((t.STATUS_QUALITY.format(v=round(g.warm_quality(fac) * 100)), c.LBLUE))
+                chips.append(("ladle", t.STATUS_LOYLY.format(m=minutes) if minutes else t.STATUS_LOYLY_OFF, "main" if minutes else "off"))
+            chips.append(("star", t.STATUS_QUALITY.format(v=round(g.warm_quality(fac) * 100)), "main"))
         elif kind in ("water", "single"):  # 水風呂: 水温
-            now.append((f"{c.SINGLE_TEMP if kind == 'single' else g.water_temp}℃", c.LBLUE))
+            chips.append(("water", f"{c.SINGLE_TEMP if kind == 'single' else g.water_temp}℃", "main"))
         elif fac.group == "bath":  # お風呂: 湯温
-            now.append((f"{g.bath_temp}℃", c.ORANGE))
+            chips.append(("bath", f"{g.bath_temp}℃", "main"))
         for part in g.style_parts(self.room_id):  # こだわり（木・音・深さ…）: 標準から変えたものだけ
             pick = g.style(self.room_id)[part]
             if pick != next(iter(c.STYLES[part])):
-                now.append((t.STATUS_STYLE.format(part=t.STYLE_PARTS[part], name=t.STYLE_NAMES[part][pick]), c.WHITE))
-        items = [(t.STATUS_ITEM.format(name=t.ITEMS[key][0], have=t.STATUS_HAVE if key in g.items else t.STATUS_NONE),
-                  c.WHITE if key in g.items else c.GRAY)
-                 for key in c.ITEMS_ORDER if kind in c.ITEMS[key]["rooms"]]  # 12 分計・マットなどが、あるか
-        if not goals.is_open(g, "items"):  # 小物は、目標を進めてから
-            items = []
-        limit = c.CORE_W - 12
-        for seg in now + items:  # 札の幅に入るぶんずつ、行に分ける
-            row = lines[-1] if len(lines) > 1 else None
-            if row is None or self._row_width(row + [seg]) > limit:
-                lines.append([seg])
-            else:
-                row.append(seg)
-        return lines[:STATUS_LINES]
+                chips.append((None, t.STATUS_STYLE.format(part=t.STYLE_PARTS[part], name=t.STYLE_NAMES[part][pick]), "on"))
+        if goals.is_open(g, "items"):  # 小物（12 分計・マットなど）が、あるか。目標を進めるまでは出さない
+            for key in c.ITEMS_ORDER:
+                if kind in c.ITEMS[key]["rooms"]:
+                    have = key in g.items
+                    chips.append((None, t.ITEMS[key][0] if have else t.STATUS_ITEM_NONE.format(name=t.ITEMS[key][0]),
+                                  "on" if have else "off"))
+        return dict(kind=kind, name=t.FACILITIES[kind][0], level=room["level"],
+                    used=sum(o is not None for o in fac.occupants), capacity=fac.capacity, queue=len(fac.queue),
+                    alerts=alerts, chips=chips)
 
-    def _row_width(self, row):
-        return sum(self.font.text_width(s) for s, _ in row) + STATUS_GAP * (len(row) - 1)
+    def _chip_width(self, chip):
+        icon, text, _ = chip
+        return self.font.text_width(text) + (STATUS_ICON if icon else 0) + 2 * STATUS_PAD
+
+    def _status_rows(self, st):
+        """札に入るぶんずつ、行に分けた項目（STATUS_LINES 行まで）。"""
+        rows, limit = [[]], c.CORE_W - 14
+        for chip in st["chips"]:
+            width = sum(self._chip_width(x) + STATUS_GAP for x in rows[-1]) + self._chip_width(chip)
+            if rows[-1] and width > limit:
+                rows.append([])
+            rows[-1].append(chip)
+        return [row for row in rows if row][:STATUS_LINES]
+
+    def _status_head(self, st):
+        """1 行目の右がわ（人数・待ち・故障など）の文と幅。"""
+        count = t.STATUS_NOW.format(a=st["used"], b=st["capacity"])
+        extra = ([t.QUEUE_BADGE.format(n=st["queue"])] if st["queue"] else []) + st["alerts"]
+        left = STATUS_ICON + self.font.text_width(st["name"]) + 4 + self.font.text_width(f"Lv{st['level']}")
+        right = STATUS_ICON + self.font.text_width(count) + 3 + STATUS_BAR_W + sum(self.font.text_width(s) + 4 for s in extra)
+        return count, extra, left, right
 
     def status_rect(self):
         """いまの状況の札の場所（パネルの、部屋が見える側のとなり）。出さないときは None。"""
-        lines = self.status()
-        if not lines:
+        st = self.status()
+        if st is None:
             return None
         x, y, _, h = self.rect()
-        w = max(self._row_width(row) for row in lines) + 10
-        sh = len(lines) * STATUS_ROW + 4
-        return x + 2, (y + h + 1 if self.top_side else y - sh - 1), w, sh
+        rows = self._status_rows(st)
+        _, _, left, right = self._status_head(st)
+        inner = max([left + 10 + right] + [sum(self._chip_width(ch) + STATUS_GAP for ch in row) - STATUS_GAP for row in rows])
+        sh = 14 + len(rows) * STATUS_ROW + 1
+        return x + 2, (y + h + 1 if self.top_side else y - sh - 1), min(c.CORE_W - 4, inner + 10), sh
 
     def _draw_status(self):
         rect = self.status_rect()
         if rect is None:
             return
+        st = self.status()
+        x, y, w, _ = rect
         uikit.panel(rect)
-        x, y = rect[0] + 5, rect[1] + 3
-        for i, row in enumerate(self.status()):
-            tx = x
-            for s, col in row:
-                self._text(tx, y + i * STATUS_ROW, s, col)
-                tx += self.font.text_width(s) + STATUS_GAP
+        s = c.UI_SCALE
+        # 1 行目: 左に名前とグレード、右にいまの人数（棒）と待ち
+        count, extra, _, right = self._status_head(st)
+        uikit.icon(uikit.facility_icon(st["kind"]), (x + 5) * s, (y + 3) * s + 1)
+        tx = x + 5 + STATUS_ICON
+        self._text(tx, y + 3, st["name"], c.YELLOW)
+        self._text(tx + self.font.text_width(st["name"]) + 4, y + 3, f"Lv{st['level']}", c.GRAY)
+        rx = x + w - 5 - right
+        uikit.icon("guest", rx * s, (y + 3) * s + 1)
+        full = st["used"] >= st["capacity"]
+        self._text(rx + STATUS_ICON, y + 3, count, c.YELLOW if full else c.WHITE)
+        bx = rx + STATUS_ICON + self.font.text_width(count) + 3
+        uikit.bar((bx, y + 5, STATUS_BAR_W, 4), st["used"] / max(1, st["capacity"]),
+                  "red" if st["queue"] else "gold" if full else "lime")
+        bx += STATUS_BAR_W
+        for text in extra:
+            self._text(bx + 4, y + 3, text, c.PINK)
+            bx += self.font.text_width(text) + 4
+        # 2 行目から: 項目の札（温度・ストーブ・こだわり・小物）
+        for i, row in enumerate(self._status_rows(st)):
+            cx, cy = x + 5, y + 14 + i * STATUS_ROW
+            for chip in row:
+                icon, text, tone = chip
+                cw = self._chip_width(chip)
+                X, Y, W, H = cx * s, cy * s, cw * s, (STATUS_ROW - 1) * s
+                if tone == "off":  # まだない: ふちだけ
+                    uikit._round_border(X, Y, W, H, uikit.C["ui2"], 2)
+                else:
+                    uikit._round_rect(X, Y, W, H, uikit.C["ui2" if tone == "main" else "ui1"], 2)
+                tx = cx + STATUS_PAD
+                if icon:
+                    uikit.icon(icon, tx * s - 1, cy * s + 4)
+                    tx += STATUS_ICON
+                self._text(tx, cy + 1, text, {"main": c.WHITE, "on": c.LIME, "off": c.GRAY}[tone])
+                cx += cw + STATUS_GAP
 
     def _center_text(self, rect, y, s, col):
         x, _, w, _ = rect

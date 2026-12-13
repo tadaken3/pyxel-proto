@@ -3603,23 +3603,28 @@ def test_room_panel_shows_the_status_at_a_glance():
         def text_width(self, s):
             return 8 * len(s)
     panel = Panel(g, Layout(const.CORE_W), Font(), lambda *a, **k: None)
-    assert panel.status() == [] and panel.status_rect() is None      # 部屋をえらんでいなければ出ない
+    assert panel.status() is None and panel.status_rect() is None    # 部屋をえらんでいなければ出ない
     sauna = next(r for r in g.rooms if r["kind"] == "sauna")
     panel.open_room(sauna["id"])
-    flat = lambda: [s for row in panel.status() for s, _ in row]  # noqa: E731
+    chips = lambda: {text: tone for _, text, tone in panel.status()["chips"]}  # noqa: E731
     fac = g.world.by_id[sauna["id"]]
-    assert text_ja.FACILITIES["sauna"][0] in flat() and f"{sauna['temp']}℃" in flat()
-    assert text_ja.STATUS_NOW.format(a=0, b=fac.capacity) in flat()
-    assert text_ja.STATUS_STOVE.format(name=text_ja.STOVE_NAMES[sauna["stove"]]) in flat()
+    st = panel.status()
+    assert (st["name"], st["used"], st["capacity"], st["queue"]) == (text_ja.FACILITIES["sauna"][0], 0, fac.capacity, 0)
+    assert chips()[f"{sauna['temp']}℃"] == "main"
+    assert text_ja.STATUS_STOVE.format(name=text_ja.STOVE_NAMES[sauna["stove"]]) in chips()
     timer = text_ja.ITEMS["timer"][0]
-    assert text_ja.STATUS_ITEM.format(name=timer, have=text_ja.STATUS_NONE) in flat()
+    assert chips()[text_ja.STATUS_ITEM_NONE.format(name=timer)] == "off"   # 12 分計がない: うすく出る
     assert g.buy_item("timer")
-    assert text_ja.STATUS_ITEM.format(name=timer, have=text_ja.STATUS_HAVE) in flat()   # 12 分計を置いたら「あり」
+    assert chips()[timer] == "on"                                          # 置いたら、明るく出る
     g.change_room_temp(sauna["id"], 1)
-    assert f"{sauna['temp']}℃" in flat()                                               # 温度を変えたら、すぐ変わる
+    assert f"{sauna['temp']}℃" in chips()                                 # 温度を変えたら、すぐ変わる
+    fac.queue.append(object())
+    assert panel.status()["queue"] == 1
     water = next(r for r in g.rooms if r["kind"] == "water")
     panel.open_room(water["id"])
-    assert f"{g.water_temp}℃" in flat() and text_ja.FACILITIES["water"][0] in flat()
-    x, y, w, h = panel.status_rect()
-    px, py, pw, ph = panel.rect()
-    assert (y + h <= py or y >= py + ph) and x + w <= px + pw and len(panel.status()) <= 3   # パネルに重ならず、画面に収まる
+    assert chips()[f"{g.water_temp}℃"] == "main" and panel.status()["name"] == text_ja.FACILITIES["water"][0]
+    for room in g.rooms:                                                   # どの部屋でも、パネルに重ならず、画面に収まる
+        panel.open_room(room["id"])
+        x, y, w, h = panel.status_rect()
+        px, py, pw, ph = panel.rect()
+        assert (y + h <= py or y >= py + ph) and x + w <= px + pw and y >= const.HUD_H
