@@ -18,6 +18,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		5A0A17A12F00000100A17A04 /* ReviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0A17A12F00000100A17A03 /* ReviewPlugin.swift */; };
 		5A0A17A12F00000100A17A06 /* KeepAwakePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0A17A12F00000100A17A05 /* KeepAwakePlugin.swift */; };
+		5A0A17A12F00000100A17A08 /* BackupPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0A17A12F00000100A17A07 /* BackupPlugin.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
 
@@ -34,6 +35,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		5A0A17A12F00000100A17A03 /* ReviewPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPlugin.swift; sourceTree = "<group>"; };
 		5A0A17A12F00000100A17A05 /* KeepAwakePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeepAwakePlugin.swift; sourceTree = "<group>"; };
+		5A0A17A12F00000100A17A07 /* BackupPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupPlugin.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -73,6 +75,7 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				5A0A17A12F00000100A17A03 /* ReviewPlugin.swift */,
 				5A0A17A12F00000100A17A05 /* KeepAwakePlugin.swift */,
+				5A0A17A12F00000100A17A07 /* BackupPlugin.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -172,6 +175,7 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				5A0A17A12F00000100A17A04 /* ReviewPlugin.swift in Sources */,
 				5A0A17A12F00000100A17A06 /* KeepAwakePlugin.swift in Sources */,
+				5A0A17A12F00000100A17A08 /* BackupPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

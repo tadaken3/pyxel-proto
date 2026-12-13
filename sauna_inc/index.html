@@ -105,6 +105,42 @@
       window.saunaKeepAwake = function (on) { want = !!on; apply(); };
       document.addEventListener("visibilitychange", function () { if (want && document.visibilityState === "visible") apply(); });
     })();
+    // セーブの控え（アプリだけ）。セーブは localStorage に置くが、端末の空きが足りないと iOS が片づけることがある。
+    // 同じ中身をアプリの書類置き場にも書いておき（BackupPlugin）、localStorage から消えていたら起動のときに戻す。
+    // set / remove は device.py の save / clear_save から呼ぶ。ブラウザでは何もしない
+    window.saunaBackup = (function () {
+      var PREFIX = "sauna_inc_";
+      function plugin() {
+        var P = window.Capacitor && window.Capacitor.Plugins;
+        return (P && P.Backup && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? P.Backup : null;
+      }
+      function quiet(name) { return function (e) { console.log("backup " + name + " failed: " + e); }; }
+      return {
+        set: function (key, value) { var p = plugin(); if (p) p.set({ key: key, value: value }).catch(quiet("set")); },
+        remove: function (key) { var p = plugin(); if (p) p.remove({ key: key }).catch(quiet("remove")); },
+        // 起動のとき: 控えにあって localStorage にないものを戻す。逆に、控えにまだないものは控えに写す
+        // （この仕組みが入る前からのセーブ）。両方にあるときは localStorage のほうを使う。戻した数を返す
+        restore: function () {
+          var p = plugin();
+          if (!p) return Promise.resolve(0);
+          return p.all().then(function (res) {
+            var items = (res && res.items) || {}, n = 0, key, i;
+            for (key in items) {
+              if (key.indexOf(PREFIX) === 0 && typeof items[key] === "string" && localStorage.getItem(key) === null) {
+                localStorage.setItem(key, items[key]);
+                n++;
+              }
+            }
+            for (i = 0; i < localStorage.length; i++) {
+              key = localStorage.key(i);
+              if (key && key.indexOf(PREFIX) === 0 && !(key in items)) p.set({ key: key, value: localStorage.getItem(key) }).catch(quiet("copy"));
+            }
+            if (n) console.log("backup restored: " + n);
+            return n;
+          });
+        }
+      };
+    })();
     // 2 本指のピンチ: ゲーム（device.pinch）が毎フレーム読む。scale は指を置いたときからの開き具合、
     // x・y は 2 本の指の真ん中（画面の左上 0 〜 右下 1）
     window.saunaPinch = { active: false, scale: 1, x: 0.5, y: 0.5, id: 0 };
@@ -186,6 +222,24 @@
   <script src="vendor/pyxel.js"></script>
 </head>
 <body>
-  <pyxel-run root="." name="main.py"></pyxel-run>
+  <script>
+    // ゲームを始める。その前に、セーブが localStorage から消えていたら控えから戻す（saunaBackup）。
+    // 控えの返事が来なくても、2 秒たったら始める
+    (function () {
+      var started = false;
+      function start() {
+        if (started) return;
+        started = true;
+        var el = document.createElement("pyxel-run");
+        el.setAttribute("root", ".");
+        el.setAttribute("name", "main.py");
+        document.body.appendChild(el);
+      }
+      var wait;
+      try { wait = window.saunaBackup.restore(); } catch (e) { wait = Promise.resolve(0); }
+      wait.then(start, start);
+      setTimeout(start, 2000);
+    })();
+  </script>
 </body>
 </html>

@@ -1145,6 +1145,39 @@ def test_three_save_slots_are_kept_apart(tmp_path, monkeypatch):
         assert device.load_meta()["slot"] == want
 
 
+def test_app_saves_also_go_to_the_backup(monkeypatch):
+    """アプリでは、セーブを localStorage のほかに控え（saunaBackup）にも書く。消すときは控えも消す。"""
+    import device
+    calls, ls = [], {}
+
+    class Backup:
+        def set(self, key, raw):
+            calls.append(("set", key, raw))
+
+        def remove(self, key):
+            calls.append(("remove", key))
+
+    class LS:
+        def getItem(self, key):
+            return ls.get(key)
+
+        def setItem(self, key, raw):
+            ls[key] = raw
+
+        def removeItem(self, key):
+            ls.pop(key, None)
+
+    fake = type("JS", (), {"localStorage": LS(), "window": type("W", (), {"saunaBackup": Backup()})()})()
+    monkeypatch.setattr(device, "js", fake)
+    device.save({"a": 1}, device.slot_key(1))
+    assert calls == [("set", device.slot_key(1), json.dumps({"a": 1}))] and device.load(device.slot_key(1)) == {"a": 1}
+    device.clear_save(1)
+    assert calls[-1] == ("remove", device.slot_key(1)) and device.load(device.slot_key(1)) is None
+    fake.window = object()                                   # 控えがなくても（ブラウザの古いページ）、セーブはできる
+    device.save({"b": 2})
+    assert device.load() == {"b": 2}
+
+
 def test_slot_screen_taps(monkeypatch):
     """枠えらび: うまった枠は「つづける」、あいた枠は「はじめる」。閉店は 2 回押して確定。"""
     from view.slots import Slots, CONFIRM_FRAMES

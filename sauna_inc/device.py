@@ -98,12 +98,28 @@ def load(key=SAVE_KEY):
         return None
 
 
+def _backup(key, raw=None):
+    """アプリでは、セーブの控えを localStorage の外にも置く（index.html の saunaBackup → BackupPlugin）。
+
+    localStorage は端末の空きが足りないと片づけられることがある。raw がなければ、その控えを消す。
+    """
+    try:
+        backup = js.window.saunaBackup
+        if raw is None:
+            backup.remove(key)
+        else:
+            backup.set(key, raw)
+    except Exception:  # 控えがない（古い index.html）・書けない: 遊びは止めない
+        pass
+
+
 def save(data, key=SAVE_KEY):
     """ブラウザでは localStorage、PC ではファイルに保存する。"""
     try:
         raw = json.dumps(data)
         if js is not None:
             js.localStorage.setItem(key, raw)
+            _backup(key, raw)
         else:
             with open(_file(key), "w", encoding="utf-8") as f:
                 f.write(raw)
@@ -269,6 +285,7 @@ def clear_save(slot=0):
     try:
         if js is not None:
             js.localStorage.removeItem(slot_key(slot))
+            _backup(slot_key(slot))
         else:
             import os
             os.remove(_file(slot_key(slot)))
