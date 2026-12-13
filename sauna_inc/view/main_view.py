@@ -168,6 +168,9 @@ class MainView:
                 if kind == "debt":  # 「銀行へ」: 経営メニューの銀行を開く
                     self.manage.open()
                     self.manage.tab = t.TABS.index("銀行")
+                elif kind == "quit" and not self.overlay:  # 「スタッフへ」: 新しい人をやとう画面へ（続きの知らせがあれば、そちらが先）
+                    self.manage.open()
+                    self.manage.tab = t.TABS.index("スタッフ")
                 return "restart" if kind == "over" else None
             return None
         if self._notice_shown() and hit(self._notice_rect(), px, py):  # 帯をタップ: その機能の画面へ
@@ -447,8 +450,9 @@ class MainView:
                 self._sparkle(x + 4, y + 4, floor)
             elif kind == "business":
                 self.flash(t.MSG_BUSINESS.format(name=t.BUSINESS[amount]), 90, "good")
-            elif kind == "quit":
-                self.flash(t.MSG_QUIT.format(role=t.ROLES[amount]), 120, "bad")
+            elif kind == "quit":  # スタッフがやめた: 月末のほかの知らせに流されないように、止めて見せる
+                audio.play("error")
+                self._show_overlay("quit", {"role": amount, "rival": None})
             elif kind == "fans":
                 name = t.master_name(self.game.staff["aufguss"])
                 fmt = t.MSG_FANS_STAR if amount == c.FANS["star"] else t.MSG_FANS
@@ -569,7 +573,11 @@ class MainView:
                 spec = rivals.roster(self.game.location)[x]
                 name = t.RIVALS[spec["key"]]
                 role = t.ROLES.get(y, "") if amount == "poach" else ""
-                self.flash(t.RIVAL_NEWS[amount].format(name=name, role=role), 150)
+                if amount == "poach":  # 引き抜かれた: やめたときと同じく、止めて見せる
+                    audio.play("error")
+                    self._show_overlay("quit", {"role": y, "rival": name})
+                else:
+                    self.flash(t.RIVAL_NEWS[amount].format(name=name, role=role), 150)
             elif kind == "ending":
                 self._show_overlay("ending", amount)
             elif kind == "unlock":
@@ -1658,6 +1666,13 @@ class MainView:
                 ui.rect(tx + 2, ty + 14, 10, 3, c.YELLOW)
                 ui.rect(tx + 2, ty + 1, 2, 6, c.WHITE)
                 title, sub = t.WIN_TITLE, t.WIN_SUB.format(business=t.BUSINESS[g.business])
+            elif self.overlay == "quit":
+                data, label = self.overlay_data, t.QUIT_STAFF
+                role = t.ROLES[data["role"]]
+                title = t.RIVAL_NEWS["poach"].format(name=data["rival"], role=role) if data["rival"] else t.QUIT_TITLE.format(role=role)
+                sub = t.QUIT_SUB_POACH if data["rival"] else t.QUIT_SUB
+                for i, line in enumerate(t.QUIT_ADVICE):
+                    self._text(x + (w - self.font.text_width(line)) // 2, y + 40 + i * 10, line, c.GRAY)
             elif self.overlay == "debt":
                 title, label = t.DEBT_TITLE, t.DEBT_BANK
                 sub = t.DEBT_SUB.format(n=self.overlay_data)

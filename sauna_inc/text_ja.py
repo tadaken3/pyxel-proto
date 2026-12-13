@@ -249,7 +249,12 @@ BTN_TRAIN = "研修"
 BTN_TRAIN_MAX = "最高"
 BTN_FIRE = "解雇"
 BTN_AGAIN = "もう一度"
-MSG_QUIT = "{role}がやめてしまった…"
+# スタッフがやめたときの知らせ（止めて見せる）
+QUIT_TITLE = "{role}がやめてしまった…"
+QUIT_SUB = "やる気が 0 になりました"
+QUIT_SUB_POACH = "やる気の低い人は、引き抜かれます"
+QUIT_ADVICE = ("時給が希望より低い・深夜営業で下がる", "スタッフの画面で、新しい人をやとえる")
+QUIT_STAFF = "スタッフへ"
 MSG_LOW_MORALE = "{role}のやる気が低い"
 
 BANK_LOAN = "借入残高"
