@@ -131,7 +131,7 @@ def character(game):
     points += max((c.STOVE[r["stove"]]["character"] for r in warm), default=0)  # 薪・大型ストーン
     kinds_needed, bonus = c.GOODS_CHARACTER  # 自分の店のグッズ
     points += bonus if game.goods_kinds() >= kinds_needed else 0
-    points += 2 if game.water_temp <= 14 else 0
+    points += 2 if min((game.water_temp_of(r["id"]) for r in game.rooms if r["kind"] == "water"), default=game.water_temp) <= 14 else 0
     points += min(5, max(0, len(kinds) - 4))  # 受付を含めた種類が 5 つ以上で 1 点ずつ
     return min(c.ASPECT_MAX, points)
 

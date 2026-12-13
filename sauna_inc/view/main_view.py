@@ -532,7 +532,8 @@ class MainView:
                                                           price=t.yen(self.game.sameshi_price(dish))), 180)
                     self.celebrate(30)
             elif kind == "sold_out":
-                self.flash(t.MSG_SOLD_OUT.format(name=t.GOODS_NAMES[amount]), 120, "warn")
+                auto = self.game.goods_auto.get(amount)  # 毎月の発注にしている品は、次にいつとどくかも知らせる
+                self.flash((t.MSG_SOLD_OUT_AUTO if auto else t.MSG_SOLD_OUT).format(name=t.GOODS_NAMES[amount]), 150 if auto else 120, "warn")
             elif kind == "clearance":
                 self.flash(t.MSG_CLEARANCE.format(cost=t.yen(amount)), 180, "warn")
             elif kind == "auto_ordered":
@@ -1144,7 +1145,7 @@ class MainView:
         staff = (g.staff["front"] is not None, g.staff["aufguss"] is not None)
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
-        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, staff,
+        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, tuple(sorted(g.water_temps.items())), staff,
                tuple(sorted(g.brand.items())), winter, tuple(g.items),
                tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())),
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))

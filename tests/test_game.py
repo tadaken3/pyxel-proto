@@ -574,7 +574,9 @@ def test_change_running_tells_the_monthly_cost_before_buying():
     assert g.rooms == rooms and g.funds == funds                   # 数えるだけで、店は変わらない
     assert plans["temp_up"] > 0 > plans["temp_down"]               # 熱くするほど電気代が上がる
     assert plans["upgrade"] > 0                                    # グレードを上げると保守が増える
-    assert g.change_running(WATER, "stove") is None and g.change_running(WATER, "temp_up") is None
+    assert g.change_running(WATER, "stove") is None
+    assert g.change_running(WATER, "temp_down") > 0 > g.change_running(WATER, "temp_up")   # 水風呂は、冷やすほど電気代が上がる
+    assert g.water_temps == {}                                     # 数えるだけで、水温は変わらない
     for action, do in (("temp_up", lambda: g.change_room_temp(SAUNA, 1)),
                        ("upgrade", lambda: g.upgrade(SAUNA)),
                        ("stove", lambda: g.set_stove(SAUNA, g.next_stove(SAUNA)))):
@@ -1429,7 +1431,7 @@ def test_each_sauna_room_has_its_own_temperature():
     hot_fac, cool_fac = g.world.by_id[SAUNA], g.world.by_id[cool]
     assert g.warm_match(hot_fac, 2) > g.warm_match(cool_fac, 2)   # ガチ勢は熱い部屋が合う
     assert g.warm_match(cool_fac, 0) > g.warm_match(hot_fac, 0)   # ビギナーはぬるい部屋
-    assert g.room(WATER)["temp"] is None and not g.change_room_temp(WATER, 1)
+    assert g.room(WATER)["temp"] is None                           # 水風呂の温度は、部屋の外（water_temps）に持つ
     g.change("sauna_temp", 1)                  # 経営メニューの「サウナ」は全室をそろえる
     assert g.room(SAUNA)["temp"] == g.room(cool)["temp"] == 92
 
@@ -3664,3 +3666,37 @@ def test_build_list_can_be_narrowed_by_genre_tabs():
     assert panel.genre == "all"                                                       # 開き直すと「すべて」
     for _, rect in panel._tab_rects():
         assert rect[0] >= 0 and rect[0] + rect[2] <= const.CORE_W
+
+
+def test_each_water_bath_has_its_own_temperature():
+    """水風呂は部屋ごとに水温を決められる。経営メニューの水温は全室まとめて（部屋ごとの水温はそろう）。"""
+    from sim.customer import water_quality
+    g = rich(1, "tokyo")
+    first = next(r for r in g.rooms if r["kind"] == "water")
+    second = g.room(_put(g, "water"))
+    base = g.water_temp
+    assert g.water_temp_of(first["id"]) == g.water_temp_of(second["id"]) == base
+    for _ in range(base - 9):
+        assert g.change_room_temp(second["id"], -1)                    # 2 つ目だけ 9 ℃ に
+    assert (g.water_temp_of(first["id"]), g.water_temp_of(second["id"])) == (base, 9) and g.coldest_water() == 9
+    mild, icy = g.world.by_id[first["id"]], g.world.by_id[second["id"]]
+    assert water_quality(g, icy, 2) > water_quality(g, mild, 2)        # ガチ勢は冷たいほうが合う
+    assert water_quality(g, mild, 0) > water_quality(g, icy, 0)        # ビギナーはぬるいほう
+    cold = [p for p in g.guest_lean_parts() if p[0] == "cold"][0]
+    assert cold[1] == 9                                                # 客層のかたむきは、いちばん冷たい水風呂で決まる
+    low = const.WATER_RANGE[0]
+    for _ in range(20):
+        g.change_room_temp(second["id"], -1)
+    assert g.water_temp_of(second["id"]) == low and not g.change_room_temp(second["id"], -1)   # 下限で止まる
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back.water_temps == {str(second["id"]): low}                # セーブに残る
+    old = g.to_dict()
+    del old["water_temps"]
+    assert Game.from_dict(json.loads(json.dumps(old))).water_temps == {}   # 前のセーブ（この項目がない）も読める
+    bad = g.to_dict()
+    bad["water_temps"] = {"999": 10}
+    assert Game.from_dict(json.loads(json.dumps(bad))).water_temps == {}   # ない部屋のぶんは捨てる
+    g.change("water_temp", -1)
+    assert g.water_temps == {} and g.water_temp_of(second["id"]) == base - 1   # 全室まとめて変えると、そろう
+    single = g.room(_put(g, "single"))
+    assert g.water_temp_of(single["id"]) == const.SINGLE_TEMP and not g.change_room_temp(single["id"], 1)

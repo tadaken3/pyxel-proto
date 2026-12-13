@@ -1290,7 +1290,7 @@ def _water(iso, game, fac, x0, y0, x1, y1, font):
             pyxel.line(ax + 1, ay + k, ax + 2, ay + k, C["water3" if (k + step) % 3 else "water2"])
         pyxel.circb(ax + 2, ay + 12, 2 + step % 2, C["water3"])  # しぶき
     if fac.side == "up":
-        _sign(iso, (x0 + x1) / 2, y0, 22, f"{game.water_temp}℃", font, "water3", "noren0")
+        _sign(iso, (x0 + x1) / 2, y0, 22, f"{game.water_temp_of(fac.id)}℃", font, "water3", "noren0")
 
 
 def _bath(iso, game, fac, x0, y0, x1, y1, font):
@@ -1501,7 +1501,7 @@ def _river_water(iso, game, fac, x0, y0, x1, y1, font):
     _pool(iso, x0 + 3, y0 + 3, x1 - 3, y1 - 3, ("rock1", "rock0", "rock0"), "water0", "water2")
     for k in range(4):
         pyxel.circ(*iso.plan(x0 + 4 + k * (x1 - x0 - 8) / 3, y1 - 2, 5), 2, C["stone1"])
-    _sign(iso, (x0 + x1) / 2, y1, 16, f"{game.water_temp}℃", font, "water3", "noren0")
+    _sign(iso, (x0 + x1) / 2, y1, 16, f"{game.water_temp_of(fac.id)}℃", font, "water3", "noren0")
 
 
 def _single(iso, game, fac, x0, y0, x1, y1, font):

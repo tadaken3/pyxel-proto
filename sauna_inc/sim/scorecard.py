@@ -75,7 +75,11 @@ def fix_place(game, kind, key):
     if kind == "minus":
         if key in ("dirty", "dirt_now"):
             return ("tab", "スタッフ")
-        if key in ("pricey", "water_warm", "water_too_cold"):
+        if key in ("water_warm", "water_too_cold"):  # 水風呂の温度: その部屋のカードへ（部屋ごとに決められる）
+            room = room_of(("water",))
+            card = "temp_down" if key == "water_warm" else "temp_up"
+            return ("room", room["id"], (card, "water")) if room else ("tab", "料金・温度")
+        if key == "pricey":
             return ("tab", "料金・温度")
         if key == "manners":
             return ("tab", "方針")

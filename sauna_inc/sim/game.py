@@ -81,6 +81,7 @@ class Game:
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
         self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
         self.ever_loan = False     # 一度でも借りたか（しばり「借金なしで 5 年」用）
+        self.water_temps = {}      # 水風呂の、部屋ごとの温度 {部屋の id（文字）: ℃}。ない部屋は店の水温（water_temp）
         self.ever_tv_cm = False    # テレビ CM を流したことがあるか（実績用）
         self.tv_cm_streak = 0      # テレビ CM を流しつづけている月数（とぎれると 0）
         self.tv_cm_year = False    # テレビ CM を 12 か月つづけて流したことがあるか（実績用）
@@ -296,7 +297,7 @@ class Game:
             out.append(("heat", temp, w * max(-1.0, min(1.0, (temp - base) / span))))
         if "single" in self.kinds or "water" in self.kinds:  # いちばん冷たい水風呂
             base, span, w = k["cold"]
-            temp = const.SINGLE_TEMP if "single" in self.kinds else self.water_temp
+            temp = self.coldest_water()
             icy_base, icy_span, icy_w = k["icy"]  # 12℃ より下は、さらにガチ勢寄り（1 けたの水風呂）
             icy = icy_w * max(0.0, min(1.0, (icy_base - temp) / icy_span))
             out.append(("cold", temp, w * max(-1.0, min(1.0, (base - temp) / span)) + icy))
@@ -936,8 +937,26 @@ class Game:
         return max(const.MIN_QUALITY, 1 - abs(fac.temp - const.PREF_SAUNA[skill]) / const.TEMP_SPAN_SAUNA)
 
     # --- サウナ室ごとの温度とストーブ -----------------------------------
+    def water_temp_of(self, room_id):
+        """その水風呂の温度（シングルはいつも SINGLE_TEMP。部屋ごとに決めていなければ、店の水温）。"""
+        room = self.room(room_id)
+        if room is not None and room["kind"] == "single":
+            return const.SINGLE_TEMP
+        return self.water_temps.get(str(room_id), self.water_temp)
+
+    def coldest_water(self):
+        """いちばん冷たい水風呂の温度（シングルをふくむ。水風呂がなければ、店の水温）。"""
+        temps = [self.water_temp_of(r["id"]) for r in self.rooms if r["kind"] in ("water", "single")]
+        return min(temps, default=self.water_temp)
+
     def change_room_temp(self, room_id, direction):
         room = self.room(room_id)
+        if room is not None and room["kind"] == "water":  # 水風呂: 部屋ごとの水温
+            new = _step_value(self.water_temp_of(room_id), const.WATER_RANGE, direction)
+            if new == self.water_temp_of(room_id):
+                return False
+            self.water_temps[str(room_id)] = new
+            return True
         if room is None or room["temp"] is None or fa.fixed_temp(room["kind"]) is not None:
             return False
         new = _step_value(room["temp"], const.SAUNA_RANGE, direction)
@@ -993,6 +1012,8 @@ class Game:
             rng = {"price": const.PRICE_RANGE, "sauna_temp": const.SAUNA_RANGE,
                    "water_temp": const.WATER_RANGE, "bath_temp": const.BATH_RANGE}[name]
             setattr(self, name, _step_value(getattr(self, name), rng, direction))
+            if name == "water_temp":  # 全室まとめて。部屋ごとの水温はそろう
+                self.water_temps.clear()
 
     # --- スタッフ -----------------------------------------------------
     def _new_staff(self, level, ask, trait=None):
@@ -1400,6 +1421,18 @@ class Game:
             if room["kind"] not in fa.CONVERT:
                 return None
             change = {"kind": fa.CONVERT[room["kind"]]}
+        elif action in ("temp_up", "temp_down") and room["kind"] == "water":  # 水風呂の温度: 部屋の外（water_temps）に持つ
+            key, had = str(room_id), self.water_temps.get(str(room_id))
+            before = eco.monthly_costs(self)
+            self.water_temps[key] = _step_value(self.water_temp_of(room_id), const.WATER_RANGE, 1 if action == "temp_up" else -1)
+            try:
+                after = eco.monthly_costs(self)
+            finally:
+                if had is None:
+                    del self.water_temps[key]
+                else:
+                    self.water_temps[key] = had
+            return sum(after[k] - before[k] for k in self.RUNNING_KEYS)
         elif action in ("temp_up", "temp_down") and room["temp"] is not None and fa.fixed_temp(room["kind"]) is None:
             change = {"temp": _step_value(room["temp"], const.SAUNA_RANGE, 1 if action == "temp_up" else -1)}
         else:
@@ -2230,7 +2263,7 @@ class Game:
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
-                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year")
+                 "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps")
     _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
@@ -2482,6 +2515,11 @@ class Game:
             ok = False
         game.quotes = [list(q) for q in game.quotes] if ok else []
         game.ever_loan = bool(game.ever_loan) or game.loan > 0 or game.shark > 0 if "ever_loan" in data else True
+        low, high, _ = const.WATER_RANGE  # 部屋ごとの水温: いまある水風呂のぶんだけ。形がおかしければ、店の水温にそろえる
+        water_ids = {str(r["id"]) for r in game.rooms if r["kind"] == "water"}
+        temps = game.water_temps
+        if not (isinstance(temps, dict) and all(k in water_ids and type(v) is int and low <= v <= high for k, v in temps.items())):
+            game.water_temps = {}
         for name in ("goods_month", "goods_last", "goods_total", "goods_wanted", "goods_wanted_last"):  # 品ごとの売れた数: 形がおかしければ 0 から
             v = getattr(game, name)
             if not (set(v) == set(const.GOODS_ORDER) and all(type(n) is int and n >= 0 for n in v.values())):

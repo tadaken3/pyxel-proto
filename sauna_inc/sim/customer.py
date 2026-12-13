@@ -22,7 +22,7 @@ def _water_pref(game, fac, skill):
     """(その水風呂の温度, 好む温度, 幅)。シングル水風呂はいつも 9℃ で、好みもちがう。"""
     if fac.kind == "single":
         return c.SINGLE_TEMP, c.PREF_SINGLE[skill], c.TEMP_SPAN_WATER
-    return game.water_temp, c.PREF_WATER[skill], c.TEMP_SPAN_WATER
+    return game.water_temp_of(fac.id), c.PREF_WATER[skill], c.TEMP_SPAN_WATER
 
 
 def water_quality(game, fac, skill):
@@ -282,6 +282,7 @@ class Customer:
                                + game.stage["water"]  # 山あいの天然水
                                + (c.OUTDOOR_WATER if fac.outdoor else 0.0))  # 川の水
             self.used_water = True
+            self.water_temp = None if fac.kind == "single" else game.water_temp_of(fac.id)  # 口コミの一言用（入った水風呂の温度）
             self._react_to_style(game, fac)
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")

@@ -330,6 +330,8 @@ class Panel:
                 cards += [("stove", kind)]
         if kind in fa.CONVERT:  # ドライサウナ: ロウリュサウナに改修できる
             cards += [("convert", kind)]
+        if kind == "water":  # 水風呂: 部屋ごとの水温
+            cards += [("temp_down", kind), ("temp_up", kind)]
         if kind == "restaurant":  # 食事処: サ飯（この店だけの名物）の画面へ
             cards += [("sameshi", kind)]
         cards += [("upgrade", kind)]
@@ -708,7 +710,7 @@ class Panel:
                 chips.append(("ladle", t.STATUS_LOYLY.format(m=minutes) if minutes else t.STATUS_LOYLY_OFF, "main" if minutes else "off"))
             chips.append(("star", t.STATUS_QUALITY.format(v=round(g.warm_quality(fac) * 100)), "main"))
         elif kind in ("water", "single"):  # 水風呂: 水温
-            chips.append(("water", f"{c.SINGLE_TEMP if kind == 'single' else g.water_temp}℃", "main"))
+            chips.append(("water", f"{g.water_temp_of(self.room_id)}℃", "main"))
         elif fac.group == "bath":  # お風呂: 湯温
             chips.append(("bath", f"{g.bath_temp}℃", "main"))
         for part in g.style_parts(self.room_id):  # こだわり（木・音・深さ…）: 標準から変えたものだけ
@@ -1047,8 +1049,9 @@ class Panel:
             lines = [t.SAMESHI_CARD, t.sameshi_name(dish) if dish else t.SAMESHI_CARD_NONE,
                      t.SAMESHI_STAGES[sameshi.stage(dish)] if dish else t.SAMESHI_CARD_OPEN]
         elif action in ("temp_down", "temp_up"):
-            low, high, step = c.SAUNA_RANGE
-            now = room["temp"]
+            water = room["kind"] == "water"
+            low, high, step = c.WATER_RANGE if water else c.SAUNA_RANGE
+            now = game.water_temp_of(self.room_id) if water else room["temp"]
             new = max(low, min(high, now + (step if action == "temp_up" else -step)))
             label = t.CARD_TEMP_UP if action == "temp_up" else t.CARD_TEMP_DOWN
             lines = [label, t.CARD_TEMP.format(v=now, n=new),
