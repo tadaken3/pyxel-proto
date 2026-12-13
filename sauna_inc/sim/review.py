@@ -2,7 +2,7 @@
 
 import const as c
 
-POSITIVE = ("totonou", "loyly", "water_cold", "sauna_hot", "baths", "meal", "lounge")
+POSITIVE = ("totonou", "loyly", "water_cold", "sauna_hot", "baths", "sameshi", "meal", "lounge", "goods")
 NEGATIVE = ("crowded", "pricey", "dirty", "sauna_cool", "sauna_too_hot",
             "water_warm", "water_too_cold", "few_baths", "nothing_to_do")
 
@@ -20,17 +20,17 @@ def comment(customer, stars, game, fair_price):
         bad.add("pricey")
     if game.dirt > 50:
         bad.add("dirty")
-    if cu.used_warm:
-        diff = game.sauna_temp - c.PREF_SAUNA[cu.skill]
+    if cu.used_warm and cu.warm_temp is not None:  # スチーム・塩（温度が決まっている）は、温度の不満にしない
+        diff = cu.warm_temp - c.PREF_SAUNA[cu.skill]
         if diff <= -5:
             bad.add("sauna_cool")
         elif diff >= 5:
             bad.add("sauna_too_hot")
-    if cu.used_water:
-        diff = game.water_temp - c.PREF_WATER[cu.skill]
+    if cu.used_water and getattr(cu, "water_temp", game.water_temp) is not None:  # 入った水風呂の温度で見る（シングルは温度の不満にしない）
+        diff = getattr(cu, "water_temp", game.water_temp) - c.PREF_WATER[cu.skill]
         if diff >= 3:
             bad.add("water_warm")
-        elif diff <= -3:
+        elif diff <= -3 and cu.skill < c.COLD_OK_SKILL:
             bad.add("water_too_cold")
     kinds = game.world.kinds()
     if cu.ctype == "bather" and len(cu.bathed) <= 1:
