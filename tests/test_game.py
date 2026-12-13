@@ -3628,3 +3628,39 @@ def test_room_panel_shows_the_status_at_a_glance():
         x, y, w, h = panel.status_rect()
         px, py, pw, ph = panel.rect()
         assert (y + h <= py or y >= py + ph) and x + w <= px + pw and y >= const.HUD_H
+
+
+def test_build_list_can_be_narrowed_by_genre_tabs():
+    """建てる一覧は、上のタブ（サウナ・水風呂・お風呂…）でジャンルごとにしぼれる。"""
+    from view.panel import Panel, GENRES
+    from view.layout import Layout
+    g = rich(1, "tokyo")
+    g.unlocked = list(const.UNLOCK_RATING)
+
+    class Font:
+        def text_width(self, s):
+            return 8 * len(s)
+    panel = Panel(g, Layout(const.CORE_W), Font(), lambda *a, **k: None)
+    panel.open_empty(0, g.gate[1] + 1, "up")
+    everything = panel._cards()
+    assert panel.genre == "all" and set(text_ja.GENRES) == {key for key, _ in GENRES}
+    tabs = dict(panel._tab_rects())
+    assert list(tabs)[0] == "all" and {"warm", "water", "bath"} <= set(tabs)
+    x, y, w, h = tabs["warm"]
+    assert panel.tap(x + 2, y + 2) and panel.genre == "warm"
+    warm = [k for _, k in panel._cards()]
+    assert warm and set(warm) <= set(fa.WARM_KINDS) and {"sauna", "steam", "salt"} <= set(warm)
+    x, y, w, h = tabs["water"]
+    panel.scroll = 30
+    panel.tap(x + 2, y + 2)
+    assert {k for _, k in panel._cards()} <= {"water", "single"} and panel.scroll == 0   # タブを変えたら、はじめから
+    assert panel.point(("build", "shop")) and panel.genre == "all"                    # 案内がさすときは「すべて」に戻す
+    assert panel._cards() == everything
+    shown = [card for key in tabs if key != "all" for card in (panel.set_genre(key) or panel._cards())]
+    assert sorted(shown) == sorted(everything)                                        # どのカードも、どこかのタブに入る
+    panel.set_genre("bath")
+    panel.close()
+    panel.open_empty(0, 1, "down")
+    assert panel.genre == "all"                                                       # 開き直すと「すべて」
+    for _, rect in panel._tab_rects():
+        assert rect[0] >= 0 and rect[0] + rect[2] <= const.CORE_W

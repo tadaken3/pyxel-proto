@@ -24,18 +24,26 @@ CARD_W, CARD_H, CARD_GAP = 72, 38, 2
 ARROW_W = 16
 PER_PAGE = 3
 PICK_W = 50  # 建てる一覧のカードの幅（横にすべらせる）
+TAB_H = 12   # 建てる一覧の上の、ジャンルのタブの高さ
+# 建てる一覧のジャンル: (キー, 施設の種類)。all はぜんぶ、look は内装・外観・飾り
+GENRES = (("all", ()), ("warm", ("sauna", "loyly", "tent", "steam", "salt")), ("water", ("water", "single")),
+          ("bath", ("bath", "open_bath", "soda", "jet", "wash")), ("rest", ("rest", "indoor_rest", "lounge")),
+          ("shop", ("restaurant", "shop")), ("look", ()))
 STATUS_ROW, STATUS_GAP, STATUS_LINES = 12, 2, 2  # いまの状況の札: 項目の行の高さ、項目のあいだ、項目の行の数
 STATUS_ICON, STATUS_PAD, STATUS_BAR_W = 7, 3, 24    # アイコンの幅、項目の左右のすきま、人数の棒の幅
 STATUS_WEAR = 40  # 傷みがここを超えたら、札に出す
 
 
 class Panel:
+    genre = "all"  # 建てる一覧で、えらんでいるジャンル（GENRES のキー）
+
     def __init__(self, game, lay, font, flash):
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.room_id = None   # えらんだ部屋
         self.empty = None     # 建てる一覧を開いている: (階, 目安の列, 上か下か or None)
         self.place = None     # 建てる前の枠 {"kind", "x", "w", "d", "side"}
         self.scroll = 0       # 建てる一覧をすべらせた量（部品の px）
+        self.genre = "all"    # 建てる一覧で、えらんでいるジャンル（GENRES のキー）
         self.prefer_top = None  # 建てる枠の位置からメイン画面が決める、パネルを上に出すか
         self.force_top = None   # 研修が決める、部屋のパネルを上に出すか（おまかせなら None）
         self.look = None      # テーマ・外観をえらんでいる {"what": "theme"/"facade", "option"}（絵はためしに変わる）
@@ -75,6 +83,7 @@ class Panel:
         self.room_id = self.empty = self.place = self.armed = self.look = self.decor_index = None
         self.pointed = None
         self.page = self.scroll = 0
+        self.genre = "all"
 
     @property
     def top_side(self):
@@ -197,8 +206,9 @@ class Panel:
 
     # --- 位置 ---------------------------------------------------------
     def rect(self):
-        y = c.HUD_H if self.top_side else c.BAR_Y - PANEL_H
-        return self.lay.ox, y, c.CORE_W, PANEL_H
+        h = PANEL_H + (TAB_H if self.picking() else 0)  # 建てる一覧は、上にジャンルのタブが乗る
+        y = c.HUD_H if self.top_side else c.BAR_Y - h
+        return self.lay.ox, y, c.CORE_W, h
 
     def _card_rect(self, slot):
         """部屋のパネルの slot 番目のカード（すべらせた量をふくむ）。"""
@@ -207,6 +217,8 @@ class Panel:
 
     def _arrows(self):
         x, y, w, h = self.rect()
+        if self.picking():  # タブの下だけ
+            y, h = y + TAB_H, h - TAB_H
         return (x, y, ARROW_W + 2, h), (x + w - ARROW_W - 2, y, ARROW_W + 2, h)
 
     def _place_buttons(self):
@@ -220,14 +232,55 @@ class Panel:
     def _pick_rect(self, i):
         """建てる一覧の i 番目のカード（すべらせた量をふくむ）。"""
         x, y, _, _ = self.rect()
-        return x + ARROW_W + 3 + i * (PICK_W + CARD_GAP) - self.scroll, y + 6, PICK_W, CARD_H
+        return x + ARROW_W + 3 + i * (PICK_W + CARD_GAP) - self.scroll, y + TAB_H + 6, PICK_W, CARD_H
 
     def _pick_area(self):
         x, y, w, _ = self.rect()
+        if self.picking():
+            y += TAB_H
         return x + ARROW_W + 3, y + 4, w - 2 * ARROW_W - 6, CARD_H + 4
+
+    # --- 建てる一覧のジャンル（サウナ・水風呂・お風呂…）のタブ --------------------
+    @staticmethod
+    def _genre_of(card):
+        action, kind = card
+        if action != "build":
+            return "look"
+        return next((key for key, kinds in GENRES if kind in kinds), "all")
+
+    def _all_builds(self):
+        """建てる一覧のカードぜんぶ（ジャンルでしぼる前）。"""
+        floor = self.empty[0]  # テントサウナは屋外のあるところでだけ出す
+        g = self.game
+        outdoor = bool(g.stage.get("outdoor")) and floor == 0
+        looks = [("theme", "theme"), ("facade", "facade")] if floor == 0 else [("theme", "theme")]
+        if not goals.is_open(g, "decor"):  # 飾りと内装・外観は、目標を進めてから
+            looks = []
+        builds = [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
+                  if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
+                  and (outdoor or not fa.outdoor_only(k))]
+        here = [card for card in builds if self._fits_here(card[1])]  # えらんだ場所に置けるものを先に
+        rest = [card for card in builds if card not in here]
+        return here + looks + rest + ([("decor", k) for k in c.DECOR_ORDER] if goals.is_open(g, "decor") else [])
+
+    def genres(self):
+        """いま出すタブ（カードが 1 枚もないジャンルは出さない）。"""
+        have = {self._genre_of(card) for card in self._all_builds()}
+        return [key for key, _ in GENRES if key == "all" or key in have]
+
+    def _tab_rects(self):
+        x, y, w, _ = self.rect()
+        keys = self.genres()
+        tw = (w - 8) // len(keys)
+        return [(key, (x + 4 + i * tw, y + 3, tw - 1, TAB_H)) for i, key in enumerate(keys)]
+
+    def set_genre(self, key):
+        self.genre, self.scroll, self.armed = key, 0, None
 
     def point(self, card):
         """目標の案内: そのカードが見えるところまで送って、黄色い枠でさす。一覧になければ False。"""
+        if self.picking() and card not in self._cards():  # ほかのジャンルにしぼっていたら、ぜんぶに戻す
+            self.genre = "all"
         cards = self._cards()
         if card not in cards:
             return False
@@ -264,18 +317,10 @@ class Panel:
     def _cards(self):
         """(種類, 引数) の一覧。種類は build / info / upgrade / expand_w / expand_d / demolish。"""
         if self.empty is not None:
-            floor = self.empty[0]  # テントサウナは屋外のあるところでだけ出す
-            g = self.game
-            outdoor = bool(g.stage.get("outdoor")) and floor == 0
-            looks = [("theme", "theme"), ("facade", "facade")] if floor == 0 else [("theme", "theme")]
-            if not goals.is_open(g, "decor"):  # 飾りと内装・外観は、目標を進めてから
-                looks = []
-            builds = [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
-                      if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
-                      and (outdoor or not fa.outdoor_only(k))]
-            here = [card for card in builds if self._fits_here(card[1])]  # えらんだ場所に置けるものを先に
-            rest = [card for card in builds if card not in here]
-            return here + looks + rest + ([("decor", k) for k in c.DECOR_ORDER] if goals.is_open(g, "decor") else [])
+            cards = self._all_builds()
+            if self.genre != "all":  # ジャンルのタブでしぼる
+                cards = [card for card in cards if self._genre_of(card) == self.genre]
+            return cards
         room = self.game.room(self.room_id)
         kind = room["kind"]
         cards = [("info", kind)]
@@ -446,6 +491,10 @@ class Panel:
         return True
 
     def _tap_pick(self, px, py):
+        for key, rect in self._tab_rects():  # ジャンルのタブ
+            if hit(rect, px, py):
+                self.set_genre(key)
+                return True
         left, right = self._arrows()
         step = 3 * (PICK_W + CARD_GAP)
         if hit(left, px, py) or hit(right, px, py):
@@ -790,7 +839,10 @@ class Panel:
         """建てるものの一覧（横にすべる）。はしのカードは切れて見え、続きがあるとわかる。"""
         x, y, w, h = self.rect()
         ax, ay, aw, ah = self._pick_area()
-        cy = y + h // 2
+        for key, rect in self._tab_rects():  # ジャンルのタブ（えらんでいるものが明るい）
+            uikit.button(rect, t.GENRES[key], self.font.font, "armed" if key == self.genre else "normal")
+        self.scroll = max(0, min(self._max_scroll(), self.scroll))
+        cy = y + TAB_H + (h - TAB_H) // 2
         if self.scroll > 0:
             pyxel.tri(x + 12, cy - 6, x + 12, cy + 6, x + 5, cy, c.LBLUE)
         if self.scroll < self._max_scroll():
