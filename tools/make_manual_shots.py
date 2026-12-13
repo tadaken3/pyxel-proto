@@ -117,7 +117,7 @@ for part, opt in (("wood", "hinoki"), ("sound", "tv"), ("light", "window"), ("ar
     g.set_style(sid, part, opt)
 g.set_style(lid, "wood", "kelo")
 g.set_style(lid, "move", "fan")
-for item, mode in (("hat", "high"), ("tshirt", "same"), ("towel", "same"), ("drink", "same")):
+for item, mode in (("hat", "high"), ("tshirt", "same"), ("towel", "same"), ("sticker", "same")):
     g.order(item)
     g.set_goods_auto(item, mode)
 g.fame, g.fans, g.month, g.funds = 1.3, 340.0, 13, 28_400_000

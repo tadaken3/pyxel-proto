@@ -177,6 +177,14 @@ def layout(kind, level, x, y, w, d, side):
     X0, Y0, W, D = x * c.CELL, y * c.CELL, w * c.CELL, d * c.CELL
     fac = FACILITIES[kind]
     if fac["group"] == "warm":  # 段ごとにベンチ。出入口から遠い段ほど高い
+        if "fixed_temp" in fac:  # スチーム・塩サウナ: ひな壇にしない。奥と左右の壁ぞいに、コの字のベンチ（1 段）
+            back = 0 if side == "up" else d - 1  # 出入口からいちばん遠い行
+            feet = [Y0 + r * c.CELL + 7 - c.SPRITE + 1 for r in range(d)]
+            spots = [(X0 + 2 + i * SEAT_STEP, feet[back]) for i in range(max(1, (W - 4) // SEAT_STEP))]
+            for r in range(d):
+                if r != back:
+                    spots += [(X0 + 2, feet[r]), (X0 + W - 2 - c.SPRITE, feet[r])]
+            return spots, [5] * len(spots)
         per_row = max(1, (W - STOVE_W - 2) // SEAT_STEP)
         spots, heights = [], []
         for r in range(d):

@@ -304,7 +304,7 @@ def keep_goods(game, mode):
     """売店があれば、グッズを切らさないようにする。"""
     if mode is None or "shop" not in game.kinds:
         return
-    for item in ("drink", "hat", "towel", "tshirt"):
+    for item in ("sticker", "hat", "towel", "tshirt"):
         if mode == "manual":
             cost = game.order_cost(item)
             if game.stock[item] < 5 and cost is not None and game.funds >= cost + RESERVE:

@@ -484,9 +484,10 @@ GOODS = {
     "hat": dict(cost=1_200, price=3_000, lot=500),
     "tshirt": dict(cost=1_000, price=2_500, lot=500),
     "towel": dict(cost=400, price=1_200, lot=1_000),
-    "drink": dict(cost=100, price=400, lot=3_000),
+    "sticker": dict(cost=100, price=400, lot=3_000),  # ステッカー（前はドリンク。セーブの "drink" は読むときに直す）
 }
-GOODS_ORDER = ("hat", "tshirt", "towel", "drink")
+GOODS_ORDER = ("hat", "tshirt", "towel", "sticker")
+GOODS_RENAMED = {"drink": "sticker"}  # 前のセーブの品の名前 → いまの名前
 STOCK_MAX = 20_000        # 1 品の在庫の上限
 STORAGE_PER_ITEM = 30     # 在庫 1 個の保管代（月）
 # 仕入れる量: (名前, ふつうの量の何倍, 1 個の値段の倍率)。まとめて買うほど安いが、余れば保管代と処分で損をする
@@ -497,13 +498,13 @@ GOODS_SEASONAL = ("hat", "tshirt")  # 4 月に型落ちする品
 GOODS_FILL_MIN = 10   # 審査の「物」: 今年度にこれだけの組が品をほしがっていれば、1 年の品切れの少なさで見る
 GOODS_CLEARANCE = 0.5               # 型落ちの処分で戻る割合（仕入れ値の）
 GOODS_NEW_MONTHS = 2                # 年度替わりの前のこの月数に仕入れたぶんは、来年度の新作（型落ちしない）
-GOODS_SPOIL = {"drink": 0.1}        # 月末に期限が切れる割合
+GOODS_SPOIL = {}                    # 月末に期限が切れる割合（ドリンクがあったころは 1 割。ステッカーは切れない）
 # 品ごとに喜ぶ客（えらぶときの重み）。gachi・beginner は、慣れた人・はじめての人にかける倍率
 GOODS_LIKES = {
     "hat": dict(sauner=1.5, other=0.2, gachi=2.0),
     "tshirt": dict(family=2.0, other=0.8, beginner=1.5),
     "towel": dict(bather=2.5, other=1.0),
-    "drink": dict(other=2.0),
+    "sticker": dict(other=2.0),  # だれでも気軽に買う
 }
 # グッズの売れ行き（売店に寄った客が買う確率）: 基本 ＋ ★ ＋ SNS の話題 ＋ 熱波師のファン。人気が出るほどよく売れる
 # サウナーは売店にもよく寄る（CUSTOMER の p_shop）
@@ -511,8 +512,8 @@ GOODS_APPEAL = dict(base=0.35, rating=0.25, buzz=0.2, fans=0.2, rating_from=2.5,
                     sauner=0.2, gachi=0.35)  # サウナーはよく買う（ガチ勢はさらに）
 GOODS_HISTORY = 12  # グッズの売れた数を残す月数（売れ行きのグラフ）
 GOODS_OWNERS = dict(full=4_000, max=0.4)  # 売れた数がたまると、店のグッズを身につけて来る客がふえる（見た目だけ）
-GOODS_BUZZ = 0.0001                 # 売れたグッズ 1 個（ドリンクを除く）で、月末に SNS の話題が増える量
-GOODS_CHARACTER = (2, 2)            # 棚にならべたグッズ（ドリンクを除く）が a 種類以上で、審査の個性 ＋b
+GOODS_BUZZ = 0.0001                 # 売れたグッズ 1 個で、月末に SNS の話題が増える量（ステッカーも、貼られて歩く広告になる）
+GOODS_CHARACTER = (2, 2)            # 棚にならべたグッズが a 種類以上で、審査の個性 ＋b
 
 # --- 電気・ガス・水道（光熱費を使用量 × 単価で出す）------------------------------
 # 電気は「契約 kW × 基本料金」＋「使った kWh × 単価」。設備を大きくすると、使わなくても基本料金が上がる。

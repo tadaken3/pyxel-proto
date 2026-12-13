@@ -1526,7 +1526,7 @@ def test_brand_parts_cycle_and_are_saved():
     g.change_brand("mark", -1)
     assert g.brand["mark"] == len(const.LOGO_MARKS) - 1
     g.change_brand("name_b", 2)
-    g.goods_auto["drink"] = "high"
+    g.goods_auto["sticker"] = "high"
     g2 = Game.from_dict(json.loads(json.dumps(g.to_dict())))
     assert g2.brand == g.brand and g2.goods_auto == g.goods_auto
     bad = g.to_dict()
@@ -2054,6 +2054,10 @@ def test_steam_and_salt_saunas_are_for_beginners():
         assert g.warm_match(fac, 0) == 1.0 > g.warm_match(fac, 1) > g.warm_match(fac, 2)  # ビギナーほど合う
     hot = g.world.by_id[sauna["id"]]
     cool = g.world.by_id[steam["id"]]
+    assert len(set(hot.heights)) > 1 and len(set(cool.heights)) == 1            # スチーム・塩は 1 段だけ（ドライはひな壇）
+    xs, ys = sorted({x for x, _ in cool.spots}), sorted({y for _, y in cool.spots})
+    inner = [(x, y) for x, y in cool.spots if xs[0] < x < xs[-1] and y != ys[0]]
+    assert not inner and len(cool.spots) >= 6                                   # コの字: 奥の壁と左右の壁ぞいだけ（まん中は空き）
     assert g.warm_quality(cool) * g.warm_match(cool, 0) > g.warm_quality(hot) * g.warm_match(hot, 0)  # ビギナーはスチームへ
     assert g.warm_quality(cool) * g.warm_match(cool, 2) < g.warm_quality(hot) * g.warm_match(hot, 2)  # ガチ勢はドライへ
     g.change("sauna_temp", 1)                                                   # 全室まとめての温度でも動かない
@@ -2955,9 +2959,9 @@ def test_goods_are_ordered_in_lots_and_sold_at_the_shop():
     # グループの人数ぶん買う。売値は相場で決まっている
     assert g.sales["shop"] == sales + const.GOODS["hat"]["price"] * const.GROUP and g.goods_sold == const.GROUP
     assert g.stock["hat"] == const.GOODS["hat"]["lot"] - const.GROUP
-    while g.order_cost("drink") is not None:
-        assert g.order("drink")
-    assert g.stock["drink"] <= const.STOCK_MAX and not g.order("drink")  # 在庫には上限
+    while g.order_cost("sticker") is not None:
+        assert g.order("sticker")
+    assert g.stock["sticker"] <= const.STOCK_MAX and not g.order("sticker")  # 在庫には上限
     g = _shop_owner()
     g.order("towel", "small")
     g.events.clear()
@@ -2990,14 +2994,14 @@ def test_goods_lot_sizes_trade_unit_cost_for_leftover_risk():
 
 
 def test_leftover_goods_lose_money():
-    """売れ残り: ドリンクは月末に期限切れ、4 月はハットと T シャツが型落ち（仕入れ値の半分で処分）。"""
+    """売れ残り: 4 月はハットと T シャツが型落ち（仕入れ値の半分で処分）。ステッカーは期限が切れない。"""
     g = _shop_owner()
-    for item in ("hat", "tshirt", "towel", "drink"):
+    for item in ("hat", "tshirt", "towel", "sticker"):
         g.order(item)
-    drink = g.stock["drink"]
+    sticker = g.stock["sticker"]
     g.month = 5
     g._close_goods()
-    assert g.stock["drink"] == drink - int(drink * const.GOODS_SPOIL["drink"]) and g.stock["hat"] > 0
+    assert g.stock["sticker"] == sticker and g.stock["hat"] > 0
     g.month, before = 12, g.funds
     back = int((g.stock["hat"] * const.GOODS["hat"]["cost"] + g.stock["tshirt"] * const.GOODS["tshirt"]["cost"])
                * const.GOODS_CLEARANCE)
@@ -3079,11 +3083,11 @@ def test_monthly_auto_order_follows_last_months_demand():
     for mode, _ in const.GOODS_AUTO:
         assert len(text_ja.GOODS_AUTO[mode]) <= 6
     g = _shop_owner()                                                      # ほしがられた数は、品切れでも数える
-    g.order("drink", "small")
+    g.order("sticker", "small")
     for _ in range(40):
         g.sell_goods(_shopper(g, "sauner", 2))
     assert sum(g.goods_wanted.values()) == 40 * const.GROUP and g.goods_wanted["hat"] > 0 == g.goods_month["hat"]
-    assert g.goods_missed == 40 * const.GROUP - g.goods_month["drink"]
+    assert g.goods_missed == 40 * const.GROUP - g.goods_month["sticker"]
     g.month = 5
     g._close_goods()
     assert g.goods_wanted_last["hat"] > 0 and sum(g.goods_wanted.values()) == 0
@@ -3161,12 +3165,12 @@ def test_goods_state_is_saved_and_older_saves_still_load():
         key = next(iter(bad))
         assert getattr(g3, key) == getattr(Game(1, "lab"), key)
     old = {k: v for k, v in data.items() if k not in ("stock", "stock_new", "goods_auto")}
-    old.update(shelf={"hat": True, "tshirt": False, "towel": False, "drink": True}, goods_tier=dict.fromkeys(const.GOODS_ORDER, 2),
+    old.update(shelf={"hat": True, "tshirt": False, "towel": False, "drink": True},  # ドリンクだったころの名前 goods_tier=dict.fromkeys(const.GOODS_ORDER, 2),
                design_year=1)                                              # 棚に置くだけだったころのセーブ
     g4 = Game.from_dict(old)
     assert g4 is not None and g4.funds == g.funds
-    assert g4.stock == {"hat": const.GOODS["hat"]["lot"], "tshirt": 0, "towel": 0, "drink": const.GOODS["drink"]["lot"]}
-    assert g4.goods_auto == {"hat": "same", "tshirt": "", "towel": "", "drink": "same"}
+    assert g4.stock == {"hat": const.GOODS["hat"]["lot"], "tshirt": 0, "towel": 0, "sticker": const.GOODS["sticker"]["lot"]}
+    assert g4.goods_auto == {"hat": "same", "tshirt": "", "towel": "", "sticker": "same"}
     older = {k: v for k, v in data.items() if k not in ("stock_new", "goods_auto")}   # もっと前の、在庫だけのセーブ
     g5 = Game.from_dict(older)
     assert g5.stock == g.stock and g5.stock_new == {"hat": 0, "tshirt": 0} and g5.goods_auto == dict.fromkeys(const.GOODS_ORDER, "")
@@ -3258,8 +3262,8 @@ def test_goods_score_follows_the_stock():
     """審査の「物」: 在庫のある品の数で決まる。4 品そろえると満点、切らすと下がる。"""
     g = _shop_owner()
     assert g.goods_score() == 0
-    g.order("drink")
-    assert g.goods_score() == round(const.ASPECT_MAX * 0.7 / 4)           # ドリンクだけ: 自分の店のグッズのぶんはなし
+    g.order("sticker")
+    assert g.goods_score() == round(const.ASPECT_MAX * (0.7 / 4 + 0.3))   # ステッカーだけでも、自分の店のグッズ
     g.order("hat")
     assert g.goods_score() == round(const.ASPECT_MAX * (0.7 * 2 / 4 + 0.3)) < const.ASPECT_MAX
     for item in const.GOODS_ORDER:
@@ -3425,7 +3429,7 @@ def test_goods_score_looks_at_the_whole_year():
         g.stock[item] = 1_000
     full = g.goods_score()
     g.goods_fill = [100, 100]                 # 1 年ずっと買えた
-    for item in ("towel", "drink"):
+    for item in ("towel", "sticker"):
         g.stock[item] = 0                     # 調査員が来た日に、たまたま 2 品が切れていた
     assert g.goods_score(0.5) == full
     g.goods_fill = [100, 40]                  # 品切れが多かった年は、その日に棚がいっぱいでも低い
@@ -3485,3 +3489,26 @@ def test_manner_sign_costs_some_atmosphere():
         return judging.visit(cu, g)["place"]
     assert place(False) - place(True) == const.SIGN_PLACE
     assert text_ja.RULE_HINTS["sign"] != "デメリットなし"
+
+
+def test_sticker_replaces_drink_and_old_saves_carry_over():
+    """ステッカー: 期限が切れない・売れると歩く広告・グッズの種類に数える。ドリンクだったころのセーブは引きつぐ。"""
+    g = _shop_owner()
+    assert "drink" not in const.GOODS and "sticker" in text_ja.GOODS_NAMES
+    assert g.order("sticker") and g.goods_kinds() == 1
+    stock = g.stock["sticker"]
+    g._close_goods()
+    assert g.stock["sticker"] == stock                                      # 月末に減らない（期限がない）
+    g.goods_sold = 0
+    for _ in range(40):
+        g.sell_goods(_shopper(g, "family", 0))
+    assert g.goods_month["sticker"] > 0 and g.goods_sold == g.goods_month["sticker"]  # 売れたぶんは歩く広告に数える
+    old = g.to_dict()
+    for name in ("stock", "goods_auto", "goods_month", "goods_last", "goods_total", "goods_wanted", "goods_wanted_last"):
+        old[name] = {("drink" if k == "sticker" else k): v for k, v in old[name].items()}
+    old["goods_history"] = [{"hat": 1, "tshirt": 2, "towel": 3, "drink": 4}]
+    old["goods_total"]["drink"] = 77
+    back = Game.from_dict(json.loads(json.dumps(old)))
+    assert back.stock["sticker"] == g.stock["sticker"] and back.goods_total["sticker"] == 77
+    assert back.goods_history == [{"hat": 1, "tshirt": 2, "towel": 3, "sticker": 4}]
+    assert set(back.to_dict()["stock"]) == set(const.GOODS_ORDER)

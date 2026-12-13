@@ -1159,27 +1159,47 @@ def _warm(iso, game, fac, x0, y0, x1, y1, font):
 
 
 def _mild(iso, game, fac, x0, y0, x1, y1, font):
-    """スチームサウナ・塩サウナ: タイルの床とベンチ。右のはしに蒸気の吹き出し口（スチーム）か、塩の山（塩）。"""
+    """スチームサウナ・塩サウナ: 壁ぞいにコの字のベンチ（1 段）。まん中に蒸気の吹き出し口（スチーム）か、塩の山（塩）。"""
     salt = fac.kind == "salt"  # 塩サウナは生成りの石、スチームは水色のタイル
     floor, joint, top, left, right = (("hinoki0", "hinoki1", "cap", "wall1", "wall0") if salt
                                       else ("tile2", "tile1", "tile3", "tile1", "tile0"))
     iso.pfloor(x0, y0, x1, y1, C[floor])
     _slats(iso, x0, y0, x1, y1, C[joint])
-    bench_x1 = x1 - fa.STOVE_W
-    rows = sorted({(sy, h) for (_, sy), h in zip(fac.spots, fac.heights)})
-    for sy, h in rows:
-        feet_y = sy + c.SPRITE - 1
-        iso.pbox(x0 + 1, feet_y - 7, bench_x1, feet_y + 2, 0, h, C[top], C[left], C[right], C[right])
-    sx0, sy0 = x1 - fa.STOVE_W + 1, (y0 + y1) / 2 - 5
-    if fac.kind == "salt":  # 石の台に、白い塩の山
-        iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 6, C["stone2"], C["stone1"], C["stone0"], C["stone0"])
-        mx, my = iso.plan(sx0 + 4.5, sy0 + 4.5, 6)
-        pyxel.tri(mx - 6, my + 1, mx + 6, my + 1, mx, my - 7, C["snow"])
-        pyxel.line(mx, my - 7, mx + 5, my, C["tile1"])
-        pyxel.elli(mx - 6, my - 1, 13, 5, C["snow"])
-    else:  # 蒸気の吹き出し口（銀色の箱）
-        iso.pbox(sx0, sy0 + 1, sx0 + 8, sy0 + 8, 0, 7, C["metal2"], C["metal1"], C["metal2"], C["metal0"])
-        pyxel.rect(*iso.plan(sx0 + 8, sy0 + 3, 5), 3, 2, C["water3"])
+    ys = sorted({sy for _, sy in fac.spots})  # コの字のベンチ: 奥（出入口から遠い壁）と、左右の壁ぞい
+    back = ys[0] if fac.side == "up" else ys[-1]
+    sides = [y for y in ys if y != back]
+    h = fac.heights[0]
+
+    def bench(bx0, by0, bx1, by1):
+        iso.pbox(bx0, by0, bx1, by1, 0, h, C[top], C[left], C[right], C[right])
+
+    def back_bench():
+        bench(x0 + 1, back + c.SPRITE - 8, x1 - 1, back + c.SPRITE + 1)
+
+    def middle():  # まん中の床に、蒸気の吹き出し口（スチーム）か、塩の山（塩）
+        sx0 = (x0 + x1) / 2 - 4.5
+        sy0 = (sides[0] + sides[-1]) / 2 + c.SPRITE / 2 - 4.5 if sides else (y0 + y1) / 2 - 4.5
+        if salt:  # 石の台に、白い塩の山
+            iso.pbox(sx0, sy0, sx0 + 9, sy0 + 9, 0, 6, C["stone2"], C["stone1"], C["stone0"], C["stone0"])
+            mx, my = iso.plan(sx0 + 4.5, sy0 + 4.5, 6)
+            pyxel.tri(mx - 6, my + 1, mx + 6, my + 1, mx, my - 7, C["snow"])
+            pyxel.line(mx, my - 7, mx + 5, my, C["tile1"])
+            pyxel.elli(mx - 6, my - 1, 13, 5, C["snow"])
+        else:  # 蒸気の吹き出し口（銀色の箱）
+            iso.pbox(sx0, sy0 + 1, sx0 + 8, sy0 + 8, 0, 7, C["metal2"], C["metal1"], C["metal2"], C["metal0"])
+            pyxel.rect(*iso.plan(sx0 + 8, sy0 + 3, 5), 3, 2, C["water3"])
+
+    if fac.side == "up":  # 奥から手前へ、順に描く
+        back_bench()
+    if sides:
+        sy0, sy1 = sides[0] + c.SPRITE - 8, sides[-1] + c.SPRITE + 1
+        bench(x0 + 1, sy0, x0 + 11, sy1)
+        middle()
+        bench(x1 - 11, sy0, x1 - 1, sy1)
+    else:
+        middle()
+    if fac.side != "up":
+        back_bench()
     if fac.side == "up":
         _sign(iso, max((x0 + x1) / 2, x1 - fa.STOVE_W), y0, 22 + 5 * fac.d, f"{fac.temp}℃", font, "water3", "noren0")
     else:
@@ -1528,12 +1548,8 @@ def customer_goods(game, cu):
 
 
 def shopping_bag(sx, sy, game, item):
-    """買ったグッズの袋（ドリンクはびん）を手に。"""
+    """買ったグッズの袋を手に。"""
     bg, fg = brand_colors(game)
-    if item == "drink":
-        pyxel.rect(sx + 7, sy - 12, 2, 5, C["bottle0"])
-        pyxel.pset(sx + 7, sy - 13, C["towel0"])
-        return
     pyxel.rect(sx + 6, sy - 9, 5, 5, bg)
     pyxel.rectb(sx + 6, sy - 9, 5, 5, C["line"])
     pyxel.pset(sx + 8, sy - 7, fg)
