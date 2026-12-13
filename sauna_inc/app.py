@@ -121,15 +121,13 @@ class App:
                 self.scene = Achievements(self.ui_w, self.font, self.meta["achievements"])
             elif choice == "continue":
                 self._play(self._saved_game())
-            elif choice == "new":  # いまのお店は閉店して、思い出に残す
-                old = self._saved_game()
-                if old is not None:
-                    self._record(old, closed=True)
-                plat.clear_save()
+            elif choice == "new":  # いまのお店は、新しい店をひらくまで消さない（立地えらびから「もどる」で戻れる）
                 self._show_select()
         elif isinstance(scene, Select):
             location = scene.tap(ux, uy) if tapped else None
-            if location:  # 開店の前に、お店の名前を決める
+            if location == "back":  # やめる: タイトルへ（セーブはそのまま）
+                self._show_title()
+            elif location:  # 開店の前に、お店の名前を決める
                 audio.play("ok")
                 game = Game(location=location)
                 game.guided = not self.meta["cleared"]  # まだ受賞していない人には、できることを少しずつ開く
@@ -151,8 +149,14 @@ class App:
                 else:
                     self._show_title()
         elif isinstance(scene, Naming):
-            if tapped and scene.tap(ux, uy):
+            done = scene.tap(ux, uy) if tapped else None
+            if done == "back":  # 立地えらびへ（まだ何も消していない）
+                self._show_select()
+            elif done:
                 audio.play("ok")
+                old = self._saved_game()  # ここではじめて、前のお店を閉店にして思い出に残す
+                if old is not None:
+                    self._record(old, closed=True)
                 self._play(scene.game, new=True)
                 plat.save(self.game.to_dict())
                 self._record(self.game)

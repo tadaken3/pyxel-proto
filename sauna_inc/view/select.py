@@ -48,6 +48,9 @@ class Select:
     def _start(self):
         return self.ox + 68, 106, 120, 20
 
+    def _back(self):
+        return self.ox + 4, 2, 40, 14
+
     def _restore(self):
         return self.ox + c.CORE_W - 62, 130, 58, 12
 
@@ -55,7 +58,9 @@ class Select:
         return loc.lock_reason(key, self.cleared, self.owned)
 
     def tap(self, tx, ty):
-        """「ここではじめる」が押されたら、えらんだステージを返す。（px はこのファイルでは pyxel のこと）"""
+        """「ここではじめる」が押されたら、えらんだステージを返す。「もどる」なら "back"。（px はこのファイルでは pyxel のこと）"""
+        if hit(self._back(), tx, ty):
+            return "back"
         if self.pages > 1:
             arrows = self._arrows()
             if hit(arrows["prev"], tx, ty):
@@ -117,6 +122,7 @@ class Select:
             uikit.button(self._restore(), t.SELECT_RESTORE, self.font.font, "normal")
         self._center(full, 132, t.SELECT_BEST.format(rank=self.best_rank), c.GRAY)
         uikit.button(self._start(), t.SELECT_START, self.font.font, "primary")
+        uikit.button(self._back(), t.BTN_BACK, self.font.font, "normal")
 
     def _wrap(self, text):
         """カードの幅（全角 12 字）で折り返す。"""

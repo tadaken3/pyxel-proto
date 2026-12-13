@@ -918,7 +918,7 @@ TITLE_SUB = "サウナ経営シミュレーション"
 TITLE_CONTINUE = "つづきから"
 TITLE_NEW = "はじめから"
 TITLE_START = "はじめる"
-TITLE_ERASE = "いまの店は消えます"
+TITLE_ERASE = "新しい店をひらくと、いまの店は消えます"
 TITLE_SAUNA_TEMP = "SAUNA ROOM {v}℃"    # タイトルの表題欄
 TITLE_WATER_TEMP = "COLD BATH  {v}℃"
 
