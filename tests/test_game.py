@@ -2043,7 +2043,7 @@ def test_steam_and_salt_saunas_are_for_beginners():
     sauna = next(r for r in g.rooms if r["kind"] == "sauna")
     lean, supplies = g.guest_lean(), eco.monthly_costs(g)["supplies"]
     steam, salt = g.room(_put(g, "steam")), g.room(_put(g, "salt"))
-    assert (steam["temp"], steam["stove"], salt["temp"], salt["stove"]) == (48, "boiler", 55, "boiler")
+    assert (steam["temp"], steam["stove"], salt["temp"], salt["stove"]) == (55, "boiler", 50, "boiler")
     assert g.guest_lean() == pytest.approx(lean + 2 * const.LEAN["mild"])       # 1 種類ごとにビギナー寄りへ
     assert ("mild", 2, 2 * const.LEAN["mild"]) in g.guest_lean_parts()
     assert eco.monthly_costs(g)["supplies"] == supplies + const.SALT_COST       # 塩代
@@ -2057,7 +2057,7 @@ def test_steam_and_salt_saunas_are_for_beginners():
     assert g.warm_quality(cool) * g.warm_match(cool, 0) > g.warm_quality(hot) * g.warm_match(hot, 0)  # ビギナーはスチームへ
     assert g.warm_quality(cool) * g.warm_match(cool, 2) < g.warm_quality(hot) * g.warm_match(hot, 2)  # ガチ勢はドライへ
     g.change("sauna_temp", 1)                                                   # 全室まとめての温度でも動かない
-    assert steam["temp"] == 48 and sauna["temp"] == const.START_SAUNA_TEMP + const.SAUNA_RANGE[2]
+    assert steam["temp"] == 55 and sauna["temp"] == const.START_SAUNA_TEMP + const.SAUNA_RANGE[2]
     assert "heat" in judging.offered(["reception", "steam"])
     run(g, MONTH - 1)                                                           # 客が入る（月末の前に数える）
     assert g.world.by_id[steam["id"]].uses + g.world.by_id[salt["id"]].uses > 0

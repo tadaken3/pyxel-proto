@@ -370,18 +370,19 @@ class Manage:
         self._text(ox + 158, TOP + 20, t.GOODS_LOT_NOTES[self.lot], c.LBLUE)
         for row, item in enumerate(c.GOODS_ORDER):
             y = TOP + 32 + row * GOODS_VIEW_ROW
-            self._text(ox + 6, y - 1, t.GOODS_NAMES[item], c.WHITE)
-            self._text(ox + 6, y + 7, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.LBLUE if g.stock[item] else c.GRAY)
+            uikit.goods_icon(item, (ox + 5) * c.UI_SCALE, y * c.UI_SCALE, 28, g.brand)  # 自分の店のデザイン
+            self._text(ox + 22, y - 1, t.GOODS_NAMES[item], c.WHITE)
+            self._text(ox + 22, y + 7, t.GOODS_STOCK.format(n=f"{g.stock[item]:,}"), c.LBLUE if g.stock[item] else c.GRAY)
             price, sold = c.GOODS[item]["price"], g.goods_last[item]
             wanted = g.goods_wanted_last[item]
             if wanted > sold:  # 品切れで買えなかった人がいた: ほしがられた数を出す
-                self._text(ox + 58, y - 1, t.GOODS_LAST_WANTED.format(n=sold, w=wanted), c.PINK)
+                self._text(ox + 72, y - 1, t.GOODS_LAST_WANTED.format(n=sold, w=wanted), c.PINK)
             elif sold:
-                self._text(ox + 58, y - 1, t.GOODS_LAST.format(price=price, n=sold), c.LIME)
+                self._text(ox + 72, y - 1, t.GOODS_LAST.format(price=price, n=sold), c.LIME)
             else:
-                self._text(ox + 58, y - 1, t.GOODS_LAST_NONE.format(price=price), c.GRAY)
+                self._text(ox + 72, y - 1, t.GOODS_LAST_NONE.format(price=price), c.GRAY)
             hint, col = self._goods_hint(item)
-            self._text(ox + 58, y + 7, hint, col)
+            self._text(ox + 72, y + 7, hint, col)
             cost = g.order_cost(item, self.lot)
             armed = self.armed == ("order", item)
             if cost is None:
@@ -635,9 +636,10 @@ class Manage:
         for row, item in enumerate(c.GOODS_ORDER):  # グッズ: 在庫と、先月の売れた数だけ。くわしくは下のボタンから
             y = TOP + 2 + row * 20
             on = g.stock[item] > 0
-            self._text(ox + 132, y + 1, t.GOODS_NAMES[item], c.WHITE if on else c.GRAY)
+            uikit.goods_icon(item, (ox + 131) * S, (y + 1) * S + 1, 32, g.brand)  # いまのロゴで作ると、こうなる
+            self._text(ox + 150, y + 1, t.GOODS_NAMES[item], c.WHITE if on else c.GRAY)
             brief = t.GOODS_BRIEF.format(n=g.stock[item], sold=g.goods_last[item]) if on else t.GOODS_BRIEF_EMPTY
-            self._text(ox + 132, y + 10, brief, c.LBLUE if on else c.PINK)
+            self._text(ox + 150, y + 10, brief, c.LBLUE if on else c.PINK)
         self._button(self._goods_open_button(), t.GOODS_OPEN)
 
     def _tap_other(self, px, py):

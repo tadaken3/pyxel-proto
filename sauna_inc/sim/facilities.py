@@ -32,9 +32,9 @@ FACILITIES = {
     # スチームサウナ・塩サウナ: 低温多湿でビギナー向け。温度は決まっていて（fixed_temp）、ストーブはない（蒸気のボイラー）。
     # match: 慣れ（ビギナー / ふつう / ガチ勢）ごとの合い方。ガチ勢には物足りない
     "steam": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=10_000_000, up_cost=5_000_000, ticks=150,
-                  quality=0.9, fixed_temp=48, match=(1.0, 0.85, 0.55)),
+                  quality=0.9, fixed_temp=55, match=(1.0, 0.85, 0.55)),
     "salt": dict(group="warm", size=((3, 1), (6, 4), (4, 2)), cost=14_000_000, up_cost=6_000_000, ticks=150,
-                 quality=0.95, fixed_temp=55, match=(1.0, 0.9, 0.6)),
+                 quality=0.95, fixed_temp=50, match=(1.0, 0.9, 0.6)),
     "water": dict(group="water", size=((2, 2), (6, 4), (3, 2)), cost=10_000_000, up_cost=5_000_000, ticks=40,
                   per_cell=0.5),
     # 洗い場（カラン）: 更衣室のあとに体を洗う。洗ったお客さんは店をあまり汚さない

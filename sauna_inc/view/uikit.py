@@ -254,6 +254,50 @@ def logo(X, Y, size, brand):
     _mark(c.LOGO_MARKS[brand["mark"]], cx, cy + (size // 12 if frame == "noren" else 0), size * 0.55, fg, bg)
 
 
+def goods_icon(item, X, Y, size, brand):
+    """自分の店のグッズの見本（実際の画面の座標。一辺 size px）: 店の色の品に、ロゴのマークが入る。
+
+    品は地の色、ふちとマークはマークの色（暗い地の色でも、ふちで形がわかる）。
+    """
+    fg, bg = (C[n] for n in c.LOGO_COLORS[brand["color"]])
+    k = size / 16
+    mark = c.LOGO_MARKS[brand["mark"]]
+
+    def box(x, y, w, h, col):
+        pyxel.rect(X + round(x * k), Y + round(y * k), max(1, round(w * k)), max(1, round(h * k)), col)
+
+    def body(parts, grow, col):
+        for x, y, w, h in parts:
+            pyxel.rect(X + round(x * k) - grow, Y + round(y * k) - grow,
+                       max(1, round(w * k)) + 2 * grow, max(1, round(h * k)) + 2 * grow, col)
+
+    if item == "hat":  # サウナハット: 丸い山と、広いつば。てっぺんにひも
+        parts = [(5, 2, 6, 2), (4, 3, 8, 2), (3, 5, 10, 6), (1, 11, 14, 2)]
+        body(parts, 1, fg)
+        body(parts, 0, bg)
+        box(7.4, 0, 1.2, 2, fg)
+        _mark(mark, X + 8 * k, Y + 7.3 * k, 6.5 * k, fg, bg)
+    elif item == "tshirt":  # T シャツ: 胸にマーク
+        parts = [(4, 2, 8, 12), (1, 2, 14, 4)]
+        body(parts, 1, fg)
+        body(parts, 0, bg)
+        box(6.5, 1.4, 3, 1.6, fg)  # えり
+        _mark(mark, X + 8 * k, Y + 8.6 * k, 6 * k, fg, bg)
+    elif item == "towel":  # タオル: 上下に線、まん中にマーク
+        parts = [(3, 1, 10, 14)]
+        body(parts, 1, fg)
+        body(parts, 0, bg)
+        box(3, 2.6, 10, 0.8, fg)
+        box(3, 12.6, 10, 0.8, fg)
+        _mark(mark, X + 8 * k, Y + 7.8 * k, 6 * k, fg, bg)
+    else:  # ドリンク: びんに、店の色のラベル
+        body([(5, 4, 6, 11), (6.5, 1, 3, 3)], 1, C["ui3"])
+        body([(5, 4, 6, 11), (6.5, 1, 3, 3)], 0, C["bottle1"])
+        box(6.5, 0.6, 3, 1.4, fg)   # ふた
+        box(5, 6.5, 6, 6, bg)       # ラベル
+        _mark(mark, X + 8 * k, Y + 9.5 * k, 4.6 * k, fg, bg)
+
+
 def _mark(kind, cx, cy, s, fg, bg):
     """ロゴのマーク。中心 (cx, cy)、大きさ s。"""
     h = s / 2
