@@ -1,0 +1,259 @@
+"""App Store 用のスクリーンショットを作る: ゲームを自動で動かして見せ場を撮り、字幕をつける。
+
+使い方（リポジトリの直下で）:
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py ipad
+出力: store/screenshots/iphone69/（2868×1320）、store/screenshots/ipad13/（2752×2064）
+numpy と Pillow が要る。ゲームの画面は整数倍に拡大する（ドットがにじまない）。場面と字幕は下の SHOTS。
+"""
+import ctypes
+import os
+import sys
+
+import numpy as np
+
+DEVICE = sys.argv[1] if len(sys.argv) > 1 else "iphone"
+# 端末: (出力の幅, 高さ, ゲームの画面の幅, 拡大の倍率, 出力のフォルダ)
+SPEC = {"iphone": (2868, 1320, 640, 4, "iphone69"), "ipad": (2752, 2064, 512, 5, "ipad13")}[DEVICE]
+VW, VH, GAME_W, K, FOLDER = SPEC
+ROOT = os.path.abspath("sauna_inc")
+OUT = os.path.abspath(os.path.join("store", "screenshots", FOLDER))
+os.makedirs(OUT, exist_ok=True)
+sys.path.insert(0, ROOT)
+os.chdir(ROOT)
+import pyxel  # noqa: E402
+from PIL import Image  # noqa: E402
+
+pyxel.run = lambda u, d: None
+tap = {"on": False}
+real_btnp = pyxel.btnp
+pyxel.btnp = lambda k, *a, **kw: tap["on"] if k == pyxel.MOUSE_BUTTON_LEFT else real_btnp(k, *a, **kw)
+import device  # noqa: E402
+
+device.screen_size = lambda: (GAME_W, 288)
+device.load = lambda key=device.SAVE_KEY: None
+device.save = lambda data, key=device.SAVE_KEY: None
+device.load_meta = lambda: {"best_rank": 100, "cleared": ["tokyo", "city"], "bgm": False, "se": False,
+                            "tutorial": "done", "achievements": []}
+device.save_meta = lambda m: None
+device.clear_save = lambda: None
+device.save_archive = lambda a: None
+device.load_archive = lambda: []
+device.is_touch = lambda: True   # 実機と同じ見た目（拡大のボタンを出さない）
+import app as appmod  # noqa: E402
+
+a = appmod.App()
+os.chdir(ROOT)
+import const as c  # noqa: E402
+from sim.game import Game  # noqa: E402
+from view.palette import C  # noqa: E402
+
+W, H = pyxel.width, pyxel.height
+font = pyxel.Font("assets/umplus_j12r.bdf")
+PAL = None
+
+
+def grab():
+    pal = np.array([[v >> 16 & 255, v >> 8 & 255, v & 255] for v in pyxel.colors], dtype=np.uint8)
+    buf = np.ctypeslib.as_array(ctypes.cast(pyxel.screen.data_ptr(), ctypes.POINTER(ctypes.c_uint8)), shape=(H, W))
+    return pal[buf].copy()
+
+
+def rgb(name):
+    v = pyxel.colors[C[name]]
+    return (v >> 16 & 255, v >> 8 & 255, v & 255)
+
+
+def caption_image(text, scale):
+    """字幕（ゲームのフォントを整数倍に）。"""
+    pyxel.cls(0)
+    tw = font.text_width(text)
+    pyxel.text(2, 2, text, C["text"], font)
+    strip = grab()[:16, :tw + 4]
+    big = np.repeat(np.repeat(strip, scale, axis=0), scale, axis=1)
+    return big, big.sum(axis=2) > 0
+
+
+def save(index, caption, frame):
+    """図面の紙（紺の方眼）の上に、字幕とゲームの画面を置く。"""
+    canvas = np.empty((VH, VW, 3), dtype=np.uint8)
+    canvas[:] = rgb("bp0")
+    for x in range(0, VW, 48):
+        canvas[:, x:x + 2] = rgb("bp1")
+    for y in range(0, VH, 48):
+        canvas[y:y + 2, :] = rgb("bp1")
+    for x in range(0, VW, 240):
+        canvas[:, x:x + 3] = rgb("bp2")
+    for y in range(0, VH, 240):
+        canvas[y:y + 3, :] = rgb("bp2")
+    gw, gh = W * K, H * K
+    cap_scale = 7 if DEVICE == "iphone" else 9
+    cap, mask = caption_image(caption, cap_scale)
+    cap_h = cap.shape[0]
+    space = VH - gh
+    if space >= cap_h + 40:          # 上に字幕、下にゲーム
+        cy = (space - cap_h) // 2 if DEVICE == "iphone" else space // 2 - cap_h
+        gy = space if DEVICE == "iphone" else space // 2 + 60
+    else:
+        cy, gy = 10, VH - gh
+    gx = (VW - gw) // 2
+    gy = min(gy, VH - gh - (0 if DEVICE == "iphone" else 0))
+    canvas[gy - 6:gy + gh + 6, gx - 6:gx + gw + 6] = rgb("bpline")       # 白い枠
+    canvas[gy:gy + gh, gx:gx + gw] = np.repeat(np.repeat(frame, K, axis=0), K, axis=1)
+    cx = (VW - cap.shape[1]) // 2
+    region = canvas[cy:cy + cap_h, cx:cx + cap.shape[1]]
+    region[mask] = rgb("bpline")
+    path = os.path.join(OUT, f"{index:02d}.png")
+    Image.fromarray(canvas).save(path, optimize=True)
+    print(path, f"{VW}x{VH}")
+
+
+def click(x, y):
+    pyxel.mouse_x, pyxel.mouse_y = x, y
+    tap["on"] = True
+    a.update()
+    tap["on"] = False
+    a.update()
+
+
+def tapc(rect):
+    click((rect[0] + rect[2] // 2) * 2, (rect[1] + rect[3] // 2) * 2)
+
+
+def run(n):
+    v, g = a.scene, a.game
+    for _ in range(n):
+        a.update()
+        if v.overlay == "incident":
+            g.incident = None
+            v.overlay = v.overlay_data = None
+
+
+def shot():
+    a.scene.message = None   # 知らせの帯は写さない
+    a.scene.confetti.clear()
+    a.draw()
+    return grab()
+
+
+def put(game, kind, w=None):
+    """置ける場所（ロビー / 浴場の屋内 / 屋外）を左から探して建てる。"""
+    x, side = game.find_space(kind, w=w)
+    return game.build(kind, 0, x, side, w)
+
+
+# --- 1. にぎわう店 -----------------------------------------------------------
+a._play(Game(7, "tokyo"), new=True)
+v, g = a.scene, a.game
+v.tutorial = None
+g.funds = 400_000_000
+while g.width < 19:
+    g.extend()
+lid = put(g, "loyly", 4)
+put(g, "bath", 3)
+put(g, "restaurant", 4)
+for role, lv in (("aufguss", 3), ("clean", 3), ("cook", 2)):
+    g.candidates[role] = [{"level": lv, "ask": 1500}]
+    g.hire(role)
+for room in list(g.rooms):          # ちゃんと回る店にする: グレードを上げ、受付を速くし、スタッフを育てる
+    g.upgrade(room["id"])
+    g.upgrade(room["id"])
+for role in ("front", "clean", "aufguss", "cook"):
+    while g.train(role):
+        pass
+    g.staff[role]["wage"] = g.staff[role]["ask"]   # 希望どおり払う（低いと、やる気が下がって辞める）
+g.loyly = 3
+g.rules["sign"] = True
+g.set_theme("wa")
+g.set_facade("neon")
+sid = next(r["id"] for r in g.rooms if r["kind"] == "sauna")
+for part, opt in (("wood", "hinoki"), ("sound", "tv"), ("light", "window"), ("aroma", "birch")):
+    g.set_style(sid, part, opt)
+wid = next(r["id"] for r in g.rooms if r["kind"] == "water")
+for part, opt in (("source", "well"), ("flow", "kakenagashi")):
+    g.set_style(wid, part, opt)
+g.set_style(lid, "wood", "kelo")
+g.set_style(lid, "move", "fan")
+g.add_decor("lantern", 0, g.width - 1, "down")
+g.fame, g.fans, g.month, g.funds = 1.3, 340.0, 13, 28_400_000
+v.speed_index = 1
+run(520)
+save(1, "自分だけのサウナを作って、ととのえよう", shot())
+
+# --- 2. 建てる --------------------------------------------------------------
+g.funds += 30_000_000
+g.extend()                # 右に 2 列ぶん増築して、空きを作る
+g.funds = 31_200_000
+tapc(v.lay.btn_build)
+cards = v.panel._cards()
+i = cards.index(("build", "open_bath"))
+v.panel.scroll = 0
+v.panel.scroll_by(-max(0, i - 2) * 52)
+a.update()
+tapc(v.panel._pick_rect(i))   # 露天風呂をえらぶ → 屋外の列の空いている所に枠が出る
+a.update()
+assert v.panel.place, "建てる枠が出ていない"
+p_ = v.panel.place                      # 枠が画面に入るように、見るところを右へ
+v.center = v.iso.p(p_["x"] - 1, 4.5, 12)
+save(2, "指で置いて、建てる。配置も広さも自由", shot())
+v._close_panels()
+v.center = None
+
+# --- 3. こだわり（部屋のパネル）-----------------------------------------------
+v.panel.open_room(sid)
+v.selected = sid
+cards = v.panel._cards()
+first = next(k for k, cd in enumerate(cards) if cd[0].startswith("style:"))
+v.panel.scroll_by(-first * 74)
+a.update()
+save(3, "木も、テレビも、香りも。こだわりは自分しだい", shot())
+v._close_panels()
+
+# --- 4. 珍客 ----------------------------------------------------------------
+g.incident = "gaman"
+v._show_overlay("incident", {"key": "gaman"})
+save(4, "珍客とハプニング。どう対応する？", shot())
+g.incident = None
+v.overlay = v.overlay_data = None
+
+# --- 5. 山あいの冬 -----------------------------------------------------------
+keep_game = g
+a._play(Game(3, "mountain"), new=True)
+v2, g2 = a.scene, a.game
+v2.tutorial = None
+g2.funds = 300_000_000
+put(g2, "tent", 3)
+g2.set_stove(next(r["id"] for r in g2.rooms if r["kind"] == "sauna"), "wood")
+g2.candidates["clean"] = [{"level": 2, "ask": 1200}]
+g2.hire("clean")
+g2.fame, g2.month, g2.funds = 2.0, 21, 12_600_000
+v2.speed_index = 1
+for _ in range(420):
+    a.update()
+    if v2.overlay:
+        g2.incident = None
+        v2.overlay = v2.overlay_data = None
+save(5, "都心・小江戸・湖畔の森。3つの舞台", shot())
+
+# --- 6. ムシュランの発表と、年間レポート ----------------------------------------
+a._play(keep_game, new=False)
+v, g = a.scene, a.game
+v.tutorial = None
+v.speed_index = 2
+for _ in range(30000):   # ハットを取る年の発表まで進める（取れなければ 5 年目まで）
+    a.update()
+    if v.overlay == "incident":
+        g.resolve_incident(0)
+        v.overlay = v.overlay_data = None
+    elif v.overlay == "ceremony" and (g.judgments[-1]["hats"] >= 1 or len(g.judgments) >= 5):
+        break
+    elif v.overlay:
+        v.overlay, v.overlay_data = None, None
+        v.overlay_queue.clear()
+print("overlay", v.overlay, g.year, [(r["total"], r["hats"]) for r in g.judgments])
+save(6, "めざせムシュラン「今行くべき11施設」", shot())
+for _ in range(4):
+    if v.overlay and v.overlay != "report":
+        tapc(v._overlay_button())
+if v.overlay == "report":
+    save(7, "1年のまとめと、店の称号をシェア", shot())
