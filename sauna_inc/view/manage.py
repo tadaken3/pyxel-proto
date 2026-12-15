@@ -76,9 +76,10 @@ class Manage:
     def _other_buttons(self):
         x = self.lay.ox
         return {"bgm": (x + 150, TOP + 1, 60, 16), "se": (x + 150, TOP + 18, 60, 16), "awake": (x + 150, TOP + 35, 60, 16),
-                "share": (x + 58, TOP + 54, 140, 18), "title": (x + 58, TOP + 74, 140, 18),
+                "share": (x + 68, TOP + 54, 130, 18), "title": (x + 68, TOP + 74, 130, 18),
                 "licenses": (x + 202, TOP + 74, 52, 18), "tutorial": (x + 202, TOP + 54, 52, 18),
-                "achievements": (x + 2, TOP + 54, 52, 18), "contact": (x + 2, TOP + 74, 52, 18)}
+                # 左の列は「LINEでお問い合わせ」が入る幅（ほかの列より少し広い）
+                "achievements": (x + 2, TOP + 54, 62, 18), "contact": (x + 2, TOP + 74, 62, 18)}
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
