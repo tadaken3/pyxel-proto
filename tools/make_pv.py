@@ -8,6 +8,11 @@ App Store のプレビュー動画（iPhone 6.1 / 6.3 インチの枠: 1920×886
   ・ゲームの画面を 640×288 にして 3 倍（1920×864）で画面いっぱいに置き、字幕はいちばん上の帯（HUD）に重ねる
   ・場面ごとに早回しして、ぜんぶで PREVIEW_SECONDS に収める（場面ごとの長さは PREVIEW_CUTS）
   ・音はゲームの BGM を書き出して付ける（プレビュー動画は音の入った形でないと受けつけられない）
+
+GIF（Pyxel のギャラリーなどに出す。3 MB まで）は、出力の名前を .gif にする:
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_pv.py store/previews/the_sauna.gif
+  ・プレビュー動画と同じ台本と場面の長さで、ゲームの画面そのまま（640×288・拡大なし・圧縮のにじみなし）
+  ・コマ数を GIF_FPS に落とし、色はゲームのパレットのまま。音はなし
 """
 import ctypes, os, subprocess, sys
 import numpy as np
@@ -16,7 +21,9 @@ ROOT = os.path.abspath("sauna_inc"); sys.path.insert(0, ROOT); os.chdir(ROOT)
 import pyxel
 from PIL import Image, ImageDraw
 OUT = sys.argv[1]
-PREVIEW = os.environ.get("PREVIEW") == "1"
+GIF = FINAL.lower().endswith(".gif")
+PREVIEW = os.environ.get("PREVIEW") == "1" or GIF   # GIF はプレビュー動画と同じ作り（台本・場面の長さ・字幕の場所）
+GIF_FPS = 15
 if PREVIEW:  # いったん全部を撮ってから、場面ごとに早回しして仕上げる
     OUT = FINAL + ".raw.mp4"
 MAXF = int(sys.argv[2]) if len(sys.argv) > 2 else 10 ** 9
@@ -44,12 +51,15 @@ import const as c
 import text_ja as t
 from view import iso as isov
 from view.palette import C
-W, H, K = pyxel.width, pyxel.height, 3
-VW, VH = (1920, 886) if PREVIEW else (1920, 1080)
+W, H, K = pyxel.width, pyxel.height, (1 if GIF else 3)
+VW, VH = (W, H) if GIF else ((1920, 886) if PREVIEW else (1920, 1080))
 GX, GY = ((VW - W * K) // 2, (VH - H * K) // 2) if PREVIEW else ((VW - W * K) // 2, 70)
-CAP_K = 3 if PREVIEW else 4
+CAP_K = 1 if GIF else (3 if PREVIEW else 4)
+# GIF のときは、途中の動画を圧縮しない（色がにじむと GIF が大きくなる）
+codec = ["-c:v", "libx264rgb", "-crf", "0", "-preset", "ultrafast"] if GIF else \
+        ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart"]
 ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{VW}x{VH}", "-r", "30",
-                       "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", OUT], stdin=subprocess.PIPE)
+                       "-i", "-"] + codec + [OUT], stdin=subprocess.PIPE)
 font = pyxel.Font("assets/umplus_j12r.bdf")
 count = 0
 title_frame = None
@@ -358,6 +368,17 @@ if PREVIEW:
         parts.append(f"[0:v]trim=start_frame={a0}:end_frame={b0},setpts=(PTS-STARTPTS)*{speed:.5f}[v{i}]")
         names.append(f"[v{i}]")
     graph = ";".join(parts) + ";" + "".join(names) + f"concat=n={len(cuts)}:v=1:a=0,fps=30[v]"
+    if GIF:  # 音なし。コマを落として、ゲームのパレット（16 色）のまま GIF に
+        pal = FINAL + ".pal.png"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", OUT, "-filter_complex",
+                        graph + f";[v]fps={GIF_FPS},palettegen=max_colors=32:stats_mode=full[p]", "-map", "[p]", pal], check=True)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", OUT, "-i", pal, "-filter_complex",
+                        graph + f";[v]fps={GIF_FPS}[g];[g][1:v]paletteuse=dither=none:diff_mode=rectangle", "-loop", "0", FINAL],
+                       check=True)
+        os.remove(OUT)
+        os.remove(pal)
+        print("gif", FINAL, os.path.getsize(FINAL) // 1024, "KB")
+        sys.exit(0)
     wav = FINAL + ".bgm.wav"
     import audio
     audio.setup()
