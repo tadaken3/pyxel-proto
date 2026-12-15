@@ -23,3 +23,12 @@ PC でそのまま動かすときは `pip install pyxel==3.0.5` のあと `cd sa
 - [TestFlight配信](docs/ios_testflight.md)
 - [App Store公開の準備](docs/ios_release.md)（文言・設定は [store/](store/README.md)）
 - [Claude Code 向けの決まり](CLAUDE.md)
+
+## ライセンス
+
+このリポジトリは、作り方を見てもらうために公開しています。オープンソースではありません。
+読むこと・学習のために参照すること・手元で動かして確かめることはできますが、複製しての配布、改変したものの公開、これをもとにしたアプリの配信、「THE SAUNA」の名前やロゴの利用は、許可なしにはできません。くわしくは [LICENSE](LICENSE)。
+
+同梱・利用している Pyxel、Pyodide、Capacitor、フォントは、それぞれのライセンスに従います（[一覧](sauna_inc/assets/licenses.txt)）。
+
+Copyright (c) 2026 Ken.T. All rights reserved.

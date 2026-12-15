@@ -2,8 +2,11 @@
 
 使い方（リポジトリの直下で）:
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone65
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py iphone63
   SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py ipad
-出力: store/screenshots/iphone69/（2868×1320）、store/screenshots/ipad13/（2752×2064）
+  SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/make_store_shots.py art     （商品ページのヘッダーと、検索結果用の画像）
+出力: store/creative/header.png（3840×1646）・search.png（3840×2560）、store/screenshots/iphone69/（2868×1320）、iphone65/（2778×1284）、iphone63/（2622×1206）、ipad13/（2752×2064）
 numpy と Pillow が要る。ゲームの画面は整数倍に拡大する（ドットがにじまない）。場面と字幕は下の SHOTS。
 """
 import ctypes
@@ -14,8 +17,15 @@ import numpy as np
 
 DEVICE = sys.argv[1] if len(sys.argv) > 1 else "iphone"
 # 端末: (出力の幅, 高さ, ゲームの画面の幅, 拡大の倍率, 出力のフォルダ)
-SPEC = {"iphone": (2868, 1320, 640, 4, "iphone69"), "ipad": (2752, 2064, 512, 5, "ipad13")}[DEVICE]
-VW, VH, GAME_W, K, FOLDER = SPEC
+# 字幕の倍率も端末ごと。App Store Connect が受けつける大きさは、端末の枠ごとに決まっている:
+#   iphone   … 6.9 インチ（Dynamic Island・大）  2868×1320
+#   iphone65 … 6.5 インチ（Face ID・大）         2778×1284
+#   iphone63 … 6.3 インチ（Dynamic Island・中）  2622×1206
+SPEC = {"iphone": (2868, 1320, 640, 4, "iphone69", 7), "iphone65": (2778, 1284, 640, 4, "iphone65", 5),
+        "iphone63": (2622, 1206, 640, 3, "iphone63", 8), "ipad": (2752, 2064, 512, 5, "ipad13", 9),
+        "art": (0, 0, 640, 1, "../creative", 1)}[DEVICE]   # art: ヘッダーと検索結果用の画像（下の ART）
+VW, VH, GAME_W, K, FOLDER, CAP_SCALE = SPEC
+PHONE = DEVICE.startswith("iphone")
 ROOT = os.path.abspath("sauna_inc")
 OUT = os.path.abspath(os.path.join("store", "screenshots", FOLDER))
 os.makedirs(OUT, exist_ok=True)
@@ -87,17 +97,19 @@ def save(index, caption, frame):
     for y in range(0, VH, 240):
         canvas[y:y + 3, :] = rgb("bp2")
     gw, gh = W * K, H * K
-    cap_scale = 7 if DEVICE == "iphone" else 9
-    cap, mask = caption_image(caption, cap_scale)
+    cap, mask = caption_image(caption, CAP_SCALE)
     cap_h = cap.shape[0]
     space = VH - gh
-    if space >= cap_h + 40:          # 上に字幕、下にゲーム
-        cy = (space - cap_h) // 2 if DEVICE == "iphone" else space // 2 - cap_h
-        gy = space if DEVICE == "iphone" else space // 2 + 60
+    if space >= cap_h + 30:          # 上に字幕、下にゲーム
+        cy = (space - cap_h) // 2 if PHONE else space // 2 - cap_h
+        gy = space if PHONE else space // 2 + 60
+        if PHONE and space > cap_h * 2:   # 余白が大きい端末: 字幕とゲームを、たてにまとめて真ん中へ
+            cy = (space - cap_h - 40) // 2
+            gy = cy + cap_h + 40
     else:
         cy, gy = 10, VH - gh
     gx = (VW - gw) // 2
-    gy = min(gy, VH - gh - (0 if DEVICE == "iphone" else 0))
+    gy = min(gy, VH - gh)
     canvas[gy - 6:gy + gh + 6, gx - 6:gx + gw + 6] = rgb("bpline")       # 白い枠
     canvas[gy:gy + gh, gx:gx + gw] = np.repeat(np.repeat(frame, K, axis=0), K, axis=1)
     cx = (VW - cap.shape[1]) // 2
@@ -179,6 +191,91 @@ g.fame, g.fans, g.month, g.funds = 1.3, 340.0, 13, 28_400_000
 v.speed_index = 1
 run(520)
 v.reset_zoom()            # 建てたときに見る場所が動いている。店の正面（入口の側）にもどす
+
+# --- ヘッダーと検索結果用の画像（App Store の「クリエイティブアセット」）-----------------
+# お店の絵だけ（HUD もボタンも字もなし）を整数倍にして、画像いっぱいに敷く。
+# どちらも、大事なものは真ん中の「セーフエリア」に入れる決まり（端は端末によって切れる・字が重なる）:
+#   ヘッダー   3840×1646（21:9）  セーフエリア 1646×661（左上 1097, 493）
+#   検索結果   3840×2560（3:2）   セーフエリア 2168×1030（左上 836, 765）
+# 真ん中に来るのは、サウナ室と水風呂のあたり（見る場所の真ん中 = 画像の真ん中）。
+ART = {"header": (3840, 1646, 6), "search": (3840, 2560, 9)}   # 名前: (幅, 高さ, 拡大の倍率)
+# ロゴを入れた版（header_logo.png・search_logo.png）: セーフエリアの上のほうに、タイトル画面と同じ点のロゴと
+# ひとことを、図面の紙の札にのせて置く。お店は、そのぶん下へずらす。
+# 名前: (セーフエリアの左上 x, y, 幅, ロゴの 1 点の大きさ, ひとことの倍率, お店を下へずらす量（ゲームの px）)
+ART_LOGO = {"header": (1097, 493, 1646, 18, 5, 46), "search": (836, 765, 2168, 26, 7, 40)}
+
+
+def logo_plate(dot, cap_scale):
+    """ロゴ（5×7 の点の字）とひとことを、紺の札にのせた絵。"""
+    import text_ja as t
+    from view.title import _GLYPHS, LOGO
+    cap, mask = caption_image(t.TITLE_SUB, cap_scale)
+    lw = (len(LOGO) * 6 - 1) * dot
+    pad = dot * 2
+    w = max(lw, cap.shape[1]) + pad * 2
+    h = pad + 7 * dot + dot + cap.shape[0] + pad // 2
+    plate = np.empty((h, w, 3), dtype=np.uint8)
+    plate[:] = rgb("bp0")
+    edge = max(4, dot // 4)
+    for sl in (np.s_[:edge, :], np.s_[-edge:, :], np.s_[:, :edge], np.s_[:, -edge:]):
+        plate[sl] = rgb("bpline")
+    x0 = (w - lw) // 2
+    for i, ch in enumerate(LOGO):
+        for row, line in enumerate(_GLYPHS[ch]):
+            for col, bit in enumerate(line):
+                if bit == "1":
+                    px0, py0 = x0 + (i * 6 + col) * dot, pad + row * dot
+                    plate[py0:py0 + dot - dot // 5, px0:px0 + dot - dot // 5] = rgb("bpline")
+    cx, cy = (w - cap.shape[1]) // 2, pad + 8 * dot
+    region = plate[cy:cy + cap.shape[0], cx:cx + cap.shape[1]]
+    region[mask] = rgb("bpdim")
+    return plate
+
+
+def clean_scene(zoom, focus):
+    """UI のない、お店の絵（客・湯気・看板つき）。view/main_view.py の _share と同じ描き方。"""
+    from view import iso as isov
+    v._draw_scene()
+    isov.steam(v.iso, g, v.floor)
+    isov.LABELS = []          # 「待ち 22」の札は絵に入れない（集めて捨てる）
+    v._draw_guests(solid=True)
+    isov.scenery(v.iso, g, v.floor)
+    isov.LABELS = None
+    keep = (v.zoom_free, v.center)
+    v.zoom_free, v.center = zoom, focus
+    v._present_world()
+    for fn, x, y, args in v.scene_labels:
+        sx, sy = v.to_screen(x, y)
+        fn(round(sx), round(sy), *args)
+    v.zoom_free, v.center = keep
+    return grab(), v._anchor()   # 絵と、見る場所の真ん中が写っている点（画面の px）
+
+
+if DEVICE == "art":
+    room = next(r for r in g.rooms if r["kind"] == "sauna")
+    focus = v.iso.p(room["x"] + room["w"] / 2 + 1.5, room["y"] + room["d"] / 2, 8)   # サウナ室と水風呂のあいだ
+    for name, (aw, ah, k) in ART.items():
+        frame, (ax, ay) = clean_scene(1.0, focus)
+        big = np.repeat(np.repeat(frame, k, axis=0), k, axis=1)
+        # 見る場所の真ん中を、画像の真ん中へ（はみ出すぶんは、絵のある範囲に収める）
+        x0 = max(0, min(big.shape[1] - aw, round(ax * k) - aw // 2))
+        y0 = max(0, min(big.shape[0] - ah, round(ay * k) - ah // 2))
+        assert big.shape[0] >= ah and big.shape[1] >= aw, (name, big.shape)
+        path = os.path.join(OUT, name + ".png")
+        Image.fromarray(big[y0:y0 + ah, x0:x0 + aw]).save(path, optimize=True)
+        print(path, f"{aw}x{ah}")
+        # ロゴを入れた版: お店を下へずらして撮りなおし、セーフエリアの上に札を置く
+        sx, sy, sw, dot, cap_scale, down = ART_LOGO[name]
+        frame, (ax, ay) = clean_scene(1.0, (focus[0], focus[1] - down))
+        art = np.repeat(np.repeat(frame, k, axis=0), k, axis=1)[y0:y0 + ah, x0:x0 + aw].copy()
+        plate = logo_plate(dot, cap_scale)
+        assert plate.shape[1] <= sw, (name, plate.shape)
+        px0, py0 = sx + (sw - plate.shape[1]) // 2, sy + 8
+        art[py0:py0 + plate.shape[0], px0:px0 + plate.shape[1]] = plate
+        path = os.path.join(OUT, name + "_logo.png")
+        Image.fromarray(art).save(path, optimize=True)
+        print(path, f"{aw}x{ah}")
+    sys.exit(0)
 save(1, "自分だけのサウナを作って、ととのえよう", shot())
 
 # --- 2. 建てる --------------------------------------------------------------

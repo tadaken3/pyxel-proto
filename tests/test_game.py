@@ -1203,6 +1203,34 @@ def test_memories_can_be_erased_except_live_shops(monkeypatch):
     assert [e["id"] for e in m.entries] == ["a"] and m.page == 0
 
 
+def test_contact_opens_line_only_with_https(monkeypatch):
+    """お問い合わせ: https のアドレスだけ開く。アドレスが決まるまで（空のあいだ）は、ボタンを出さない。"""
+    import device
+    opened = []
+    fake = type("JS", (), {"window": type("W", (), {"saunaOpenUrl": lambda self, url: opened.append(url) or True})()})()
+    monkeypatch.setattr(device, "js", fake)
+    assert device.open_url("https://lin.ee/abc") is True and opened == ["https://lin.ee/abc"]
+    for bad in ("", None, "http://lin.ee/abc", "line://ti/p/abc", "javascript:alert(1)"):
+        assert device.open_url(bad) is False
+    assert opened == ["https://lin.ee/abc"]
+    fake.window = object()                                   # 古いページ（窓口がない）でも落ちない
+    assert device.open_url("https://lin.ee/abc") is False
+
+    from view.manage import Manage
+    m = Manage.__new__(Manage)
+    m.lay = type("L", (), {"ox": 0})()
+    m.contact_result = None
+    calls = []
+    monkeypatch.setattr(device, "open_url", lambda url: calls.append(url) or True)
+    r = m._other_buttons()["contact"]
+    monkeypatch.setattr(const, "CONTACT_LINE_URL", "")
+    m._tap_other(r[0] + 2, r[1] + 2)
+    assert calls == [] and m.contact_result is None          # アドレスが空: 押しても何も起きない
+    monkeypatch.setattr(const, "CONTACT_LINE_URL", "https://lin.ee/abc")
+    m._tap_other(r[0] + 2, r[1] + 2)
+    assert calls == ["https://lin.ee/abc"] and m.contact_result is True
+
+
 def test_slot_screen_taps(monkeypatch):
     """枠えらび: うまった枠は「つづける」、あいた枠は「はじめる」。閉店は 2 回押して確定。"""
     from view.slots import Slots, CONFIRM_FRAMES
