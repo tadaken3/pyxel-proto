@@ -36,7 +36,7 @@ python3 tools/asc_metadata.py check
 | `sauna_inc/device.py` + `index.html` | 端末との窓口（セーブ、シェア、ピンチ、評価のお願い）。PC とブラウザの差をここで吸収する |
 | `ios/` | Capacitor の iOS プロジェクト。アプリ独自の Swift は `ios/App/App/` |
 | `tests/test_game.py` | テスト。試験用のステージ `lab` を先頭で登録している |
-| `tools/` | バランス計測、紹介動画（`make_pv.py`）、ストア用の画像と設定、ビルドの補助 |
+| `tools/` | バランス計測、紹介動画（`make_pv.py`、第 3 弾とストア用の別版は `pv3/`）、ストア用の画像と設定、ビルドの補助 |
 | `store/` | App Store に出す文言・設定・スクリーンショット |
 | `docs/sauna_inc_design.md` | 設計書。仕様を変えたら 7 章に節を足す |
 
