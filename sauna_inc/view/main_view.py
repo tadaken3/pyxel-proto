@@ -54,6 +54,49 @@ def _draw_popup(sx, sy, text, col, font):
     pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
     pyxel.text(sx - tw // 2, sy + 1, text, col, font)
 
+def _label_rect(fn, sx, sy, args):
+    """札の四角（画面の px）: 左・上・幅・高さ。知らない札は None。"""
+    if fn is isov._draw_store_sign:          # (店名, ロゴ, 字)
+        tw = args[2].text_width(args[0])
+        return sx - tw - 18, sy - 2, tw + 22, 16
+    if fn is isov._draw_extension_sign:      # (文, 字, 色)
+        tw = args[1].text_width(args[0])
+        return sx - tw // 2 - 3, sy - 6, tw + 6, 12
+    if fn is isov._draw_sign:                # (文, 字, 字の色, 地の色)
+        tw = args[1].text_width(args[0])
+        return sx - tw // 2 - 3, sy, tw + 6, 12
+    if fn is _draw_popup:                    # (文, 色, 字)
+        tw = args[2].text_width(args[0])
+        return sx - tw // 2 - 3, sy, tw + 6, 12
+    return None
+
+
+def _overlap(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def _arrange_labels(placed):
+    """札どうしが重ならないように並べなおす。[描く関数, x, y, 引数] の列を、描く順に返す。
+
+    - 「待ち n」や温度の札（_draw_sign）が、店の看板・増築の札に重なるときは、その上へよける（動かない札なので、ずらしてもちらつかない）
+    - 店の看板は最後に描く。浮かんでいく金額の札は、看板の後ろを通る（店名が読めなくならない）
+    """
+    fixed = [_label_rect(*p) for p in placed if p[0] in (isov._draw_store_sign, isov._draw_extension_sign)]
+    for p in placed:
+        if p[0] is not isov._draw_sign:
+            continue
+        for _ in range(len(fixed)):  # よけた先が別の札に重なったら、もう一度よける
+            r = _label_rect(*p)
+            hit = next((f for f in fixed if _overlap(r, f)), None)
+            if hit is None:
+                break
+            p[2] = hit[1] - r[3] - 1
+            if p[2] < c.HUD_H * c.UI_SCALE:  # 上に場所がなければ、下へ
+                p[2] = hit[1] + hit[3] + 1
+    return [p for p in placed if p[0] is not isov._draw_store_sign] + \
+        [p for p in placed if p[0] is isov._draw_store_sign]
+
+
 FIT_OVER = 1.15       # はじめの拡大: 建物が見せる範囲から、たてにこれだけはみ出してよい（主役の店を大きく見せる）
 PINCH_JUMP = 1.35     # ピンチの開き具合が 1 コマでこれ以上変わったら、指の取りちがえとみなす
 QUEUE_SHOWN = 2       # 行列で描く人数（残りは「待ち n」の札）
@@ -651,13 +694,16 @@ class MainView:
         self._draw_moving()
         frame_labels, isov.LABELS = isov.LABELS, None
         self._present_world()  # ここまでがお店の絵。拡大して写す
+        placed = []
         for fn, x, y, args in self.scene_labels + frame_labels:  # 字のある札は拡大せずに描く（にじまない）
             sx, sy = self.to_screen(x, y)
             if fn is isov._draw_extension_sign:  # 増築の札は、画面の外でもはしに見せる（右に続きがあるとわかる）
                 half = self.small.text_width(args[0]) // 2 + 6
                 sx = max(half, min(self.screen_w - half, sx))
                 sy = max(c.HUD_H * c.UI_SCALE + 10, min(c.BAR_Y * c.UI_SCALE - 10, sy))
-            fn(round(sx), round(sy), *args)
+            placed.append([fn, round(sx), round(sy), args])
+        for fn, sx, sy, args in _arrange_labels(placed):
+            fn(sx, sy, *args)
         self._draw_zoom_buttons()
         self._draw_banner()
         self._draw_debt_badge()

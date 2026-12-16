@@ -436,14 +436,20 @@ def _face(cx, cy, face, mood):
         pyxel.line(mx, cy + 3, mx + 1, cy + 3, line)
 
 
-def staff(sx, sy):
+def staff(sx, sy, band=True):
+    """スタッフ（足もとが sx, sy）。band: 頭に白いはちまき（熱波師）。受付は、はちまきの代わりに首に金のスカーフ。"""
     pyxel.rect(sx - 4, sy - 16, 9, 9, C["staff"])
     pyxel.line(sx - 4, sy - 16, sx + 4, sy - 8, C["towel0"])
     pyxel.rect(sx - 6, sy - 15, 2, 5, C["skin0"])
     pyxel.rect(sx + 5, sy - 15, 2, 5, C["skin0"])
     pyxel.circ(sx, sy - 20, 4, C["skin0"])
     pyxel.rect(sx - 4, sy - 25, 9, 3, C["hair1"])
-    pyxel.rect(sx - 5, sy - 21, 11, 2, C["towel0"])
+    if band:
+        pyxel.rect(sx - 5, sy - 21, 11, 2, C["towel0"])
+    else:
+        pyxel.rect(sx - 4, sy - 16, 9, 2, C["gold"])
+    pyxel.pset(sx - 1, sy - 19, C["line"])  # 目（はちまきの下）
+    pyxel.pset(sx + 2, sy - 19, C["line"])
 
 
 # 熱波師の見た目（text_ja.MASTER_NAMES と同じ順）。hair: short / long / bun / spiky / none / pony、
@@ -1321,6 +1327,49 @@ CHAIRS = {"totonoi": ("towel0", "metal2", "metal1"), "infinity": ("metal1", "met
           "lounger": ("towel3", "deck0", "deck0")}
 
 
+def rest_chair(iso, sx, sy, style, cols=None):
+    """ととのいイス 1 脚（sx, sy は席の位置）。寝る客は頭を奥（y の小さいほう）に向けるので、イスも奥へ長い。
+
+    totonoi: 白いリクライニングチェア（4 本脚、座面と、奥で起き上がる背もたれ。すじが入る）
+    infinity: 金属の枠に布を張ったゼログラビティチェア（頭と足が上がり、腰が沈む。枠は A の字の脚）
+    lounger: 低い木の寝台にタオル（頭の側に、まくら）
+    """
+    top, left, right = (C[k] for k in (cols or CHAIRS[style]))
+    x0, x1 = sx - 2, sx + 4                  # 幅（寝た体の下）
+    yb, ys, yf = sy - 1, sy + 3, sy + 8      # 頭の端・背もたれの折れ目・足の端
+    P = iso.plan
+    Q = iso.quad
+    if style == "infinity":
+        hip, zh, zb, zf = sy + 4, 3, 9, 6    # 腰が沈み、頭と足が上がる
+        frame = C["metal2"]
+        for x in (x0, x1):                   # A の字の脚（奥の枠から先に）
+            pyxel.line(*P(x, yb + 2, 0), *P(x, hip, zh), right)
+            pyxel.line(*P(x, yf, 0), *P(x, hip, zh), right)
+        Q(P(x0, yb, zb), P(x1, yb, zb), P(x1, hip, zh), P(x0, hip, zh), left)   # 布: 背中
+        Q(P(x0, hip, zh), P(x1, hip, zh), P(x1, yf, zf), P(x0, yf, zf), top)    # 布: 足
+        for x in (x0, x1):                   # 枠（布のふち）
+            pyxel.line(*P(x, yb, zb), *P(x, hip, zh), frame)
+            pyxel.line(*P(x, hip, zh), *P(x, yf, zf), frame)
+        pyxel.line(*P(x0, yb, zb), *P(x1, yb, zb), frame)      # 頭の上の横棒
+        return
+    if style == "lounger":
+        iso.pbox(x0, yb, x1, yf, 0, 2, left, left, right)       # 低い木の台
+        for y in range(yb + 2, yf, 2):                          # 側面の板目
+            pyxel.pset(*P(x1, y, 1), left)
+        iso.pbox(x0 + 0.5, yb + 2, x1 - 0.5, yf - 0.5, 2, 1, top, top, top)   # タオル
+        iso.pbox(x0 + 0.5, yb, x1 - 0.5, yb + 2, 2, 2, C["towel0"], C["towel1"], C["towel1"])  # まくら
+        return
+    zs, zb = 3, 8                            # 座面の高さ・背もたれの上の高さ
+    for x, y in ((x0, yb + 1), (x1, yb + 1), (x0, yf), (x1, yf)):   # 4 本の脚（奥から）
+        pyxel.line(*P(x, y, 0), *P(x, y, zs), right)
+    Q(P(x1, ys, zs - 1), P(x1, ys, zs), P(x1, yb, zb), P(x1, yb, zb - 1), right)   # 背もたれの厚み
+    Q(P(x0, yb, zb), P(x1, yb, zb), P(x1, ys, zs), P(x0, ys, zs), top)              # 背もたれ
+    iso.pbox(x0, ys, x1, yf, zs - 1, 1, top, left, right)                         # 座面
+    for y in (yb + 1.5, ys - 1.2, ys + 1.5, ys + 3.5):                           # すじ（すのこ状の座面）
+        z = zs if y >= ys else zs + (zb - zs) * (ys - y) / (ys - yb)
+        pyxel.line(*P(x0 + 1, y, z), *P(x1 - 1, y, z), left)
+
+
 def _rest(iso, game, fac, x0, y0, x1, y1, font):
     st = _style(game, fac)
     iso.pfloor(x0, y0, x1, y1, C["deck1"])
@@ -1333,10 +1382,8 @@ def _rest(iso, game, fac, x0, y0, x1, y1, font):
         for k in range(16):  # 遠くのビルの灯り（ガラスの面の上に散らす）
             px, py = iso.plan(x0 + 7 + (k * 7) % 18, wy + 2, 3 + (k * 5) % 14)
             pyxel.pset(px, py, C["win0" if k % 3 else "win1"])
-    chair = CHAIRS[st.get("chair", "totonoi")]
     for sx, sy in fac.spots:  # ととのいイス
-        height = 1 if st.get("chair") == "lounger" else 2
-        iso.pbox(sx - 2, sy + 3, sx + 9, sy + 9, height, 2, C[chair[0]], C[chair[1]], C[chair[2]])
+        rest_chair(iso, sx, sy, st.get("chair", "totonoi"))
     if view in ("garden", "forest"):  # 坪庭（石と植木）/ 森（木）
         gx, gy = x0 + 3, (fy + 3 if fac.side == "up" else fy - 9)
         pyxel.circ(*iso.plan(gx + 2, gy + 3, 1), 2, C["stone1"])
@@ -1411,7 +1458,7 @@ def _reception(iso, game, fac, x0, y0, x1, y1, font):
     cy0 = fy + 3 if fac.side == "up" else fy - 9
     iso.pbox(x0 + 8, cy0, x1 - 8, cy0 + 5, 0, 9, C["tile3"], C["tile1"], C["tile2"], C["tile0"])  # カウンター
     if game.staff["front"]:
-        staff(*iso.plan((x0 + x1) / 2, cy0 + (-1 if fac.side == "up" else 7)))
+        staff(*iso.plan((x0 + x1) / 2, cy0 + (-1 if fac.side == "up" else 7)), band=False)
     for k in range(fac.level):  # 券売機（グレードで台数がふえる）
         mx = x1 - 6 - k * 7
         iso.pbox(mx, cy0 - 1, mx + 5, cy0 + 4, 0, 15, C["red"], C["tile1"], C["tile2"], C["tile0"])
@@ -1462,9 +1509,8 @@ def _indoor_rest(iso, game, fac, x0, y0, x1, y1, font):
     st = _style(game, fac)
     iso.pfloor(x0, y0, x1, y1, C["hinoki1"])
     _slats(iso, x0, y0, x1, y1, C["hinoki0"], 4)
-    chair = CHAIRS[st.get("chair", "totonoi")]
     for sx, sy in fac.spots:
-        iso.pbox(sx - 2, sy + 3, sx + 9, sy + 9, 2, 2, C[chair[0]], C[chair[1]], C[chair[2]])
+        rest_chair(iso, sx, sy, st.get("chair", "totonoi"))
     fx, fy = iso.plan(x1 - 5, y0 + 6)
     pyxel.line(fx, fy, fx, fy - 12, C["metal1"])  # 扇風機
     pyxel.circ(fx, fy - 14, 4, C["tile3"])
@@ -1489,7 +1535,7 @@ def _forest_rest(iso, game, fac, x0, y0, x1, y1, font):
     iso.pfloor(x0 + 2, y0 + 2, x1 - 2, y1 - 2, C["deck1"])
     _slats(iso, x0 + 2, y0 + 2, x1 - 2, y1 - 2, C["deck0"], 4)
     for sx, sy in fac.spots:  # インフィニティチェア
-        iso.pbox(sx - 2, sy + 3, sx + 9, sy + 9, 2, 2, C["towel3"], C["deck0"], C["deck0"])
+        rest_chair(iso, sx, sy, "infinity", ("towel3", "deck0", "deck0"))
     winter = game.season == 3
     for tx in (x0 + 1, x1 - 2):  # 奥のすみに木
         tree(*iso.plan(tx, y1 - 1), 0.5, winter)
