@@ -436,14 +436,20 @@ def _face(cx, cy, face, mood):
         pyxel.line(mx, cy + 3, mx + 1, cy + 3, line)
 
 
-def staff(sx, sy):
+def staff(sx, sy, band=True):
+    """スタッフ（足もとが sx, sy）。band: 頭に白いはちまき（熱波師）。受付は、はちまきの代わりに首に金のスカーフ。"""
     pyxel.rect(sx - 4, sy - 16, 9, 9, C["staff"])
     pyxel.line(sx - 4, sy - 16, sx + 4, sy - 8, C["towel0"])
     pyxel.rect(sx - 6, sy - 15, 2, 5, C["skin0"])
     pyxel.rect(sx + 5, sy - 15, 2, 5, C["skin0"])
     pyxel.circ(sx, sy - 20, 4, C["skin0"])
     pyxel.rect(sx - 4, sy - 25, 9, 3, C["hair1"])
-    pyxel.rect(sx - 5, sy - 21, 11, 2, C["towel0"])
+    if band:
+        pyxel.rect(sx - 5, sy - 21, 11, 2, C["towel0"])
+    else:
+        pyxel.rect(sx - 4, sy - 16, 9, 2, C["gold"])
+    pyxel.pset(sx - 1, sy - 19, C["line"])  # 目（はちまきの下）
+    pyxel.pset(sx + 2, sy - 19, C["line"])
 
 
 # 熱波師の見た目（text_ja.MASTER_NAMES と同じ順）。hair: short / long / bun / spiky / none / pony、
@@ -1452,7 +1458,7 @@ def _reception(iso, game, fac, x0, y0, x1, y1, font):
     cy0 = fy + 3 if fac.side == "up" else fy - 9
     iso.pbox(x0 + 8, cy0, x1 - 8, cy0 + 5, 0, 9, C["tile3"], C["tile1"], C["tile2"], C["tile0"])  # カウンター
     if game.staff["front"]:
-        staff(*iso.plan((x0 + x1) / 2, cy0 + (-1 if fac.side == "up" else 7)))
+        staff(*iso.plan((x0 + x1) / 2, cy0 + (-1 if fac.side == "up" else 7)), band=False)
     for k in range(fac.level):  # 券売機（グレードで台数がふえる）
         mx = x1 - 6 - k * 7
         iso.pbox(mx, cy0 - 1, mx + 5, cy0 + 4, 0, 15, C["red"], C["tile1"], C["tile2"], C["tile0"])
