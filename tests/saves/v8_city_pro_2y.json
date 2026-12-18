@@ -1,0 +1,1160 @@
+{
+ "ads": {},
+ "bath_temp": 41,
+ "boost": null,
+ "brand": {
+  "color": 0,
+  "frame": 2,
+  "mark": 4,
+  "name_a": 1,
+  "name_b": 2
+ },
+ "buzz": 0.876597886786296,
+ "candidates": {
+  "aufguss": [
+   {
+    "ask": 1400,
+    "level": 2,
+    "trait": "show",
+    "who": 1
+   },
+   {
+    "ask": 1300,
+    "level": 2,
+    "trait": "power",
+    "who": 5
+   }
+  ],
+  "clean": [
+   {
+    "ask": 1300,
+    "level": 2,
+    "trait": "steady",
+    "who": 3
+   }
+  ],
+  "cook": [
+   {
+    "ask": 1150,
+    "level": 1,
+    "trait": "learner",
+    "who": 7
+   }
+  ],
+  "front": [
+   {
+    "ask": 1150,
+    "level": 1,
+    "trait": "steady",
+    "who": 4
+   },
+   {
+    "ask": 1050,
+    "level": 1,
+    "trait": "quick",
+    "who": 7
+   }
+  ]
+ },
+ "debt_months": 1,
+ "decor": [
+  {
+   "floor": 0,
+   "kind": "plant",
+   "side": "up",
+   "x": 22
+  }
+ ],
+ "dirt": 0.05031999999999983,
+ "ending": "",
+ "event_wait": 0,
+ "ever_loan": false,
+ "ever_tv_cm": false,
+ "facade": "standard",
+ "fame": 1.0,
+ "fans": 200.89176653700002,
+ "funds": -1658595,
+ "goal": 5,
+ "goal_set": 2,
+ "goods_auto": {
+  "hat": "",
+  "sticker": "",
+  "towel": "",
+  "tshirt": ""
+ },
+ "goods_fill": [
+  0,
+  0
+ ],
+ "goods_history": [
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  },
+  {
+   "hat": 0,
+   "sticker": 0,
+   "towel": 0,
+   "tshirt": 0
+  }
+ ],
+ "goods_last": {
+  "hat": 0,
+  "sticker": 0,
+  "towel": 0,
+  "tshirt": 0
+ },
+ "goods_missed": 0,
+ "goods_missed_last": 0,
+ "goods_month": {
+  "hat": 0,
+  "sticker": 0,
+  "towel": 0,
+  "tshirt": 0
+ },
+ "goods_sold": 0,
+ "goods_total": {
+  "hat": 0,
+  "sticker": 0,
+  "towel": 0,
+  "tshirt": 0
+ },
+ "goods_wanted": {
+  "hat": 0,
+  "sticker": 0,
+  "towel": 0,
+  "tshirt": 0
+ },
+ "goods_wanted_last": {
+  "hat": 0,
+  "sticker": 0,
+  "towel": 0,
+  "tshirt": 0
+ },
+ "guest_stats": {
+  "bather": [
+   0,
+   0,
+   0
+  ],
+  "family": [
+   0,
+   0,
+   0
+  ],
+  "new": [
+   0,
+   0,
+   0
+  ],
+  "repeat": [
+   0,
+   0,
+   0
+  ],
+  "sauner": [
+   0,
+   0,
+   0
+  ],
+  "skill0": [
+   0,
+   0,
+   0
+  ],
+  "skill1": [
+   0,
+   0,
+   0
+  ],
+  "skill2": [
+   0,
+   0,
+   0
+  ],
+  "worker": [
+   0,
+   0,
+   0
+  ]
+ },
+ "guest_stats_last": {
+  "bather": [
+   3,
+   6,
+   0
+  ],
+  "family": [
+   0,
+   0,
+   0
+  ],
+  "new": [
+   8,
+   24,
+   4
+  ],
+  "repeat": [
+   5,
+   10,
+   0
+  ],
+  "sauner": [
+   8,
+   23,
+   3
+  ],
+  "skill0": [
+   7,
+   15,
+   1
+  ],
+  "skill1": [
+   2,
+   5,
+   0
+  ],
+  "skill2": [
+   4,
+   14,
+   3
+  ],
+  "worker": [
+   2,
+   5,
+   1
+  ]
+ },
+ "guided": false,
+ "has_2f": false,
+ "history": [
+  {
+   "costs": {
+    "ads": 0,
+    "electric": 362196,
+    "gas": 277720,
+    "goods": 0,
+    "rent": 610500,
+    "repair": 412984,
+    "repay": 0,
+    "supplies": 953600,
+    "wages": 2142000,
+    "water": 312000
+   },
+   "guests": 5200,
+   "profit": 1649000,
+   "sales": {
+    "bath": 6720000,
+    "meal": 0,
+    "sameshi": 0,
+    "shop": 0
+   },
+   "sales_total": 6720000
+  },
+  {
+   "costs": {
+    "ads": 0,
+    "electric": 499491,
+    "gas": 277720,
+    "goods": 0,
+    "rent": 678000,
+    "repair": 464095,
+    "repay": 0,
+    "supplies": 1015200,
+    "wages": 2754000,
+    "water": 300000
+   },
+   "guests": 5000,
+   "profit": 451494,
+   "sales": {
+    "bath": 6440000,
+    "meal": 0,
+    "sameshi": 0,
+    "shop": 0
+   },
+   "sales_total": 6440000
+  },
+  {
+   "costs": {
+    "ads": 0,
+    "electric": 535455,
+    "gas": 277720,
+    "goods": 0,
+    "rent": 700500,
+    "repair": 481500,
+    "repay": 0,
+    "supplies": 1280800,
+    "wages": 2754000,
+    "water": 252000
+   },
+   "guests": 4200,
+   "profit": 4278025,
+   "sales": {
+    "bath": 10560000,
+    "meal": 0,
+    "sameshi": 0,
+    "shop": 0
+   },
+   "sales_total": 10560000
+  },
+  {
+   "costs": {
+    "ads": 0,
+    "electric": 555971,
+    "gas": 277720,
+    "goods": 0,
+    "rent": 723000,
+    "repair": 2499020,
+    "repay": 0,
+    "supplies": 1290400,
+    "wages": 2754000,
+    "water": 312000
+   },
+   "guests": 5200,
+   "profit": 1267889,
+   "sales": {
+    "bath": 9680000,
+    "meal": 0,
+    "sameshi": 0,
+    "shop": 0
+   },
+   "sales_total": 9680000
+  },
+  {
+   "costs": {
+    "ads": 0,
+    "electric": 555971,
+    "gas": 277720,
+    "goods": 0,
+    "rent": 723000,
+    "repair": 506450,
+    "repay": 0,
+    "supplies": 1216800,
+    "wages": 2754000,
+    "water": 204000
+   },
+   "guests": 3400,
+   "profit": 4322059,
+   "sales": {
+    "bath": 10560000,
+    "meal": 0,
+    "sameshi": 0,
+    "shop": 0
+   },
+   "sales_total": 10560000
+  },
+  {
+   "costs": {
+    "ads": 0,
+    "electric": 555971,
+    "gas": 277720,
+    "goods": 0,
+    "rent": 723000,
+    "repair": 5205852,
+    "repay": 0,
+    "supplies": 1312800,
+    "wages": 2754000,
+    "water": 276000
+   },
+   "guests": 4600,
+   "profit": -545343,
+   "sales": {
+    "bath": 10560000,
+    "meal": 0,
+    "sameshi": 0,
+    "shop": 0
+   },
+   "sales_total": 10560000
+  },
+  {
+   "costs": {
+    "ads": 0,
+    "electric": 388544,
+    "gas": 502720,
+    "goods": 0,
+    "rent": 723000,
+    "repair": 443098,
+    "repay": 0,
+    "supplies": 1421600,
+    "wages": 2754000,
+    "water": 384000
+   },
+   "guests": 6400,
+   "profit": 3503038,
+   "sales": {
+    "bath": 10120000,
+    "meal": 0,
+    "sameshi": 0,
+    "shop": 0
+   },
+   "sales_total": 10120000
+  },
+  {
+   "costs": {
+    "ads": 0,
+    "electric": 400208,
+    "gas": 502720,
+    "goods": 0,
+    "rent": 768000,
+    "repair": 487237,
+    "repay": 0,
+    "supplies": 1152800,
+    "wages": 2952000,
+    "water": 156000
+   },
+   "guests": 2600,
+   "profit": 4141035,
+   "sales": {
+    "bath": 10560000,
+    "meal": 0,
+    "sameshi": 0,
+    "shop": 0
+   },
+   "sales_total": 10560000
+  }
+ ],
+ "hours": 0,
+ "incident_log": [],
+ "incident_wait": 0,
+ "inspection_order": [
+  "hot",
+  "yu",
+  "totonoi",
+  "mono",
+  "meshi"
+ ],
+ "inspections": [
+  8,
+  9,
+  11,
+  1,
+  2
+ ],
+ "inspector_tick": -1,
+ "items": [
+  "mat"
+ ],
+ "judgments": [
+  {
+   "awards": [],
+   "hats": 0,
+   "panel": [
+    {
+     "comment": [
+      "low",
+      "heat"
+     ],
+     "hats": 0,
+     "judge": "hot",
+     "points": 28
+    },
+    {
+     "comment": [
+      "mid",
+      "cold"
+     ],
+     "hats": 0,
+     "judge": "totonoi",
+     "points": 48
+    },
+    {
+     "comment": [
+      "mid",
+      "cold"
+     ],
+     "hats": 0,
+     "judge": "yu",
+     "points": 52
+    },
+    {
+     "comment": [
+      "none",
+      "food"
+     ],
+     "hats": 0,
+     "judge": "meshi",
+     "points": 48
+    },
+    {
+     "comment": [
+      "none",
+      "goods"
+     ],
+     "hats": 0,
+     "judge": "mono",
+     "points": 35
+    }
+   ],
+   "rank": 524,
+   "report": {
+    "fans": 0,
+    "guests": 27000,
+    "incidents": 0,
+    "master": null,
+    "max_price": 1400,
+    "profit": 9127830,
+    "rating": 2.4,
+    "rooms": 7,
+    "sales": 45080000,
+    "title": "newcomer",
+    "top_room": "water",
+    "totonou": 800
+   },
+   "rivals": [
+    {
+     "hats": 0,
+     "key": "ozeki",
+     "scores": {
+      "bath": 10,
+      "character": 10,
+      "cold": 15,
+      "food": 13,
+      "fun": 15,
+      "goods": 11,
+      "heat": 17,
+      "hosp": 14,
+      "place": 14,
+      "rest": 14
+     },
+     "total": 64
+    },
+    {
+     "hats": 0,
+     "key": "kashiya",
+     "scores": {
+      "bath": 6,
+      "character": 12,
+      "cold": 13,
+      "food": 10,
+      "fun": 11,
+      "goods": 11,
+      "heat": 13,
+      "hosp": 14,
+      "place": 16,
+      "rest": 15
+     },
+     "total": 61
+    }
+   ],
+   "scores": {
+    "bath": 12,
+    "character": 6,
+    "cold": 14,
+    "food": 0,
+    "fun": 5,
+    "goods": 0,
+    "heat": 3,
+    "hosp": 10,
+    "place": 13,
+    "rest": 13
+   },
+   "selected": false,
+   "total": 48,
+   "visits": 5,
+   "year": 1
+  },
+  {
+   "awards": [],
+   "hats": 0,
+   "panel": [
+    {
+     "comment": [
+      "low",
+      "heat"
+     ],
+     "hats": 0,
+     "judge": "hot",
+     "points": 27
+    },
+    {
+     "comment": [
+      "mid",
+      "cold"
+     ],
+     "hats": 0,
+     "judge": "totonoi",
+     "points": 43
+    },
+    {
+     "comment": [
+      "mid",
+      "cold"
+     ],
+     "hats": 0,
+     "judge": "yu",
+     "points": 50
+    },
+    {
+     "comment": [
+      "none",
+      "food"
+     ],
+     "hats": 0,
+     "judge": "meshi",
+     "points": 48
+    },
+    {
+     "comment": [
+      "none",
+      "goods"
+     ],
+     "hats": 0,
+     "judge": "mono",
+     "points": 37
+    }
+   ],
+   "rank": 226,
+   "report": {
+    "fans": 82,
+    "guests": 56200,
+    "incidents": 0,
+    "master": [
+     6,
+     ""
+    ],
+    "max_price": 2200,
+    "profit": 20234897,
+    "rating": 2.6,
+    "rooms": 8,
+    "sales": 82800000,
+    "title": "newcomer",
+    "top_room": "rest",
+    "totonou": 2200
+   },
+   "rivals": [
+    {
+     "hats": 0,
+     "key": "ozeki",
+     "scores": {
+      "bath": 10,
+      "character": 10,
+      "cold": 15,
+      "food": 13,
+      "fun": 15,
+      "goods": 11,
+      "heat": 20,
+      "hosp": 14,
+      "place": 14,
+      "rest": 14
+     },
+     "total": 66
+    },
+    {
+     "hats": 0,
+     "key": "kashiya",
+     "scores": {
+      "bath": 6,
+      "character": 12,
+      "cold": 13,
+      "food": 10,
+      "fun": 11,
+      "goods": 11,
+      "heat": 13,
+      "hosp": 14,
+      "place": 17,
+      "rest": 15
+     },
+     "total": 62
+    }
+   ],
+   "scores": {
+    "bath": 12,
+    "character": 14,
+    "cold": 14,
+    "food": 0,
+    "fun": 5,
+    "goods": 0,
+    "heat": 3,
+    "hosp": 10,
+    "place": 13,
+    "rest": 11
+   },
+   "selected": false,
+   "total": 55,
+   "visits": 5,
+   "year": 2
+  }
+ ],
+ "loan": 0,
+ "location": "city",
+ "lot_width": 27,
+ "loyly": 2,
+ "manners": 79.32889998033875,
+ "month": 24,
+ "month_ads": 0,
+ "month_goods": 0,
+ "month_happy": 0,
+ "month_repairs": 0,
+ "month_served": 0,
+ "next_id": 10,
+ "pressure": 0.95,
+ "price": 2200,
+ "quotes": [
+  [
+   "wallet_cold",
+   2
+  ],
+  [
+   "stare",
+   2
+  ],
+  [
+   "shoebox",
+   2
+  ],
+  [
+   "queue_totonou",
+   2
+  ],
+  [
+   "queue_hot",
+   2
+  ],
+  [
+   "floor",
+   2
+  ]
+ ],
+ "rank": 75,
+ "regulars": 0.5705072193490782,
+ "review_keys": [
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "loyly",
+  "loyly",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "loyly",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "crowded",
+  "loyly",
+  "crowded",
+  "loyly",
+  "crowded",
+  "crowded",
+  "crowded",
+  "loyly",
+  "crowded"
+ ],
+ "reviews": [
+  2,
+  2,
+  2,
+  2,
+  4,
+  4,
+  3,
+  3,
+  2,
+  2,
+  2,
+  2,
+  3,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  3,
+  1,
+  2,
+  3,
+  4,
+  2,
+  3,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  2,
+  3,
+  4,
+  2,
+  4,
+  3,
+  2,
+  2,
+  4,
+  2
+ ],
+ "rival_bonus": [
+  {
+   "bath": 0,
+   "cold": 0,
+   "food": 0,
+   "fun": 0,
+   "goods": 0,
+   "heat": 4,
+   "hosp": 0,
+   "place": 0,
+   "rest": 0
+  },
+  {
+   "bath": 0,
+   "cold": 0,
+   "food": 0,
+   "fun": 0,
+   "goods": 0,
+   "heat": 0,
+   "hosp": 0,
+   "place": 0,
+   "rest": 0
+  }
+ ],
+ "rooms": [
+  {
+   "d": 3,
+   "floor": 0,
+   "id": 1,
+   "kind": "reception",
+   "level": 1,
+   "stove": null,
+   "temp": null,
+   "w": 4,
+   "wear": 5.9,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "d": 8,
+   "floor": 0,
+   "id": 2,
+   "kind": "locker",
+   "level": 1,
+   "stove": null,
+   "temp": null,
+   "w": 3,
+   "wear": 25.6,
+   "x": 4,
+   "y": 0
+  },
+  {
+   "d": 3,
+   "floor": 0,
+   "id": 3,
+   "kind": "wash",
+   "level": 1,
+   "stove": null,
+   "temp": null,
+   "w": 3,
+   "wear": 5.9,
+   "x": 7,
+   "y": 0
+  },
+  {
+   "d": 3,
+   "floor": 0,
+   "id": 4,
+   "kind": "bath",
+   "level": 1,
+   "stove": null,
+   "temp": null,
+   "w": 5,
+   "wear": 37.5,
+   "x": 10,
+   "y": 0
+  },
+  {
+   "d": 3,
+   "floor": 0,
+   "id": 5,
+   "kind": "sauna",
+   "level": 1,
+   "stove": "electric",
+   "temp": 86,
+   "w": 3,
+   "wear": 34.8,
+   "x": 15,
+   "y": 0
+  },
+  {
+   "d": 3,
+   "floor": 0,
+   "id": 6,
+   "kind": "water",
+   "level": 1,
+   "stove": null,
+   "temp": null,
+   "w": 3,
+   "wear": 6.7,
+   "x": 18,
+   "y": 0
+  },
+  {
+   "d": 3,
+   "floor": 0,
+   "id": 7,
+   "kind": "rest",
+   "level": 1,
+   "stove": null,
+   "temp": null,
+   "w": 4,
+   "wear": 6.9,
+   "x": 15,
+   "y": 5
+  },
+  {
+   "d": 3,
+   "floor": 0,
+   "id": 8,
+   "kind": "loyly",
+   "level": 1,
+   "stove": "wood",
+   "temp": 98,
+   "w": 3,
+   "wear": 11.1,
+   "x": 23,
+   "y": 0
+  },
+  {
+   "d": 3,
+   "floor": 0,
+   "id": 9,
+   "kind": "shop",
+   "level": 1,
+   "stove": null,
+   "temp": null,
+   "w": 2,
+   "wear": 1.0,
+   "x": 0,
+   "y": 5
+  }
+ ],
+ "rules": {
+  "patrol": false,
+  "self_loyly": true,
+  "sign": true,
+  "silent": false
+ },
+ "sales": {
+  "bath": 0,
+  "meal": 0,
+  "sameshi": 0,
+  "shop": 0
+ },
+ "sameshi": [],
+ "sauna_temp": 90,
+ "season_happy": 0,
+ "season_served": 0,
+ "shark": 0,
+ "shop_name": "",
+ "staff": {
+  "aufguss": {
+   "ask": 1150,
+   "level": 1,
+   "morale": 70.0,
+   "name": "",
+   "nick": 6,
+   "trait": "show",
+   "wage": 1150
+  },
+  "clean": {
+   "ask": 1550,
+   "level": 3,
+   "morale": 70.0,
+   "nick": 0,
+   "trait": "handy",
+   "wage": 1550
+  },
+  "cook": null,
+  "front": {
+   "ask": 1100,
+   "level": 1,
+   "morale": 70.0,
+   "wage": 1100
+  }
+ },
+ "stock": {
+  "hat": 0,
+  "sticker": 0,
+  "towel": 0,
+  "tshirt": 0
+ },
+ "stock_new": {
+  "hat": 0,
+  "tshirt": 0
+ },
+ "store_id": "12d69dadd030",
+ "styles": {
+  "5": {
+   "aroma": "birch"
+  }
+ },
+ "theme": "standard",
+ "tick": 0,
+ "tv_cm_streak": 0,
+ "tv_cm_year": false,
+ "unlocked": [],
+ "version": 8,
+ "visits": [
+  {
+   "bath": 0.0,
+   "cold": 11.666666666666668,
+   "food": 0.0,
+   "fun": 8.213333333333336,
+   "goods": 0.0,
+   "heat": 13.82731136,
+   "hosp": 11.843333333333334,
+   "judge": "hot",
+   "place": 14.62575668752309,
+   "rest": 10.433333333333337,
+   "seen": [
+    "place",
+    "hosp",
+    "fun",
+    "cold",
+    "rest",
+    "heat"
+   ]
+  },
+  {
+   "bath": 12.001333333333333,
+   "cold": 14.444444444444446,
+   "food": 0.0,
+   "fun": 0.0,
+   "goods": 0.0,
+   "heat": 1.715428571428571,
+   "hosp": 10.526666666666667,
+   "judge": "yu",
+   "place": 13.77528024236598,
+   "rest": 13.000000000000004,
+   "seen": [
+    "place",
+    "hosp",
+    "fun",
+    "cold",
+    "rest",
+    "heat",
+    "bath"
+   ]
+  }
+ ],
+ "water_temp": 14,
+ "water_temps": {},
+ "won": false,
+ "year_stats": {
+  "guests": 22200,
+  "incidents": 0,
+  "max_price": 2200,
+  "months": 5,
+  "profit": 12688678,
+  "rooms": {
+   "bath": 52,
+   "locker": 227,
+   "loyly": 90,
+   "reception": 117,
+   "rest": 148,
+   "sauna": 28,
+   "wash": 117,
+   "water": 152
+  },
+  "sales": 51480000,
+  "totonou": 18
+ }
+}
