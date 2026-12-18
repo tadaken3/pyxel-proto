@@ -1,0 +1,38 @@
+# ここに書いたパスを変える PR は、コードオーナーの目が要る。
+# いまは一人で作っているので、ブランチの保護で「コードオーナーのレビュー必須」は付けない。
+# それでも、どこが危ないかの一覧として、GitHub の PR の画面とレビュアー（REVIEW.md）に知らせる。
+
+# 判定を決めるファイル（ここを書き換えれば何でも通せてしまう）
+/.claude/                      @tadaken3
+/scripts/check.sh              @tadaken3
+/requirements-dev.txt          @tadaken3
+/tests/saves/                  @tadaken3
+/tests/test_saves.py           @tadaken3
+/tests/conftest.py             @tadaken3
+/tests/acceptance/             @tadaken3
+/REVIEW.md                     @tadaken3
+/CLAUDE.md                     @tadaken3
+/.github/                      @tadaken3
+
+# 配信・署名（develop に入ると TestFlight、main に入ると App Store）
+/ios/                          @tadaken3
+/capacitor.config.json         @tadaken3
+/package.json                  @tadaken3
+/package-lock.json             @tadaken3
+/tools/build_web.sh            @tadaken3
+/tools/ios_signing.sh          @tadaken3
+
+# セーブと端末との窓口（プレイヤーのセーブを壊すと取り返せない）
+/sauna_inc/device.py           @tadaken3
+/sauna_inc/index.html          @tadaken3
+/sauna_inc/sim/game.py         @tadaken3
+/sauna_inc/const.py            @tadaken3
+
+# ストアに出る文
+/store/                        @tadaken3
+/tools/asc_metadata.py         @tadaken3
+/tools/asc_prepare_release.py  @tadaken3
+/tools/check_app_store_connect.py @tadaken3
+
+# Threads の下書きになるネタ
+/neta/                         @tadaken3
