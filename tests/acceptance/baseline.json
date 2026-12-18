@@ -1,0 +1,303 @@
+{
+ "fast": {
+  "city": {
+   "ending": "-",
+   "first": 50,
+   "funds": 16666714,
+   "guests_total": 27400,
+   "hats": 0,
+   "profit": 18066714,
+   "total": 50
+  },
+  "mountain": {
+   "ending": "-",
+   "first": 67,
+   "funds": 357226,
+   "guests_total": 19400,
+   "hats": 0,
+   "profit": 20567226,
+   "total": 67
+  },
+  "tokyo": {
+   "ending": "-",
+   "first": 55,
+   "funds": 244281,
+   "guests_total": 23600,
+   "hats": 0,
+   "profit": 16954281,
+   "total": 55
+  }
+ },
+ "slow": {
+  "city/begin": {
+   "ending": "popular",
+   "first": 45,
+   "funds": 432803650,
+   "guests_total": 416600,
+   "hats": 0,
+   "profit": 608183650,
+   "total": 58
+  },
+  "city/bsteam": {
+   "ending": "local",
+   "first": 44,
+   "funds": 303599745,
+   "guests_total": 370600,
+   "hats": 0,
+   "profit": 513319745,
+   "total": 63
+  },
+  "city/cold": {
+   "ending": "local",
+   "first": 48,
+   "funds": 5133676,
+   "guests_total": 211000,
+   "hats": 1,
+   "profit": 122853676,
+   "total": 79
+  },
+  "city/mild": {
+   "ending": "local",
+   "first": 46,
+   "funds": 261432540,
+   "guests_total": 326400,
+   "hats": 1,
+   "profit": 541372540,
+   "total": 74
+  },
+  "city/mix": {
+   "ending": "listed",
+   "first": 49,
+   "funds": 217810050,
+   "guests_total": 328800,
+   "hats": 1,
+   "profit": 452330050,
+   "total": 84
+  },
+  "city/play": {
+   "ending": "local",
+   "first": 50,
+   "funds": 250866152,
+   "guests_total": 328000,
+   "hats": 1,
+   "profit": 530756152,
+   "total": 76
+  },
+  "city/pro": {
+   "ending": "listed",
+   "first": 49,
+   "funds": 5314031,
+   "guests_total": 234200,
+   "hats": 1,
+   "profit": 190784031,
+   "total": 80
+  },
+  "city/sento": {
+   "ending": "local",
+   "first": 57,
+   "funds": 385370868,
+   "guests_total": 369200,
+   "hats": 1,
+   "profit": 601300868,
+   "total": 72
+  },
+  "city/single": {
+   "ending": "listed",
+   "first": 48,
+   "funds": 13451678,
+   "guests_total": 237400,
+   "hats": 1,
+   "profit": 234891678,
+   "total": 83
+  },
+  "city/steam": {
+   "ending": "local",
+   "first": 50,
+   "funds": 266160908,
+   "guests_total": 330200,
+   "hats": 1,
+   "profit": 559550908,
+   "total": 78
+  },
+  "mountain/begin": {
+   "ending": "local",
+   "first": 56,
+   "funds": 341943,
+   "guests_total": 230400,
+   "hats": 0,
+   "profit": 192501943,
+   "total": 61
+  },
+  "mountain/bsteam": {
+   "ending": "local",
+   "first": 55,
+   "funds": 112786569,
+   "guests_total": 288800,
+   "hats": 1,
+   "profit": 315146569,
+   "total": 69
+  },
+  "mountain/cold": {
+   "ending": "listed",
+   "first": 61,
+   "funds": 270847307,
+   "guests_total": 290200,
+   "hats": 2,
+   "profit": 533487307,
+   "total": 86
+  },
+  "mountain/mild": {
+   "ending": "listed",
+   "first": 63,
+   "funds": 177195499,
+   "guests_total": 292200,
+   "hats": 2,
+   "profit": 433755499,
+   "total": 87
+  },
+  "mountain/mix": {
+   "ending": "listed",
+   "first": 55,
+   "funds": 82632030,
+   "guests_total": 277000,
+   "hats": 2,
+   "profit": 345712030,
+   "total": 84
+  },
+  "mountain/play": {
+   "ending": "listed",
+   "first": 67,
+   "funds": 174854717,
+   "guests_total": 295400,
+   "hats": 2,
+   "profit": 431114717,
+   "total": 89
+  },
+  "mountain/pro": {
+   "ending": "listed",
+   "first": 60,
+   "funds": 301939301,
+   "guests_total": 292200,
+   "hats": 2,
+   "profit": 539779301,
+   "total": 87
+  },
+  "mountain/sento": {
+   "ending": "local",
+   "first": 53,
+   "funds": 202031606,
+   "guests_total": 337600,
+   "hats": 1,
+   "profit": 444861606,
+   "total": 79
+  },
+  "mountain/single": {
+   "ending": "listed",
+   "first": 57,
+   "funds": 248435041,
+   "guests_total": 269400,
+   "hats": 2,
+   "profit": 511275041,
+   "total": 91
+  },
+  "mountain/steam": {
+   "ending": "listed",
+   "first": 67,
+   "funds": 153400737,
+   "guests_total": 296400,
+   "hats": 2,
+   "profit": 445660737,
+   "total": 90
+  },
+  "tokyo/begin": {
+   "ending": "local",
+   "first": 51,
+   "funds": -3264237,
+   "guests_total": 262000,
+   "hats": 0,
+   "profit": 169735763,
+   "total": 56
+  },
+  "tokyo/bsteam": {
+   "ending": "local",
+   "first": 41,
+   "funds": 51900160,
+   "guests_total": 306200,
+   "hats": 0,
+   "profit": 286750160,
+   "total": 60
+  },
+  "tokyo/cold": {
+   "ending": "listed",
+   "first": 56,
+   "funds": 149723693,
+   "guests_total": 276400,
+   "hats": 1,
+   "profit": 435373693,
+   "total": 80
+  },
+  "tokyo/mild": {
+   "ending": "local",
+   "first": 49,
+   "funds": 174318710,
+   "guests_total": 306000,
+   "hats": 1,
+   "profit": 457478710,
+   "total": 74
+  },
+  "tokyo/mix": {
+   "ending": "struggle",
+   "first": 52,
+   "funds": 19162447,
+   "guests_total": 274000,
+   "hats": 1,
+   "profit": 310452447,
+   "total": 76
+  },
+  "tokyo/play": {
+   "ending": "local",
+   "first": 55,
+   "funds": 204458739,
+   "guests_total": 309000,
+   "hats": 1,
+   "profit": 487318739,
+   "total": 77
+  },
+  "tokyo/pro": {
+   "ending": "local",
+   "first": 51,
+   "funds": 140434057,
+   "guests_total": 274800,
+   "hats": 1,
+   "profit": 418784057,
+   "total": 79
+  },
+  "tokyo/sento": {
+   "ending": "local",
+   "first": 54,
+   "funds": 363229940,
+   "guests_total": 400000,
+   "hats": 0,
+   "profit": 607469940,
+   "total": 67
+  },
+  "tokyo/single": {
+   "ending": "listed",
+   "first": 51,
+   "funds": 214594888,
+   "guests_total": 274800,
+   "hats": 2,
+   "profit": 489914888,
+   "total": 83
+  },
+  "tokyo/steam": {
+   "ending": "local",
+   "first": 55,
+   "funds": 204822960,
+   "guests_total": 311200,
+   "hats": 2,
+   "profit": 492552960,
+   "total": 79
+  }
+ }
+}

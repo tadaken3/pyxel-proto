@@ -18,8 +18,9 @@ def room_side(room):
 class Facility:
     """1 つの部屋。room は game.rooms の 1 件（dict）。"""
 
-    def __init__(self, room, outdoor_stage=False, item_bonus=None):
-        self.outdoor_stage = outdoor_stage  # 屋外が自然の庭のステージ（山あい）
+    def __init__(self, room, outdoor_stage=False, item_bonus=None, open_back=False):
+        self.outdoor_stage = outdoor_stage  # 屋外が自然の庭のステージ（山あい・浜小屋）
+        self.open_back = open_back          # 1 階の浴場は奥の列も屋外（浜小屋）
         self.item_bonus = item_bonus if item_bonus is not None else {}  # 小物による質の上乗せ（種類 → 値。World と共有）
         self.id = room["id"]
         self.kind = room["kind"]
@@ -47,7 +48,8 @@ class Facility:
         self.x, self.y, self.w, self.d, self.level = geometry
         self.side = room_side(room)
         # open: 屋外（浴場の手前の列）にある。outdoor: そのうえ自然の庭（山あいの 1 階）で、森と川の上乗せがつく
-        self.open = self.side == "down" and fa.zone(self.kind) != "front"
+        back = self.open_back and self.floor == 0 and self.side == "up"  # 浜小屋の 1 階は奥の列も屋外
+        self.open = (self.side == "down" or back) and fa.zone(self.kind) != "front"
         self.outdoor = self.outdoor_stage and self.floor == 0 and self.open
         self.spots, self.heights = fa.layout(self.kind, self.level, self.x, self.y, self.w, self.d, self.side)
         self.occupants += [None] * (len(self.spots) - len(self.occupants))
@@ -139,8 +141,9 @@ def path(from_fac, lane_y, to_fac, dest, floor, to_floor, stairs_x):
 
 
 class World:
-    def __init__(self, rooms, outdoor=False):
+    def __init__(self, rooms, outdoor=False, open_back=False):
         self.outdoor = outdoor
+        self.open_back = open_back
         self.item_bonus = {}  # 小物による質の上乗せ（game が書きかえる。施設と共有）
         self.by_id = {}
         self.sync(rooms)
@@ -156,7 +159,7 @@ class World:
         for room in rooms:
             fac = self.by_id.get(room["id"])
             if fac is None:
-                self.by_id[room["id"]] = Facility(room, self.outdoor, self.item_bonus)
+                self.by_id[room["id"]] = Facility(room, self.outdoor, self.item_bonus, self.open_back)
             else:
                 fac.update(room)
         gate = next((f for f in self.by_id.values() if f.side == "full"), None)

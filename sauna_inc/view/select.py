@@ -158,6 +158,18 @@ def thumb(stage, X, Y, W, H, open_):
             px.rect(hx + 5, horizon - 8, 4, 3, C["win1"])
         px.rect(X, horizon, W, H, C["field0"])
         px.rect(X, horizon, W, 3, C["road"])
+    elif stage == "beach":  # 浜小屋: 空・海・砂浜とパラソル
+        sea = horizon - 12
+        for yy in range(Y, sea):
+            px.line(X, yy, X + W, yy, C["sky0" if yy < Y + H // 3 else "sky1"])
+        px.rect(X, sea, W, horizon - sea, C["water1"])
+        for k in range(8):
+            px.line(X + (k * 19) % W, sea + 3 + (k * 5) % 8, X + (k * 19) % W + 5, sea + 3 + (k * 5) % 8, C["water3"])
+        px.rect(X, horizon, W, H, C["hinoki0"])
+        px.line(X, horizon, X + W, horizon, C["snow"])
+        for ux, col in ((X + 18, "rred0"), (X + W - 22, "accent0")):
+            px.line(ux, horizon + 14, ux, horizon + 3, C["metal1"])
+            px.tri(ux - 8, horizon + 4, ux + 8, horizon + 4, ux, horizon - 1, C[col])
     else:
         for yy in range(Y, horizon):
             px.line(X, yy, X + W, yy, C["sky1" if yy < Y + H // 3 else "sky2"])

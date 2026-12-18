@@ -890,9 +890,11 @@ def test_stages_differ_in_width_rent_and_customers():
 
 
 def test_stages_unlock_in_order_after_an_award():
-    assert loc.ORDER == ("tokyo", "city", "mountain")
+    assert loc.ORDER == ("tokyo", "city", "mountain", "pillar", "beach")  # 柱のビルと浜小屋は山あいのあと（本編）
     assert loc.unlocked("tokyo", []) and not loc.unlocked("city", []) and not loc.unlocked("mountain", ["tokyo"])
     assert loc.unlocked("city", ["tokyo"]) and loc.unlocked("mountain", ["tokyo", "city"])
+    assert not loc.unlocked("pillar", ["tokyo", "city"]) and loc.unlocked("pillar", ["mountain"])
+    assert not loc.unlocked("beach", ["mountain"]) and loc.unlocked("beach", ["pillar"])
 
 
 def test_reach_depends_on_the_stage():

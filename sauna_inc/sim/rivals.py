@@ -26,6 +26,16 @@ RIVALS = {
         dict(key="yujiba", scores=(15, 14, 15, 13, 12, 10, 14, 11, 15, 13), grow="rest"),   # 古い旅館を直した湯治場。泊まってととのう
         dict(key="tabijitaku", scores=(15, 17, 13, 5, 9, 10, 15, 12, 13, 12), grow="cold"), # 宿の小さなサウナ。湧き水の水風呂
     ),
+    "pillar": (
+        # 柱のビル（駅裏の雑居ビル）。名前は架空で、実在の店のもじりではない
+        dict(key="chika", scores=(17, 14, 11, 4, 11, 8, 12, 12, 11, 11), grow="heat"),      # 地下の熱いサウナ。深夜の常連
+        dict(key="okujo", scores=(13, 12, 16, 5, 9, 10, 13, 14, 15, 12), grow="rest"),      # 屋上の外気浴。夜景
+    ),
+    "beach": (
+        # 浜小屋（海辺）。名前は架空で、実在の店のもじりではない
+        dict(key="namima", scores=(12, 16, 14, 6, 14, 10, 13, 15, 15, 10), grow="cold"),    # 夏だけの海の家。海の水風呂
+        dict(key="hamakaze", scores=(15, 13, 15, 4, 9, 9, 12, 14, 14, 13), grow="heat"),    # 浜のテントサウナ。薪と海風
+    ),
 }
 ACTIONS = ("renew", "event", "branch", "poach")
 ACTION_CHANCE = 0.12        # 毎月、どれかのライバルが動く確率

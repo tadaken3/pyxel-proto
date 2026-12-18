@@ -269,7 +269,7 @@ def do(game, action):
     return {"hire": lambda: game.hire(action[1]), "floor": game.buy_second_floor}[kind]()
 
 
-STAGES = ("tokyo", "city", "mountain")
+STAGES = ("tokyo", "city", "mountain", "pillar", "beach")
 STYLES = ("play", "sento", "pro", "mix", "cold", "single", "mild", "begin", "steam", "bsteam")
 
 
@@ -289,7 +289,8 @@ PLANS["steam"] = PLANS["play"][:_i] + [("build", "steam", 4, 3, 1), ("build", "s
 # ロウリュのないビギナー向けの店に、スチームと塩サウナを足す（熱くないサウナだけで、どこまで行けるか）
 _i = PLANS["begin"].index(("deep", "rest")) + 1
 PLANS["bsteam"] = PLANS["begin"][:_i] + [("build", "steam")] + PLANS["begin"][_i:] + [("build", "salt", 4, 3, 1)]
-_STAGE_LOOK = {"tokyo": ("industrial", "glass"), "city": ("retro", "sento"), "mountain": ("cabin", "lattice")}
+_STAGE_LOOK = {"tokyo": ("industrial", "glass"), "city": ("retro", "sento"), "mountain": ("cabin", "lattice"),
+               "pillar": ("industrial", "neon"), "beach": ("cabin", "lattice")}
 
 
 def habits(style, env):

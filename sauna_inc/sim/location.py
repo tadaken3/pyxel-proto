@@ -1,6 +1,6 @@
 """ステージ（地域）: 建物の広さ・家賃・客層・季節の波・集客の経路・人の集まりやすさがちがう。
 
-東京 → 地方都市 → 山あい の順に解放する。前のステージでムシュランのハットか部門賞を 1 つ取ると次が開く。
+東京 → 地方都市 → 山あい → 柱のビル → 浜小屋 の順に解放する。前のステージでムシュランのハットか部門賞を 1 つ取ると次が開く。
 追加ステージ（有料の追加パック）は、ステージに "pack" を書き、PACKS に商品を登録する。
 パックのステージは、受賞の順番に関係なく、そのパックを買っていれば遊べる。
 """
@@ -15,7 +15,11 @@ from sim.business import TYPES
 # water: 水風呂の質の上乗せ（天然水）。snow: 冬の各月に大雪で客足が止まる確率
 # brand: 開業時の店名とロゴ（const.START_BRAND に上書き。東京は「真夜中のサウナ」、地方都市は「街の湯」）
 # outdoor: 1 階の屋外の列（浴場の手前）が自然の庭。森の外気浴・川の水風呂・テントサウナ（アウトドアサウナ）
-# yard: 屋内のものだが、このステージでは屋外の列にも置ける種類（山あいの川の水風呂）
+# yard: 屋内のものだが、このステージでは屋外の列にも置ける種類（山あいの川の水風呂・浜小屋の海）
+# blocked: 部屋を決して置けないマス (階, 列, 行)。柱のビルの柱と壁。廊下の行（const.ZONES の外）には置かない（客が通れなくなる）
+# open_back: 1 階の浴場の側は、奥の列も屋外（浜小屋）。屋内の浴場のもの（facilities の zone が "bath"）は yard に入れたものだけ置ける
+# snow_event: 冬の荒天のイベントの名前（なければ "snow" の大雪。浜小屋は冬の荒れた海）
+# scene: 景色の描き方（view/iso.background）。なければステージの id
 STAGES = {
     # 都心: 狭いビルの 1 フロア。開業時は 17 列（浴場の手前の列はビルのテラス）
     "tokyo": dict(start=17, rent=300_000, rent_cell=25_000, wage=1_300, price=1.3, width=23, extend=5_000_000, brand=dict(name_a=4, name_b=0, mark=5), mix=(1.2, 0.9, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.05),
@@ -33,6 +37,26 @@ STAGES = {
                      start=15, yard=("water",), theme="cabin", rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=25, extend=2_000_000, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 0.9),
                      channels=dict(walk=0.0, word=0.5, sns=0.45, regular=0.05),
                      staff=(6, 2, 1), applicant=0.45, water=0.1, snow=0.25, outdoor=True),
+    # 柱のビル: 駅裏の古い雑居ビル。帯の途中に動かせない柱（廊下ぞいの行）と、奥の壁の出っぱり（奥の行）がある。
+    # 部屋の幅を柱と柱のあいだに合わせて決めるパズル。家賃は安いが、置ける場所が少ない。
+    # 柱は 9・15・21 列の廊下ぞい（その列には上下とも部屋を置けない）。奥の壁は 12・18 列の奥（奥行き 3 の部屋だけ置けない）
+    "pillar": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 2, 8),
+                          ("sauna", 0, 6, "up", 3, 3), ("water", 0, 10, "up", 2, 3), ("rest", 0, 6, "down", 3, 3)),
+                   blocked=((0, 9, 2), (0, 9, 5), (0, 12, 0), (0, 15, 2), (0, 15, 5), (0, 18, 0), (0, 21, 2), (0, 21, 5),
+                            (1, 9, 2), (1, 9, 5), (1, 15, 2), (1, 15, 5), (1, 21, 2), (1, 21, 5)),
+                   start=17, scene="tokyo", rent=100_000, rent_cell=9_000, wage=1_100, price=1.1, width=25, extend=2_500_000,
+                   brand=dict(name_a=4, name_b=3, mark=0), mix=(1.3, 1.0, 0.5, 2.6), season=(1.0, 0.95, 1.0, 1.1),
+                   channels=dict(walk=0.45, word=0.3, sns=0.1, regular=0.15),
+                   staff=(4, 3, 2), applicant=0.9, water=0.0, snow=0.0),
+    # 浜小屋: 海辺の小屋。1 階の浴場の側は奥も手前も屋外（砂浜）。屋内のサウナや水風呂は 2 階に。
+    # 1 階には、テントサウナ・外気浴・露天風呂と、海（yard の水風呂）だけ。夏に強く、冬は客が遠のき、海が荒れる
+    "beach": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 2, 8),
+                         ("tent", 0, 6, "up", 4, 3), ("water", 0, 10, "up", 3, 3), ("rest", 0, 6, "down", 4, 3)),
+                  start=15, yard=("water",), open_back=True, outdoor=True, scene="beach", snow_event="rough_sea",
+                  rent=60_000, rent_cell=4_500, wage=1_100, price=1.15, width=25, extend=2_000_000,
+                  brand=dict(name_a=5, name_b=1, mark=4), mix=(1.4, 1.2, 1.2, 0.5), season=(1.05, 1.5, 1.05, 0.8),
+                  channels=dict(walk=0.3, word=0.25, sns=0.45, regular=0.05),
+                  staff=(5, 3, 1), applicant=0.7, water=0.05, snow=0.35),
 }
 # 追加パック: パックの id → 商品 id（App Store Connect の非消耗型の課金アイテム）。
 # ステージのデータはアプリの中に入れて配り、買った人だけ解放する（遊びの中身をあとからダウンロードしない）
@@ -56,7 +80,7 @@ def lock_reason(stage, cleared, owned=()):
     """遊べない理由: None（遊べる）/ "clear"（前のステージで受賞していない）/ "purchase"（パックを買っていない）。
 
     cleared: 受賞したことのあるステージ。owned: 買ったパックの id。
-    本編は 東京 → 地方都市 → 山あい の順。最初のステージはいつでもえらべる。
+    本編は 東京 → 地方都市 → 山あい → 柱のビル → 浜小屋 の順。最初のステージはいつでもえらべる。
     """
     pack = pack_of(stage)
     if pack is not None:
