@@ -1,3 +1,5 @@
 # テストとチェック（scripts/check.sh）に要るもの。Pyxel は README と同じ版に固定する
 pyxel==3.0.5
 pytest
+pillow  # シェア用の画像のテスト（test_share_text_and_png）と tools/shot_stage.py が使う
+numpy   # tools/shot_stage.py が使う
