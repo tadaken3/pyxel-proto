@@ -22,7 +22,7 @@ python3 -c "import pyxel; print('pyxel', pyxel.VERSION)"
 command -v xvfb-run >/dev/null || { echo "NG: xvfb-run がありません（sudo apt-get install -y xvfb）"; exit 1; }
 
 step "テスト（tests/）"
-xvfb-run -a python3 -m pytest tests -q -p no:cacheprovider || fail=1
+xvfb-run -a python3 -m pytest tests -q -p no:cacheprovider -m "not slow" || fail=1   # 遅いもの（@pytest.mark.slow）は CI の balance ジョブで回す
 
 step "ストアの文の点検（通信しない）"
 python3 tools/asc_metadata.py check || fail=1

@@ -1,6 +1,7 @@
 # すべての PR と develop・main への push で、scripts/check.sh（テスト・ストアの文・ネタの点検）を回す。
 # ブランチの保護で、ジョブ「check」を必須にする（名前を変えると保護が外れたのと同じになるので変えない）。
-# 「balance」は重い（3 分ほど）ので Stop フックでは回さず、ここだけで回す。PR の前と後の数字を並べて、まとめに出す。
+# 「balance」は重い（5 分ほど）ので Stop フックでは回さず、ここだけで回す。遅いテスト（-m slow）が落ちたら失敗。
+# そのあと PR の前と後の数字を並べて、まとめに出す（こちらは表を出すだけ）。
 name: check
 
 on:
@@ -41,6 +42,14 @@ jobs:
         with:
           python-version: "3.13"
       - run: python3 -m pip install -q -r requirements-dev.txt
+      - name: 仮の画面（xvfb）
+        run: command -v xvfb-run || (sudo apt-get update -q && sudo apt-get install -y -q xvfb)
+      - name: 遅いテスト（@pytest.mark.slow。何年ぶんも回す受け入れテストなど）
+        env:
+          SDL_AUDIODRIVER: dummy
+        run: |
+          # 遅いテストが 1 つもないとき（終了コード 5）は通す
+          xvfb-run -a python3 -m pytest tests -q -p no:cacheprovider -m slow || [ $? -eq 5 ]
       - name: PR の前（向き先のブランチ）を 5 年 × 3 種で回す
         run: |
           git worktree add -q "$RUNNER_TEMP/base" "origin/${{ github.base_ref }}"
