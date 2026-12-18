@@ -3828,3 +3828,16 @@ def test_each_water_bath_has_its_own_temperature():
     assert g.water_temps == {} and g.water_temp_of(second["id"]) == base - 1   # 全室まとめて変えると、そろう
     single = g.room(_put(g, "single"))
     assert g.water_temp_of(single["id"]) == const.SINGLE_TEMP and not g.change_room_temp(single["id"], 1)
+
+
+def test_dev_build_can_choose_every_stage(monkeypatch):
+    """開発用のビルド（TestFlight）では、受賞していなくても本編のステージを全部えらべる。App Store のビルドは受賞の順番どおり。"""
+    import device
+    from view.select import Select
+    monkeypatch.setattr(device, "owned_packs", lambda: frozenset())
+    monkeypatch.setattr(device, "is_dev", lambda: False)
+    store = Select(512, None, 100, cleared=[])
+    assert [store._lock(s) for s in loc.ORDER] == [None] + ["clear"] * (len(loc.ORDER) - 1)
+    monkeypatch.setattr(device, "is_dev", lambda: True)
+    dev = Select(512, None, 100, cleared=[])
+    assert all(dev._lock(s) is None for s in loc.ORDER if loc.pack_of(s) is None)

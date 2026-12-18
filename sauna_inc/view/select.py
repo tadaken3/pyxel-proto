@@ -28,6 +28,7 @@ class Select:
         self.best_rank = best_rank
         self.cleared = list(cleared)  # 受賞したことのあるステージ
         self.owned = device.owned_packs() if owned is None else frozenset(owned)  # 買った追加パック
+        self.dev = device.is_dev()  # 開発用のビルド（TestFlight）: 受賞の順番に関係なく、本編のステージを全部えらべる
         self.chosen = loc.ORDER[0]
         self.page = 0
 
@@ -55,7 +56,8 @@ class Select:
         return self.ox + c.CORE_W - 62, 130, 58, 12
 
     def _lock(self, key):
-        return loc.lock_reason(key, self.cleared, self.owned)
+        lock = loc.lock_reason(key, self.cleared, self.owned)
+        return None if lock == "clear" and self.dev else lock  # 追加パックの購入は、開発用のビルドでも買ってから
 
     def tap(self, tx, ty):
         """「ここではじめる」が押されたら、えらんだステージを返す。「もどる」なら "back"。（px はこのファイルでは pyxel のこと）"""
