@@ -12,7 +12,7 @@ step() { echo; echo "== $1"; }
 
 step "依存（requirements-dev.txt）"
 want=$(sed -n 's/^pyxel==//p' requirements-dev.txt)
-have=$(python3 -c "import pyxel, pytest; print(pyxel.VERSION)" 2>/dev/null || true)
+have=$(python3 -c "import pyxel, pytest, PIL, numpy; print(pyxel.VERSION)" 2>/dev/null || true)  # どれか 1 つでも欠けていれば入れ直す
 if [ "$have" != "$want" ]; then
   python3 -m pip install -q -r requirements-dev.txt 2>/dev/null \
     || python3 -m pip install -q --break-system-packages -r requirements-dev.txt \
