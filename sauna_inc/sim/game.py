@@ -128,7 +128,7 @@ class Game:
 
     def _reset_runtime(self):
         """セーブしない部分（店内の客など）を作り直す。"""
-        self.world = World(self.rooms, bool(self.stage.get("outdoor")))
+        self.world = World(self.rooms, bool(self.stage.get("outdoor")), bool(self.stage.get("open_back")))
         self._apply_items()
         self.customers = []
         self.events = []         # このティックに起きたこと。画面の演出用（step のたびに消える）
@@ -1179,8 +1179,14 @@ class Game:
         return (r["x"], r["x"] + r["w"]) if r else (0, 0)
 
     def is_open(self, floor, x, side):
-        """そのマスが屋外（浴場の手前の列。2 階はベランダ）か。"""
+        """そのマスが屋外（浴場の手前の列。2 階はベランダ。浜小屋は 1 階の浴場の奥の列も）か。"""
+        if floor == 0 and side == "up" and self.stage.get("open_back"):
+            return x >= self.gate[1]
         return side == "down" and (floor > 0 or x >= self.gate[1])
+
+    def blocked_at(self, floor, x, y, w, d):
+        """その長方形に、部屋を置けないマス（柱のビルの柱と壁。STAGES の blocked）がかかるか。"""
+        return any(f == floor and x <= cx < x + w and y <= cy < y + d for f, cx, cy in self.stage.get("blocked", ()))
 
     def zone_ok(self, kind, floor, x, side, w, ignore=None):
         """その種類を、そこに置いてよいか（ロビー / 更衣室 / 浴場の屋内 / 屋外）。"""
@@ -1204,6 +1210,8 @@ class Game:
         left, right = self.gate
         if zone == "front":
             return x + w <= left
+        if self.stage.get("open_back"):  # 浜小屋: 1 階の浴場は奥も手前も屋外。屋内のものは海（yard）だけ
+            return x >= right and (zone == "open" or kind in self.stage.get("yard", ()))
         return x >= right and (side == "down") == (zone == "open" or yard)
 
     def can_place(self, kind, floor, x, side, w, d, ignore=None):
@@ -1222,6 +1230,8 @@ class Game:
             if fa.outdoor_only(kind) and not (self.stage.get("outdoor") and floor == 0):
                 return False  # テントサウナは自然の庭だけ
         y = self.place_y(side, d)
+        if self.blocked_at(floor, x, y, w, d):
+            return False  # 柱や壁のマス
         for r in self.rooms:
             if r["id"] == ignore or r["floor"] != floor:
                 continue
@@ -1509,7 +1519,8 @@ class Game:
         # 更衣室と、更衣室のすぐ左のロビーの部屋: 右側をまるごと 1 列ずらして広げる
         right = room["x"] + room["w"]
         pushes = room["kind"] == "locker" or (room["floor"] == 0 and fa.zone(room["kind"]) == "front" and right == self.gate[0])
-        if pushes and room["w"] < fa.size_limits(room["kind"])[1][0] and self._can_shift(right, 1):
+        if (pushes and room["w"] < fa.size_limits(room["kind"])[1][0] and self._can_shift(right, 1)
+                and not self.blocked_at(room["floor"], right, room["y"], 1, room["d"])):
             return room["x"], room["w"] + 1, room["d"]
         return None
 
@@ -1534,7 +1545,15 @@ class Game:
     def _can_shift(self, x, n):
         """列 x から右を n 列ずらせるか（建物の右はしに n 列の空きがある）。"""
         rooms, decor = self._shifted(x)
-        return max([r["x"] + r["w"] for r in rooms] + [d["x"] + 1 for d in decor] + [x]) + n <= self.width
+        return (max([r["x"] + r["w"] for r in rooms] + [d["x"] + 1 for d in decor] + [x]) + n <= self.width
+                and self._shift_clear(rooms, decor, n))
+
+    def _shift_clear(self, rooms, decor, n):
+        """ずらした先で、部屋も飾りも柱や壁のマスにかからないか（柱のビル）。"""
+        if not self.stage.get("blocked"):
+            return True
+        return (not any(self.blocked_at(0, r["x"] + n, r["y"], r["w"], r["d"]) for r in rooms)
+                and not any(self.blocked_at(0, d["x"] + n, c0, 1, c1 - c0) for d in decor for c0, c1 in (const.ZONES[d["side"]],)))
 
     def _shift(self, x, n):
         rooms, decor = self._shifted(x)
@@ -1554,6 +1573,8 @@ class Game:
         (min_w, min_d), (max_w, max_d), _ = fa.size_limits(kind)
         if x < 0 or not (min_w <= w <= max_w and min_d <= d <= max_d) or not self._can_shift(left, n):
             return 0
+        if self.blocked_at(floor, x, self.place_y(side, d), w, d):
+            return 0  # 足す部屋が柱や壁にかかる
         if x < left and not self.can_place(kind, floor, x, side, left - x, d) and (
                 left - x >= min_w or any(self.room_at(0, cx, const.ZONES[side][0]) or self.decor_at(
                     0, cx, const.ZONES[side][0]) is not None for cx in range(x, left))):
@@ -1594,7 +1615,11 @@ class Game:
     def can_shrink(self, room_id):
         """その部屋を横に 1 マスせまくできるか（受付はそのまま。いちばんせまい幅まで）。"""
         room = self.room(room_id)
-        return bool(room) and room["kind"] != "reception" and room["w"] > fa.size_limits(room["kind"])[0][0]
+        if not (room and room["kind"] != "reception" and room["w"] > fa.size_limits(room["kind"])[0][0]):
+            return False
+        if room["kind"] == "locker":  # 右側を 1 列つめる: つめた先が柱や壁にかからないか
+            return self._shift_clear(*self._shifted(room["x"] + room["w"]), -1)
+        return True
 
     def shrink(self, room_id):
         """部屋を横に 1 マスせまくする（右はしをけずる。お金は戻らない）。広げすぎて、となりに建てられないときに。"""
@@ -1866,7 +1891,7 @@ class Game:
             self.events.append(("noise", 0, 0, nc["cost"]))
         r = self.rng.random()
         if self.boost is None and self.season == 3 and r < self.stage["snow"]:
-            self._start_boost("snow", const.SNOW["arrival"])
+            self._start_boost(self.stage.get("snow_event", "snow"), const.SNOW["arrival"])  # 大雪（浜小屋は荒れた海）
         elif self.boost is None and self.season == 3 and r < const.COLD_WAVE["chance"]:
             self._start_boost("cold_wave", const.COLD_WAVE["arrival"])
         elif self.boost is None and self.rating >= const.TV_SHOW["rating"] and r < const.TV_SHOW["chance"]:
@@ -2264,7 +2289,7 @@ class Game:
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps")
-    _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rival") + incidents.BOOST_NAMES
+    _BOOSTS = ("aufguss", "cold_wave", "tv", "snow", "rough_sea", "rival") + incidents.BOOST_NAMES
 
     @staticmethod
     def _rename_goods(data):

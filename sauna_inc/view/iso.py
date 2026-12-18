@@ -246,6 +246,8 @@ def background(iso, stage, height, winter=False):
             pyxel.pset(x + 6, horizon + 6, C["stone1"])
         _bands(W, ("field1", "field0"), horizon + 8, height)
         return "field0"
+    if stage == "beach":  # 浜小屋: 水平線までの海と砂浜。冬は空も海も灰色で、白波が立つ
+        return _beach_background(iso, W, horizon, height, winter)
     # 山あい（長野の湖畔の森のイメージ）: 大きな山、湖、対岸の森、白樺と針葉樹
     _bands(W, ("sky1", "sky2", "sky3"), 0, horizon - 20)
     shore = horizon - 26  # 湖の対岸の高さ
@@ -287,6 +289,39 @@ def background(iso, stage, height, winter=False):
         if 6 < x < W - 6:
             (birch if kind else tree)(x, y, sc, winter)
     return "sky3" if winter else "meadow0"
+
+
+def _beach_background(iso, W, horizon, height, winter):
+    """浜小屋の景色: 空・遠くの島・海・波打ちぎわ・砂浜・パラソル（冬は灰色の空と白波、パラソルはたたむ）。"""
+    sea_top = horizon - 34
+    _bands(W, ("sky3", "stone2") if winter else ("sky0", "sky1", "sky2"), 0, sea_top)
+    for x in range(W):  # 遠くの島（低い山なみ）
+        h = 10 * math.exp(-((x - W * 0.22) / 40) ** 2) + 6 * math.exp(-((x - W * 0.8) / 26) ** 2)
+        if h > 1:
+            pyxel.line(x, sea_top - h, x, sea_top, C["haze1" if winter else "haze0"])
+    _bands(W, ("tile0", "stone1") if winter else ("water1", "water2"), sea_top, horizon)
+    for k in range(60):  # 波（冬は白波が多い）
+        lx, ly = (k * 47) % W, sea_top + 3 + (k * 11) % max(1, horizon - sea_top - 6)
+        if winter or k % 2:
+            pyxel.line(lx, ly, lx + 4 + k % 5, ly, C["snow" if winter else "water3"])
+    for x in range(0, W, 2):  # 波打ちぎわ
+        pyxel.pset(x, horizon + (x // 2) % 2, C["snow"])
+    _bands(W, ("hinoki0", "birch0"), horizon + 2, height)
+    for k in range(160):  # 砂のつぶ
+        pyxel.pset((k * 37) % W, horizon + 4 + (k * 13) % max(1, height - horizon - 6), C["hinoki1"])
+    left, right = iso.p(0, GD)[0], iso.p(iso.gw, 0)[0]
+    for x, y, col in ((left - 40, 214, "rred0"), (left - 110, 236, "accent0"), (right + 40, 210, "accent0"),
+                      (right + 110, 232, "rred0")):
+        if not 10 < x < W - 10:
+            continue
+        pyxel.line(x, y, x, y - 18, C["metal1"])  # パラソルの柄
+        if winter:  # 冬はたたんである
+            pyxel.tri(x - 2, y - 8, x + 2, y - 8, x, y - 20, C[col])
+        else:
+            pyxel.tri(x - 12, y - 16, x + 12, y - 16, x, y - 23, C[col])
+            pyxel.tri(x - 6, y - 16, x, y - 16, x - 3, y - 22, C["white0"])
+            pyxel.elli(x - 10, y - 2, 20, 4, C["hinoki1"])  # 影
+    return "hinoki1"
 
 
 # =========================================================================
@@ -654,10 +689,14 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     _THEME.clear()
     _THEME.update(THEMES.get(theme, {}))
     # 屋外の列: 1 階は更衣室より右の手前（山あいは森の庭、地方都市は坪庭、都心はテラス）。2 階は手前がぜんぶベランダ
+    # 浜小屋の 1 階は、更衣室より右が奥の列まで砂浜（奥の壁もなく、低い柵だけ）
     yx = game.gate[1] if floor == 0 else 0
     scene = loc.STAGES[game.location].get("scene", game.location)
-    yard = "forest" if game.stage.get("outdoor") and floor == 0 else ("garden" if scene == "city" and floor == 0 else "terrace")
-    winter = yard == "forest" and game.season == 3
+    beach = bool(game.stage.get("open_back")) and floor == 0
+    yard = "beach" if beach else "forest" if game.stage.get("outdoor") and floor == 0 else (
+        "garden" if scene == "city" and floor == 0 else "terrace")
+    winter = yard in ("forest", "beach") and game.season == 3
+    pillars = sorted((x, y) for f, x, y in game.stage.get("blocked", ()) if f == floor and x < game.width)  # 柱のビルの柱と壁
     shadow = background(iso, game.location, c.SCREEN_H, winter)
     if clear is not None:
         pyxel.cls(clear)
@@ -671,52 +710,64 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
             iso.quad(*[(x, y + 5) for x, y in g2], C[col])
     iso.quad(*[(x, y + 5) for x, y in pts], C[shadow])
     cy0, cy1 = c.ZONES["up"][1], c.ZONES["down"][0]
-    side0, side1 = {"forest": ("deck0", "deck1"), "garden": ("stone0", "stone1"), "terrace": ("metal1", "metal2")}[yard]
+    side0, side1 = {"forest": ("deck0", "deck1"), "garden": ("stone0", "stone1"), "terrace": ("metal1", "metal2"),
+                    "beach": ("hinoki1", "birch1")}[yard]
     iso.quad(p(0, GD), p(yx, GD), p(yx, GD, -6), p(0, GD, -6), C["wall0"])
     iso.quad(p(yx, GD), p(GW, GD), p(GW, GD, -6), p(yx, GD, -6), C[side0])  # 屋外の列の土台の断面
     iso.quad(p(GW, cy1), p(GW, GD), p(GW, GD, -6), p(GW, cy1, -6), C[side1])
-    iso.quad(p(GW, 0), p(GW, cy1), p(GW, cy1, -6), p(GW, 0, -6), C["wall1"])
+    iso.quad(p(GW, 0), p(GW, cy1), p(GW, cy1, -6), p(GW, 0, -6), C[side1 if beach else "wall1"])
     # 床（部屋を置けるところはコンクリート、ロビーの廊下は板張り、浴場の通路はタイル。屋外の列は草地・砂利・デッキ）
     iso.floor(0, 0, GW, GD, T("concrete0"))
     _yard_ground(iso, yard, yx, cy1, GW, winter)
+    if beach:  # 奥の列も砂浜
+        _yard_ground(iso, yard, yx, 0, GW, winter, cy0)
     bx = game.gate[0] if floor == 0 else 0  # ここから右は浴場の通路
     iso.floor(0, cy0, bx, cy1, T("floor1"))
     for i in range(1, bx * 2):
         pyxel.line(*p(i / 2, cy0), *p(i / 2, cy1), T("floor0"))
-    iso.floor(bx, cy0, GW, cy1, C["tile2"])
-    for i in range(bx * 2, GW * 2):
-        pyxel.line(*p(i / 2, cy0), *p(i / 2, cy1), C["tile1"])
-    for k in (1, 2, 3):
-        pyxel.line(*p(bx, cy0 + k / 2), *p(GW, cy0 + k / 2), C["tile1"])
+    if beach:  # 浜の通路は板の渡り廊下
+        iso.floor(bx, cy0, GW, cy1, C["deck2"])
+        for k in (1, 2, 3):
+            pyxel.line(*p(bx, cy0 + k / 2), *p(GW, cy0 + k / 2), C["deck1"])
+    else:
+        iso.floor(bx, cy0, GW, cy1, C["tile2"])
+        for i in range(bx * 2, GW * 2):
+            pyxel.line(*p(i / 2, cy0), *p(i / 2, cy1), C["tile1"])
+        for k in (1, 2, 3):
+            pyxel.line(*p(bx, cy0 + k / 2), *p(GW, cy0 + k / 2), C["tile1"])
     rooms = [r for r in game.rooms if r["floor"] == floor]
     taken = {(cx, cy) for r in rooms for cx in range(r["x"], r["x"] + r["w"]) for cy in range(r["y"], r["y"] + r["d"])}
     decor = [d for d in getattr(game, "decor", ()) if d["floor"] == floor]
     taken |= {(d["x"], cy) for d in decor for cy in range(*c.ZONES[d["side"]])}
+    taken |= set(pillars)  # 柱のマスには目印を出さない（置けない）
     for side in ("up", "down"):  # 空いているマスに目印（ここに建てられる）
         for cy in range(*c.ZONES[side]):
             for cx in range(GW):
                 if (cx, cy) not in taken:
-                    if side == "down" and cx >= yx:
+                    if (side == "down" or beach) and cx >= yx:
                         pyxel.pset(*p(cx + 0.5, cy + 0.5), C["stone1" if winter else YARD_DOT[yard]])
                     else:
                         pyxel.pset(*p(cx + 0.5, cy + 0.5), T("concrete1"))
 
-    # 奥の壁（奥の壁に接する部屋のうしろは、その部屋の素材）
-    iso.wall_y(0, 0, GW, WALL_H, T("wall2"))
+    # 奥の壁（奥の壁に接する部屋のうしろは、その部屋の素材）。浜小屋の 1 階は、ロビーと更衣室のうしろだけ
+    WX = yx if beach else GW  # 奥の壁の右はし
+    iso.wall_y(0, 0, WX, WALL_H, T("wall2"))
     wall_end = cy1 if yx == 0 else GD  # 屋外の列には壁がない（2 階のベランダ）
     iso.wall_x(0, 0, wall_end, WALL_H, T("wall1"))
     if theme == "cabin":  # 丸太の段
         for z in range(5, WALL_H, 5):
-            pyxel.line(*p(0, 0, z), *p(GW, 0, z), C["log0"])
+            pyxel.line(*p(0, 0, z), *p(WX, 0, z), C["log0"])
             pyxel.line(*p(0, 0, z), *p(0, wall_end, z), C["log0"])
     elif theme == "retro":  # タイルの目地
         for z in range(4, WALL_H, 4):
-            pyxel.line(*p(0, 0, z), *p(GW, 0, z), C["rtile1"])
+            pyxel.line(*p(0, 0, z), *p(WX, 0, z), C["rtile1"])
     if yx == 0:  # ベランダの左の手すり
         _fence_x(iso, yard, 0, cy1, GD)
+    if beach:  # 砂浜の奥は低い柵（海が見える）
+        _fence_y(iso, yard, 0, yx, GW)
     for r in rooms:
         a, b = _wall_color(r["kind"])
-        if r["y"] == 0:
+        if r["y"] == 0 and r["x"] < WX:
             tx0, tx1 = r["x"], r["x"] + r["w"]
             iso.wall_y(0, tx0, tx1, WALL_H, C[a])
             if r["kind"] in WARM_WALL:
@@ -728,9 +779,9 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
         if r["x"] == 0 and r["y"] < wall_end:
             iso.wall_x(0, r["y"], r["y"] + r["d"], WALL_H, C[b])
     for z, col in ((2, "wall0"), (3, "wall0"), (WALL_H - 4, "wall1")):  # 巾木と、天井ぎわの回り縁
-        pyxel.line(*p(0, 0, z), *p(GW, 0, z), T(col))
+        pyxel.line(*p(0, 0, z), *p(WX, 0, z), T(col))
         pyxel.line(*p(0, 0, z), *p(0, wall_end, z), T("wall0"))
-    pyxel.line(*p(0, 0, WALL_H), *p(GW, 0, WALL_H), T("cap"))
+    pyxel.line(*p(0, 0, WALL_H), *p(WX, 0, WALL_H), T("cap"))
     pyxel.line(*p(0, 0, WALL_H), *p(0, wall_end, WALL_H), T("cap"))
     # 入口（1 階の左の壁、廊下の高さ）に外観とのれん
     if floor == 0:
@@ -753,23 +804,54 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
                      4 + k * 4, C["deck2"], C["deck0"], C["deck1"])
 
     things = [(r["x"] + r["y"], r["x"], 0, r) for r in rooms] + \
-             [(d["x"] + c.ZONES[d["side"]][0], d["x"], 1, d) for d in decor]
+             [(d["x"] + c.ZONES[d["side"]][0], d["x"], 1, d) for d in decor] + \
+             [(x + y, x, 2, (x, y)) for x, y in pillars]
     for *_, thing in sorted(things, key=lambda k: k[:3]):  # 奥から順に
-        if "kind" in thing and "id" in thing:
+        if isinstance(thing, tuple):
+            _pillar(iso, *thing)
+        elif "kind" in thing and "id" in thing:
             _room(iso, game, thing, game.world.by_id[thing["id"]], font)
         else:
             _decor(iso, thing)
     _yard_edge(iso, yard, yx, cy1, GW, rooms, winter)
 
 
-YARD_DOT = {"forest": "meadow1", "garden": "stone1", "terrace": "deck0"}
+YARD_DOT = {"forest": "meadow1", "garden": "stone1", "terrace": "deck0", "beach": "hinoki1"}
 
 
-def _yard_ground(iso, yard, x0, y0, x1, winter):
-    """屋外の列の地面: 森の庭は草地（冬は雪）、坪庭は砂利と飛び石、テラスはウッドデッキ。"""
+def _pillar(iso, x, y):
+    """柱のビルの、動かせない柱（廊下ぞい）と奥の壁の出っぱり（奥の行）。打ちっぱなしのコンクリート。"""
+    p = iso.p
+    if y == 0:  # 奥の壁の出っぱり: マスいっぱい、壁と同じ高さ
+        iso.box(x, 0, x + 1, 0.9, 0, WALL_H, C["conc2"], C["conc0"], C["conc1"], C["conc0"])
+        return
+    iso.box(x + 0.15, y + 0.15, x + 0.85, y + 0.85, 0, WALL_H + 4, C["conc2"], C["conc0"], C["conc1"], C["conc0"])
+    for z in (3, 4):  # 足もとの黒と黄の帯（ぶつからないように）
+        pyxel.line(*p(x + 0.15, y + 0.85, z), *p(x + 0.85, y + 0.85, z), C["dark0" if z == 3 else "gold"])
+        pyxel.line(*p(x + 0.85, y + 0.15, z), *p(x + 0.85, y + 0.85, z), C["gold" if z == 3 else "dark0"])
+    pyxel.line(*p(x + 0.5, y + 0.85, 18), *p(x + 0.6, y + 0.85, 12), C["conc0"])  # ひび
+
+
+def _fence_y(iso, yard, y, x0, x1):
+    """屋外の列の奥のはしの柵（浜小屋の奥。低く、向こうの海が透ける）。"""
+    if x1 <= x0:
+        return
+    for k in range(x0 * 2, x1 * 2 + 1):
+        pyxel.line(*iso.p(k / 2, y), *iso.p(k / 2, y, 10), C["deck0"])
+    for z in (4, 9):
+        pyxel.line(*iso.p(x0, y, z), *iso.p(x1, y, z), C["deck1"])
+
+
+def _yard_ground(iso, yard, x0, y0, x1, winter, y1=GD):
+    """屋外の列の地面: 森の庭は草地（冬は雪）、坪庭は砂利と飛び石、テラスはウッドデッキ、浜は砂。"""
     if x1 <= x0:
         return
     p = iso.p
+    if yard == "beach":
+        iso.floor(x0, y0, x1, y1, C["birch0" if winter else "hinoki0"])
+        for k in range((x1 - x0) * 9):  # 砂のつぶ
+            pyxel.pset(*p(x0 + (k * 7.3) % (x1 - x0), y0 + 0.1 + (k * 3.7) % (y1 - y0 - 0.2)), C["hinoki1"])
+        return
     if yard == "forest":
         ground, tuft = ("snow", "sky3") if winter else ("meadow0", "meadow1")
         iso.floor(x0, y0, x1, GD, C[ground])
@@ -803,6 +885,14 @@ def _yard_edge(iso, yard, x0, y0, x1, rooms, winter):
     if x1 <= x0:
         return
     p = iso.p
+    if yard == "beach":  # 手前と右: 杭とロープ（低い）
+        for k in range(x0, x1 + 1):
+            pyxel.line(*p(k, GD), *p(k, GD, 7), C["deck0"])
+        pyxel.line(*p(x0, GD, 6), *p(x1, GD, 6), C["hinoki1"])
+        for k in range(0, GD + 1):
+            pyxel.line(*p(x1, k), *p(x1, k, 7), C["deck0"])
+        pyxel.line(*p(x1, 0, 6), *p(x1, GD, 6), C["hinoki1"])
+        return
     if yard == "forest":
         for k in range(3):
             gx = x0 + (x1 - x0) * (0.15 + 0.35 * k)
