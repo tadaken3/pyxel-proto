@@ -27,7 +27,7 @@ FACILITIES = {
     "loyly": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=22_500_000, up_cost=8_750_000, ticks=150,
                   quality=1.0),
     # テントサウナ: 安くて小さい。屋外（山あいの 1 階の手前）にだけ建てられ、ストーブは薪だけ
-    "tent": dict(group="warm", size=((3, 2), (5, 3), (3, 2)), cost=5_000_000, up_cost=2_500_000, ticks=150,
+    "tent": dict(group="warm", size=((3, 2), (5, 3), (3, 2)), cost=2_000_000, up_cost=1_000_000, ticks=150,
                  quality=0.95, zone="open", outdoor_only=True),
     # スチームサウナ・塩サウナ: 低温多湿でビギナー向け。温度は決まっていて（fixed_temp）、ストーブはない（蒸気のボイラー）。
     # match: 慣れ（ビギナー / ふつう / ガチ勢）ごとの合い方。ガチ勢には物足りない
