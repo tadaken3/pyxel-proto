@@ -9,6 +9,7 @@
       "Read(**/.env*)",
       "Edit(/.claude/**)",
       "Edit(/scripts/check.sh)",
+      "Edit(/tests/acceptance/**)",
       "Edit(/tests/saves/**)",
       "Edit(/tests/test_saves.py)",
       "Edit(/tests/conftest.py)",
