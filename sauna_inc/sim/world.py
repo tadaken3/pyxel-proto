@@ -138,6 +138,23 @@ def path(from_fac, lane_y, to_fac, dest, floor, to_floor, stairs_x):
     return pts
 
 
+def walk_cells(from_fac, to_fac, stairs_x):
+    """部屋の出入口から次の部屋の出入口まで、廊下を歩く距離（マス）。階がちがえば右端の階段を回る。"""
+    if from_fac.floor == to_fac.floor:
+        px = abs(from_fac.door_x - to_fac.door_x)
+    else:
+        px = abs(from_fac.door_x - stairs_x) + abs(to_fac.door_x - stairs_x) + c.FLOW_STAIRS * c.CELL
+    return px / c.CELL
+
+
+def flow(from_fac, to_fac, stairs_x):
+    """動線の良さ（FLOW_MIN〜1.0）。前の部屋から近ければ 1.0。遠いほど、汗が冷えて・体が温まり直して、次の部屋の質が下がる。"""
+    if from_fac is None or to_fac is None:
+        return 1.0
+    over = (walk_cells(from_fac, to_fac, stairs_x) - c.FLOW_FREE) / (c.FLOW_FAR - c.FLOW_FREE)
+    return 1.0 - (1.0 - c.FLOW_MIN) * min(1.0, max(0.0, over))
+
+
 class World:
     def __init__(self, rooms, outdoor=False):
         self.outdoor = outdoor

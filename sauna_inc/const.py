@@ -92,6 +92,11 @@ MIN_QUALITY = 0.3
 TOTONOI_PER_SET = 50        # 質がすべて 1.0 のとき 1 セットで増える量
 TOTONOU_AT = 60             # ととのい度がここまで来たら「ととのった」（数と吹き出し。口コミの「ととのった～！」は 100 から）
 SKIP_QUALITY = 0.4          # 水風呂・外気浴に入れなかったときの質
+# 動線: サウナ（お風呂）→ 水風呂、水風呂 → 外気浴 の歩く距離（出入口から出入口まで。マス）が長いと、その水風呂・外気浴の質が下がる。
+# FLOW_FREE マスまでは下がらず、FLOW_FAR マスで FLOW_MIN 倍（その先は同じ）。階をまたぐと階段まで歩くうえに FLOW_STAIRS マスぶん足す
+FLOW_FREE, FLOW_FAR, FLOW_MIN = 4, 16, 0.7
+FLOW_STAIRS = 3
+FLOW_COMPLAINT = 0.85       # 質がこの倍率より下がった客は、口コミで「遠い」と言うことがある
 UNHAPPY_PER_WAIT_TICK = 0.1
 UNHAPPY_PER_SKIP = 15
 UNHAPPY_PER_SKIP_EXTRA = 5  # 食事・売店・ラウンジに入れなかったとき

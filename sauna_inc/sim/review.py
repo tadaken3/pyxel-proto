@@ -4,7 +4,7 @@ import const as c
 
 POSITIVE = ("totonou", "loyly", "water_cold", "sauna_hot", "baths", "sameshi", "meal", "lounge", "goods")
 NEGATIVE = ("crowded", "pricey", "dirty", "sauna_cool", "sauna_too_hot",
-            "water_warm", "water_too_cold", "few_baths", "nothing_to_do")
+            "water_warm", "water_too_cold", "far", "few_baths", "nothing_to_do")
 
 
 def comment(customer, stars, game, fair_price):
@@ -32,6 +32,8 @@ def comment(customer, stars, game, fair_price):
             bad.add("water_warm")
         elif diff <= -3 and cu.skill < c.COLD_OK_SKILL:
             bad.add("water_too_cold")
+    if cu.far:  # サウナ → 水風呂 → 外気浴 が離れている
+        bad.add("far")
     kinds = game.world.kinds()
     if cu.ctype == "bather" and len(cu.bathed) <= 1:
         bad.add("few_baths")

@@ -122,6 +122,8 @@ class Customer:
         self.unhappy = 0.0
         self.repeat = False    # リピーター（前にも来た客）。来たときに Game が決める
         self.q_warm = self.q_water = 0.0
+        self.came = None       # このセットで直前に使った部屋（サウナ・お風呂・水風呂）。次の部屋までの動線を見る
+        self.far = False       # 水風呂か外気浴が遠くて、質が大きく下がった（口コミ用）
         self.sets_log = []     # 終えたセットごとの (あたため, ひやし, やすみ) の質（審査用）
         self.bath_log = []     # 入ったお風呂ごとの湯の質（審査用）
         self.meal_quality = 0.0  # 食べた料理の質（審査用。食べなければ 0）
@@ -199,6 +201,9 @@ class Customer:
         if fa.FACILITIES.get(self.kind, {}).get("upstairs"):  # 食堂・休憩所: 着替える前は 2 階、着替えたあとはロビー
             upstairs = "locker" in self.steps[self.step:]
             where = lambda f: (f.floor > 0) == upstairs  # noqa: E731
+        if self.kind in ("water", "rest") and self.came is not None:  # 同じ種類がいくつもあれば、近いほうが良く見える
+            base = score or (lambda f: f.quality)
+            score = lambda f: base(f) * self._flow(f)  # noqa: E731
         picky = c.WARM_PICKY if self.kind == "warm" else 0.0  # 合わないサウナ室には、空いていても入らない
         fac = game.world.pick(_STEP_KINDS.get(self.kind, (self.kind,)), score, where, picky)
         if fac is None:
@@ -206,6 +211,10 @@ class Customer:
         # まず出入口の前まで歩く。席を取るのは着いてから（歩いている間に席をふさがない）
         self.facility, self.state = fac, APPROACH
         self._go(None, (fac.door_x, self.lane_y), fac.floor)
+
+    def _flow(self, fac):
+        """直前の部屋から fac までの動線の良さ（world.flow）。"""
+        return w.flow(self.came, fac, self.stairs_x)
 
     def _request(self):
         fac = self.facility
@@ -252,6 +261,7 @@ class Customer:
             match = game.warm_match(fac, self.skill)
             self.q_warm = (game.warm_quality(fac) + game.boost_value("quality")) * match
             self.used_warm = True
+            self.came = fac
             self.warm_temp = None if fa.fixed_temp(fac.kind) is not None else fac.temp  # 口コミの一言用
             if fac.kind == "salt":  # 塩をぬるのが楽しい
                 self.fun = max(self.fun, c.FUN_SALT)
@@ -277,6 +287,7 @@ class Customer:
             self.bath_log.append(q)
             self.bathed.add(fac.kind)
             self.q_warm = c.BATH_WARM_QUALITY * q
+            self.came = fac
         elif fac.group == "water":
             self.q_water = min(1.0, water_quality(game, fac, self.skill) + game.style_quality(fac)
                                + game.stage["water"]  # 山あいの天然水
@@ -286,9 +297,10 @@ class Customer:
             self._react_to_style(game, fac)
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")
+            self.q_water *= self._arrive(fac)  # サウナから遠いと、着くまでに汗が冷える
         elif fac.group == "rest":
             self._react_to_style(game, fac)
-            self._end_set(game, fac.quality + game.style_quality(fac))
+            self._end_set(game, (fac.quality + game.style_quality(fac)) * self._arrive(fac))  # 水風呂から遠いと、体が温まり直す
         elif fac.group == "lounge":
             self.satisfaction += prof["lounge"]
             if game.hours == 2:  # 24 時間営業: 仮眠していく
@@ -316,6 +328,14 @@ class Customer:
                 self.liked.add("goods")
         self.step += 1
         self.next_step(game)
+
+    def _arrive(self, fac):
+        """水風呂・外気浴に着いた: 直前の部屋からの動線の良さを返し、ここを次の起点にする。"""
+        factor = self._flow(fac)
+        if factor < c.FLOW_COMPLAINT:
+            self.far = True
+        self.came = fac if fac.group == "water" else None
+        return factor
 
     def _react_to_style(self, game, fac):
         """部屋のこだわりが、このお客さんに合うか（満足・不満・楽しさ）。"""
@@ -358,6 +378,7 @@ class Customer:
         self.satisfaction += (c.TOTONOI_PER_SET * self.profile["set"]
                               * self.q_warm * q_water * q_rest)
         self.q_warm = self.q_water = 0.0
+        self.came = None
         if before < c.TOTONOU_AT <= self.satisfaction:
             game.stats["totonou"] += 1
             game.year_stats["totonou"] += 1

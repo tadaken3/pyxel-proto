@@ -5,7 +5,7 @@
         python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
         python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
         python3 tools/balance.py guests 結果.json [前.json]            最後の年の客層（種類・サウナ歴・新規とリピーター）を並べる
-環境変数: GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）で、毎月のくせを変えられる（habits を見る）
+環境変数: GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
@@ -300,10 +300,36 @@ def habits(style, env):
     ADS:   宣伝。1 なら、お金にゆとりがあって店が混んでいない月に、いちばん効く宣伝を 1 つ出す。
            always なら混んでいても出す。0 なら出さない。なにも書かなければ 1
     TVCM:  1 なら、1 億円の余裕ができるたびにテレビ CM を流す（お金の使い道としての効き目を測る）
+    LAYOUT: near なら、毎月、水風呂と外気浴を、動かせる場所のうちサウナ（水風呂）にいちばん近いところへ動かす（動線を考える人）
     """
     if style == "idle":
-        return {"goods": None, "ads": "0", "tv": False}
-    return {"goods": env.get("GOODS", "same"), "ads": env.get("ADS", "1"), "tv": env.get("TVCM") == "1"}
+        return {"goods": None, "ads": "0", "tv": False, "layout": None}
+    return {"goods": env.get("GOODS", "same"), "ads": env.get("ADS", "1"), "tv": env.get("TVCM") == "1",
+            "layout": env.get("LAYOUT")}
+
+
+def tidy_layout(game):
+    """動線を直す: 水風呂をサウナ・お風呂の近くへ、外気浴を水風呂の近くへ動かす（同じ階の中で。1 回に 1 部屋）。
+
+    いまの距離が const.FLOW_FREE マスを超えていて、2 マス以上近づける場所があるときだけ動かす。動かしたら True。
+    """
+    group = lambda r: fa.FACILITIES[r["kind"]]["group"]  # noqa: E731
+    door = lambda r, x=None: (r["x"] if x is None else x) + r["w"] / 2  # noqa: E731
+    for mine, wanted in (("water", ("warm", "bath")), ("rest", ("water",))):
+        for room in [r for r in game.rooms if group(r) == mine]:
+            anchors = [door(r) for r in game.rooms if r["floor"] == room["floor"] and group(r) in wanted]
+            if not anchors:
+                continue
+            far = lambda x=None: min(abs(door(room, x) - a) for a in anchors)  # noqa: E731
+            spots = [(far(x), x, sd) for sd in ("up", "down") for x in range(game.width)
+                     if game.can_move(room["id"], x, sd)]
+            cost = game.move_cost(room["id"])
+            if not spots or cost is None or far() <= const.FLOW_FREE or game.funds < cost + RESERVE:
+                continue
+            best = min(spots)
+            if best[0] + 2 <= far() and game.move_room(room["id"], best[1], best[2]):
+                return True
+    return False
 
 
 def keep_goods(game, mode):
@@ -403,6 +429,8 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                     for i, n in enumerate(entry):
                         guest_years[year][key][i] += n
                 total["months"] += 1
+                if habit["layout"] == "near" and tidy_layout(game):
+                    done.append("move")
                 if habit["tv"] and "tv_cm" not in game.ads and game.funds >= game.ad_cost("tv_cm") + 10 * RESERVE:
                     if game.run_ad("tv_cm"):
                         done.append("ad tv_cm")

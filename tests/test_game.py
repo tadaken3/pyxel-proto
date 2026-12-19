@@ -3826,3 +3826,48 @@ def test_each_water_bath_has_its_own_temperature():
     assert g.water_temps == {} and g.water_temp_of(second["id"]) == base - 1   # 全室まとめて変えると、そろう
     single = g.room(_put(g, "single"))
     assert g.water_temp_of(single["id"]) == const.SINGLE_TEMP and not g.change_room_temp(single["id"], 1)
+
+
+def _far_water(seed):
+    """水風呂を、建物を広げきった右はしまで離した店。"""
+    g = G(seed)
+    g.funds += 10_000_000
+    g.lot_width = g.stage["width"]
+    g._rooms_changed()
+    water = next(r for r in g.rooms if r["kind"] == "water")
+    assert g.move_room(water["id"], g.lot_width - water["w"], "up")
+    return g
+
+
+def test_flow_factor_drops_with_walking_distance():
+    from sim import world as w
+    g = _far_water(1)
+    by = {f.kind: f for f in g.world.facilities}
+    stairs = loc.stairs_x(g.width)
+    assert w.flow(None, by["water"], stairs) == 1.0                   # 起点がなければ下がらない
+    assert w.flow(by["sauna"], by["rest"], stairs) == 1.0             # 廊下をはさんだ向かいは近い
+    assert w.walk_cells(by["sauna"], by["water"], stairs) >= const.FLOW_FAR
+    assert w.flow(by["sauna"], by["water"], stairs) == const.FLOW_MIN  # 遠くても下限まで
+    near = G(1)
+    by = {f.kind: f for f in near.world.facilities}
+    assert w.flow(by["sauna"], by["water"], stairs) == 1.0            # はじめの間取りは下がらない
+    by["rest"].floor = 1                                              # 階をまたぐと、階段を回るぶん遠い
+    assert w.flow(by["water"], by["rest"], stairs) < 1.0
+
+
+def test_far_water_bath_lowers_totonoi_and_gets_complaints():
+    near, far = G(5), _far_water(5)
+    run(near, MONTH * 6), run(far, MONTH * 6)
+    assert "far" not in near.review_keys and "far" in far.review_keys
+    assert far.year_stats["totonou"] < near.year_stats["totonou"]
+    assert "far" in text_ja.MINUS_HINTS
+
+
+def test_guests_pick_the_nearer_of_two_water_baths():
+    g = _far_water(3)
+    g.funds += 10_000_000
+    assert g.build("water", 0, 10, "up", 2, 3)     # サウナのとなりにも、同じ水風呂
+    near = next(f for f in g.world.facilities if f.kind == "water" and f.x == 10)
+    far = next(f for f in g.world.facilities if f.kind == "water" and f.x != 10)
+    run(g, MONTH - 1)                              # uses は月末に 0 に戻る
+    assert near.uses > far.uses * 2
