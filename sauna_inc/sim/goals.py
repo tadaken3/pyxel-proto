@@ -85,12 +85,13 @@ def steps(game):
     種類 "feature"（機能。条件は目標のキー）/ "facility"（★で解放する施設。条件は★）。
     状態 "open"（できる）/ "next"（次に開く。条件を見せる）/ "later"（その先。名前はまだ見せない）。
     """
-    rows, first = [], True
-    for feature, _ in FEATURES:
+    rows, nxt = [], None
+    for feature, need in FEATURES:
         if is_open(game, feature):
             state = "open"
         else:
-            state, first = ("next" if first else "later"), False
+            nxt = need if nxt is None else nxt   # 次に開くもの（同じ目標で一緒に開くものも「次」）
+            state = "next" if need == nxt else "later"
         rows.append(("feature", feature, state, needs(feature)))
     for kind, rating in sorted(c.UNLOCK_RATING.items(), key=lambda kv: kv[1]):
         rows.append(("facility", kind, "open" if game.is_unlocked(kind) else "next", rating))
