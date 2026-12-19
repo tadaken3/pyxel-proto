@@ -311,7 +311,7 @@ ITEMS = {
     "mat": dict(rooms=("sauna", "loyly", "tent", "steam", "salt"), cost=100_000, quality=0.03, color="towel1"),
     "timer": dict(rooms=("sauna", "loyly", "tent"), cost=50_000, fun=1.0, color="red"),
     "pail": dict(rooms=("water", "single"), cost=50_000, quality=0.03, color="cedar3"),
-    "server": dict(rooms=("rest",), cost=120_000, quality=0.03, hosp=0.5, color="water2"),
+    "server": dict(rooms=("rest", "indoor_rest"), cost=120_000, quality=0.03, hosp=0.5, color="water2"),
     "awning": dict(rooms=("rest",), cost=200_000, quality=0.05, color="noren1"),
     "hinoki": dict(rooms=("bath", "open_bath", "soda", "jet"), cost=80_000, quality=0.03, color="cedar4"),
     "manga": dict(rooms=("lounge",), cost=150_000, fun=1.0, color="towel4"),
