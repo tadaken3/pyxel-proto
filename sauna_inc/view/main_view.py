@@ -10,6 +10,7 @@ import pyxel
 import audio
 import const as c
 import text_ja as t
+from sim import facilities as fa
 from sim import goals, judging
 from view import gfx as ui
 from view import iso as isov
@@ -140,6 +141,7 @@ class MainView:
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
+        self.bg_ground = "meadow0"             # 背景のいちばん下の色（背景をずらしたときに、下をうめる）
         self.pay_sum, self.pay_next, self.pay_at, self.totonou_next = 0, 0, None, 0  # 倍速のときにまとめる金額の札
         self.scene_labels = []        # お店の絵にのせる札（温度・看板）。拡大のあとで等倍に描く
         import device
@@ -153,7 +155,7 @@ class MainView:
         self.world_img = None         # 拡大する前のお店の絵（毎フレーム描いて、拡大して写す）
         self.guests_hidden = False    # 右はしのボタンで客をうすくしている（タップは部屋だけに当たる）
         self.moving = None            # 長押しで持ち上げた部屋 {"id", "x", "side", "ok"}
-        self.iso = isov.Iso(screen_w, gw=game.width)
+        self.iso = isov.Iso(screen_w, gw=game.full_width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
         self.floor = 0            # 表示している階
@@ -763,7 +765,7 @@ class MainView:
     # --- 拡大と、画面の点 ⇔ お店の絵の点 ------------------------------
     def _bounds(self, cols=None):
         """建物の範囲（お店の絵の実際の px）: 左・上・右・下。cols を渡すと、左からその列数ぶんだけ。"""
-        iso, gw = self.iso, min(self.game.width, cols or self.game.width)
+        iso, gw = self.iso, min(self.game.full_width, cols or self.game.full_width)
         left, right = iso.p(0, isov.GD)[0] - 10, iso.p(gw, 0)[0] + 10
         roof = 24 if self.game.facade == "sento" else 0  # 銭湯の破風の上の看板
         top, bottom = iso.p(0, 0, isov.WALL_H + roof)[1] - 4, iso.p(gw, isov.GD)[1] + 8
@@ -897,6 +899,9 @@ class MainView:
         room = self._room_at_screen(sx, sy)
         if room is None:
             return False
+        if fa.landmark(room["kind"]):  # 名物設備は、建てた場所から動かせない
+            self.flash(t.MSG_LANDMARK_FIXED)
+            return False
         self._close_panels()
         side = room_side(room)
         self.moving = {"id": room["id"], "x": room["x"], "side": side, "ok": False}
@@ -913,6 +918,8 @@ class MainView:
         room = self.game.room(room_id)
         if room is None:
             return
+        if fa.landmark(room["kind"]):  # 名物設備は、建てた場所から動かせない
+            return self.flash(t.MSG_LANDMARK_FIXED)
         self._close_panels()
         self.moving = {"id": room_id, "x": room["x"], "side": room_side(room), "ok": False}
         self.flash(t.MSG_MOVE_ARMED.format(cost=t.yen(self.game.move_cost(room_id))), 180)
@@ -1014,11 +1021,29 @@ class MainView:
         z, (cx, cy), (ax, ay) = self.zoom, self._focus_point(), self._anchor()
         pyxel.cls(isov.C["ui4"])
         if self.bg_img is not None:  # 背景は拡大しない（横にずらしても切れない）
-            pyxel.blt(0, 0, self.bg_img, 0, 0, W, H)
+            dy = self._bg_shift()
+            if dy:  # 湖の桟橋: 桟橋の先が湖に入るように、背景をたてにずらす。あいたところは空と草地の色でうめる
+                pyxel.rect(0, 0, W, max(0, dy), isov.C["sky1"])
+                pyxel.rect(0, H + min(0, dy), W, max(0, -dy), isov.C[self.bg_ground])
+            pyxel.blt(0, dy, self.bg_img, 0, 0, W, H)
         # blt の拡大は写す範囲の真ん中が基準: 画面 = (W/2, H/2) + (絵 - (W/2, H/2)) × z + (tx, ty)
         tx = ax - W / 2 - (cx - W / 2) * z
         ty = ay - H / 2 - (cy - H / 2) * z
         pyxel.blt(round(tx), round(ty), self.world_img, 0, 0, W, H, WORLD_KEY, scale=z)
+
+    def _bg_lake(self):
+        """湖の桟橋がある店の、背景の湖のたての幅（いまの拡大に合わせる。拡大は 0.25 きざみに丸める）。なければ None。"""
+        lake = isov.pier_lake(self.iso, self.game) if self.floor == 0 else None
+        return None if lake is None else round(lake[1] * max(1.0, round(self.zoom * 4) / 4))
+
+    def _bg_shift(self):
+        """背景をたてにずらす量（実際の px）。湖の手前の岸が、桟橋の先のすこし手前に来るように。"""
+        h = self._bg_lake()
+        if h is None:
+            return 0
+        mid = self.iso.p(0, 0)[0]
+        target = self.to_screen(mid, isov.pier_lake(self.iso, self.game)[0])[1]
+        return round(target - (isov.BG_SHORE + h))
 
     def _draw_zoom_buttons(self):
         if not self.zoom_buttons or self.tutorial is not None:  # 研修のあいだは出さない（押せない）
@@ -1257,16 +1282,18 @@ class MainView:
         staff = (g.staff["front"] is not None, g.staff["aufguss"] is not None)
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
-        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, tuple(sorted(g.water_temps.items())), staff,
+        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, g.bath_temp, tuple(sorted(g.water_temps.items())), staff,
                tuple(sorted(g.brand.items())), winter, tuple(g.items), tuple(g.shikishi),
                tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())),
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
-        if self.iso.gw != g.width:  # 増築したら、建物が画面の真ん中に来るように描き直す
-            self.iso = isov.Iso(self.screen_w, gw=g.width)
+        if self.iso.gw != g.full_width:  # 増築したら、建物が画面の真ん中に来るように描き直す
+            self.iso = isov.Iso(self.screen_w, gw=g.full_width)
             self.scene_key = None
-        bg_key = (g.location, bool(winter), self.iso.w, self.iso.ox)
+        lake_h = self._bg_lake()
+        bg_key = (g.location, bool(winter), self.iso.w, self.iso.ox, lake_h)
         if bg_key != self.bg_key or self.bg_img is None:  # 背景は別の絵にして、拡大せずに画面いっぱいに敷く
-            isov.background(self.iso, g.location, c.SCREEN_H, winter)
+            lake = None if lake_h is None else (isov.BG_SHORE + lake_h, lake_h)
+            self.bg_ground = isov.background(self.iso, g.location, c.SCREEN_H, winter, lake)
             self.bg_img = self.bg_img or pyxel.Image(self.screen_w, c.SCREEN_H)
             self.bg_img.blt(0, 0, pyxel.screen, 0, 0, self.screen_w, c.SCREEN_H)
             self.bg_key = bg_key
@@ -1314,8 +1341,8 @@ class MainView:
         queued = {id(cu) for fac in self.game.world.facilities for cu in fac.queue}
         shown, cells = [], {}
         for cu in self._guests_here():
-            if id(cu) in hidden:
-                continue
+            if id(cu) in hidden or isov.behind_hall(self.game, *isov.feet(cu)):
+                continue  # 行列の後ろの人と、名物の部屋の高い壁のかげの人は描かない
             seated = cu.lot is not None and not cu.path
             if not seated and id(cu) not in queued and cu is not self.focus.customer:
                 key = (int(cu.x // CROWD_CELL), int(cu.y // 6))
@@ -1392,8 +1419,8 @@ class MainView:
             return None
         px, py = self.iso.unplan(hx, hy)
         cx, cy = int(px // c.CELL), int(py // c.CELL)
-        if 0 <= cx < self.game.width and 0 <= cy < c.GRID_H:
-            return cx, cy
+        if 0 <= cx < (self.game.full_width if self.floor == 0 else self.game.width) and 0 <= cy < c.GRID_H:
+            return cx, cy  # 1 階は、右どなりの名物の部屋まで
         return None
 
     def _tap_floor_cell(self, hx, hy):

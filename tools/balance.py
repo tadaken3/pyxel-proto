@@ -5,7 +5,7 @@
         python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
         python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
         python3 tools/balance.py guests 結果.json [前.json]            最後の年の客層（種類・サウナ歴・新規とリピーター）を並べる
-環境変数: GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）で、毎月のくせを変えられる（habits を見る）
+環境変数: LANDMARK（0 で名物設備を買わない）、GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
@@ -382,6 +382,26 @@ def run_best_ad(game):
     return None
 
 
+def buy_landmark(game):
+    """名物設備（7-187）: ★4.0 で解放されたら、増築を最後まで済ませて、お金が貯まりしだい建てる。したこと (名前, 費用) か None。
+
+    環境変数 LANDMARK=0 で買わない（名物設備の効き目を、前とあとで比べるとき）。
+    """
+    kind = next((k for k in fa.FACILITIES if fa.landmark(k) == game.location), None)
+    if kind is None or kind in game.kinds or not game.buildable(kind):
+        return None
+    cost = game.extend_cost()
+    if fa.zone(kind) == "hall" and cost is not None:  # 右どなりに建て増すには、増築を最後まで
+        return ("extend", cost) if game.funds >= cost + RESERVE and game.extend() else None
+    cost = fa.build_cost(kind, *fa.default_size(kind))
+    if game.funds < cost + RESERVE:
+        return None
+    spot = (game.width, "hall") if fa.zone(kind) == "hall" else game.find_space(kind)
+    if spot and game.build(kind, 0, *spot):
+        return f"build {kind}", cost
+    return None
+
+
 def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, out=print):
     """店を years 年ぶん自動で回す。季節ごとの数字を out で出し、まとめを辞書で返す。"""
     env = os.environ if env is None else env
@@ -455,6 +475,11 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                 total["months"] += 1
                 if habit["layout"] == "near" and tidy_layout(game):
                     done.append("move")
+                if style != "idle" and env.get("LANDMARK") != "0":
+                    got = buy_landmark(game)
+                    if got:
+                        spent += got[1]
+                        done.append(got[0])
                 if habit["tv"] and "tv_cm" not in game.ads and game.funds >= game.ad_cost("tv_cm") + 10 * RESERVE:
                     if game.run_ad("tv_cm"):
                         done.append("ad tv_cm")

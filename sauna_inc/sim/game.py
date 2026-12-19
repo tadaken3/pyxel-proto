@@ -189,6 +189,22 @@ class Game:
         """建物のいまの幅（マス）。増築で広がる。"""
         return self.lot_width
 
+    @property
+    def hall(self):
+        """建物の右どなりに建て増した、名物の大きな部屋。なければ None。"""
+        return next((r for r in self.rooms if fa.zone(r["kind"]) == "hall"), None)
+
+    @property
+    def full_width(self):
+        """名物の部屋もふくめた、敷地の幅（マス）。画面で見せる範囲。"""
+        hall = self.hall
+        return self.width + (hall["w"] if hall else 0)
+
+    @property
+    def unlock_rating(self):
+        """評判（★）で解放する施設 → 要る★。ほかのステージの名物設備は入れない。"""
+        return {k: v for k, v in const.UNLOCK_RATING.items() if fa.landmark(k) in (None, self.location)}
+
     def extend_cost(self):
         """右へ EXTEND_STEP マス増築する費用。もう広げられなければ None。"""
         step = min(const.EXTEND_STEP, self.stage["width"] - self.lot_width)
@@ -297,7 +313,7 @@ class Game:
             base, span, w = k["heat"]
             temp = round(sum(temps) / len(temps))
             out.append(("heat", temp, w * max(-1.0, min(1.0, (temp - base) / span))))
-        if "single" in self.kinds or "water" in self.kinds:  # いちばん冷たい水風呂
+        if set(fa.WATER_KINDS) & set(self.kinds):  # いちばん冷たい水風呂
             base, span, w = k["cold"]
             temp = self.coldest_water()
             icy_base, icy_span, icy_w = k["icy"]  # 12℃ より下は、さらにガチ勢寄り（1 けたの水風呂）
@@ -924,6 +940,8 @@ class Game:
         base += self.style_quality(fac)  # 木のこだわり
         if stove["keeper"] and not (self.staff["aufguss"] or self.staff["clean"]):
             base -= const.WOOD_NO_KEEPER  # 薪の世話をする人がいない
+        if fac.kind == "theater":  # オートロウリュ: 熱波師がいなくても上乗せがある。いれば、腕のぶんまで上がる
+            return base * (1 + max(const.THEATER_LOYLY, self.loyly_bonus() * stove["loyly"]))
         if fac.kind != "loyly":
             return base
         if stove["loyly"] == 0:  # ガスストーブではロウリュできない
@@ -944,11 +962,13 @@ class Game:
         room = self.room(room_id)
         if room is not None and room["kind"] == "single":
             return const.SINGLE_TEMP
+        if room is not None and room["kind"] == "pier":
+            return const.PIER_TEMP
         return self.water_temps.get(str(room_id), self.water_temp)
 
     def coldest_water(self):
         """いちばん冷たい水風呂の温度（シングルをふくむ。水風呂がなければ、店の水温）。"""
-        temps = [self.water_temp_of(r["id"]) for r in self.rooms if r["kind"] in ("water", "single")]
+        temps = [self.water_temp_of(r["id"]) for r in self.rooms if r["kind"] in fa.WATER_KINDS]
         return min(temps, default=self.water_temp)
 
     def change_room_temp(self, room_id, direction):
@@ -971,7 +991,7 @@ class Game:
     def next_stove(self, room_id):
         """入れかえ候補（いまの次の種類）。サウナ室でなければ None。"""
         room = self.room(room_id)
-        if room is None or room["stove"] is None or room["stove"] not in const.STOVES or room["kind"] == "tent":
+        if room is None or room["stove"] is None or room["stove"] not in const.STOVES or room["kind"] in ("tent", "theater"):
             return None  # テントは薪ストーブだけ。スチーム・塩はボイラーだけ
         return const.STOVES[(const.STOVES.index(room["stove"]) + 1) % len(const.STOVES)]
 
@@ -1171,7 +1191,7 @@ class Game:
     @staticmethod
     def place_y(side, d):
         """部屋の上端の行。どの部屋も廊下に面するよう、奥行きから決まる。更衣室（"full"）は奥から手前まで。"""
-        if side == "full":
+        if side in ("full", "hall"):
             return 0
         top, bottom = const.ZONES[side]
         return bottom - d if side == "up" else top
@@ -1223,6 +1243,9 @@ class Game:
                 if not self.spot_ok(r["kind"], 0, r["x"], room_side(r), r["w"], x + w):
                     return False  # 更衣室を動かすと地形もずれる: いまある部屋が、ずれた地形に重なる
             return True
+        if zone == "hall":  # 名物の大きな部屋: 増築を最後まで済ませた建物の、すぐ右どなり。1 店に 1 つ
+            return (floor == 0 and side == "hall" and x == self.width == self.stage["width"]
+                    and not any(fa.zone(r["kind"]) == "hall" and r["id"] != ignore for r in self.rooms))
         if side not in const.ZONES or not self.spot_ok(kind, floor, x, side, w):
             return False
         roof = self.stage.get("rooftop")
@@ -1244,13 +1267,16 @@ class Game:
         """その位置・大きさで置けるか（はみ出し・重なり・大きさの決まり・階）。kind が "decor" なら飾り（1 列）。"""
         (min_w, min_d), (max_w, max_d), _ = ((1, const.ROOM_D), (1, const.ROOM_D), None) if kind == "decor" \
             else fa.size_limits(kind)
-        if side != "full" and side not in const.ZONES:
+        if side != (fa.room_side_of(kind) if kind != "decor" else None) and side not in const.ZONES:
             return False
         if not (min_w <= w <= max_w and min_d <= d <= max_d):
             return False
-        if x < 0 or x + w > self.width or not 0 <= floor < (2 if self.has_2f else 1):
+        limit = self.width + (w if kind != "decor" and fa.zone(kind) == "hall" else 0)  # 名物の部屋は建物の右どなり
+        if x < 0 or x + w > limit or not 0 <= floor < (2 if self.has_2f else 1):
             return False
         if kind != "decor":
+            if fa.landmark(kind) and any(r["kind"] == kind and r["id"] != ignore for r in self.rooms):
+                return False  # 名物設備は 1 店に 1 つ
             if not self.zone_ok(kind, floor, x, side, w, ignore):
                 return False
             if fa.outdoor_only(kind) and not (self.stage.get("outdoor") and floor == 0):
@@ -1402,10 +1428,12 @@ class Game:
     def buildable(self, kind):
         """このステージで建てられる種類か（テントサウナは屋外のあるステージだけ。評判で解放するものは解放後）。"""
         return (kind in fa.BUILDABLE and (not fa.outdoor_only(kind) or bool(self.stage.get("outdoor")))
-                and self.is_unlocked(kind))
+                and fa.landmark(kind) in (None, self.location) and self.is_unlocked(kind))
 
     def floor_allows(self, kind, floor):
         """その種類を、その階に置けることがあるか。ビルの中の店（rooftop）は、屋外のものは屋上だけ、浴場の屋内のものは 1 階だけ。"""
+        if fa.zone(kind) == "hall":  # 名物の大きな部屋は 1 階の右どなり
+            return floor == 0
         if not self.stage.get("rooftop") or fa.zone(kind) in ("front", "gate"):
             return True
         return (fa.zone(kind) == "open") == (floor > 0)
@@ -1415,7 +1443,7 @@ class Game:
 
     def _check_unlocks(self):
         """★が上がったら、評判で解放する施設を解放する（月末）。"""
-        for kind, need in const.UNLOCK_RATING.items():
+        for kind, need in self.unlock_rating.items():
             if kind not in self.unlocked and self.rating >= need:
                 self.unlocked.append(kind)
                 self.events.append(("unlock", 0, 0, kind))
@@ -1579,7 +1607,7 @@ class Game:
     # --- 1 階の右側をまるごとずらす（更衣室を広げる・ロビーに部屋を足す）---------
     def _shifted(self, x):
         """列 x から右にある、1 階の部屋と飾り。"""
-        return ([r for r in self.rooms if r["floor"] == 0 and r["x"] >= x],
+        return ([r for r in self.rooms if r["floor"] == 0 and r["x"] >= x and fa.zone(r["kind"]) != "hall"],
                 [d for d in self.decor if d["floor"] == 0 and d["x"] >= x])
 
     def _can_shift(self, x, n):

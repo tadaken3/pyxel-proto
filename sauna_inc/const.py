@@ -84,7 +84,7 @@ WASH_DIRT = 0.6              # 洗い場で体を洗ったお客さんが店を�
 SINGLE_TEMP = 9               # シングル水風呂の温度（いつもこれ）
 PREF_SINGLE = (20, 14, 9)     # シングル水風呂を好む温度（ガチ勢はこれが目当て）
 # 評判（★）で解放される施設: これまでの最高の★がここまで上がると建てられる（下がっても解放のまま）
-UNLOCK_RATING = {"open_bath": 3.0, "jet": 3.0, "soda": 3.3, "single": 3.6}
+UNLOCK_RATING = {"open_bath": 3.0, "jet": 3.0, "soda": 3.3, "single": 3.6, "grand_bath": 4.0, "theater": 4.0, "pier": 4.0}  # 名物設備は、そのステージだけ
 TEMP_SPAN_SAUNA = 25        # 好みからこれだけ外れると質が 0 になる幅
 TEMP_SPAN_WATER = 12
 MIN_QUALITY = 0.3
@@ -409,7 +409,8 @@ FAME_SELECTED = 0.10                        # 「今行くべき 11 施設」に
 START_BUZZ = 1.0            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
 BUZZ_MAX = 3.0
 BUZZ_DECAY = 0.8            # 毎月、話題がこれだけ残る
-BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05, "single": 0.03, "salt": 0.03}  # 映える部屋 1 つで毎月増える量
+BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05, "single": 0.03, "salt": 0.03,
+              "grand_bath": 0.10, "theater": 0.10, "pier": 0.10}  # 映える部屋 1 つで毎月増える量
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）
@@ -487,6 +488,11 @@ WOOD_NO_KEEPER = 0.1  # 薪ストーブの世話をする人がいないとき�
 CONVERT_RATE = 1.2    # ドライサウナ → ロウリュサウナの改修は、建設費の差の 1.2 倍（建て直すより安い）
 FUN_SALT = 0.3        # 楽しさ: 塩サウナで塩をぬった
 SALT_COST = 50_000    # 塩サウナ 1 室の塩代（月）
+PIER_TEMP = 12           # 湖の桟橋の水温（決まっている）
+FUN_PIER = 0.5           # 楽しさ: 湖に飛びこんだ
+THEATER_LOYLY = 0.10     # サウナシアターのオートロウリュ: 熱波師がいなくても付く、質の上乗せ
+FUN_THEATER = 0.6        # 楽しさ: サウナシアターの音と光とオートロウリュ
+LANDMARK_CHARACTER = 4  # 審査の「革新」: 名物設備がある（7-187）
 MILD_CHARACTER = 2    # 審査の「革新」: スチームか塩サウナがある
 WARM_PICKY = 0.75               # サウナ室えらび: いちばん合う部屋のこの割合に届かない部屋には、空いていても入らない（ガチ勢はスチームに流れず、並ぶ）
 

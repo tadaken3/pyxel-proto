@@ -7,11 +7,11 @@
 import const as c
 from sim import world as w
 from sim import facilities as fa
-from sim.facilities import BATH_KINDS, REST_KINDS, WARM_KINDS
+from sim.facilities import BATH_KINDS, REST_KINDS, WARM_KINDS, WATER_KINDS
 
 APPROACH, WALK, USE, WAIT, LEAVE = "approach", "walk", "use", "wait", "leave"
 SET_STEPS = ("warm", "water", "rest")
-_STEP_KINDS = {"warm": WARM_KINDS, "water": ("water", "single"), "rest": REST_KINDS}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
+_STEP_KINDS = {"warm": WARM_KINDS, "water": WATER_KINDS, "rest": REST_KINDS}  # 行き先の名前 → 候補の施設。ほかは名前がそのまま施設
 
 
 def _quality(temp, pref, span):
@@ -27,6 +27,8 @@ def _water_pref(game, fac, skill):
 
 def water_quality(game, fac, skill):
     """その水風呂の、温度の合い方（MIN_QUALITY〜1）。ガチ勢は、好みより冷たくても下がらない。"""
+    if fac.kind == "pier":  # 湖: だれにでも気持ちいい
+        return 1.0
     temp, pref, span = _water_pref(game, fac, skill)
     if skill >= c.COLD_OK_SKILL and temp <= pref:
         return 1.0
@@ -44,7 +46,7 @@ def _plan(rng, ctype, kinds, inner=(), meal_draw=1.0):
         steps += list(SET_STEPS) * rng.choices((1, 2, 3), c.SETS_WEIGHTS)[0]
     elif ctype == "bather":
         steps += baths[:c.MAX_BATHS[ctype]]
-        steps += [k for k, need in (("water", ("water", "single")), ("rest", REST_KINDS))
+        steps += [k for k, need in (("water", WATER_KINDS), ("rest", REST_KINDS))
                   if set(need) & set(kinds)]  # 最後に水風呂と外気浴でしめる
     elif ctype == "family":
         baths.sort(key=lambda k: k not in ("jet", "bath"))     # ジェットバスと内湯が好き
@@ -275,7 +277,10 @@ class Customer:
             self._react_to_style(game, fac)  # サウナ室のこだわり（テレビ・暗め・香りなど）が合うか
             if game.boost_value("quality") and game.boost and game.boost["name"] == "aufguss":
                 self.fun = max(self.fun, c.FUN_EVENT)
-            if fac.kind == "loyly" and game.loyly_bonus() * c.STOVE[fac.stove]["loyly"] > 0:
+            if fac.kind == "theater":  # 音と光とオートロウリュ。熱波師がいれば、アウフグースのぶんまで盛り上がる
+                self.fun = max(self.fun, c.FUN_THEATER, game.aufguss_show())
+                self.liked.add("loyly")
+            elif fac.kind == "loyly" and game.loyly_bonus() * c.STOVE[fac.stove]["loyly"] > 0:
                 self.fun = max(self.fun, game.aufguss_show())
                 self.liked.add("loyly")
             elif match >= 0.9:
@@ -286,6 +291,8 @@ class Customer:
             self.satisfaction += prof["bath"] * q * repeat
             self.bath_log.append(q)
             self.bathed.add(fac.kind)
+            # 湯ぶねがいくつもある部屋（名物の大浴場）は、そのぶん種類を回ったことになる
+            self.bathed.update(f"{fac.kind}:{k}" for k in range(1, fa.FACILITIES[fac.kind].get("tubs", 1)))
             self.q_warm = c.BATH_WARM_QUALITY * q
             self.came = None  # お風呂からの距離は見ない
         elif fac.group == "water":
@@ -295,6 +302,8 @@ class Customer:
             self.used_water = True
             self.water_temp = None if fac.kind == "single" else game.water_temp_of(fac.id)  # 口コミの一言用（入った水風呂の温度）
             self._react_to_style(game, fac)
+            if fac.kind == "pier":  # 湖に飛びこむ
+                self.fun = max(self.fun, c.FUN_PIER)
             if self.q_water >= 0.9:
                 self.liked.add("water_cold")
             self.q_water *= self._arrive(fac)  # サウナから遠いと、着くまでに汗が冷える

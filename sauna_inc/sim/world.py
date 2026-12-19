@@ -11,7 +11,7 @@ from sim import facilities as fa
 
 def room_side(room):
     if room["d"] == c.GRID_H:
-        return "full"
+        return fa.room_side_of(room["kind"]) or "full"
     return "up" if room["y"] < c.ZONES["down"][0] else "down"
 
 
@@ -67,6 +67,8 @@ class Facility:
     @property
     def door_x(self):
         """出入口の前に立つときの x（客の絵の左上）。"""
+        if self.side == "hall":  # 名物の大きな部屋: 左の壁（廊下の突き当たり）が入口
+            return self.x * c.CELL - c.SPRITE - 1
         return round((self.x + self.w / 2) * c.CELL - c.SPRITE / 2)
 
     @property
@@ -75,6 +77,8 @@ class Facility:
         x0, y0, x1, y1 = self.rect
         if self.side == "full":  # 更衣室: 通路のまん中
             return self.door_x, c.CORRIDOR_Y + (c.CORRIDOR_H - c.SPRITE) // 2
+        if self.side == "hall":  # 入ってすぐの、廊下のつづき
+            return x0 + 4, c.CORRIDOR_Y + (c.CORRIDOR_H - c.SPRITE) // 2
         return self.door_x, (y1 - c.SPRITE - 2 if self.side == "up" else y0 + 2)
 
     def wait_point(self, position, lane_y, right_x, leaving=False):
@@ -196,9 +200,9 @@ class World:
                 fac.open = fac.floor > 0 and fa.zone(fac.kind) != "front"
                 fac.rooftop = fac.open
             fac.outdoor = self.outdoor and fac.floor == 0 and fac.open
-            if fac.outdoor and fac.group == "water" and self.river is not None:
+            if fac.outdoor and fac.kind == "water" and self.river is not None:
                 fac.outdoor = self.river[0] <= fac.x and fac.x + fac.w <= self.river[1]
-        gate = next((f for f in self.by_id.values() if f.side == "full"), None)
+        gate = next((f for f in self.by_id.values() if f.side == "full"), None)  # 更衣室（名物の部屋は "hall"）
         for fac in self.by_id.values():  # 行列が更衣室をまたがないように、並べる範囲を決める
             if gate is None or fac.floor > 0 or fac is gate:
                 fac.bounds = (0, None)

@@ -123,6 +123,8 @@ def character(game):
         points += c.MILD_CHARACTER
     if "single" in kinds:  # シングル水風呂
         points += 2
+    if any(fa.landmark(k) for k in kinds):  # 名物設備
+        points += c.LANDMARK_CHARACTER
     points += game.style_character() + game.look_character()  # サウナ室のこだわり（ケロ材・暗め・白樺の香りなど）
     if any(f.outdoor and f.kind == "rest" for f in game.world.facilities):  # 森の外気浴
         points += 2
@@ -148,8 +150,8 @@ def hats(total):
 
 
 # 観点 → それを採点するのに要る施設（店にひとつもなければ、その観点は採点しない）
-NEEDS = {"heat": fa.WARM_KINDS, "cold": ("water", "single"), "rest": ("rest", "indoor_rest"),
-         "bath": ("bath", "open_bath", "soda", "jet"), "food": ("restaurant",), "goods": ("shop",)}
+NEEDS = {"heat": fa.WARM_KINDS, "cold": fa.WATER_KINDS, "rest": ("rest", "indoor_rest"),
+         "bath": fa.BATH_KINDS, "food": ("restaurant",), "goods": ("shop",)}
 
 
 def offered(kinds):

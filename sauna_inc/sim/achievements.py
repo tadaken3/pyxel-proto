@@ -38,7 +38,7 @@ RULES = (
     ("tv_cm", "normal", lambda g: g.ever_tv_cm),
     ("tv_cm_year", "normal", lambda g: g.tv_cm_year),
     # --- しばり（発表のときにたしかめる）---
-    ("no_water", "challenge", lambda g: _hats(g) >= 1 and not {"water", "single"} & set(g.kinds)),
+    ("no_water", "challenge", lambda g: _hats(g) >= 1 and not set(fa.WATER_KINDS) & set(g.kinds)),
     ("one_sauna", "challenge", lambda g: _hats(g) >= 2 and len(_warm_rooms(g)) == 1),
     ("tiny", "challenge", lambda g: _hats(g) >= 1 and len(g.rooms) <= 6),
     # 発表の前だけ下げてもだめ: その年度ずっと CHEAP_PRICE 円以下（年間レポートの max_price）

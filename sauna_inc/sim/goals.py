@@ -126,7 +126,7 @@ def steps(game):
             nxt = need if nxt is None else nxt   # 次に開くもの（同じ目標で一緒に開くものも「次」）
             state = "next" if need == nxt else "later"
         rows.append(("feature", feature, state, needs(feature)))
-    for kind, rating in sorted(c.UNLOCK_RATING.items(), key=lambda kv: kv[1]):
+    for kind, rating in sorted(game.unlock_rating.items(), key=lambda kv: kv[1]):
         rows.append(("facility", kind, "open" if game.is_unlocked(kind) else "next", rating))
     return rows
 

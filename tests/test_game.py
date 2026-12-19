@@ -314,10 +314,12 @@ def test_expand_goes_left_when_the_right_is_taken():
 
 def test_every_room_seats_inside_its_walls():
     for kind in fa.FACILITIES:
+        if kind == "pier":  # 湖の桟橋は、庭のふちの外（湖）で泳ぐ
+            continue
         (min_w, min_d), (max_w, max_d), _ = fa.size_limits(kind)
         for w in range(min_w, max_w + 1):
             for d in range(min_d, max_d + 1):
-                for side in ("up", "down"):
+                for side in ((fa.room_side_of(kind),) if fa.zone(kind) == "hall" else ("up", "down")):
                     y = Game.place_y(side, d)
                     for level in range(1, fa.MAX_LEVEL + 1):
                         spots, heights = fa.layout(kind, level, 0, y, w, d, side)
@@ -4129,3 +4131,92 @@ def test_preopen_moves_are_free_and_time_stops():
     city.preopen = True
     bath = next(r for r in city.rooms if r["kind"] == "bath")
     assert city.move_cost(bath["id"]) >= const.MOVE_COST_MIN
+
+
+def test_landmark_hall_is_built_next_to_the_fully_extended_building(monkeypatch):
+    """名物設備（7-187）: ★4.0 で解放。大浴場とシアターは、増築を最後まで済ませた建物の右どなりに 1 つだけ建つ。"""
+    monkeypatch.setattr(const, "UNLOCK_RATING", {"single": 3.6, "grand_bath": 4.0, "theater": 4.0, "pier": 4.0})
+    game = Game(1, "city")
+    game.funds = 10 ** 9
+    assert set(game.unlock_rating) & {"grand_bath", "theater", "pier"} == {"grand_bath"}  # そのステージの名物だけ
+    assert not game.buildable("grand_bath") and not game.buildable("theater")
+    game.reviews = [4] * const.REVIEW_WINDOW  # ★4.0
+    game.review_keys = ["so_so"] * const.REVIEW_WINDOW
+    game._check_unlocks()
+    assert game.buildable("grand_bath") and not game.buildable("theater")
+    w, d = fa.default_size("grand_bath")
+    assert (w, d) == (7, const.GRID_H) and fa.build_cost("grand_bath", w, d) == 100_000_000
+    assert not game.can_build_at("grand_bath", 0, game.width, "hall", w, d)  # 増築が残っている
+    while game.extend():
+        pass
+    width = game.width
+    assert not game.can_build_at("grand_bath", 0, width - w, "hall", w, d)  # 建物の中には置けない
+    assert not game.can_build_at("grand_bath", 1, width, "hall", w, d)
+    funds = game.funds
+    rid = game.build("grand_bath", 0, width, "hall")
+    assert rid is not None and funds - game.funds == 100_000_000
+    assert (game.width, game.full_width) == (width, width + w) and game.hall["id"] == rid
+    assert game.build("grand_bath", 0, width, "hall") is None  # 1 店に 1 つ
+    assert game.upgrade_cost(rid) is None and not game.can_move(rid, width - w, "hall")
+    fac = game.world.by_id[rid]
+    assert (fac.side, fac.capacity) == ("hall", 20) and fac.door_x < width * const.CELL  # 入口は廊下の突き当たり
+    assert judging.character(game) >= const.LANDMARK_CHARACTER
+    lobby = next(r for r in game.rooms if r["kind"] == "locker")
+    assert game._can_shift(lobby["x"], 1) == (max(r["x"] + r["w"] for r in game.rooms if r is not game.hall) < width)
+    again = Game.from_dict(game.to_dict())
+    assert again is not None and again.full_width == width + w
+    assert game.demolish(rid) and game.full_width == width
+
+
+def test_grand_bath_counts_as_three_kinds_of_bath():
+    game = Game(1, "city")
+    game.funds = 10 ** 9
+    while game.extend():
+        pass
+    rid = game.build("grand_bath", 0, game.width, "hall")
+    bathed = set()
+    for _ in range(6000):
+        game.step()
+        for cu in game.customers:
+            if "grand_bath" in cu.bathed:
+                bathed = set(cu.bathed)
+    assert {"grand_bath", "grand_bath:1", "grand_bath:2"} <= bathed
+    for x, y in game.world.by_id[rid].spots:  # 湯ぶねは部屋の中
+        assert game.width * const.CELL <= x <= game.full_width * const.CELL - const.SPRITE
+        assert 0 <= y <= const.GRID_H * const.CELL - const.SPRITE
+
+
+def test_theater_runs_auto_loyly_without_a_master():
+    game = Game(1, "tokyo")
+    game.funds = 10 ** 9
+    while game.extend():
+        pass
+    rid = game.build("theater", 0, game.width, "hall")
+    room, fac = game.room(rid), game.world.by_id[rid]
+    assert fac.capacity == 30 and room["stove"] == "stone" and game.next_stove(rid) is None
+    assert game.staff["aufguss"] is None
+    plain = fac.quality + const.STOVE["stone"]["quality"]
+    assert abs(game.warm_quality(fac) - plain * (1 + const.THEATER_LOYLY)) < 1e-9  # 熱波師がいなくても上乗せ
+    fun = 0.0
+    for _ in range(6000):
+        game.step()
+        fun = max([fun] + [cu.fun for cu in game.customers if cu.came is fac])
+    assert fun >= const.FUN_THEATER
+    assert Game.from_dict(game.to_dict()) is not None
+
+
+def test_pier_swims_in_the_lake_without_a_chiller():
+    game = Game(1, "mountain")
+    game.funds = 10 ** 9
+    assert not Game(1, "tokyo").buildable("pier") and not Game(1, "tokyo").floor_allows("theater", 1)
+    x, side = game.find_space("pier")
+    assert side == "down"  # 庭（屋外の列）だけ
+    before = eco.energy(game)
+    rid = game.build("pier", 0, x, side)
+    fac = game.world.by_id[rid]
+    assert fac.capacity == 8 and fac.outdoor and game.water_temp_of(rid) == const.PIER_TEMP
+    assert all(y > const.GRID_H * const.CELL - const.SPRITE for _, y in fac.spots)  # 泳ぐのは庭のふちの外（湖）
+    kw = eco.energy(game)[0] - before[0]
+    assert abs(kw - const.LIGHT_KW_PER_CELL * 9) < 1e-9  # 冷やす電気はいらない
+    assert game.upgrade_cost(rid) is None and game.find_space("pier") is None  # グレードなし、1 店に 1 つ
+    assert Game.from_dict(game.to_dict()) is not None
