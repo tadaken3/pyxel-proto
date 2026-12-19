@@ -938,6 +938,7 @@ def test_regulars_follow_how_happy_customers_are():
 def test_mountain_has_natural_water_and_fewer_applicants(monkeypatch):
     monkeypatch.setitem(loc.STAGES["mountain"], "applicant", 0.0)
     g = G(1, "mountain")
+    g.goal = goals.INDEX["cleaner"] + 1  # 最初の清掃スタッフの目標を終えたあと（それまでは清掃の応募が必ず来る）
     g._refresh_candidates()
     assert all(v == [] for v in g.candidates.values()) and not g.hire("clean")
     assert loc.STAGES["mountain"]["water"] > loc.STAGES["tokyo"]["water"]
@@ -2700,11 +2701,11 @@ def test_small_early_goals_and_old_save_index():
     g.goal = keys.index("item")
     before = g.funds
     assert g.buy_item("mat")
-    g._check_goal()
+    g.check_goal()
     assert goals.current(g)[0] == "style" and g.funds == before - const.ITEMS["mat"]["cost"] + 300_000
     sauna = next(r for r in g.rooms if r["kind"] == "sauna")
     assert g.set_style(sauna["id"], "aroma", "birch")
-    g._check_goal()
+    g.check_goal()
     assert goals.current(g)[0] == "decor"
     # セーブ: いまの版はそのまま、「goal_set」がない古いセーブは 2 番目から後ろを 3 つずらす
     data = g.to_dict()
@@ -3979,3 +3980,41 @@ def test_tokyo_calls_the_second_floor_a_rooftop():
     finally:
         t.set_stage(False)
     assert t.BTN_FLOOR[1] == "2F" and "2階" in t.GOALS["floor2"] and "屋外" in t.ZONE_HINT["open"]
+
+
+def test_first_goal_is_one_expansion_in_every_stage():
+    """休憩所を 1 回広げれば、どのステージでも最初の目標を達成してスタッフが開く（研修の章と同じ条件）。"""
+    for stage in loc.ORDER:
+        g = Game(1, stage)
+        g.guided = True
+        assert not goals.is_open(g, "staff")
+        room = next(r for r in g.rooms if r["kind"] in goals.REST)
+        assert g.expand(room["id"], "w")
+        g.check_goal()
+        assert g.goal == 1 and goals.is_open(g, "staff"), stage
+
+
+def test_cleaner_always_applies_until_first_hired():
+    """応募の少ないステージでも、目標「清掃スタッフをやとおう」を終えるまでは清掃の応募が来る。"""
+    for seed in range(8):
+        g = Game(seed, "mountain")
+        for _ in range(6):
+            assert g.candidates["clean"], seed
+            g._refresh_candidates()
+
+
+def test_tutorial_skips_staff_while_locked():
+    """スタッフがまだ開いていない店では、研修はスタッフの章を案内しない（押せないところを指さない）。"""
+    from view import tutorial
+
+    class View:
+        pass
+
+    v = View()
+    v.game = Game(1, "city")
+    v.game.guided = True
+    tut = tutorial.Tutorial(v, tutorial.KEYS.index("totonou"))
+    v.focus = type("F", (), {"is_open": False})()
+    tut.index = tutorial.KEYS.index("expand")
+    tut.advance(v)   # 広げないまま先へ: スタッフは飛ばす
+    assert tut.key == "end"

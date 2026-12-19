@@ -1029,8 +1029,10 @@ class Game:
 
     def _refresh_candidates(self):
         """各役職の応募者を入れ替える（毎月）。人の集まりにくいステージでは、来ない月もある。"""
+        first = self.goal <= goals.INDEX["cleaner"]  # 目標「清掃スタッフをやとおう」を終えるまで、清掃の応募は必ず来る
         for role in const.STAFF_ROLES:
-            if self.rng.random() >= self.stage["applicant"] * const.HOURS_APPLICANT[self.hours]:
+            miss = self.rng.random() >= self.stage["applicant"] * const.HOURS_APPLICANT[self.hours]
+            if miss and not (first and role == "clean"):
                 self.candidates[role] = []
                 continue
             n = 2 if self.rng.random() < const.CANDIDATE_SECOND else 1
@@ -1940,7 +1942,7 @@ class Game:
             self.won = True
             self.events.append(("win", 0, 0, self.business))
 
-    def _check_goal(self):
+    def check_goal(self):
         goal = goals.current(self)
         if goal and goal[1](self):
             self.goal += 1
@@ -2057,7 +2059,7 @@ class Game:
             if self.boost["ticks"] <= 0:
                 self.boost = None
         if self.tick % const.GOAL_CHECK_TICKS == 0:
-            self._check_goal()
+            self.check_goal()
 
         self.tick += 1
         if self.tick < const.TICKS_PER_MONTH:

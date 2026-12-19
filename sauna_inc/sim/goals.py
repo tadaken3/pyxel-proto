@@ -7,9 +7,23 @@ def _built(game):
     return len(game.rooms)
 
 
+REST = ("rest", "indoor_rest")  # やすむ部屋（外気浴・内気浴）
+
+
+def rest_cells(game):
+    """やすむ部屋の広さ（マス）。イスの数はこれで決まる。"""
+    return sum(r["w"] * r["d"] for r in game.rooms if r["kind"] in REST)
+
+
+def _more_chairs(game):
+    """開業時より休憩所が広い（1 回広げる・もう 1 つ建てる）。開業時の広さはステージごとにちがうので、数では決めない。"""
+    start = sum(r[4] * r[5] for r in game.stage.get("rooms", c.START_ROOMS) if r[0] in REST)
+    return rest_cells(game) > start
+
+
 # (キー, 達成の条件, ごほうび)。文言は text_ja.GOALS
 GOALS = (
-    ("chairs", lambda g: any(f.group == "rest" and f.capacity >= 5 for f in g.world.facilities), 1_250_000),
+    ("chairs", _more_chairs, 1_250_000),
     ("cleaner", lambda g: g.staff["clean"] is not None, 1_250_000),
     # 安くできることを順に教える（建てる資金がたまるまでの間にやること）
     ("item", lambda g: len(g.items) >= 1, 300_000),
@@ -56,6 +70,7 @@ def tight(game):
         return 0
     return max(0, -game.landing())
 
+INDEX = {goal[0]: i for i, goal in enumerate(GOALS)}
 
 # 目標を進めるごとに、できることが増える: (機能, 目標をいくつ達成したら開くか)。新しく足したものはなく、
 # もとからある機能を出す順番を決めただけ。案内つき（game.guided）で始めた店でだけ効く。画面（view）が見て隠す

@@ -12,6 +12,7 @@ import pyxel as px
 
 import const as c
 import text_ja as t
+from sim import goals
 from view import iso as isov
 from view import uikit
 from view.layout import hit
@@ -163,8 +164,7 @@ def _staff_target(view):
 
 
 # --- できたかの判定（snap は章を始めたときに取っておいた値）---------------------
-def _rest_cells(game):
-    return sum(r["w"] * r["d"] for r in game.rooms if r["kind"] in REST)
+_rest_cells = goals.rest_cells  # 目標「休憩のイスをふやそう」と同じ数え方（広げたら、目標も達成になる）
 
 
 def _has_water(game):
@@ -216,8 +216,8 @@ class Tutorial:
         g = view.game
         if self.key == "water":  # 研修のはじめに水風呂をとりのぞいたときだけ
             return not self._lent(g)
-        if self.key == "staff":
-            return g.staff["clean"] is not None  # もうやとっている
+        if self.key == "staff":  # もうやとっている・スタッフがまだ開いていない（押せないところは案内しない）
+            return g.staff["clean"] is not None or not goals.is_open(g, "staff")
         if self.key == "expand" and hasattr(view, "floor"):
             room = next((r for r in g.rooms if r["kind"] in REST and r["floor"] == 0), None)
             return room is None or g.expand_cost(room["id"], "w") is None  # 外気浴がない・もう広げられない
@@ -229,6 +229,8 @@ class Tutorial:
         if self.index + 1 >= len(STEPS):
             self.done = True
             return
+        if hasattr(view.game, "check_goal"):  # 章でやったことを、すぐ目標に数える（次の章で使う機能を開けておく）
+            view.game.check_goal()
         self.index += 1
         if self._cannot(view):
             return self.advance(view)
