@@ -102,6 +102,8 @@ def fit_stage(game, plan):
             elif fa.zone(step[1]) != "open" and floor > 0:
                 step = tuple(step[:4])
         out.append(step)
+        if step == ("floor",) and not any(s[:2] == ("build", "rest") and len(s) > 4 for s in plan):
+            out.append(("build", "rest", 4, 3, 1))  # 屋上を買ったら、外気浴を置く
     return out
 
 
@@ -334,9 +336,11 @@ def tidy_layout(game):
     """
     group = lambda r: fa.FACILITIES[r["kind"]]["group"]  # noqa: E731
     door = lambda r, x=None: (r["x"] if x is None else x) + r["w"] / 2  # noqa: E731
-    for mine, wanted in (("water", ("warm", "bath")), ("rest", ("water",))):
+    for mine, wanted in (("water", ("warm",)), ("rest", ("water",))):
         for room in [r for r in game.rooms if group(r) == mine]:
             anchors = [door(r) for r in game.rooms if r["floor"] == room["floor"] and group(r) in wanted]
+            if not anchors and any(group(r) in wanted for r in game.rooms):
+                anchors = [game.width - 0.5]  # 相手は別の階: 階段（右はし）のそばへ
             if not anchors:
                 continue
             far = lambda x=None: min(abs(door(room, x) - a) for a in anchors)  # noqa: E731

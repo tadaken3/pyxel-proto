@@ -20,6 +20,7 @@ class Facility:
 
     def __init__(self, room, outdoor_stage=False, item_bonus=None):
         self.outdoor_stage = outdoor_stage  # 屋外が自然の庭のステージ（山あい）
+        self.rooftop = False  # ビルの屋上にある（World が決める）
         self.item_bonus = item_bonus if item_bonus is not None else {}  # 小物による質の上乗せ（種類 → 値。World と共有）
         self.id = room["id"]
         self.kind = room["kind"]
@@ -108,6 +109,7 @@ class Facility:
     def quality(self):
         """グレードで上がり、傷みで下がる。屋外の外気浴は上がる。"""
         bonus = c.OUTDOOR_QUALITY.get(self.kind, 0.0) if self.outdoor else 0.0
+        bonus += c.ROOFTOP_QUALITY.get(self.kind, 0.0) if self.rooftop else 0.0
         bonus += self.item_bonus.get(self.kind, 0.0)
         return fa.quality(self.kind, self.level) + bonus - c.WEAR_QUALITY * self.wear
 
@@ -156,8 +158,7 @@ def flow(from_fac, to_fac, stairs_x):
 
 
 # 動線の相手: その種類の部屋を置くとき、どの種類からの（までの）距離を見るか。前から順に、ある中でいちばん近い部屋
-FLOW_PARTNERS = {"water": (("warm", "bath"),), "rest": (("water",), ("warm", "bath")),
-                 "warm": (("water",),), "bath": (("water",),)}
+FLOW_PARTNERS = {"water": (("warm",),), "rest": (("water",), ("warm",)), "warm": (("water",),)}
 
 
 class _Door:
@@ -193,6 +194,7 @@ class World:
         for fac in self.by_id.values():  # 屋外かどうかは、ステージの形で決まる
             if self.rooftop:
                 fac.open = fac.floor > 0 and fa.zone(fac.kind) != "front"
+                fac.rooftop = fac.open
             fac.outdoor = self.outdoor and fac.floor == 0 and fac.open
             if fac.outdoor and fac.group == "water" and self.river is not None:
                 fac.outdoor = self.river[0] <= fac.x and fac.x + fac.w <= self.river[1]
@@ -209,7 +211,7 @@ class World:
     def flow_preview(self, kind, floor, x, w, stairs_x, ignore=None):
         """そこに置いたときの動線の目安: (相手の施設, 歩くマス, 動線の良さ)。動線に関係ない種類・相手がまだない店は None。
 
-        水風呂はサウナ・お風呂から、外気浴は水風呂から（なければサウナから）、サウナ・お風呂は水風呂まで。ignore は動かしている部屋の id。
+        水風呂はサウナから、外気浴は水風呂から（なければサウナから）、サウナは水風呂まで。お風呂は動線に関係ない。ignore は動かしている部屋の id。
         """
         door = _Door(floor, x, w)
         for groups in FLOW_PARTNERS.get(fa.FACILITIES.get(kind, {}).get("group"), ()):

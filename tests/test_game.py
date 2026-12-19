@@ -3951,3 +3951,17 @@ def test_mountain_river_makes_the_river_bath_and_forest_blocks_the_cabin():
     assert not g.can_place("sauna", 0, forest[2], "up", 3, D) and g.can_place("rest", 0, forest[2], "down", 2, D)
     lab = G(1)
     assert lab.spots() == [] and lab.river() is None                       # 試験用のステージに地形はない
+
+
+def test_rooftop_rest_is_better_and_baths_do_not_count_for_flow():
+    from sim import world as w
+    g = G(1, "tokyo")
+    g.funds = 500_000_000
+    assert g.buy_second_floor()
+    roof = g.world.by_id[g.build("rest", 1, 12, "up", 3, const.ROOM_D)]
+    assert roof.quality == pytest.approx(fa.quality("rest", 1) + const.ROOFTOP_QUALITY["rest"])  # 屋上は眺めのぶん良い
+    city = G(1, "city")
+    yard = next(f for f in city.world.facilities if f.kind == "rest")
+    assert yard.quality == pytest.approx(fa.quality("rest", 1))                                  # 坪庭にはつかない
+    assert city.flow_preview("jet", 0, 25, 3) is None and "bath" not in w.FLOW_PARTNERS           # お風呂は動線に関係ない
+    assert city.flow_preview("water", 0, 25, 2)[0].kind == "sauna"                                # 水風呂はサウナから（内湯からではない）

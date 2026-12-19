@@ -287,7 +287,7 @@ class Customer:
             self.bath_log.append(q)
             self.bathed.add(fac.kind)
             self.q_warm = c.BATH_WARM_QUALITY * q
-            self.came = fac
+            self.came = None  # お風呂からの距離は見ない
         elif fac.group == "water":
             self.q_water = min(1.0, water_quality(game, fac, self.skill) + game.style_quality(fac)
                                + game.stage["water"]  # 山あいの天然水

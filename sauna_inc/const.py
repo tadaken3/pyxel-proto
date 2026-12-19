@@ -92,10 +92,11 @@ MIN_QUALITY = 0.3
 TOTONOI_PER_SET = 50        # 質がすべて 1.0 のとき 1 セットで増える量
 TOTONOU_AT = 60             # ととのい度がここまで来たら「ととのった」（数と吹き出し。口コミの「ととのった～！」は 100 から）
 SKIP_QUALITY = 0.4          # 水風呂・外気浴に入れなかったときの質
-# 動線: サウナ（お風呂）→ 水風呂、水風呂 → 外気浴 の歩く距離（出入口から出入口まで。マス）が長いと、その水風呂・外気浴の質が下がる。
+# 動線: サウナ → 水風呂、水風呂 → 外気浴 の歩く距離（出入口から出入口まで。マス）が長いと、その水風呂・外気浴の質が下がる。
 # FLOW_FREE マスまでは下がらず、FLOW_FAR マスで FLOW_MIN 倍（その先は同じ）。階をまたぐと階段まで歩くうえに FLOW_STAIRS マスぶん足す
 FLOW_FREE, FLOW_FAR, FLOW_MIN = 4, 16, 0.7
 FLOW_STAIRS = 3
+# お風呂 → 水風呂 には効かせない（お風呂中心の店は、湯めぐりの順路が長くなるのがふつう）
 FLOW_COMPLAINT = 0.85       # 質がこの倍率より下がった客は、口コミで「遠い」と言うことがある
 UNHAPPY_PER_WAIT_TICK = 0.1
 UNHAPPY_PER_SKIP = 15
@@ -458,6 +459,7 @@ NOISE_COMPLAINT = dict(chance=0.2, cost=500_000, stages=("city",))  # 24 時間�
 STOVES = ("electric", "gas", "wood", "stone")  # 入れかえられるストーブ（スチーム・塩の boiler は入れかえられない）
 # 自然の庭（山あいの 1 階の屋外の列）: 森の外気浴は質が上がり、川の水の水風呂はよく冷える
 OUTDOOR_QUALITY = {"rest": 0.2}
+ROOFTOP_QUALITY = {"rest": 0.15}  # ビルの屋上（都心の 2 階）の外気浴: 夜景と風。階段を回る遠さと引きかえ
 OUTDOOR_WATER = 0.1
 STOVE = {
     "electric": dict(cost=500_000, quality=0.0, loyly=0.7, breaks=1.0, beginner=0,
