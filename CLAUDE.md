@@ -20,6 +20,9 @@ python3 tools/balance.py matrix 5 3 /tmp/before.json
 python3 tools/balance.py compare /tmp/before.json /tmp/after.json
 python3 tools/balance.py guests /tmp/after.json /tmp/before.json   # 客層（種類・サウナ歴・新規とリピーター）の変わり方
 
+# 研修を、タップだけで最後まで通せるかの点検（テストからも呼ばれる）
+SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/check_tutorial.py
+
 # ストア用の文言と設定の点検
 python3 tools/asc_metadata.py check
 ```

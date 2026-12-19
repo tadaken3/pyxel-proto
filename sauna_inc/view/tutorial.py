@@ -164,7 +164,9 @@ def _staff_target(view):
 
 
 # --- できたかの判定（snap は章を始めたときに取っておいた値）---------------------
-_rest_cells = goals.rest_cells  # 目標「休憩のイスをふやそう」と同じ数え方（広げたら、目標も達成になる）
+def _goal(key):
+    """目標（sim/goals.GOALS）と同じ条件で「できた」を決める章。研修で終えたことが、そのまま目標の達成になる。"""
+    return lambda v, s: goals.met(v.game, key)
 
 
 def _has_water(game):
@@ -180,8 +182,8 @@ STEPS = (
     ("water", _water_target, lambda v, s: _has_water(v.game), False, None),
     ("guest", _guests, lambda v, s: v.focus.is_open, False, None),
     ("totonou", _focus, None, True, None),
-    ("expand", _rest_room, lambda v, s: _rest_cells(v.game) > s, False, lambda v: _rest_cells(v.game)),
-    ("staff", _staff_target, lambda v, s: v.game.staff["clean"] is not None, False, None),
+    ("expand", _rest_room, _goal("chairs"), False, None),    # 目標 1 つめ → スタッフが開く
+    ("staff", _staff_target, _goal("cleaner"), False, None),  # 目標 2 つめ
     ("end", None, None, True, None),
 )
 KEYS = tuple(s[0] for s in STEPS)
@@ -193,6 +195,7 @@ class Tutorial:
         self.index = max(0, min(index, len(STEPS) - 1))
         self.done = False
         self.snap = None
+        self.placed = False   # 水風呂の枠を、もとの場所に出したか（出し直すたびに 1 回）
         self.pointed = False  # パネルで、頼んだカード（「横に広げる」・水風呂）まで送ったか
         self._begin(view)
 
@@ -217,10 +220,10 @@ class Tutorial:
         if self.key == "water":  # 研修のはじめに水風呂をとりのぞいたときだけ
             return not self._lent(g)
         if self.key == "staff":  # もうやとっている・スタッフがまだ開いていない（押せないところは案内しない）
-            return g.staff["clean"] is not None or not goals.is_open(g, "staff")
-        if self.key == "expand" and hasattr(view, "floor"):
+            return goals.met(g, "cleaner") or not goals.is_open(g, "staff")
+        if self.key == "expand":  # もう広げてある・休憩所がない・これ以上広げられない
             room = next((r for r in g.rooms if r["kind"] in REST and r["floor"] == 0), None)
-            return room is None or g.expand_cost(room["id"], "w") is None  # 外気浴がない・もう広げられない
+            return goals.met(g, "chairs") or room is None or g.expand_cost(room["id"], "w") is None
         return False
 
     def advance(self, view):
@@ -342,6 +345,14 @@ class Tutorial:
         if opened and not self.pointed:
             panel.point(card)
         self.pointed = opened
+        if self.key == "water" and panel.place and not self.placed:  # 枠ははじめ、もとの水風呂の場所（サウナのとなり）に出す
+            self.placed = True
+            spot = view.game.start_water()
+            if spot is not None and panel.place["kind"] == "water" and panel.empty[0] == spot[0] \
+                    and view.game.can_build_at("water", *spot):
+                panel.place.update(x=spot[1], side=spot[2], w=spot[3], d=spot[4])
+        elif not panel.place:
+            self.placed = False
 
     def tap(self, view, tx, ty):
         """カードのボタンなら処理して True。カードの上のタップも、ここで止める。"""

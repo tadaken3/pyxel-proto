@@ -9,7 +9,7 @@ import text_ja as t
 from sim.game import Game
 from view import gfx, palette
 from view.main_view import MainView
-from sim import achievements, archive, rating_ask
+from sim import achievements, archive, goals, location, rating_ask
 from view.achievements import Achievements
 from view.licenses import Licenses
 from view.memories import Memories
@@ -103,7 +103,6 @@ class App:
         self.game = None
         cleared = self.meta["cleared"]
         if plat.is_dev():  # 開発用のビルド（TestFlight）: どのステージも最初から選べる（記録は書きかえない）
-            from sim import location
             cleared = list(location.ORDER)
         self.scene = Select(self.ui_w, self.font, self.meta["best_rank"], cleared)
 
@@ -111,7 +110,8 @@ class App:
         self.game = game
         self.scene = MainView(game, self.w, self.font, self.small)
         progress = self.meta.get("tutorial")
-        if new and (progress != "done" or plat.is_dev()):  # はじめての開店: 研修を受けるか聞く（開発用のビルドでは毎回）
+        first = game.location == location.ORDER[0]  # 研修は、最初から選べるステージ（都心）の店でだけ聞く
+        if new and first and (progress != "done" or plat.is_dev()):  # はじめての開店（開発用のビルドでは都心で毎回）
             self.scene.start_tutorial(0)
         elif type(progress) is int and progress > 0:  # 研修の途中でアプリを閉じた: その章から
             self.scene.start_tutorial(progress)
@@ -196,7 +196,7 @@ class App:
             elif location:  # 開店の前に、お店の名前を決める
                 audio.play("ok")
                 game = Game(location=location)
-                game.guided = not self.meta["cleared"]  # まだ受賞していない人には、できることを少しずつ開く
+                game.guided = goals.first_shop(location, self.meta["cleared"], self.meta.get("guide"))  # はじめての店だけ、できることを少しずつ開く
                 self.scene = Naming(self.ui_w, self.font, game)
         elif isinstance(scene, Memories):
             closed = tapped and scene.tap(ux, uy)
@@ -286,6 +286,9 @@ class App:
             self.from_slots = False
             return self._show_select()
         self._note_tutorial(view)
+        if not self.meta.get("guide") and goals.graduated(game):  # ぜんぶの機能を開いた: 次の店からは案内をつけない
+            self.meta["guide"] = True
+            plat.save_meta(self.meta)
         if game.action_events:  # 建設などの操作で起きたこと。時間が止まっていても、その場で知らせる
             view.on_events(game.action_events)
             for event in game.action_events:

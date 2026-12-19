@@ -1104,7 +1104,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": [], "review": [], "awake": False, "slot": 0}
+                                  "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -1112,7 +1112,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
                       "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "slot": 0}
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
     device.save_meta({"best_rank": 12, "awake": "yes"})
@@ -4018,3 +4018,39 @@ def test_tutorial_skips_staff_while_locked():
     tut.index = tutorial.KEYS.index("expand")
     tut.advance(v)   # 広げないまま先へ: スタッフは飛ばす
     assert tut.key == "end"
+
+
+def test_guide_is_only_for_the_first_shop():
+    """研修と案内つきは、はじめての店（都心・未受賞・案内を終えていない）だけ。"""
+    assert goals.first_shop("tokyo", [])
+    assert not goals.first_shop("tokyo", ["tokyo"])
+    assert not goals.first_shop("tokyo", [], graduated=True)   # 一度ぜんぶ開いた人のやり直し
+    assert not goals.first_shop("city", []) and not goals.first_shop("mountain", [])
+    g = Game(1, "tokyo")
+    g.guided = True
+    g.goal = max(n for _, n in goals.FEATURES) - 1
+    assert not goals.graduated(g)
+    g.goal += 1
+    assert goals.graduated(g) and all(goals.is_open(g, f) for f, _ in goals.FEATURES)
+    g.guided = False
+    assert not goals.graduated(g)
+
+
+def test_each_goal_can_be_done_with_what_is_open():
+    """案内つきの店で、いまの目標に要る機能は、その目標が出たときにはもう開いている（開かない目標で止まらない）。"""
+    uses = {"cleaner": "staff", "item": "items", "style": "styles", "decor": "decor"}
+    need = dict(goals.FEATURES)
+    for key, feature in uses.items():
+        assert need[feature] <= goals.INDEX[key], key
+    g = Game(1, "tokyo")   # 都心の開業時の部屋に、置ける小物・えらべるこだわりがある
+    assert any(const.ITEMS[k]["rooms"] and set(const.ITEMS[k]["rooms"]) & set(g.kinds) for k in const.ITEMS)
+
+
+def test_tutorial_can_be_played_through_with_taps():
+    """研修を、タップだけで最後まで通せる（はじめての人・とばす・ほかのステージや育った店でのやり直し）。"""
+    import os
+    import subprocess
+    import sys
+    tool = os.path.join(os.path.dirname(__file__), "..", "tools", "check_tutorial.py")
+    done = subprocess.run([sys.executable, tool], capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1000:]

@@ -1,6 +1,7 @@
 """小目標。上から順に 1 つずつ出す。チュートリアルを兼ねる。"""
 
 import const as c
+from sim import location as loc
 
 
 def _built(game):
@@ -77,6 +78,23 @@ INDEX = {goal[0]: i for i, goal in enumerate(GOALS)}
 #   staff: 経営のスタッフ / items: 部屋の小物 / styles: 部屋のこだわり / decor: 飾りと内装・外観
 #   ads: 宣伝 / policy: 経営の方針（客層・営業時間・ルール）/ brand: 経営のブランド（ロゴ・グッズ）
 FEATURES = (("staff", 1), ("items", 2), ("styles", 3), ("decor", 4), ("ads", 5), ("policy", 5), ("brand", 7))
+
+
+def met(game, key):
+    """その目標の条件を、いま満たしているか（順番に関係なく見る。研修の章が、同じ条件で「できた」を決める）。"""
+    return bool(GOALS[INDEX[key]][1](game))
+
+
+def first_shop(location, cleared, graduated=False):
+    """はじめての店か: 最初から選べるステージ（都心）で、まだどこでも受賞していなくて、案内を終えたこともない。
+    研修と案内つき（機能を少しずつ開く）は、はじめての店だけのもの。2 つ目からのステージや、
+    一度ぜんぶの機能を開いた人のやり直しは、ぜんぶ開いた店で始まる。"""
+    return location == loc.ORDER[0] and not cleared and not graduated
+
+
+def graduated(game):
+    """案内つきの店で、ぜんぶの機能を開いた（次の店からは案内をつけない）。"""
+    return game.guided and game.goal >= max(need for _, need in FEATURES)
 
 
 def is_open(game, feature):
