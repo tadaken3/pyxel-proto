@@ -61,6 +61,3 @@ node_modules/
 *.cer
 *.mobileprovision
 *.p8
-
-# 確かめ用のスクリーンショット（tools/shot_stage.py の出力）
-/shots/

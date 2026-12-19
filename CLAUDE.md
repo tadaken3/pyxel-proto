@@ -1,59 +1,72 @@
 # CLAUDE.md
 
 Pyxel 製のサウナ経営シミュレーション「THE SAUNA」。ブラウザ（Pyodide）で動き、Capacitor で iOS アプリにしている。
-ユーザーとのやりとり・コミット文・ドキュメント・コードのコメントは日本語で書く（持ち主が日本語で読むため）。
+ユーザーとのやりとり・コミット文・ドキュメント・コードのコメントは日本語で書く。
 
-## チェック
-
-```bash
-bash scripts/check.sh   # テスト・固定セーブ・ストアの文・ネタの秘密。13 秒ほど。Pyxel は自分で入れる
-```
-
-クラウドのセッションでは、止まる前に Stop フックがこれを走らせ、落ちていれば作業に戻される。CI（`check` ジョブ）も同じものを回す。
-落ちたら、テスト・`tests/saves/`・`tests/acceptance/`・`scripts/check.sh`・`.claude/` を書き換えて通さない（そこが判定なので、書き換えると何も確かめていないことになる）。コードの側を直し、直せない理由があればそう言って止まる。
-動かして確かめる手順（バランスの 5 年計測、画面の撮影）は `/verify` スキル。
+## よく使うコマンド
 
 ```bash
-python3 tools/balance.py 5 1 play                 # 遊び方の一覧と matrix・compare・guests の使い方は balance.py の先頭に
-python3 -m http.server 8000 --directory sauna_inc  # ブラウザで動かす。最初に 1 回だけ ./tools/fetch_pyxel_web.sh
+# テスト（コミットの前に必ず通す。画面のない環境では xvfb が要る）
+SDL_AUDIODRIVER=dummy xvfb-run -a python3 -m pytest tests -q
+
+# ブラウザで動かす（最初に 1 回だけ ./tools/fetch_pyxel_web.sh）
+python3 -m http.server 8000 --directory sauna_inc
+
+# バランスの確認: 年数 / 乱数の種 / 遊び方（なし・play・sento・pro・mix・cold・single・mild・begin・steam・bsteam）。ステージは STAGE=city のように環境変数で
+python3 tools/balance.py 5 1 play
+
+# 3 ステージ × 4 つの遊び方 × 種 をまとめて回す。数字を変える前とあとで残して、compare で並べる
+python3 tools/balance.py matrix 5 3 /tmp/before.json
+python3 tools/balance.py compare /tmp/before.json /tmp/after.json
+python3 tools/balance.py guests /tmp/after.json /tmp/before.json   # 客層（種類・サウナ歴・新規とリピーター）の変わり方
+
+# ストア用の文言と設定の点検
+python3 tools/asc_metadata.py check
 ```
 
-テストは試験用のステージ `lab` を `tests/test_game.py` の先頭で登録し、`tests/conftest.py` が故障・応募・評判での解放などの乱れを止めている。本物の条件で確かめたいテストはそれを戻す（`tests/test_saves.py` が手本）。
+## つくり
 
-## 完了とは
+| 場所 | 中身 |
+|---|---|
+| `sauna_inc/sim/` | ゲームのルール。Pyxel に触らない純粋な Python（`game.py` が中心）。テストはここを直接たたく |
+| `sauna_inc/view/` | 画面。`main_view.py`（店の画面）、`iso.py`（斜め見下ろしの絵）、`panel.py`（建築モード）、`palette.py`（色） |
+| `sauna_inc/app.py` | 場面の切り替えと、毎フレームの進行 |
+| `sauna_inc/const.py` | 数値の定数（バランスはここと `sim/location.py`） |
+| `sauna_inc/text_ja.py` | 画面に出す文はすべてここ |
+| `sauna_inc/device.py` + `index.html` | 端末との窓口（セーブ、シェア、ピンチ、評価のお願い）。PC とブラウザの差をここで吸収する |
+| `ios/` | Capacitor の iOS プロジェクト。アプリ独自の Swift は `ios/App/App/` |
+| `tests/test_game.py` | テスト。試験用のステージ `lab` を先頭で登録している |
+| `tools/` | バランス計測、紹介動画（`make_pv.py`、第 3 弾とストア用の別版は `pv3/`）、ストア用の画像と設定、ビルドの補助 |
+| `store/` | App Store に出す文言・設定・スクリーンショット |
+| `docs/sauna_inc_design.md` | 設計書。仕様を変えたら 7 章に節を足す |
 
-- `bash scripts/check.sh` が通る
-- 数字やステージを変えたら、`tools/balance.py` の `matrix` と `compare` で前後を比べ、既存のステージの順位が意図せず動いていないことを PR に書く（バランスの崩れはテストでは捕まらない）
-- 画面を変えたら、`tools/shot_stage.py` で撮って自分で見て、PR に貼る
-- 実機でしか分からないもの（ピンチの手ざわり、iOS の評価ダイアログ、音）は、確かめていないと書く
+画面は 512×288（横は端末に合わせて 640 まで）。UI の部品は半分の 256×144 の座標で書き、`view/gfx.py` が 2 倍にして描く。
 
 ## 守ること
 
-- ルールは `sauna_inc/sim/`、見た目は `sauna_inc/view/`。`sim/` から Pyxel や `view/` を読まない（テストが画面なしで速く回り、balance.py が何年ぶんも一気に回せるのはこのため）
-- 数値は `const.py` と `sim/location.py` に置く（バランスをいじる場所を 1 か所にして、balance.py の比較で追えるように）
-- 画面の文は `text_ja.py` に置く。フォントにない字は空白になる（「〜」は使えないので「～」。字の有無を確かめるテストがある）
-- セーブ（`Game.to_dict` / `from_dict`）に項目を足すときは省略可にして、読むときに値を確かめる。`device.load_meta` も同じ。`const.SAVE_VERSION` は上げない（上げると、すべてのプレイヤーのセーブが読めなくなる。`tests/saves/` のテストが止める）
-- ファイルを新しく作る前に、同じ名前がないか見る（`sim/review.py` は口コミの文。評価のお願いは `sim/rating_ask.py`）。似た名前のファイルが二重にでき、片方だけ直すことになるため
+- ルールは `sim/`、見た目は `view/` に分ける。`sim/` から Pyxel や `view/` を読まない
+- 画面の文を足したら `text_ja.py` に置く。フォントにない字は空白になる（「〜」は使えないので「～」。字の有無を確かめるテストがある）
+- セーブ（`Game.to_dict` / `from_dict`）に項目を足すときは、古いセーブでも読めるように省略可にして、読むときに値を確かめる。`device.load_meta` も同じ
+- ファイルを新しく作る前に、同じ名前がないか見る（`sim/review.py` は口コミの文。評価のお願いは `sim/rating_ask.py`）
 - 半透明の網かけは 0.5 の市松だけ使う（ほかの濃さは拡大したときにざらつく）
-- 実在の店や人をもじった名前（ライバル店・審査員）は、実名に戻さない（実在の店や人に迷惑をかけないため）
-- モデルの名前をコミット文・PR・コードに書かない（持ち主の方針）
-- 画面は 512×288（横は端末に合わせて 640 まで）。UI の部品は半分の 256×144 の座標で書き、`view/gfx.py` が 2 倍にして描く（ドットがにじまないように）
+- 数値をいじったら `tools/balance.py` で 5 年ぶん回して、順位の変わり方を見る
+- 実在の店や人をもじった名前（ライバル店・審査員）は、実名に戻さない
+- モデルの名前をコミット文・PR・コードに書かない
 
-## さわってはいけないもの
+## ブランチと配信
 
-- `develop`・`main` への push とマージ（`develop` に入ると TestFlight、`main` に入ると App Store 向けのビルドとタグが自動で出て、ビルド番号は戻せない）。作業は作業用のブランチで行い、PR は頼まれたときだけ作る（向き先は `develop`）
-- TestFlight に送るのは 1 セッションで 1 回まで、送る前にひと言知らせる（ビルド番号を使い切らないため）:
+- `develop` に入ると TestFlight、`main` に入ると App Store 向けのビルドが GitHub Actions で走る（`ios/`・`sauna_inc/` などを変えたとき）
+- 作業は作業用のブランチで行い、PR は頼まれたときだけ作る（向き先は `develop`）
+- `ios/`・`sauna_inc/`・`tools/` などを変えた PR には iOS のビルド確認（`ios-build.yml`）が走る。Swift や Xcode のプロジェクトを変えたら、その結果を見る
+- 作業ブランチを TestFlight に送るとき:
   `gh api -X POST repos/tadaken3/the-sauna/actions/workflows/ios-testflight.yml/dispatches -f ref=<ブランチ>`
-- `tools/asc_metadata.py push` は App Store Connect のストアの文を上書きする。実行する前に必ず聞く（`--dry-run` と `check` は自由）
-- `git reset --hard`・`git checkout -- .`・`git clean -f`・`git push --force` など、まだコミットしていない作業を消すもの
-- `ios/` の Swift や Xcode のプロジェクトを変えたら、PR で走る `ios-build.yml` の結果を見る（Linux ではビルドを確かめられない）
-
-手順の詳しい説明: `docs/ios_testflight.md`（配信）、`docs/ios_release.md`（公開）、`docs/ios_build.md`（Mac でのビルド）、`docs/sauna_inc_design.md`（設計書。仕様を変えたら 7 章に節を足す）
+- 手順の詳しい説明: `docs/ios_testflight.md`（配信）、`docs/ios_release.md`（公開）、`docs/ios_build.md`（Mac でのビルド）
 
 ## 画面を確かめる
 
-- 画面のない環境でも、`xvfb-run` の下で Pyxel を動かして絵を取れる。`tools/shot_stage.py` が最小の手本、`tools/make_store_shots.py` と `tools/make_pv.py` が凝った手本
+- 画面のない環境でも、`xvfb-run` の下で Pyxel を動かして `pyxel.screenshot` で絵を取れる。`tools/make_store_shots.py` と `tools/make_pv.py` が手本
 - その環境では `pyxel.frame_count` が自分では進まない。動きを撮るときは `pyxel.flip()` を呼ぶ
+- 実機でしか分からないもの（ピンチの手ざわり、iOS の評価ダイアログ、音）は、確かめていないと正直に伝える
 
 ## ネタ記録（Threads投稿用）
 

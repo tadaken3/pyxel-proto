@@ -3,10 +3,6 @@ from pathlib import Path
 
 import pytest
 
-
-def pytest_configure(config):
-    config.addinivalue_line("markers", "slow: 何年ぶんも回す遅いテスト。scripts/check.sh（Stop フック）では回さず、CI の balance ジョブで回す")
-
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sauna_inc"))
 
 
