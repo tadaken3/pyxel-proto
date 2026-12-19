@@ -3967,3 +3967,14 @@ def test_rooftop_rest_is_better_and_baths_do_not_count_for_flow():
     assert yard.quality == pytest.approx(fa.quality("rest", 1))                                  # 坪庭にはつかない
     assert city.flow_preview("jet", 0, 25, 3) is None and "bath" not in w.FLOW_PARTNERS           # お風呂は動線に関係ない
     assert city.flow_preview("water", 0, 25, 2)[0].kind == "sauna"                                # 水風呂はサウナから（内湯からではない）
+
+
+def test_tokyo_calls_the_second_floor_a_rooftop():
+    import text_ja as t
+    t.set_stage(True)
+    try:
+        assert t.BTN_FLOOR[1] == "屋上" and "屋上" in t.GOALS["floor2"] and "屋上" in t.MSG_FLOOR_CONFIRM
+        assert t.ZONE_HINT["open"] == "屋上へ" and " もう" in t.MSG_FLOOR_CONFIRM   # 資金不足の知らせは「 もう」で切る
+    finally:
+        t.set_stage(False)
+    assert t.BTN_FLOOR[1] == "2F" and "2階" in t.GOALS["floor2"] and "屋外" in t.ZONE_HINT["open"]

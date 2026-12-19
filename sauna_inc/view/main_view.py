@@ -127,6 +127,7 @@ GUEST_HIT_W, GUEST_HIT_H = 5, 20  # 客の体の当たり（画面の px。足�
 class MainView:
     def __init__(self, game, screen_w, font, small_font):
         self.game = game
+        t.set_stage(bool(game.stage.get("rooftop")))  # 階の呼び名（都心は 2 階が屋上）
         self.font = font              # 部品用（gfx.UIFont）
         self.small = small_font       # 店の中の札（10px）
         self.lay = Layout(screen_w // c.UI_SCALE)

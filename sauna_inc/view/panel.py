@@ -1027,7 +1027,7 @@ class Panel:
             lines = [name, t.CARD_LEVEL.format(level=room["level"], n=fac.capacity),
                      f"{room['w']}×{room['d']} " + t.CARD_WEAR.format(v=round(room["wear"]))]
         elif action == "repair":
-            lines = [t.CARD_REPAIR, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
+            lines = [t.CARD_REPAIR, t.CARD_NO_WEAR if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
                      t.CARD_WEAR.format(v=round(room["wear"]))]
         elif action == "upgrade":
             lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
