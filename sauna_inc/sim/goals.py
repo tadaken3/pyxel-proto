@@ -61,7 +61,7 @@ def tight(game):
 # もとからある機能を出す順番を決めただけ。案内つき（game.guided）で始めた店でだけ効く。画面（view）が見て隠す
 #   staff: 経営のスタッフ / items: 部屋の小物 / styles: 部屋のこだわり / decor: 飾りと内装・外観
 #   ads: 宣伝 / policy: 経営の方針（客層・営業時間・ルール）/ brand: 経営のブランド（ロゴ・グッズ）
-FEATURES = (("staff", 1), ("items", 2), ("styles", 3), ("decor", 4), ("ads", 5), ("policy", 6), ("brand", 7))
+FEATURES = (("staff", 1), ("items", 2), ("styles", 3), ("decor", 4), ("ads", 5), ("policy", 5), ("brand", 7))
 
 
 def is_open(game, feature):
