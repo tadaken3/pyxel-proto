@@ -41,6 +41,7 @@ class Game:
         self.season_served = 0   # この季節に帰った客（ランキング用）
         self.season_happy = 0    # そのうち ★4 以上
         self.goal = 0            # sim/goals.GOALS の何番目に取り組んでいるか
+        self.preopen = False     # 開店前（2 つめからの店）: 時間は止まっていて、部屋の移動はタダ。open_shop で開店
         self.won = False         # 1 位になったことがある
         self.boost = None        # 開催中のイベント {"name", "ticks", "arrival", "quality"}
         self.event_wait = 0      # 熱波師イベントをつぎに開けるまでの月数
@@ -1669,8 +1670,14 @@ class Game:
         room = self.room(room_id)
         if room is None:
             return None
+        if self.preopen and room["kind"] not in const.PREOPEN_PAID:  # 開店前の間取り直しはタダ
+            return 0
         cost = fa.build_cost(room["kind"], room["w"], room["d"]) * const.MOVE_COST_RATE
         return max(const.MOVE_COST_MIN, int(round(cost / 10_000) * 10_000))
+
+    def open_shop(self):
+        """開店する（開店前を終える）。ここから時間が進み、移動に工事費がかかる。"""
+        self.preopen = False
 
     def can_move(self, room_id, x, side):
         """その部屋を、同じ階の (x, side) に動かせるか（大きさはそのまま）。"""
@@ -2037,6 +2044,8 @@ class Game:
     def step(self):
         """1 ティック進める。月が替わったら True を返す。"""
         self.events.clear()
+        if self.preopen:  # 開店前は時間が進まない
+            return False
         self._in_step = True
         try:
             return self._step()
@@ -2317,7 +2326,7 @@ class Game:
     # 版 6（M9）で足したもの。版 5 のセーブはこれらを初期値で読む
     _SAVED_V6 = ("judgments", "visits", "fame", "ending", "inspections", "inspector_tick")
     # 版 7（ステージ）で足したもの。なければ初期値
-    _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "hours", "rules", "manners",
+    _SAVED_V7 = ("preopen", "buzz", "regulars", "month_served", "month_happy", "hours", "rules", "manners",
                  "brand", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
                  "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",

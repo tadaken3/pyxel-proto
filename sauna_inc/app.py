@@ -115,6 +115,9 @@ class App:
             self.scene.start_tutorial(0)
         elif type(progress) is int and progress > 0:  # 研修の途中でアプリを閉じた: その章から
             self.scene.start_tutorial(progress)
+        elif new and not first:  # 2 つめからの店: 開店前に、間取りをタダで直せる
+            game.preopen = True
+            self.scene.flash(t.MSG_PREOPEN, 300)
 
     def _note_tutorial(self, view):
         """研修の進み具合を meta に残す（途中で閉じても、次はその章から）。"""

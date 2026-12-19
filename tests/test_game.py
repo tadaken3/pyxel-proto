@@ -4106,3 +4106,26 @@ def test_lobby_fits_a_shop_and_a_restaurant():
         assert g.build("restaurant", 0, 0, "down", 3, const.ROOM_D), stage
         assert g.build("shop", 0, 3, "down", 2, const.ROOM_D), stage
         assert g.gate == gate, stage                                   # 更衣室は動いていない
+
+
+def test_preopen_moves_are_free_and_time_stops():
+    """開店前（2 つめからの店）: 時間は進まず、部屋の移動はタダ。開店すると工事費がかかる。古いセーブは開店後として読む。"""
+    game = Game(1, "mountain")
+    game.preopen = True
+    rest = next(r for r in game.rooms if r["kind"] == "rest")
+    assert game.move_cost(rest["id"]) == 0
+    for _ in range(50):
+        game.step()
+    assert (game.month, game.tick) == (0, 0)
+    assert Game.from_dict(game.to_dict()).preopen is True
+    game.open_shop()
+    assert game.move_cost(rest["id"]) >= const.MOVE_COST_MIN
+    game.step()
+    assert game.tick == 1
+    data = game.to_dict()
+    del data["preopen"]
+    assert Game.from_dict(data).preopen is False
+    city = Game(1, "city")  # 地方都市の継いだ内湯は、開店前でも工事費がかかる
+    city.preopen = True
+    bath = next(r for r in city.rooms if r["kind"] == "bath")
+    assert city.move_cost(bath["id"]) >= const.MOVE_COST_MIN

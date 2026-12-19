@@ -140,6 +140,7 @@ HUD_RATING = "★{rating:.1f}"
 BTN_MANAGE = "経営"
 BTN_EVENT = "宣伝"
 BTN_PAUSED = "停止"
+BTN_OPEN = "開店"
 
 POP_PAY = "+{amount}"
 POP_TOTONOU = "ととのった！"
@@ -381,6 +382,10 @@ FLOW_TAGS = ("{n}マス 近い", "{n}マス やや遠い", "{n}マス 遠い")
 MSG_MOVE_ARMED = "画面をなぞって動かす先へ。指をはなすと決まる（工事費 {cost}）"
 MSG_MOVE_BLOCKED = "そこには置けない"
 MSG_MOVED = "部屋を動かした！（{cost}）"
+MSG_MOVED_FREE = "部屋を動かした！（開店前なのでタダ）"
+MSG_PREOPEN = "開店前。部屋を長押しすると、タダで動かせる。決まったら『開店』"
+MSG_OPENED = "開店した！"
+BAR_PREOPEN = "開店前: 長押しで間取りを直せる"
 
 EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "テレビで紹介された！",
           "snow": "大雪で客足が止まった…", "rival": "ライバルのイベントに客足をとられ中",

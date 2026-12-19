@@ -295,7 +295,11 @@ class MainView:
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
         if hit(lay.btn_speed, px, py):
-            self.speed_index = (self.speed_index + 1) % len(c.SPEEDS)
+            if self.game.preopen:  # 開店前: このボタンで開店する
+                self.game.open_shop()
+                self.flash(t.MSG_OPENED)
+            else:
+                self.speed_index = (self.speed_index + 1) % len(c.SPEEDS)
         elif hit(lay.btn_manage, px, py):
             self._close_panels()
             self.manage.open()
@@ -939,7 +943,7 @@ class MainView:
         elif g.funds < cost:
             self.flash(t.MSG_NO_FUNDS)
         elif g.move_room(m["id"], m["x"], m["side"]):
-            self.flash(t.MSG_MOVED.format(cost=t.yen(cost)))
+            self.flash(t.MSG_MOVED.format(cost=t.yen(cost)) if cost else t.MSG_MOVED_FREE)
 
     def _draw_moving(self):
         m = self.moving
@@ -1515,7 +1519,9 @@ class MainView:
             self._button(lay.btn_floor, t.BTN_ADD_FLOOR, "disabled")
 
         x, y, w, h = lay.btn_speed
-        if c.SPEEDS[self.speed_index] == 0:
+        if self.game.preopen:  # 開店前: 速さのボタンが『開店』になる
+            self._button(lay.btn_speed, t.BTN_OPEN, "armed" if (ui.frame_count // 20) % 2 else "primary")
+        elif c.SPEEDS[self.speed_index] == 0:
             self._button(lay.btn_speed, None, "primary")
             ui.rect(x + 6, y + 6, 2, 6, c.WHITE)
             ui.rect(x + 10, y + 6, 2, 6, c.WHITE)
@@ -1543,6 +1549,8 @@ class MainView:
         if self.panel.is_open:
             text = self.panel.description()
             col = c.PINK if self.panel.shortage() else c.WHITE  # 買うと月末に足りなくなる
+        elif g.preopen:
+            text, col = t.BAR_PREOPEN, c.YELLOW
         else:
             text, col = shown[(ui.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
         self._text(mx + (mw - self.font.text_width(text)) // 2, my + 3, text, col)
