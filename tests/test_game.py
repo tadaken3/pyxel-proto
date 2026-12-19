@@ -871,7 +871,7 @@ def test_stages_differ_in_width_rent_and_customers():
     tokyo, city, mountain = G(1, "tokyo"), G(1, "city"), G(1, "mountain")
     wide = {k: s["width"] for k, s in loc.STAGES.items()}  # 増築で広げられる幅
     assert wide["tokyo"] < wide["mountain"] < wide["city"]
-    assert (tokyo.width, city.width, mountain.width) == (17, 23, 15)   # 開業時の広さもステージごと（銭湯は広い）
+    assert (tokyo.width, city.width, mountain.width) == (18, 24, 16)   # 開業時の広さもステージごと（銭湯は広い）
     for g in (tokyo, city, mountain):                                  # 開業時の間取りもステージごと。どれも収まっている
         assert g._valid_rooms() and max(r["x"] + r["w"] for r in g.rooms) <= g.width
     assert {"bath", "wash"} <= set(city.kinds) and "bath" not in tokyo.kinds   # 地方都市は銭湯を継ぐ
@@ -3928,7 +3928,7 @@ def test_city_boiler_room_blocks_the_yard_and_moves_with_the_locker():
     assert g.build("restaurant", 0, 0, "down", 4, D)                       # ロビーの手前はうまる
     rest = next(r for r in g.rooms if r["kind"] == "rest")
     gap = rest["x"] - g.spots()[0][3]
-    assert g.build("shop", 0, 4, "down", 2, D) and g.gate[1] == right + 2      # ロビーに売店: 更衣室と浴場が 2 列ずれる
+    assert g.build("shop", 0, 4, "down", 2, D) and g.gate[1] == right + 1      # ロビーに売店: ロビーは 5 列なので、更衣室と浴場が 1 列ずれる
     assert next(r for r in g.rooms if r["kind"] == "rest")["x"] - g.spots()[0][3] == gap  # ずれても、ボイラー室との間は同じ
     locker = next(r for r in g.rooms if r["kind"] == "locker")
     for r in g.rooms:                                                      # どの部屋も、地形に重なっていない
@@ -4092,3 +4092,17 @@ def test_sign_boards_come_from_guests_and_judges():
     assert Game.from_dict(dict(data, shikishi=["nobody"])) is None  # 知らないキーは読まない
     assert Game.from_dict(dict(data, shikishi=["tv", "tv"])) is None
     assert set(const.SHIKISHI_GUESTS.values()) | {j["key"] for j in judging.JUDGES} <= set(text_ja.SHIKISHI_FROM) | set(text_ja.JUDGES)
+
+
+def test_lobby_fits_a_shop_and_a_restaurant():
+    """どのステージも、開業時のロビー（5 列）に、自販機を置いたうえで売店と食事処が両方おさまる（更衣室を動かさずに）。"""
+    for stage in loc.ORDER:
+        g = Game(1, stage)
+        g.funds = 500_000_000
+        g.unlocked = list(set(g.unlocked) | {"shop", "restaurant"}) if hasattr(g, "unlocked") else g.unlocked
+        gate = g.gate
+        assert gate[0] == 5, stage
+        assert g.add_decor("milk", 0, 4, "up"), stage                  # 目標ですすめる自販機は、受付のとなり（奥の壁ぞい）に置く
+        assert g.build("restaurant", 0, 0, "down", 3, const.ROOM_D), stage
+        assert g.build("shop", 0, 3, "down", 2, const.ROOM_D), stage
+        assert g.gate == gate, stage                                   # 更衣室は動いていない

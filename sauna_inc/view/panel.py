@@ -16,6 +16,7 @@ import text_ja as t
 from sim import sameshi
 from sim import facilities as fa
 from sim import goals
+from sim.game import room_side
 from view import uikit
 from view.layout import hit
 
@@ -119,9 +120,11 @@ class Panel:
         decor = kind.startswith("decor:")
         w, d = (1, c.ROOM_D) if decor else fa.default_size(kind)
         g = self.game
-        if not self.tapped and decor and floor == 0:  # マスをえらばずに開いた: 飾りは受付のそばの壁ぎわ（入口の壁にいちばん近い列）に
+        if not self.tapped and decor and floor == 0:
+            # マスをえらばずに開いた: 飾りは受付のすぐとなり（受付と同じ、奥の壁ぞいの列）に。手前の列は売店と食事処のためにあけておく
             front = next((r for r in g.rooms if r["kind"] == "reception" and r["floor"] == 0), None)
-            cx = front["x"] + 0.5 if front else cx
+            if front:
+                cx, want = front["x"] + front["w"] + 0.5, room_side(front)
         cx = g.width // 2 if cx is None else cx
         best = None
         for side in ("up", "down"):

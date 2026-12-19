@@ -20,24 +20,26 @@ from sim.business import TYPES
 # spots: 1 階の地形 (種類, 列, 左, 右)。左右は更衣室の右はしから数えた列（右が None なら建物のはしまで）。
 #        ロビーを広げて浴場が右へずれると、地形もいっしょにずれる。
 #        boiler（ボイラー室）と forest（森）には何も置けない。river（川）には水風呂だけ置けて、川の水の上乗せがつく
+# ロビー（受付のある、更衣室より左）は 5 列。受付（4 列）の手前に、売店（2 列～）と食事処（3 列～）が両方おさまり、
+# 受付のとなりに飾りを 1 つ置ける列が残る。前は 4 列で、売店と食事処のどちらかしか 1 階に建てられなかった
 STAGES = {
-    # 都心: 狭いビルの 1 フロア。開業時は 17 列。テラスはなく、外気浴は屋上（2 階）に作る。開業時は内気浴
-    "tokyo": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 2, 8),
-                         ("sauna", 0, 6, "up", 4, 3), ("water", 0, 10, "up", 2, 3), ("indoor_rest", 0, 6, "down", 3, 3, {"level": 2})),
-                  rooftop=True, start=17, rent=300_000, rent_cell=25_000, wage=1_300, price=1.3, width=23, extend=5_000_000, brand=dict(name_a=4, name_b=0, mark=5), mix=(1.2, 0.9, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.05),
+    # 都心: 狭いビルの 1 フロア。開業時は 18 列。テラスはなく、外気浴は屋上（2 階）に作る。開業時は内気浴
+    "tokyo": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 5, "full", 2, 8),
+                         ("sauna", 0, 7, "up", 4, 3), ("water", 0, 11, "up", 2, 3), ("indoor_rest", 0, 7, "down", 3, 3, {"level": 2})),
+                  rooftop=True, start=18, rent=300_000, rent_cell=25_000, wage=1_300, price=1.3, width=24, extend=5_000_000, brand=dict(name_a=4, name_b=0, mark=5), mix=(1.2, 0.9, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.05),
                   channels=dict(walk=0.5, word=0.35, sns=0.1, regular=0.15),
                   staff=(3, 4, 2), applicant=1.0, water=0.0, snow=0.0),
     # 地方都市: 街の銭湯を継ぐ。更衣室の先に洗い場・大きな内湯・小さめのサウナ・水風呂、坪庭に外気浴。更衣室のすぐ先の手前はボイラー室で、坪庭はその右
-    "city": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 3, 8),
-                        ("wash", 0, 7, "up", 3, 3), ("bath", 0, 10, "up", 5, 3), ("sauna", 0, 15, "up", 3, 3),
-                        ("water", 0, 18, "up", 2, 3), ("rest", 0, 15, "down", 2, 3)),
-                 spots=(("boiler", "down", 0, 6),), start=23, rent=100_000, rent_cell=7_500, wage=1_100, price=1.15, width=29, extend=2_500_000, brand=dict(name_a=1, name_b=2, mark=4, frame=2), mix=(0.9, 1.4, 1.6, 0.9), season=(1.0, 0.9, 1.0, 1.1),
+    "city": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 5, "full", 3, 8),
+                        ("wash", 0, 8, "up", 3, 3), ("bath", 0, 11, "up", 5, 3), ("sauna", 0, 16, "up", 3, 3),
+                        ("water", 0, 19, "up", 2, 3), ("rest", 0, 16, "down", 2, 3)),
+                 spots=(("boiler", "down", 0, 6),), start=24, rent=100_000, rent_cell=7_500, wage=1_100, price=1.15, width=30, extend=2_500_000, brand=dict(name_a=1, name_b=2, mark=4, frame=2), mix=(0.9, 1.4, 1.6, 0.9), season=(1.0, 0.9, 1.0, 1.1),
                  channels=dict(walk=0.3, word=0.1, sns=0.05, regular=0.55), regulars=1.0, regular_rate=1.3,
                  staff=(5, 3, 1), applicant=0.9, water=0.0, snow=0.0),
     # 山あい: 丸太小屋のサウナ。更衣室を出てすぐの庭を川が横切り、そこに水風呂、その右に森の外気浴（薪ストーブは自分で入れる）。小屋の奥の右のほうは森で、増築しても屋内は増えない
-    "mountain": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 2, 8),
-                            ("sauna", 0, 6, "up", 3, 3), ("water", 0, 6, "down", 2, 3), ("rest", 0, 9, "down", 2, 3)),
-                     spots=(("river", "down", 0, 3), ("forest", "up", 13, None)), start=15, yard=("water",), theme="cabin", rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=25, extend=2_000_000, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 0.9),
+    "mountain": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 5, "full", 2, 8),
+                            ("sauna", 0, 7, "up", 3, 3), ("water", 0, 7, "down", 2, 3), ("rest", 0, 10, "down", 2, 3)),
+                     spots=(("river", "down", 0, 3), ("forest", "up", 13, None)), start=16, yard=("water",), theme="cabin", rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=26, extend=2_000_000, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 0.9),
                      channels=dict(walk=0.0, word=0.5, sns=0.45, regular=0.05),
                      staff=(6, 2, 1), applicant=0.45, water=0.1, snow=0.25, outdoor=True),
 }
