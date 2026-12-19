@@ -101,7 +101,11 @@ class App:
 
     def _show_select(self):
         self.game = None
-        self.scene = Select(self.ui_w, self.font, self.meta["best_rank"], self.meta["cleared"])
+        cleared = self.meta["cleared"]
+        if plat.is_dev():  # 開発用のビルド（TestFlight）: どのステージも最初から選べる（記録は書きかえない）
+            from sim import location
+            cleared = list(location.ORDER)
+        self.scene = Select(self.ui_w, self.font, self.meta["best_rank"], cleared)
 
     def _play(self, game, new=False):
         self.game = game
