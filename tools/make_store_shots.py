@@ -55,6 +55,7 @@ import app as appmod  # noqa: E402
 a = appmod.App()
 os.chdir(ROOT)
 import const as c  # noqa: E402
+from sim import goals  # noqa: E402
 from sim.game import Game  # noqa: E402
 from view.palette import C  # noqa: E402
 
@@ -188,6 +189,7 @@ g.set_style(lid, "wood", "kelo")
 g.set_style(lid, "move", "fan")
 g.add_decor("lantern", 0, g.width - 1, "down")
 g.fame, g.fans, g.month, g.funds = 1.3, 340.0, 13, 28_400_000
+g.goal = len(goals.GOALS)   # 育った店: 序盤の目標はぜんぶ済んでいる（下の帯に、最初の目標を出さない）
 v.speed_index = 1
 run(520)
 v.reset_zoom()            # 建てたときに見る場所が動いている。店の正面（入口の側）にもどす
@@ -284,11 +286,11 @@ g.extend()                # 右に 2 列ぶん増築して、空きを作る
 g.funds = 31_200_000
 tapc(v.lay.btn_build)
 cards = v.panel._cards()
-i = cards.index(("build", "open_bath"))
+i = cards.index(("build", "jet"))   # 都心の 1 階に屋外はない（露天風呂は屋上）。屋内に置けるお風呂で見せる
 v.panel.scroll = 0
 v.panel.scroll_by(-max(0, i - 2) * 52)
 a.update()
-tapc(v.panel._pick_rect(i))   # 露天風呂をえらぶ → 屋外の列の空いている所に枠が出る
+tapc(v.panel._pick_rect(i))   # ジェットバスをえらぶ → 空いている所に枠が出る
 a.update()
 assert v.panel.place, "建てる枠が出ていない"
 p_ = v.panel.place                      # 枠が画面に入るように、見るところを右へ
@@ -325,6 +327,7 @@ g2.set_stove(next(r["id"] for r in g2.rooms if r["kind"] == "sauna"), "wood")
 g2.candidates["clean"] = [{"level": 2, "ask": 1200}]
 g2.hire("clean")
 g2.fame, g2.month, g2.funds = 2.0, 21, 12_600_000
+g2.goal = len(goals.GOALS)
 v2.speed_index = 1
 for _ in range(420):
     a.update()
