@@ -711,6 +711,8 @@ class MainView:
             self._draw_flow(p["kind"], self.panel.empty[0], p["x"], p["side"], p["w"], p["d"])
         self._draw_focus_mark()
         self._draw_moving()
+        if ghost is not None or self.moving is not None:  # 置けない場所の暗がりが、煙突にかからないように
+            isov.chimneys(self.iso, self.game, self.floor)
         frame_labels, isov.LABELS = isov.LABELS, None
         self._present_world()  # ここまでがお店の絵。拡大して写す
         placed = []

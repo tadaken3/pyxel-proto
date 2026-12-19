@@ -1769,8 +1769,8 @@ def _loyly_burst(iso, game, fac, sx, sy, f):
 SEASON_FALL = {0: ("petal", "petal", 0.35), 2: ("leaf0", "leaf1", 0.45), 3: ("snow", "sky3", 0.5)}  # 春 / 秋 / 冬
 
 
-def scenery(iso, game, floor):
-    """季節と時間で動く景色: 春は花びら、秋は落ち葉、冬は雪。お風呂の湯気、ちょうちんの灯り。"""
+def chimneys(iso, game, floor):
+    """銭湯の煙突と煙。客のあと（scenery）と、建てる・動かすときの暗がりのあとに描く: 廊下の客も暗がりも、煙突のうしろ。"""
     f = pyxel.frame_count
     for spot in (game.spots() if floor == 0 else ()):  # 銭湯の煙突と煙（客のあとに描く: 廊下の客は煙突のうしろ）
         if spot[0] != "boiler" or spot[3] <= spot[2]:
@@ -1783,6 +1783,12 @@ def scenery(iso, game, floor):
         for k in range(4):
             sx, sy = iso.p(cx, cy, 64 + k * 7 + (f // 6) % 7)
             pyxel.circ(sx + k * 2 + int(2 * math.sin(k + f / 17)), sy, 2 + k, C["sky3" if k < 3 else "day2"])
+
+
+def scenery(iso, game, floor):
+    """季節と時間で動く景色: 春は花びら、秋は落ち葉、冬は雪。お風呂の湯気、ちょうちんの灯り。"""
+    f = pyxel.frame_count
+    chimneys(iso, game, floor)
     for fac in game.world.facilities:  # お風呂の湯気（冬は多め）
         if fac.floor != floor or fac.kind not in ("bath", "open_bath", "soda", "jet"):
             continue
