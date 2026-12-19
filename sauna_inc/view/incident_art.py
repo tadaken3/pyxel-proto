@@ -135,16 +135,21 @@ def _diver(x, y):
 def _nushi(x, y):
     _deck(x, y)
     pyxel.circ(x + 12, y + 8, 4, C["glow"])
-    for px in (60, 72, 86):                                   # 遠くの木
+    for px in (30, 42, 92):                                   # 遠くの木
         pyxel.tri(x + px, y + 10, x + px - 5, y + 24, x + px + 5, y + 24, C["tree1"])
-    _lounger(x + 6, y + 30)
-    _lounger(x + 38, y + 30, "hatred")                        # いちばんいい椅子に、タオル
-    iso.person(x + 78, y + 39, 0b0000_1001_0000, "stand", face=-1, kind="bather")   # 椅子の主
-    iso.person(x + 24, y + 40, 0b0100_0011_0110, "stand", face=1, mood="sad")       # 座りたい人
-    pyxel.rect(x + 44, y + 16, 9, 9, C["towel0"])             # 「ここは私の」の印
-    pyxel.tri(x + 46, y + 25, x + 50, y + 25, x + 48, y + 28, C["towel0"])
-    pyxel.rect(x + 48, y + 18, 1, 3, C["red"])
-    pyxel.pset(x + 48, y + 22, C["red"])
+    _lounger(x + 44, y + 30, "hatred")                        # いちばんいい椅子に、置きっぱなしのタオル
+    for px, py in ((48, 20), (62, 16), (72, 22)):             # 特等席のきらめき
+        pyxel.line(x + px - 2, y + py, x + px + 2, y + py, C["glow"])
+        pyxel.line(x + px, y + py - 2, x + px, y + py + 2, C["glow"])
+    iso.person(x + 84, y + 40, 0b0000_1001_0000, "stand", face=-1, kind="bather")   # 椅子の主（うで組みで見はる）
+    pyxel.rect(x + 80, y + 25, 9, 2, C["skin0"])
+    pyxel.rect(x + 80, y + 12, 9, 3, C["gold"])               # 主のしるしの冠
+    for k in (0, 4, 8):
+        pyxel.rect(x + 80 + k, y + 10, 1, 2, C["gold"])
+    for k, look in enumerate((0b0100_0011_0110, 0b1011_0100_0001)):   # 座れずに待つ人たち
+        iso.person(x + 12 + k * 14, y + 40 - k, look, "stand", face=1, mood="sad")
+    pyxel.line(x + 34, y + 20, x + 38, y + 20, C["towel0"])   # ため息
+    pyxel.line(x + 36, y + 17, x + 40, y + 17, C["towel0"])
 
 
 def _tv_crew(x, y):
@@ -182,24 +187,38 @@ def _sleeper(x, y):
     _zzz(x + 62, y + 18)
 
 
+def _heart(x, y):
+    pyxel.rect(x, y, 2, 2, C["pink"])
+    pyxel.rect(x + 3, y, 2, 2, C["pink"])
+    pyxel.rect(x, y + 1, 5, 2, C["pink"])
+    pyxel.rect(x + 1, y + 3, 3, 1, C["pink"])
+    pyxel.pset(x + 2, y + 4, C["pink"])
+
+
 def _influencer(x, y):
     pyxel.rect(x, y, W, 26, C["wall2"])
     pyxel.rect(x, y + 22, W, 4, C["wall1"])
     _planks(x, y + 26, W, 16, "floor1", "floor0", 5)
-    pyxel.rect(x + 58, y + 24, 38, 14, C["cedar2"])           # 受付
-    pyxel.rect(x + 56, y + 22, 42, 3, C["cedar4"])
-    iso.person(x + 80, y + 33, 0b0001_0000_0001, "stand", face=-1, clothed=True, mood="sad")  # こまる受付
-    pyxel.rect(x + 58, y + 25, 38, 13, C["cedar2"])
-    pyxel.line(x + 58, y + 31, x + 95, y + 31, C["cedar0"])
-    iso.person(x + 30, y + 40, 0b1001_0110_0010, "stand", face=1, clothed=True, kind="sauner")
-    pyxel.rect(x + 37, y + 14, 5, 8, C["metal0"])             # かかげたスマホ
-    pyxel.rect(x + 38, y + 15, 3, 5, C["water3"])
-    for px, py in ((46, 8), (10, 10), (16, 20)):              # いいねのハート
-        pyxel.rect(x + px, y + py, 2, 2, C["pink"])
-        pyxel.rect(x + px + 3, y + py, 2, 2, C["pink"])
-        pyxel.rect(x + px, y + py + 1, 5, 2, C["pink"])
-        pyxel.rect(x + px + 1, y + py + 3, 3, 1, C["pink"])
-        pyxel.pset(x + px + 2, y + py + 4, C["pink"])
+    for k in range(3):                                        # のれん
+        pyxel.rect(x + 76 + k * 7, y + 1, 6, 9, C["noren1" if k % 2 else "noren0"])
+    iso.person(x + 80, y + 33, 0b0001_0000_0001, "stand", face=-1, clothed=True, mood="sad")  # こまる受付（台の奥）
+    pyxel.rect(x + 60, y + 25, 38, 14, C["cedar2"])           # 受付の台
+    pyxel.rect(x + 58, y + 23, 42, 3, C["cedar4"])
+    pyxel.line(x + 60, y + 32, x + 97, y + 32, C["cedar0"])
+    iso.person(x + 28, y + 40, 0b1001_0110_0010, "stand", face=1, clothed=True, kind="sauner")
+    pyxel.rect(x + 33, y + 23, 6, 2, C["skin1"])              # スマホをつき出す、うで
+    pyxel.rect(x + 38, y + 17, 6, 9, C["metal0"])
+    pyxel.rect(x + 39, y + 18, 4, 6, C["water3"])
+    for px, py in ((8, 6), (14, 16), (4, 24)):                # いいねのハート
+        _heart(x + px, y + py)
+    pyxel.rect(x + 44, y + 2, 17, 13, C["towel0"])            # ふきだし: 「タダにして」
+    pyxel.tri(x + 44, y + 13, x + 49, y + 15, x + 42, y + 19, C["towel0"])
+    pyxel.circ(x + 52, y + 8, 4, C["gold"])
+    pyxel.circb(x + 52, y + 8, 4, C["cedar0"])
+    pyxel.rect(x + 51, y + 6, 3, 1, C["cedar0"])
+    pyxel.rect(x + 52, y + 6, 1, 5, C["cedar0"])
+    pyxel.line(x + 46, y + 13, x + 58, y + 3, C["red"])
+    pyxel.line(x + 46, y + 12, x + 58, y + 2, C["red"])
 
 
 def _big_stove(x, y):
@@ -259,28 +278,30 @@ def _viral(x, y):
 
 
 def _storm(x, y):
-    pyxel.rect(x, y, W, 28, C["steel0"])
-    for px, py, w in ((8, 3, 30), (46, 6, 36), (70, 1, 28)):  # 黒い雲
-        pyxel.elli(x + px, y + py, w, 9, C["conc0"])
-    pyxel.rect(x, y + 28, W, 14, C["asph0"])
-    pyxel.rect(x + 54, y + 10, 40, 20, C["wall1"])            # 店
-    pyxel.rect(x + 52, y + 7, 44, 4, C["cedar0"])
+    pyxel.rect(x, y, W, 30, C["steel0"])                      # 暗い空
+    pyxel.rect(x, y, W, 7, C["conc0"])                        # たれこめる雲（べた塗りの段）
+    for px, w in ((0, 22), (30, 26), (66, 20)):
+        pyxel.rect(x + px, y + 7, w, 3, C["conc0"])
+    pyxel.rect(x, y + 30, W, 12, C["asph0"])
+    pyxel.line(x + 6, y + 36, x + 22, y + 36, C["asph2"])     # 水たまり
+    pyxel.line(x + 34, y + 39, x + 46, y + 39, C["asph2"])
+    pyxel.rect(x + 56, y + 14, 40, 18, C["wall2"])            # 店
+    pyxel.rect(x + 53, y + 11, 46, 4, C["cedar0"])
+    pyxel.rect(x + 80, y + 18, 12, 9, C["glow"])              # 窓のあかり
+    pyxel.line(x + 86, y + 18, x + 86, y + 26, C["cedar0"])
     for k in range(3):                                        # 風にあおられる、のれん
         for j in range(8):
-            pyxel.rect(x + 58 + k * 7 - j // 2, y + 12 + j, 6, 1, C["noren1" if k % 2 else "noren0"])
-    pyxel.rect(x + 78, y + 16, 12, 9, C["glow"])              # 窓のあかり
-    pyxel.line(x + 84, y + 16, x + 84, y + 24, C["cedar0"])
-    pyxel.line(x + 22, y + 34, x + 16, y + 16, C["cedar0"])   # しなる木
-    pyxel.line(x + 23, y + 34, x + 17, y + 16, C["cedar0"])
-    pyxel.elli(x + 2, y + 9, 20, 11, C["tree0"])
-    pyxel.elli(x + 0, y + 12, 14, 7, C["tree1"])
-    pyxel.tri(x + 34, y + 14, x + 31, y + 22, x + 35, y + 21, C["glow"])   # いなずま
-    pyxel.tri(x + 35, y + 20, x + 30, y + 28, x + 37, y + 22, C["glow"])
-    for k in range(0, W + 24, 12):                            # 横なぐりの雨
-        for j in range(3):
-            px, py = x + k - j * 7 + (j % 2) * 5, y + 3 + j * 13
-            if x <= px - 3 and px < x + W:
-                pyxel.line(px, py, px - 3, py + 5, C["water3"])
+            pyxel.rect(x + 60 + k * 6 - j // 2, y + 16 + j, 5, 1, C["noren1" if k % 2 else "noren0"])
+    for j in range(20):                                       # しなる木（幹は左へ弓なり）
+        pyxel.rect(x + 30 - (j * j) // 34, y + 33 - j, 2, 1, C["cedar0"])
+    pyxel.elli(x + 4, y + 9, 20, 9, C["tree0"])
+    pyxel.elli(x + 1, y + 12, 12, 5, C["tree1"])
+    for px, py in ((34, 15), (41, 21), (47, 13)):             # 飛ばされる葉
+        pyxel.rect(x + px, y + py, 2, 1, C["tree1"])
+    pyxel.tri(x + 44, y + 7, x + 40, y + 16, x + 44, y + 15, C["glow"])    # いなずま
+    pyxel.tri(x + 44, y + 14, x + 39, y + 24, x + 47, y + 15, C["glow"])
+    for px, py in ((12, 22), (24, 27), (38, 30), (50, 25), (8, 30), (52, 34), (70, 35), (88, 34), (98, 38), (20, 38)):
+        pyxel.line(x + px, y + py, x + px - 2, y + py + 4, C["water3"])     # 雨（店と木にはかけない）
 
 
 SCENES = {"gaman": _gaman, "diver": _diver, "nushi": _nushi, "tv_crew": _tv_crew, "sleeper": _sleeper,
