@@ -1642,22 +1642,24 @@ class MainView:
 
     def _incident_buttons(self):
         x, y, w, h = self._overlay_rect()
-        return (x + 10, y + h - 26, (w - 26) // 2, 20), (x + 16 + (w - 26) // 2, y + h - 26, (w - 26) // 2, 20)
+        return (x + 10, y + h - 24, (w - 26) // 2, 20), (x + 16 + (w - 26) // 2, y + h - 24, (w - 26) // 2, 20)
 
     def _draw_incident(self, x, y, w, h, data):
         from sim import incidents
+        from view import incident_art as art
         key = data["key"]
         title, line1, line2, options, results = t.INCIDENTS[key]
         kind = incidents.INCIDENTS[key]["kind"]
-        self._text(x + 10, y + 6, t.INCIDENT_KIND[kind], c.PINK if kind == "trouble" else c.LBLUE)
-        self._text(x + (w - self.font.text_width(title)) // 2, y + 20, title, c.YELLOW)
+        self._text(x + 10, y + 5, t.INCIDENT_KIND[kind], c.PINK if kind == "trouble" else c.LBLUE)
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 17, title, c.YELLOW)
+        art.draw(key, (x + (w - art.W) // 2) * ui.S, (y + 31) * ui.S)  # 一枚絵（題の下）
         if "result" in data:
             text = results.get(data["result"]) or results.get(data["result"][0], "")
             for i, line in enumerate(_wrap(text, self.font, w - 20)):
-                self._text(x + 10, y + 40 + i * 12, line, c.WHITE)
+                self._text(x + (w - self.font.text_width(line)) // 2, y + 77 + i * 11, line, c.WHITE)
             return t.INCIDENT_NEXT
-        self._text(x + (w - self.font.text_width(line1)) // 2, y + 38, line1, c.WHITE)
-        self._text(x + (w - self.font.text_width(line2)) // 2, y + 50, line2, c.WHITE)
+        self._text(x + (w - self.font.text_width(line1)) // 2, y + 77, line1, c.WHITE)
+        self._text(x + (w - self.font.text_width(line2)) // 2, y + 88, line2, c.WHITE)
         for rect, label in zip(self._incident_buttons(), options):
             uikit.button(rect, label, self.font.font, "normal")
         return None
@@ -1713,8 +1715,8 @@ class MainView:
         uikit.button((x + w - bw - 3, y + 4, bw, h - 8), t.FEATURE_TRY, self.font.font, "primary")
 
     def _overlay_rect(self):
-        if self.overlay == "incident":
-            return self.lay.ox + 18, 24, 220, 100
+        if self.overlay == "incident":  # 題の下に一枚絵が入るぶん、縦に長い
+            return self.lay.ox + 18, 12, 220, 126
         if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy", "awards", "ending"):
             return self.lay.ox + 8, 12, 240, 120
         return self.lay.ox + 28, 30, 200, 84

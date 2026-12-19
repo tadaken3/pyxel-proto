@@ -2516,6 +2516,8 @@ def test_incidents_fire_wait_for_a_choice_and_apply_effects(monkeypatch):
     from sim import incidents
     import text_ja as t
     assert set(t.INCIDENTS) == set(incidents.INCIDENTS)
+    from view import incident_art
+    assert set(incident_art.SCENES) == set(incidents.INCIDENTS)   # 一枚絵もそろっている
     for key, spec in incidents.INCIDENTS.items():   # 結果の一言がそろっている
         for i, option in enumerate(spec["options"]):
             assert "ab"[i] in t.INCIDENTS[key][4]
