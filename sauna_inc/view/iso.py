@@ -653,8 +653,14 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     theme, facade = look or (getattr(game, "theme", "standard"), getattr(game, "facade", "standard"))
     _THEME.clear()
     _THEME.update(THEMES.get(theme, {}))
-    # 屋外の列: 1 階は更衣室より右の手前（山あいは森の庭、地方都市は坪庭、都心はテラス）。2 階は手前がぜんぶベランダ
+    # 屋外の列: 1 階は更衣室より右の手前（山あいは森の庭、地方都市は坪庭）。2 階は手前がぜんぶベランダ。
+    # ビルの中の店（都心）: 1 階に屋外はなく、2 階は屋上（奥も手前もデッキで、壁は低い立ち上がりだけ）
+    roof = bool(game.stage.get("rooftop"))
     yx = game.gate[1] if floor == 0 else 0
+    if roof and floor == 0:
+        yx = game.width
+    deck = roof and floor > 0
+    wall_h = 8 if deck else WALL_H
     scene = loc.STAGES[game.location].get("scene", game.location)
     yard = "forest" if game.stage.get("outdoor") and floor == 0 else ("garden" if scene == "city" and floor == 0 else "terrace")
     winter = yard == "forest" and game.season == 3
@@ -678,7 +684,10 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     iso.quad(p(GW, 0), p(GW, cy1), p(GW, cy1, -6), p(GW, 0, -6), C["wall1"])
     # 床（部屋を置けるところはコンクリート、ロビーの廊下は板張り、浴場の通路はタイル。屋外の列は草地・砂利・デッキ）
     iso.floor(0, 0, GW, GD, T("concrete0"))
-    _yard_ground(iso, yard, yx, cy1, GW, winter)
+    _yard_ground(iso, yard, yx, 0 if deck else cy1, GW, winter)
+    spots = game.spots() if floor == 0 else []
+    for spot in spots:
+        _spot_ground(iso, spot, winter)
     bx = game.gate[0] if floor == 0 else 0  # ここから右は浴場の通路
     iso.floor(0, cy0, bx, cy1, T("floor1"))
     for i in range(1, bx * 2):
@@ -696,50 +705,52 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
         for cy in range(*c.ZONES[side]):
             for cx in range(GW):
                 if (cx, cy) not in taken:
-                    if side == "down" and cx >= yx:
+                    if any(sd == side and x0 <= cx < x1 for _, sd, x0, x1 in spots):
+                        continue  # 地形（ボイラー室・川・森）: 建てられない
+                    if deck or (side == "down" and cx >= yx):
                         pyxel.pset(*p(cx + 0.5, cy + 0.5), C["stone1" if winter else YARD_DOT[yard]])
                     else:
                         pyxel.pset(*p(cx + 0.5, cy + 0.5), T("concrete1"))
 
     # 奥の壁（奥の壁に接する部屋のうしろは、その部屋の素材）
-    iso.wall_y(0, 0, GW, WALL_H, T("wall2"))
-    wall_end = cy1 if yx == 0 else GD  # 屋外の列には壁がない（2 階のベランダ）
-    iso.wall_x(0, 0, wall_end, WALL_H, T("wall1"))
+    iso.wall_y(0, 0, GW, wall_h, T("wall2"))
+    wall_end = 0 if deck else (cy1 if yx == 0 else GD)  # 屋外の列には壁がない（2 階のベランダ・屋上）
+    iso.wall_x(0, 0, wall_end, wall_h, T("wall1"))
     if theme == "cabin":  # 丸太の段
-        for z in range(5, WALL_H, 5):
+        for z in range(5, wall_h, 5):
             pyxel.line(*p(0, 0, z), *p(GW, 0, z), C["log0"])
             pyxel.line(*p(0, 0, z), *p(0, wall_end, z), C["log0"])
     elif theme == "retro":  # タイルの目地
-        for z in range(4, WALL_H, 4):
+        for z in range(4, wall_h, 4):
             pyxel.line(*p(0, 0, z), *p(GW, 0, z), C["rtile1"])
     if yx == 0:  # ベランダの左の手すり
-        _fence_x(iso, yard, 0, cy1, GD)
+        _fence_x(iso, yard, 0, 0 if deck else cy1, GD)
     for r in rooms:
         a, b = _wall_color(r["kind"])
         if r["y"] == 0:
             tx0, tx1 = r["x"], r["x"] + r["w"]
-            iso.wall_y(0, tx0, tx1, WALL_H, C[a])
+            iso.wall_y(0, tx0, tx1, wall_h, C[a])
             if r["kind"] in WARM_WALL:
-                for z in range(6, WALL_H, 6):
+                for z in range(6, wall_h, 6):
                     pyxel.line(*p(tx0, 0, z), *p(tx1, 0, z), C["cedar2"])
             elif r["kind"] in TILE_WALL:
-                for z in range(0, WALL_H, 7):
+                for z in range(0, wall_h, 7):
                     pyxel.line(*p(tx0, 0, z), *p(tx1, 0, z), C["tile1"])
         if r["x"] == 0 and r["y"] < wall_end:
-            iso.wall_x(0, r["y"], r["y"] + r["d"], WALL_H, C[b])
-    for z, col in ((2, "wall0"), (3, "wall0"), (WALL_H - 4, "wall1")):  # 巾木と、天井ぎわの回り縁
+            iso.wall_x(0, r["y"], r["y"] + r["d"], wall_h, C[b])
+    for z, col in ((2, "wall0"), (3, "wall0"), (wall_h - 4, "wall1")):  # 巾木と、天井ぎわの回り縁
         pyxel.line(*p(0, 0, z), *p(GW, 0, z), T(col))
         pyxel.line(*p(0, 0, z), *p(0, wall_end, z), T("wall0"))
-    pyxel.line(*p(0, 0, WALL_H), *p(GW, 0, WALL_H), T("cap"))
-    pyxel.line(*p(0, 0, WALL_H), *p(0, wall_end, WALL_H), T("cap"))
+    pyxel.line(*p(0, 0, wall_h), *p(GW, 0, wall_h), T("cap"))
+    pyxel.line(*p(0, 0, wall_h), *p(0, wall_end, wall_h), T("cap"))
     # 入口（1 階の左の壁、廊下の高さ）に外観とのれん
     if floor == 0:
         _facade(iso, facade, cy0, cy1, wall_end)
         if facade == "sento":  # 破風の屋根の上に看板をあげる
             _sento_roof(iso, cy0, cy1)
-            _store_sign(iso, game, p(0, cy0 - 1.2, WALL_H + 20), font)
+            _store_sign(iso, game, p(0, cy0 - 1.2, wall_h + 20), font)
         else:
-            _store_sign(iso, game, p(0, cy0 - 1.2, WALL_H - 2), font)
+            _store_sign(iso, game, p(0, cy0 - 1.2, wall_h - 2), font)
         for k in range(3):
             a = p(0, cy0 + 0.3 + k * 0.5, 30)
             iso.quad(a, (a[0] - 5, a[1] + 3), (a[0] - 5, a[1] + 19), (a[0], a[1] + 16),
@@ -753,13 +764,64 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
                      4 + k * 4, C["deck2"], C["deck0"], C["deck1"])
 
     things = [(r["x"] + r["y"], r["x"], 0, r) for r in rooms] + \
-             [(d["x"] + c.ZONES[d["side"]][0], d["x"], 1, d) for d in decor]
+             [(d["x"] + c.ZONES[d["side"]][0], d["x"], 1, d) for d in decor] + \
+             [(sp[2] + c.ZONES[sp[1]][0], sp[2], 2, sp) for sp in spots if sp[0] != "river"]
     for *_, thing in sorted(things, key=lambda k: k[:3]):  # 奥から順に
-        if "kind" in thing and "id" in thing:
+        if isinstance(thing, tuple):
+            _spot(iso, thing, winter)
+        elif "kind" in thing and "id" in thing:
             _room(iso, game, thing, game.world.by_id[thing["id"]], font)
         else:
             _decor(iso, thing)
     _yard_edge(iso, yard, yx, cy1, GW, rooms, winter)
+
+
+def _spot_ground(iso, spot, winter):
+    """地形の地面: 川は庭を横切って手前へ流れる。森は草地（冬は雪）。"""
+    art, side, x0, x1 = spot
+    y0, y1 = c.ZONES[side]
+    p = iso.p
+    if x1 <= x0:
+        return
+    if art == "river":
+        iso.floor(x0, y0, x1, GD, C["water1"])
+        iso.floor(x0 + 0.4, y0, x1 - 0.4, GD, C["water2"])
+        for k in range((x1 - x0) * 5):  # 流れのすじ
+            a = p(x0 + 0.5 + (k * 0.73) % max(0.1, x1 - x0 - 1), y0 + 0.2 + (k * 0.41) % (GD - y0 - 0.4))
+            pyxel.line(a[0] - 2, a[1], a[0] + 2, a[1], C["water3"])
+        for xx in (x0, x1):  # 岸の石
+            for k in range(6):
+                a = p(xx, y0 + 0.25 + k * 0.5)
+                pyxel.elli(a[0] - 3, a[1] - 2, 7, 4, C["rock1" if k % 2 else "rock0"])
+    elif art == "forest":
+        iso.floor(x0, y0, x1, y1, C["snow" if winter else "meadow0"])
+
+
+def _spot(iso, spot, winter):
+    """地形の立っているもの: ボイラー室（瓦屋根の低い小屋と薪。煙突は scenery が客のあとに描く）、森の木。"""
+    art, side, x0, x1 = spot
+    y0, y1 = c.ZONES[side]
+    p = iso.p
+    if x1 <= x0:
+        return
+    if art == "boiler":
+        h = 10
+        iso.box(x0, y0, x1, y1, 0, h, C["roof1"], C["house1"], C["house0"], C["steel0"])
+        for k in range(x0 * 2 + 1, x1 * 2):  # 瓦の目
+            pyxel.line(*p(k / 2, y0, h), *p(k / 2, y1, h), C["steel0"])
+        iso.quad(p(x1, y0 + 1, 0), p(x1, y0 + 1.8, 0), p(x1, y0 + 1.8, 8), p(x1, y0 + 1, 8), C["cedar0"])  # 戸
+        for k in range(4):  # 屋根の上の薪
+            iso.box(x1 - 1.9 + k * 0.4, y1 - 1.0, x1 - 1.6 + k * 0.4, y1 - 0.3, h, 3, C["cedar2"], C["cedar1"], C["cedar0"])
+    elif art == "forest":
+        for k in range((x1 - x0) * 2):
+            tree(*p(x0 + 0.4 + k / 2, y0 + 0.6 + (k * 1.3) % max(0.1, y1 - y0 - 1)), 0.75 + 0.15 * (k % 3), winter)
+
+
+def chimney_at(spot):
+    """ボイラー室の煙突の立つマス（x, y）。"""
+    _, side, x0, x1 = spot
+    y0, y1 = c.ZONES[side]
+    return x0 + min(3, (x1 - x0) / 2), (y0 + y1) / 2
 
 
 YARD_DOT = {"forest": "meadow1", "garden": "stone1", "terrace": "deck0"}
@@ -1062,15 +1124,18 @@ def draw_zone_hint(iso, game, floor, kind, ignore=None):
     """その種類を置けない場所（ロビー / 浴場の屋内 / 屋外のちがい）を暗くする。建てる枠・動かす枠の下に描く。"""
     if fa.zone(kind) == "gate":
         return
+    tall = [(sd, x0, x1) for art, sd, x0, x1 in (game.spots() if floor == 0 else ()) if art != "river"]
     pyxel.dither(0.5)
     for side, (top, bottom) in c.ZONES.items():
         x = 0
         while x < game.width:
-            if game.zone_ok(kind, floor, x, side, 1, ignore):
+            # ボイラー室・森は、見れば建てられないとわかる（暗くすると、平たくつぶれて見える）
+            if game.zone_ok(kind, floor, x, side, 1, ignore) or any(sd == side and x0 <= x < x1 for sd, x0, x1 in tall):
                 x += 1
                 continue
             x0 = x
-            while x < game.width and not game.zone_ok(kind, floor, x, side, 1, ignore):
+            while x < game.width and not game.zone_ok(kind, floor, x, side, 1, ignore) \
+                    and not any(sd == side and a <= x < b for sd, a, b in tall):
                 x += 1
             iso.floor(x0, top, x, bottom, C["line"], 1)
     pyxel.dither(1.0)
@@ -1707,6 +1772,17 @@ SEASON_FALL = {0: ("petal", "petal", 0.35), 2: ("leaf0", "leaf1", 0.45), 3: ("sn
 def scenery(iso, game, floor):
     """季節と時間で動く景色: 春は花びら、秋は落ち葉、冬は雪。お風呂の湯気、ちょうちんの灯り。"""
     f = pyxel.frame_count
+    for spot in (game.spots() if floor == 0 else ()):  # 銭湯の煙突と煙（客のあとに描く: 廊下の客は煙突のうしろ）
+        if spot[0] != "boiler" or spot[3] <= spot[2]:
+            continue
+        cx, cy = chimney_at(spot)
+        iso.box(cx - 0.4, cy - 0.4, cx + 0.4, cy + 0.4, 10, 50, C["stone2"], C["stone1"], C["stone0"])
+        for z in (52, 56):
+            pyxel.line(*iso.p(cx - 0.4, cy + 0.4, z), *iso.p(cx + 0.4, cy + 0.4, z), C["rred0"])
+            pyxel.line(*iso.p(cx + 0.4, cy - 0.4, z), *iso.p(cx + 0.4, cy + 0.4, z), C["rred0"])
+        for k in range(4):
+            sx, sy = iso.p(cx, cy, 64 + k * 7 + (f // 6) % 7)
+            pyxel.circ(sx + k * 2 + int(2 * math.sin(k + f / 17)), sy, 2 + k, C["sky3" if k < 3 else "day2"])
     for fac in game.world.facilities:  # お風呂の湯気（冬は多め）
         if fac.floor != floor or fac.kind not in ("bath", "open_bath", "soda", "jet"):
             continue

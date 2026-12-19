@@ -168,8 +168,10 @@ class _Door:
 
 
 class World:
-    def __init__(self, rooms, outdoor=False):
+    def __init__(self, rooms, outdoor=False, rooftop=False, river=None):
         self.outdoor = outdoor
+        self.rooftop = rooftop  # ビルの中の店: 屋外は屋上（2 階）だけ
+        self.river = river      # 川の (左, 右) の列。庭の水風呂は、この上にあるときだけ川の水風呂
         self.item_bonus = {}  # 小物による質の上乗せ（game が書きかえる。施設と共有）
         self.by_id = {}
         self.sync(rooms)
@@ -188,6 +190,12 @@ class World:
                 self.by_id[room["id"]] = Facility(room, self.outdoor, self.item_bonus)
             else:
                 fac.update(room)
+        for fac in self.by_id.values():  # 屋外かどうかは、ステージの形で決まる
+            if self.rooftop:
+                fac.open = fac.floor > 0 and fa.zone(fac.kind) != "front"
+            fac.outdoor = self.outdoor and fac.floor == 0 and fac.open
+            if fac.outdoor and fac.group == "water" and self.river is not None:
+                fac.outdoor = self.river[0] <= fac.x and fac.x + fac.w <= self.river[1]
         gate = next((f for f in self.by_id.values() if f.side == "full"), None)
         for fac in self.by_id.values():  # 行列が更衣室をまたがないように、並べる範囲を決める
             if gate is None or fac.floor > 0 or fac is gate:

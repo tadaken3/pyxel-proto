@@ -258,7 +258,7 @@ class Panel:
             looks = []
         builds = [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
                   if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
-                  and (outdoor or not fa.outdoor_only(k))]
+                  and (outdoor or not fa.outdoor_only(k)) and g.floor_allows(k, floor)]
         here = [card for card in builds if self._fits_here(card[1])]  # えらんだ場所に置けるものを先に
         rest = [card for card in builds if card not in here]
         return here + looks + rest + ([("decor", k) for k in c.DECOR_ORDER] if goals.is_open(g, "decor") else [])

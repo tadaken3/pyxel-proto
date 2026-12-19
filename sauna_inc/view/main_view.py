@@ -705,6 +705,7 @@ class MainView:
         if ghost is not None:
             if not self.panel.place["kind"].startswith("decor:"):
                 isov.draw_zone_hint(self.iso, self.game, self.floor, self.panel.place["kind"])
+            self._draw_spot_names()
             isov.draw_ghost(self.iso, *ghost)
             p = self.panel.place
             self._draw_flow(p["kind"], self.panel.empty[0], p["x"], p["side"], p["w"], p["d"])
@@ -937,8 +938,19 @@ class MainView:
             return
         y = self.game.place_y(m["side"], room["d"])
         isov.draw_zone_hint(self.iso, self.game, self.floor, room["kind"], room["id"])
+        self._draw_spot_names()
         isov.draw_ghost(self.iso, m["x"], y, room["w"], room["d"], m["ok"])
         self._draw_flow(room["kind"], room["floor"], m["x"], m["side"], room["w"], room["d"], room["id"])
+
+    def _draw_spot_names(self):
+        """建てる・動かすあいだ、地形（ボイラー室・川・森）に名前の札を出す。置けないわけがわかるように。"""
+        if self.floor != 0:
+            return
+        for art, side, x0, x1 in self.game.spots():
+            if x1 > x0:
+                top, bottom = c.ZONES[side]
+                isov._sign(self.iso, (x0 + x1) / 2 * c.CELL, (top + bottom) / 2 * c.CELL, 18, t.SPOTS[art],
+                           self.small, "text", "line")
 
     def _draw_flow(self, kind, floor, x, side, w, d, ignore=None):
         """建てる・動かす枠に、動線の目安を出す: 相手（サウナ・水風呂）から歩くマスの札と、遠いときは道すじの点線。

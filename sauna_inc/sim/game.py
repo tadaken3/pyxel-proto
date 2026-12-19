@@ -128,7 +128,7 @@ class Game:
 
     def _reset_runtime(self):
         """セーブしない部分（店内の客など）を作り直す。"""
-        self.world = World(self.rooms, bool(self.stage.get("outdoor")))
+        self.world = World(self.rooms, bool(self.stage.get("outdoor")), bool(self.stage.get("rooftop")), self.river())
         self._apply_items()
         self.customers = []
         self.events = []         # このティックに起きたこと。画面の演出用（step のたびに消える）
@@ -1179,8 +1179,31 @@ class Game:
         return (r["x"], r["x"] + r["w"]) if r else (0, 0)
 
     def is_open(self, floor, x, side):
-        """そのマスが屋外（浴場の手前の列。2 階はベランダ）か。"""
+        """そのマスが屋外（浴場の手前の列。2 階はベランダ）か。ビルの中の店（rooftop）は、屋上（2 階）のぜんぶ。"""
+        if self.stage.get("rooftop"):
+            return floor > 0
         return side == "down" and (floor > 0 or x >= self.gate[1])
+
+    def spots(self, right=None):
+        """1 階の地形: [(種類, 列, 左, 右)]（location の spots）。更衣室の右はし（right。なければいまの位置）から数える。"""
+        right = self.gate[1] if right is None else right
+        return [(art, side, right + a, max(right + a, self.width if b is None else min(self.width, right + b)))
+                for art, side, a, b in self.stage.get("spots", ())]
+
+    def river(self):
+        """川の (左, 右) の列。川のないステージは None。"""
+        return next(((x0, x1) for art, _, x0, x1 in self.spots() if art == "river"), None)
+
+    def spot_ok(self, kind, floor, x, side, w, right=None):
+        """地形にじゃまされずに置けるか。ボイラー室・森には何も置けない。川には水風呂だけ（川の幅におさまること）。"""
+        if floor != 0:
+            return True
+        for art, sd, x0, x1 in self.spots(right):
+            if side not in (sd, "full") or not (x < x1 and x0 < x + w):
+                continue
+            if not (art == "river" and kind == "water" and x0 <= x and x + w <= x1):
+                return False
+        return True
 
     def zone_ok(self, kind, floor, x, side, w, ignore=None):
         """その種類を、そこに置いてよいか（ロビー / 更衣室 / 浴場の屋内 / 屋外）。"""
@@ -1193,17 +1216,24 @@ class Game:
                     continue
                 if (r["x"] + r["w"] > x) if fa.zone(r["kind"]) == "front" else (r["x"] < x + w):
                     return False
+                if not self.spot_ok(r["kind"], 0, r["x"], room_side(r), r["w"], x + w):
+                    return False  # 更衣室を動かすと地形もずれる: いまある部屋が、ずれた地形に重なる
             return True
-        if side not in const.ZONES:
+        if side not in const.ZONES or not self.spot_ok(kind, floor, x, side, w):
             return False
+        roof = self.stage.get("rooftop")
         yard = side == "down" and kind in self.stage.get("yard", ())  # 山あいの川の水風呂
         if floor > 0:  # 2 階: ぜんぶ浴場の続き。手前はベランダ（屋外）
             if zone == "front":
                 return fa.upstairs(kind) and side == "up"
+            if roof:  # 屋上: 奥も手前も屋外。屋外のものだけ
+                return zone == "open"
             return (side == "down") == (zone == "open" or yard)
         left, right = self.gate
         if zone == "front":
             return x + w <= left
+        if roof:  # ビルの 1 階: 手前の列も屋内。屋外のものは置けない
+            return x >= right and zone != "open"
         return x >= right and (side == "down") == (zone == "open" or yard)
 
     def can_place(self, kind, floor, x, side, w, d, ignore=None):
@@ -1221,6 +1251,8 @@ class Game:
                 return False
             if fa.outdoor_only(kind) and not (self.stage.get("outdoor") and floor == 0):
                 return False  # テントサウナは自然の庭だけ
+        elif not self.spot_ok(kind, floor, x, side, w):
+            return False
         y = self.place_y(side, d)
         for r in self.rooms:
             if r["id"] == ignore or r["floor"] != floor:
@@ -1358,6 +1390,12 @@ class Game:
         """このステージで建てられる種類か（テントサウナは屋外のあるステージだけ。評判で解放するものは解放後）。"""
         return (kind in fa.BUILDABLE and (not fa.outdoor_only(kind) or bool(self.stage.get("outdoor")))
                 and self.is_unlocked(kind))
+
+    def floor_allows(self, kind, floor):
+        """その種類を、その階に置けることがあるか。ビルの中の店（rooftop）は、屋外のものは屋上だけ、浴場の屋内のものは 1 階だけ。"""
+        if not self.stage.get("rooftop") or fa.zone(kind) in ("front", "gate"):
+            return True
+        return (fa.zone(kind) == "open") == (floor > 0)
 
     def is_unlocked(self, kind):
         return kind not in const.UNLOCK_RATING or kind in self.unlocked or kind in self.kinds
@@ -1910,6 +1948,7 @@ class Game:
             self._emit(("goal", 0, 0, goal[0]))
 
     def _rooms_changed(self):
+        self.world.river = self.river()  # 更衣室が動くと、地形（川）もずれる
         for fac in self.world.sync(self.rooms):
             for cu in self.customers:
                 if cu.facility is fac:
@@ -2446,7 +2485,7 @@ class Game:
 
     @classmethod
     def from_dict(cls, data, seed=None):
-        """壊れたデータや古い版のデータなら None を返す（版 8 で間取りの決まりが変わったので、前の版は読まない）。"""
+        """壊れたデータや古い版のデータなら None を返す（版 9 でステージの形が変わったので、前の版は読まない）。"""
         if not isinstance(data, dict) or data.get("version") != const.SAVE_VERSION:
             return None
         game = cls(seed)

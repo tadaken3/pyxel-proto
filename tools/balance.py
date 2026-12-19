@@ -83,7 +83,26 @@ PLANS = {
 
 def first_room(game, kind):
     """その種類の部屋のうち、いちばん新しいもの（2 階に建てた 2 つ目を温度の設定で指せるように）。"""
-    return next((r for r in reversed(game.rooms) if r["kind"] == kind), None)
+    found = next((r for r in reversed(game.rooms) if r["kind"] == kind), None)
+    if found is None and kind == "rest":  # 都心は開業時が内気浴（外気浴は屋上）
+        found = next((r for r in reversed(game.rooms) if r["kind"] == "indoor_rest"), None)
+    return found
+
+
+def fit_stage(game, plan):
+    """計画をステージの形に合わせる。ビルの中の店（都心）: 1 階の外気浴は内気浴に、2 階と決めた屋内の部屋は 1 階に。"""
+    if not game.stage.get("rooftop"):
+        return plan
+    out = []
+    for step in plan:
+        if step[0] in ("build", "need") and fa.zone(step[1]) not in ("front", "gate"):
+            floor = step[4] if len(step) > 4 else 0
+            if fa.zone(step[1]) == "open" and floor == 0 and step[1] == "rest":
+                step = (step[0], "indoor_rest") + tuple(step[2:4])
+            elif fa.zone(step[1]) != "open" and floor > 0:
+                step = tuple(step[:4])
+        out.append(step)
+    return out
 
 
 def _size(action):
@@ -373,6 +392,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
         if env["SIGN"] == "1" and style != "idle":
             plan.insert(0, ("rule", "sign", True))
     game = Game(seed, stage)
+    plan = fit_stage(game, plan)
     # 環境変数 LOOKS（styles,look,moves をカンマで）: こだわりを選ぶ操作を、計画の 8 手目のあとに足す（効き目を測る）
     extra = {
         "styles": [("style", "sauna", "wood", "hinoki"), ("style", "water", "depth", "deep"),

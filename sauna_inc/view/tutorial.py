@@ -22,7 +22,8 @@ MANAGE_STEPS = ("staff",)         # 経営メニューの中を案内する章
 CARD_H = 34
 TARGET_WEIGHT = 8                  # カードの置き場所: 見せるところにかぶる広さは、この倍の重さで数える
 MIN_SIDE = 6                       # 枠にする四角の、いちばん小さい辺
-EXPAND_CARD = ("expand_w", "rest")
+REST = ("rest", "indoor_rest")    # やすむ部屋（都心は開業時が内気浴。外気浴は屋上）
+EXPAND_CARDS = tuple(("expand_w", k) for k in REST)
 WATER_CARD = ("build", "water")
 
 
@@ -77,7 +78,7 @@ def _open_area(view):
 
 def _rest(view):
     """いま見ている階の外気浴（なければ None）。"""
-    return next((r for r in view.game.rooms if r["kind"] == "rest" and r["floor"] == view.floor), None)
+    return next((r for r in view.game.rooms if r["kind"] in REST and r["floor"] == view.floor), None)
 
 
 def _room_on_screen(view, room):
@@ -92,12 +93,13 @@ def _rest_room(view):
     """外気浴の部屋。タップしてパネルを開いたら、その中の「横に広げる」のカード。"""
     room = _rest(view)
     if room is None:  # ほかの階を見ている: 階のボタンへ
-        return view.lay.btn_floor if any(r["kind"] == "rest" for r in view.game.rooms) else None
+        return view.lay.btn_floor if any(r["kind"] in REST for r in view.game.rooms) else None
     panel = view.panel
     if panel.room_id == room["id"]:
         cards = panel._cards()
-        if EXPAND_CARD in cards:
-            card = _clip(panel._card_rect(cards.index(EXPAND_CARD)), panel._pick_area())
+        found = next((k for k in EXPAND_CARDS if k in cards), None)
+        if found is not None:
+            card = _clip(panel._card_rect(cards.index(found)), panel._pick_area())
             if card is not None:
                 return card
         return panel.rect()
@@ -162,7 +164,7 @@ def _staff_target(view):
 
 # --- できたかの判定（snap は章を始めたときに取っておいた値）---------------------
 def _rest_cells(game):
-    return sum(r["w"] * r["d"] for r in game.rooms if r["kind"] == "rest")
+    return sum(r["w"] * r["d"] for r in game.rooms if r["kind"] in REST)
 
 
 def _has_water(game):
@@ -217,7 +219,7 @@ class Tutorial:
         if self.key == "staff":
             return g.staff["clean"] is not None  # もうやとっている
         if self.key == "expand" and hasattr(view, "floor"):
-            room = next((r for r in g.rooms if r["kind"] == "rest" and r["floor"] == 0), None)
+            room = next((r for r in g.rooms if r["kind"] in REST and r["floor"] == 0), None)
             return room is None or g.expand_cost(room["id"], "w") is None  # 外気浴がない・もう広げられない
         return False
 
@@ -334,7 +336,7 @@ class Tutorial:
             opened, card = panel.empty is not None and not panel.place, WATER_CARD
         else:
             room = _rest(view) if self.key == "expand" else None
-            opened, card = room is not None and panel.room_id == room["id"], EXPAND_CARD
+            opened, card = room is not None and panel.room_id == room["id"], ("expand_w", room["kind"]) if room else EXPAND_CARDS[0]
         if opened and not self.pointed:
             panel.point(card)
         self.pointed = opened

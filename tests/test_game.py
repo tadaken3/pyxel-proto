@@ -9,7 +9,7 @@ from sim import location as loc
 # テスト用のステージ "lab": 山あいの条件に、どのステージにも寄らない基本の間取り（const.START_ROOMS・幅 12）。
 # 仕組みのテストが、ステージごとの間取りや難しさの調整に引きずられないようにする
 from sim import rivals as _rivals
-loc.STAGES.setdefault("lab", dict(loc.STAGES["mountain"], rooms=const.START_ROOMS, start=const.START_WIDTH,
+loc.STAGES.setdefault("lab", dict(loc.STAGES["mountain"], rooms=const.START_ROOMS, start=const.START_WIDTH, spots=(),
                                   theme="standard", season=(0.75, 1.2, 1.3, 1.15), applicant=0.55))
 _rivals.RIVALS.setdefault("lab", _rivals.RIVALS["mountain"])
 import text_ja as _t
@@ -184,7 +184,7 @@ def test_rooms_go_in_their_zone():
     assert g.can_place("indoor_rest", 0, 12, "up", 3, D) and g.can_place("open_bath", 0, 9, "down", 3, D)
     assert g.can_place("shop", 0, 0, "down", 2, D) and not g.can_place("shop", 0, 9, "down", 2, D)       # 売店はロビー
     assert not g.can_place("bath", 0, 0, "down", 3, D) and not g.can_place("rest", 0, 0, "down", 3, D)   # ロビーにお風呂は置けない
-    assert g.can_place("water", 0, 9, "down", 2, D) and not G(1, "tokyo").can_place("water", 0, 9, "down", 2, D)  # 川の水風呂は山あいだけ
+    assert g.can_place("water", 0, 9, "down", 2, D) and not G(1, "city").can_place("water", 0, 19, "down", 2, D)  # 庭の水風呂は山あいだけ
     assert g.is_open(0, 9, "down") and not g.is_open(0, 0, "down") and not g.is_open(0, 9, "up")
     assert not g.demolish(LOCKER) and not g.demolish(RECEPTION)
     assert g.world.by_id[REST].open and not g.world.by_id[SAUNA].open
@@ -2366,6 +2366,8 @@ def test_tv_pleases_beginners_and_annoys_experts():
 def test_view_options_depend_on_stage():
     rest = lambda g: _room_of(g, "rest")
     mountain, tokyo = G(1, "mountain"), G(1, "tokyo")
+    tokyo.funds = 500_000_000                                         # 東京の外気浴は屋上（2 階）に建てる
+    assert tokyo.buy_second_floor() and tokyo.build("rest", 1, 10, "up", 3, 3)
     assert not mountain.set_style(rest(mountain), "view", "night")   # 夜景は東京だけ
     assert mountain.set_style(rest(mountain), "view", "forest")
     assert not tokyo.set_style(rest(tokyo), "view", "forest")         # 森は山あいだけ
@@ -3888,3 +3890,64 @@ def test_flow_preview_tells_distance_before_building_or_moving():
     assert g.flow_preview("shop", 0, 0, 2) is None and g.flow_preview("decor:plant", 0, 0, 1) is None
     assert g.flow_preview("rest", 1, 0, 2)[2] < 1.0                    # 2 階の外気浴は、1 階の水風呂から階段を回る
     assert len(text_ja.FLOW_TAGS) == 3
+
+
+def test_tokyo_is_indoors_downstairs_and_open_air_on_the_roof():
+    g = G(1, "tokyo")
+    D = const.ROOM_D
+    assert "indoor_rest" in g.kinds and "rest" not in g.kinds             # 開業時は内気浴
+    assert not any(f.open for f in g.world.facilities)                     # 1 階に屋外はない
+    assert g.can_place("water", 0, 12, "down", 2, D) and g.can_place("sauna", 0, 12, "down", 4, D)  # 手前の列も屋内
+    assert not g.can_place("rest", 0, 12, "down", 3, D) and not g.can_place("open_bath", 0, 12, "down", 4, D)
+    g.funds = 500_000_000
+    assert g.buy_second_floor()
+    for side in ("up", "down"):                                            # 屋上は奥も手前も屋外
+        assert g.can_place("rest", 1, 3, side, 3, D) and g.can_place("open_bath", 1, 8, side, 4, D)
+        assert not g.can_place("sauna", 1, 3, side, 4, D) and not g.can_place("water", 1, 3, side, 2, D)
+    rid = g.build("rest", 1, 12, "up", 3, D)
+    assert rid and g.world.by_id[rid].open and not g.world.by_id[rid].outdoor
+    assert g.is_open(1, 0, "up") and not g.is_open(0, 12, "down")
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back is not None and len(back.rooms) == len(g.rooms)
+
+
+def test_city_boiler_room_blocks_the_yard_and_moves_with_the_locker():
+    g = G(1, "city")
+    D = const.ROOM_D
+    right = g.gate[1]
+    assert g.spots() == [("boiler", "down", right, right + 6)]
+    assert not g.can_place("rest", 0, right, "down", 2, D) and not g.can_place("rest", 0, right + 5, "down", 2, D)
+    assert not g.can_place("decor", 0, right + 2, "down", 1, D)            # かざりも置けない
+    assert g.can_place("rest", 0, right + 6, "down", 2, D)                 # ボイラー室の右は坪庭
+    assert g.can_place("jet", 0, g.width - 3, "up", 3, D)                  # 奥の列はふさがない
+    g.funds = 500_000_000
+    assert g.build("restaurant", 0, 0, "down", 4, D)                       # ロビーの手前はうまる
+    rest = next(r for r in g.rooms if r["kind"] == "rest")
+    gap = rest["x"] - g.spots()[0][3]
+    assert g.build("shop", 0, 4, "down", 2, D) and g.gate[1] == right + 2      # ロビーに売店: 更衣室と浴場が 2 列ずれる
+    assert next(r for r in g.rooms if r["kind"] == "rest")["x"] - g.spots()[0][3] == gap  # ずれても、ボイラー室との間は同じ
+    locker = next(r for r in g.rooms if r["kind"] == "locker")
+    for r in g.rooms:                                                      # どの部屋も、地形に重なっていない
+        assert g.spot_ok(r["kind"], r["floor"], r["x"], "down" if r["y"] else "up", r["w"]) or r is locker
+
+
+def test_mountain_river_makes_the_river_bath_and_forest_blocks_the_cabin():
+    g = G(1, "mountain")
+    D = const.ROOM_D
+    river = g.river()
+    water = next(f for f in g.world.facilities if f.kind == "water")
+    assert river == (g.gate[1] + 3, g.gate[1] + 6) and water.outdoor       # 開業時の水風呂は川の上
+    assert not g.can_place("rest", 0, river[0], "down", 2, D)              # 川には水風呂しか置けない
+    assert not g.can_place("water", 0, river[1] - 1, "down", 2, D)         # 川からはみ出す水風呂も置けない
+    g.funds = 500_000_000
+    while g.extend():
+        pass
+    plain = g.build("water", 0, river[1] + 1, "down", 2, D)                # 川の外の庭にも、ふつうの水風呂は作れる
+    inside = g.build("water", 0, g.gate[1] + 3, "up", 2, D)                # 小屋の中にも
+    assert plain and inside
+    assert not g.world.by_id[plain].outdoor and g.world.by_id[plain].open  # 屋外だが、川の水の上乗せはない
+    forest = next(s for s in g.spots() if s[0] == "forest")
+    assert forest[1:] == ("up", g.gate[1] + 13, g.width)
+    assert not g.can_place("sauna", 0, forest[2], "up", 3, D) and g.can_place("rest", 0, forest[2], "down", 2, D)
+    lab = G(1)
+    assert lab.spots() == [] and lab.river() is None                       # 試験用のステージに地形はない
