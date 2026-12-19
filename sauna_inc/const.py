@@ -298,6 +298,9 @@ DECOR = {
     "nobori": dict(cost=60_000, place=0.4),
 }
 DECOR_ORDER = tuple(DECOR)
+# サイン色紙: 買えない。インフルエンサーを招く・テレビの取材を受ける・審査員にハットをすすめられる、でもらえて受付にならぶ
+SHIKISHI_GUESTS = {"influencer": "influencer", "tv_crew": "tv"}  # 出来事（受ける・招くを選んだとき）→ 色紙のキー
+SHIKISHI_PLACE = 0.2  # 1 枚ごとの雰囲気
 DECOR_MAX = 4.0
 
 # 熱波師のファン（指名客）: 毎月 gain × 盛り上がり × (1 + 技の楽しさ) 人ふえ、decay の割合へる。

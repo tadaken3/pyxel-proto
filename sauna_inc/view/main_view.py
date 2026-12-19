@@ -550,6 +550,9 @@ class MainView:
                 self.flash(t.MSG_CASH_LOW.format(cost=t.yen(amount)), 180, "bad")
             elif kind == "low_morale":
                 self.flash(t.MSG_LOW_MORALE.format(role=t.ROLES[amount]), 120, "warn")
+            elif kind == "shikishi":
+                who = t.SHIKISHI_FROM.get(amount) or t.JUDGES[amount].split("・", 1)[-1]
+                self.flash(t.MSG_SHIKISHI.format(who=who), 150)
             elif kind == "breakdown":
                 self.flash(t.MSG_BREAKDOWN.format(cost=t.yen(amount)), 120, "bad")
             elif kind == "goal":
@@ -1250,7 +1253,7 @@ class MainView:
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
         key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, tuple(sorted(g.water_temps.items())), staff,
-               tuple(sorted(g.brand.items())), winter, tuple(g.items),
+               tuple(sorted(g.brand.items())), winter, tuple(g.items), tuple(g.shikishi),
                tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())),
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
         if self.iso.gw != g.width:  # 増築したら、建物が画面の真ん中に来るように描き直す

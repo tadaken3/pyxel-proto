@@ -4067,3 +4067,28 @@ def test_hat_rack_goes_inside_the_bath_area():
     assert not g.add_decor("hats", 0, lobby, "down")
     assert g.add_decor("hats", 0, bath, "down") and Game.from_dict(json.loads(json.dumps(g.to_dict()))).decor == g.decor
     assert const.DECOR_ORDER[0] == "fan"   # 最初にすすめるのは扇風機
+
+
+def test_sign_boards_come_from_guests_and_judges():
+    """サイン色紙は買えない。インフルエンサーを招く・取材を受ける・審査員にハットをすすめられる、でもらえる。"""
+    g = G(1)
+    g.incident = "influencer"
+    g.resolve_incident(1)                       # ふつうに料金をもらう: もらえない
+    assert g.shikishi == []
+    g.incident = "influencer"
+    g.resolve_incident(0)                       # 招待する
+    g.incident = "influencer"
+    g.resolve_incident(0)                       # 2 回めは増えない
+    g.incident = "tv_crew"
+    g.resolve_incident(0)
+    assert g.shikishi == ["influencer", "tv"]
+    before = Game(1, "lab").look_points()
+    assert g.look_points() == pytest.approx(before + 2 * const.SHIKISHI_PLACE)
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).shikishi == ["influencer", "tv"]
+    old = dict(data)
+    del old["shikishi"]
+    assert Game.from_dict(old).shikishi == []                       # 古いセーブ: なし
+    assert Game.from_dict(dict(data, shikishi=["nobody"])) is None  # 知らないキーは読まない
+    assert Game.from_dict(dict(data, shikishi=["tv", "tv"])) is None
+    assert set(const.SHIKISHI_GUESTS.values()) | {j["key"] for j in judging.JUDGES} <= set(text_ja.SHIKISHI_FROM) | set(text_ja.JUDGES)

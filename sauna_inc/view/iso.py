@@ -1660,6 +1660,28 @@ def _reception(iso, game, fac, x0, y0, x1, y1, font):
     iso.pbox(x0 + 1, y0 + 2, x0 + 4, y1 - 2, 0, 16, C["metal2"], C["metal1"], C["metal2"], C["metal0"])  # 靴箱
     for z in (4, 8, 12):
         pyxel.line(*iso.plan(x0 + 4, y0 + 2, z), *iso.plan(x0 + 4, y1 - 2, z), C["metal0"])
+    _shikishi(iso, getattr(game, "shikishi", ()), x0, x1, cy0, fac.side, y0)
+
+
+SHIKISHI_INK = {"influencer": "pink", "tv": "water1", "hot": "fire0", "totonoi": "plant0", "yu": "water0",
+                "meshi": "bottle0", "mono": "sofa0"}
+
+
+def _shikishi(iso, keys, x0, x1, cy0, side="up", y0=0):
+    """もらったサイン色紙。受付の奥の壁に、2 段でならべて貼る（奥に壁のない向きでは、カウンターの横の板に）。"""
+    if not keys:
+        return
+    if side == "up":
+        spots = [iso.plan(x1 - 4 - (k % 4) * 5, y0 + 0.3, 27 - (k // 4) * 7) for k in range(len(keys))]
+    else:
+        n = min(len(keys), int((x1 - x0 - 22) // 5))
+        left, y = x0 + 9, cy0 - 2
+        iso.pbox(left, y, left + n * 5 + 1, y + 1, 9, 9, C["deck2"], C["deck1"], C["deck0"])
+        spots = [iso.plan(left + 3 + k * 5, y + 1.2, 16) for k in range(n)]
+    for (sx, sy), key in zip(spots, keys):
+        pyxel.rect(sx - 2, sy, 5, 5, C["cloth"])                           # 色紙
+        pyxel.rectb(sx - 2, sy, 5, 5, C["gold"])                           # 金のふち
+        pyxel.line(sx - 1, sy + 3, sx + 1, sy + 1, C[SHIKISHI_INK.get(key, "line")])  # サイン
 
 
 def _wash(iso, game, fac, x0, y0, x1, y1, font):

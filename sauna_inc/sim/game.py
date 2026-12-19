@@ -81,6 +81,7 @@ class Game:
         self.fans = 0.0     # 熱波師のファン（指名客の人数）
         self.guided = False        # 案内つきの店か（目標を進めるごとに、できることが増える。sim/goals.FEATURES）
         self.ever_loan = False     # 一度でも借りたか（しばり「借金なしで 5 年」用）
+        self.shikishi = []         # もらったサイン色紙（"influencer" / "tv" / 審査員のキー）。受付にならぶ
         self.water_temps = {}      # 水風呂の、部屋ごとの温度 {部屋の id（文字）: ℃}。ない部屋は店の水温（water_temp）
         self.ever_tv_cm = False    # テレビ CM を流したことがあるか（実績用）
         self.tv_cm_streak = 0      # テレビ CM を流しつづけている月数（とぎれると 0）
@@ -1358,7 +1359,13 @@ class Game:
         if self.facade != "standard":
             points += const.FACADE_POINTS["match" if self.facade_matches() else "plain"]
         decor = sum(const.DECOR[d["kind"]]["place"] for d in self.decor)
-        return points + min(const.DECOR_MAX, decor)
+        return points + min(const.DECOR_MAX, decor) + const.SHIKISHI_PLACE * len(self.shikishi)
+
+    def _give_shikishi(self, key):
+        """サイン色紙をもらう（同じ人からは 1 枚）。"""
+        if key not in self.shikishi:
+            self.shikishi.append(key)
+            self._emit(("shikishi", 0, 0, key))
 
     def look_character(self):
         return const.THEME_POINTS["character"] if self.theme != "standard" and self.theme_matches() else 0
@@ -1900,6 +1907,8 @@ class Game:
         self.incident_wait = incidents.WAIT
         self.year_stats["incidents"] += 1
         self.incident_log = (self.incident_log + [[key, result]])[-60:]
+        if choice == 0 and key in const.SHIKISHI_GUESTS:  # 招いた・取材を受けた: 色紙を置いていってくれる
+            self._give_shikishi(const.SHIKISHI_GUESTS[key])
         return result
 
     def _random_event(self):
@@ -2011,6 +2020,9 @@ class Game:
         for cu in self.customers:
             cu.counter = self.year_stats["rooms"]
         self.judgments.append(result)
+        for p in result["panel"]:  # ハットをすすめてくれた審査員は、色紙も書いてくれる
+            if p["hats"] >= 1:
+                self._give_shikishi(p["judge"])
         self.fame = judging.fame(result)
         self.buzz = min(const.BUZZ_MAX, self.buzz + const.BUZZ_PER_HAT * result["hats"]
                         + const.BUZZ_PER_AWARD * len(result["awards"]))
@@ -2308,7 +2320,7 @@ class Game:
     _SAVED_V7 = ("buzz", "regulars", "month_served", "month_happy", "hours", "rules", "manners",
                  "brand", "goods_sold", "rival_bonus", "pressure", "month_repairs", "inspection_order",
                  "lot_width", "shop_name", "store_id", "ads", "month_ads", "unlocked", "items", "shark", "styles", "fans",
-                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided",
+                 "theme", "facade", "decor", "incident_wait", "incident_log", "year_stats", "quotes", "ever_loan", "guided", "shikishi",
                  "month_goods", "goods_month", "goods_last", "goods_missed", "goods_missed_last", "goods_total", "sameshi",
                  "goods_history", "stock", "stock_new", "goods_auto", "goods_wanted", "goods_wanted_last", "guest_stats", "guest_stats_last",
                  "goods_fill", "ever_tv_cm", "tv_cm_streak", "tv_cm_year", "water_temps")
@@ -2562,6 +2574,11 @@ class Game:
         except (TypeError, ValueError):
             ok = False
         game.quotes = [list(q) for q in game.quotes] if ok else []
+        valid = set(const.SHIKISHI_GUESTS.values()) | {j["key"] for j in judging.JUDGES}  # 色紙（古いセーブにはない: なし）
+        if not isinstance(game.shikishi, list) or len(set(map(str, game.shikishi))) != len(game.shikishi) \
+                or not all(k in valid for k in game.shikishi):
+            return None
+        game.shikishi = list(game.shikishi)
         game.ever_loan = bool(game.ever_loan) or game.loan > 0 or game.shark > 0 if "ever_loan" in data else True
         low, high, _ = const.WATER_RANGE  # 部屋ごとの水温: いまある水風呂のぶんだけ。形がおかしければ、店の水温にそろえる
         water_ids = {str(r["id"]) for r in game.rooms if r["kind"] == "water"}
