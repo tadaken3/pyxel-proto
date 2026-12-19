@@ -10,6 +10,7 @@ import pyxel
 import audio
 import const as c
 import text_ja as t
+from sim import facilities as fa
 from sim import goals, judging
 from view import gfx as ui
 from view import iso as isov
@@ -54,6 +55,11 @@ def _draw_popup(sx, sy, text, col, font):
     pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
     pyxel.text(sx - tw // 2, sy + 1, text, col, font)
 
+def _draw_flow_tag(sx, sy, text, font, fg, bg):
+    """建てる・動かす枠の上の、動線の札（「8マス やや遠い」）。ほかの札をよける（_arrange_labels）。"""
+    isov._draw_sign(sx, sy, text, font, fg, bg)
+
+
 def _label_rect(fn, sx, sy, args):
     """札の四角（画面の px）: 左・上・幅・高さ。知らない札は None。"""
     if fn is isov._draw_store_sign:          # (店名, ロゴ, 字)
@@ -62,7 +68,7 @@ def _label_rect(fn, sx, sy, args):
     if fn is isov._draw_extension_sign:      # (文, 字, 色)
         tw = args[1].text_width(args[0])
         return sx - tw // 2 - 3, sy - 6, tw + 6, 12
-    if fn is isov._draw_sign:                # (文, 字, 字の色, 地の色)
+    if fn in (isov._draw_sign, _draw_flow_tag):  # (文, 字, 字の色, 地の色)
         tw = args[1].text_width(args[0])
         return sx - tw // 2 - 3, sy, tw + 6, 12
     if fn is _draw_popup:                    # (文, 色, 字)
@@ -93,8 +99,19 @@ def _arrange_labels(placed):
             p[2] = hit[1] - r[3] - 1
             if p[2] < c.HUD_H * c.UI_SCALE:  # 上に場所がなければ、下へ
                 p[2] = hit[1] + hit[3] + 1
-    return [p for p in placed if p[0] is not isov._draw_store_sign] + \
-        [p for p in placed if p[0] is isov._draw_store_sign]
+    for p in placed:  # 動線の札は指について動くので、こちらがほかの札（温度・待ち・看板）の上へよける
+        if p[0] is not _draw_flow_tag:
+            continue
+        others = [_label_rect(*q) for q in placed if q is not p and q[0] is not _draw_popup]
+        for _ in range(len(others)):
+            r = _label_rect(*p)
+            hit = next((o for o in others if o is not None and _overlap(r, o)), None)
+            if hit is None:
+                break
+            p[2] = hit[1] - r[3] - 1
+    last = (isov._draw_store_sign, _draw_flow_tag)
+    return [p for p in placed if p[0] not in last] + \
+        [p for p in placed if p[0] is isov._draw_store_sign] + [p for p in placed if p[0] is _draw_flow_tag]
 
 
 FIT_OVER = 1.15       # はじめの拡大: 建物が見せる範囲から、たてにこれだけはみ出してよい（主役の店を大きく見せる）
@@ -111,6 +128,7 @@ GUEST_HIT_W, GUEST_HIT_H = 5, 20  # 客の体の当たり（画面の px。足�
 class MainView:
     def __init__(self, game, screen_w, font, small_font):
         self.game = game
+        t.set_stage(bool(game.stage.get("rooftop")))  # 階の呼び名（都心は 2 階が屋上）
         self.font = font              # 部品用（gfx.UIFont）
         self.small = small_font       # 店の中の札（10px）
         self.lay = Layout(screen_w // c.UI_SCALE)
@@ -123,6 +141,7 @@ class MainView:
         self.tutorial = None          # 研修（view/tutorial.Tutorial）。していなければ None
         self.zoom_index = None        # 拡大の段階（c.ZOOMS の何番目か）。None なら建物が画面に収まる段階
         self.bg_img, self.bg_key = None, None  # 背景（拡大しない）
+        self.bg_ground = "meadow0"             # 背景のいちばん下の色（背景をずらしたときに、下をうめる）
         self.pay_sum, self.pay_next, self.pay_at, self.totonou_next = 0, 0, None, 0  # 倍速のときにまとめる金額の札
         self.scene_labels = []        # お店の絵にのせる札（温度・看板）。拡大のあとで等倍に描く
         import device
@@ -136,7 +155,7 @@ class MainView:
         self.world_img = None         # 拡大する前のお店の絵（毎フレーム描いて、拡大して写す）
         self.guests_hidden = False    # 右はしのボタンで客をうすくしている（タップは部屋だけに当たる）
         self.moving = None            # 長押しで持ち上げた部屋 {"id", "x", "side", "ok"}
-        self.iso = isov.Iso(screen_w, gw=game.width)
+        self.iso = isov.Iso(screen_w, gw=game.full_width)
         self.scene = None             # 動かない部分の絵（変わったときだけ描き直す）
         self.scene_key = None
         self.floor = 0            # 表示している階
@@ -278,7 +297,11 @@ class MainView:
         if c.HUD_H * c.UI_SCALE <= hy < c.BAR_Y * c.UI_SCALE:  # お店の絵の上: 拡大する前の点にもどす
             hx, hy = self.to_world(hx, hy)
         if hit(lay.btn_speed, px, py):
-            self.speed_index = (self.speed_index + 1) % len(c.SPEEDS)
+            if self.game.preopen:  # 開店前: このボタンで開店する
+                self.game.open_shop()
+                self.flash(t.MSG_OPENED)
+            else:
+                self.speed_index = (self.speed_index + 1) % len(c.SPEEDS)
         elif hit(lay.btn_manage, px, py):
             self._close_panels()
             self.manage.open()
@@ -380,11 +403,12 @@ class MainView:
     def open_build(self, cx=None, side=None):
         """建てる一覧を開く。枠は cx（なければいま画面の真ん中に見えている列）の近くに出す。"""
         self._close_panels()
+        tapped = cx is not None
         if cx is None:
             _, top, w, h = self._view_area()
             cell = self._cell_at(*self.to_world(w / 2, top + h / 2))
             cx = cell[0] if cell else self.game.width // 2
-        self.panel.open_empty(self.floor, cx, side)
+        self.panel.open_empty(self.floor, cx, side, tapped)
 
     def goal_guide(self):
         """いまの目標のやり方とごほうびを知らせて、それができる所（部屋のカード・建てる一覧・スタッフ…）を開く。"""
@@ -444,6 +468,9 @@ class MainView:
             if place[1]:
                 self.panel.point(("build", place[1]))
         elif what == "tab":
+            feature = TAB_FEATURES.get(place[1])
+            if feature and not goals.is_open(self.game, feature):  # まだ開いていないタブへは飛ばさない
+                return self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs(feature)]))
             self.manage.open()
             self.manage.tab = t.TABS.index(place[1])
 
@@ -530,6 +557,9 @@ class MainView:
                 self.flash(t.MSG_CASH_LOW.format(cost=t.yen(amount)), 180, "bad")
             elif kind == "low_morale":
                 self.flash(t.MSG_LOW_MORALE.format(role=t.ROLES[amount]), 120, "warn")
+            elif kind == "shikishi":
+                who = t.SHIKISHI_FROM.get(amount) or t.JUDGES[amount].split("・", 1)[-1]
+                self.flash(t.MSG_SHIKISHI.format(who=who), 150)
             elif kind == "breakdown":
                 self.flash(t.MSG_BREAKDOWN.format(cost=t.yen(amount)), 120, "bad")
             elif kind == "goal":
@@ -689,9 +719,14 @@ class MainView:
         if ghost is not None:
             if not self.panel.place["kind"].startswith("decor:"):
                 isov.draw_zone_hint(self.iso, self.game, self.floor, self.panel.place["kind"])
+            self._draw_spot_names()
             isov.draw_ghost(self.iso, *ghost)
+            p = self.panel.place
+            self._draw_flow(p["kind"], self.panel.empty[0], p["x"], p["side"], p["w"], p["d"])
         self._draw_focus_mark()
         self._draw_moving()
+        if ghost is not None or self.moving is not None:  # 置けない場所の暗がりが、煙突にかからないように
+            isov.chimneys(self.iso, self.game, self.floor)
         frame_labels, isov.LABELS = isov.LABELS, None
         self._present_world()  # ここまでがお店の絵。拡大して写す
         placed = []
@@ -730,7 +765,7 @@ class MainView:
     # --- 拡大と、画面の点 ⇔ お店の絵の点 ------------------------------
     def _bounds(self, cols=None):
         """建物の範囲（お店の絵の実際の px）: 左・上・右・下。cols を渡すと、左からその列数ぶんだけ。"""
-        iso, gw = self.iso, min(self.game.width, cols or self.game.width)
+        iso, gw = self.iso, min(self.game.full_width, cols or self.game.full_width)
         left, right = iso.p(0, isov.GD)[0] - 10, iso.p(gw, 0)[0] + 10
         roof = 24 if self.game.facade == "sento" else 0  # 銭湯の破風の上の看板
         top, bottom = iso.p(0, 0, isov.WALL_H + roof)[1] - 4, iso.p(gw, isov.GD)[1] + 8
@@ -864,6 +899,9 @@ class MainView:
         room = self._room_at_screen(sx, sy)
         if room is None:
             return False
+        if fa.landmark(room["kind"]):  # 名物設備は、建てた場所から動かせない
+            self.flash(t.MSG_LANDMARK_FIXED)
+            return False
         self._close_panels()
         side = room_side(room)
         self.moving = {"id": room["id"], "x": room["x"], "side": side, "ok": False}
@@ -880,6 +918,8 @@ class MainView:
         room = self.game.room(room_id)
         if room is None:
             return
+        if fa.landmark(room["kind"]):  # 名物設備は、建てた場所から動かせない
+            return self.flash(t.MSG_LANDMARK_FIXED)
         self._close_panels()
         self.moving = {"id": room_id, "x": room["x"], "side": room_side(room), "ok": False}
         self.flash(t.MSG_MOVE_ARMED.format(cost=t.yen(self.game.move_cost(room_id))), 180)
@@ -910,7 +950,7 @@ class MainView:
         elif g.funds < cost:
             self.flash(t.MSG_NO_FUNDS)
         elif g.move_room(m["id"], m["x"], m["side"]):
-            self.flash(t.MSG_MOVED.format(cost=t.yen(cost)))
+            self.flash(t.MSG_MOVED.format(cost=t.yen(cost)) if cost else t.MSG_MOVED_FREE)
 
     def _draw_moving(self):
         m = self.moving
@@ -919,7 +959,37 @@ class MainView:
             return
         y = self.game.place_y(m["side"], room["d"])
         isov.draw_zone_hint(self.iso, self.game, self.floor, room["kind"], room["id"])
+        self._draw_spot_names()
         isov.draw_ghost(self.iso, m["x"], y, room["w"], room["d"], m["ok"])
+        self._draw_flow(room["kind"], room["floor"], m["x"], m["side"], room["w"], room["d"], room["id"])
+
+    def _draw_spot_names(self):
+        """建てる・動かすあいだ、地形（ボイラー室・川・森）に名前の札を出す。置けないわけがわかるように。"""
+        if self.floor != 0:
+            return
+        for art, side, x0, x1 in self.game.spots():
+            if x1 > x0:
+                top, bottom = c.ZONES[side]
+                isov._sign(self.iso, (x0 + x1) / 2 * c.CELL, (top + bottom) / 2 * c.CELL, 18, t.SPOTS[art],
+                           self.small, "text", "line")
+
+    def _draw_flow(self, kind, floor, x, side, w, d, ignore=None):
+        """建てる・動かす枠に、動線の目安を出す: 相手（サウナ・水風呂）から歩くマスの札と、遠いときは道すじの点線。
+
+        下がらない距離は緑、少し下がるあいだは金、口コミで「遠い」と言われる距離は赤。
+        """
+        found = self.game.flow_preview(kind, floor, x, w, ignore)
+        if found is None:
+            return
+        fac, cells, factor = found
+        level = 0 if factor >= 1.0 else (1 if factor >= c.FLOW_COMPLAINT else 2)
+        col = ("lime", "gold", "red")[level]
+        if level and fac.floor == floor == self.floor:
+            half = c.SPRITE / 2
+            isov.draw_flow_path(self.iso, fac.door_x + half, fac.side, (x + w / 2) * c.CELL, side, col)
+        text = t.FLOW_TAGS[level].format(n=round(cells))
+        sx, sy = self.iso.plan((x + w / 2) * c.CELL, self.game.place_y(side, d) * c.CELL, 30)
+        isov.label(_draw_flow_tag, sx, sy, text, self.small, "text" if col == "red" else "line", col)
 
     def change_zoom(self, step):
         self.zoom_free = None
@@ -951,11 +1021,29 @@ class MainView:
         z, (cx, cy), (ax, ay) = self.zoom, self._focus_point(), self._anchor()
         pyxel.cls(isov.C["ui4"])
         if self.bg_img is not None:  # 背景は拡大しない（横にずらしても切れない）
-            pyxel.blt(0, 0, self.bg_img, 0, 0, W, H)
+            dy = self._bg_shift()
+            if dy:  # 湖の桟橋: 桟橋の先が湖に入るように、背景をたてにずらす。あいたところは空と草地の色でうめる
+                pyxel.rect(0, 0, W, max(0, dy), isov.C["sky1"])
+                pyxel.rect(0, H + min(0, dy), W, max(0, -dy), isov.C[self.bg_ground])
+            pyxel.blt(0, dy, self.bg_img, 0, 0, W, H)
         # blt の拡大は写す範囲の真ん中が基準: 画面 = (W/2, H/2) + (絵 - (W/2, H/2)) × z + (tx, ty)
         tx = ax - W / 2 - (cx - W / 2) * z
         ty = ay - H / 2 - (cy - H / 2) * z
         pyxel.blt(round(tx), round(ty), self.world_img, 0, 0, W, H, WORLD_KEY, scale=z)
+
+    def _bg_lake(self):
+        """湖の桟橋がある店の、背景の湖のたての幅（いまの拡大に合わせる。拡大は 0.25 きざみに丸める）。なければ None。"""
+        lake = isov.pier_lake(self.iso, self.game) if self.floor == 0 else None
+        return None if lake is None else round(lake[1] * max(1.0, round(self.zoom * 4) / 4))
+
+    def _bg_shift(self):
+        """背景をたてにずらす量（実際の px）。湖の手前の岸が、桟橋の先のすこし手前に来るように。"""
+        h = self._bg_lake()
+        if h is None:
+            return 0
+        mid = self.iso.p(0, 0)[0]
+        target = self.to_screen(mid, isov.pier_lake(self.iso, self.game)[0])[1]
+        return round(target - (isov.BG_SHORE + h))
 
     def _draw_zoom_buttons(self):
         if not self.zoom_buttons or self.tutorial is not None:  # 研修のあいだは出さない（押せない）
@@ -1194,16 +1282,18 @@ class MainView:
         staff = (g.staff["front"] is not None, g.staff["aufguss"] is not None)
         rooms = tuple(tuple(sorted(r.items())) for r in g.rooms)
         winter = g.season == 3 and g.stage.get("outdoor")  # 山あいの冬は雪景色
-        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, tuple(sorted(g.water_temps.items())), staff,
-               tuple(sorted(g.brand.items())), winter, tuple(g.items),
+        key = (rooms, g.has_2f, g.location, self.floor, g.sauna_temp, g.water_temp, g.bath_temp, tuple(sorted(g.water_temps.items())), staff,
+               tuple(sorted(g.brand.items())), winter, tuple(g.items), tuple(g.shikishi),
                tuple(sorted((k, tuple(sorted(v.items()))) for k, v in g.styles.items())),
                self.panel.preview() or (g.theme, g.facade), tuple(tuple(sorted(d.items())) for d in g.decor))
-        if self.iso.gw != g.width:  # 増築したら、建物が画面の真ん中に来るように描き直す
-            self.iso = isov.Iso(self.screen_w, gw=g.width)
+        if self.iso.gw != g.full_width:  # 増築したら、建物が画面の真ん中に来るように描き直す
+            self.iso = isov.Iso(self.screen_w, gw=g.full_width)
             self.scene_key = None
-        bg_key = (g.location, bool(winter), self.iso.w, self.iso.ox)
+        lake_h = self._bg_lake()
+        bg_key = (g.location, bool(winter), self.iso.w, self.iso.ox, lake_h)
         if bg_key != self.bg_key or self.bg_img is None:  # 背景は別の絵にして、拡大せずに画面いっぱいに敷く
-            isov.background(self.iso, g.location, c.SCREEN_H, winter)
+            lake = None if lake_h is None else (isov.BG_SHORE + lake_h, lake_h)
+            self.bg_ground = isov.background(self.iso, g.location, c.SCREEN_H, winter, lake)
             self.bg_img = self.bg_img or pyxel.Image(self.screen_w, c.SCREEN_H)
             self.bg_img.blt(0, 0, pyxel.screen, 0, 0, self.screen_w, c.SCREEN_H)
             self.bg_key = bg_key
@@ -1251,8 +1341,8 @@ class MainView:
         queued = {id(cu) for fac in self.game.world.facilities for cu in fac.queue}
         shown, cells = [], {}
         for cu in self._guests_here():
-            if id(cu) in hidden:
-                continue
+            if id(cu) in hidden or isov.behind_hall(self.game, *isov.feet(cu)):
+                continue  # 行列の後ろの人と、名物の部屋の高い壁のかげの人は描かない
             seated = cu.lot is not None and not cu.path
             if not seated and id(cu) not in queued and cu is not self.focus.customer:
                 key = (int(cu.x // CROWD_CELL), int(cu.y // 6))
@@ -1329,8 +1419,8 @@ class MainView:
             return None
         px, py = self.iso.unplan(hx, hy)
         cx, cy = int(px // c.CELL), int(py // c.CELL)
-        if 0 <= cx < self.game.width and 0 <= cy < c.GRID_H:
-            return cx, cy
+        if 0 <= cx < (self.game.full_width if self.floor == 0 else self.game.width) and 0 <= cy < c.GRID_H:
+            return cx, cy  # 1 階は、右どなりの名物の部屋まで
         return None
 
     def _tap_floor_cell(self, hx, hy):
@@ -1456,7 +1546,9 @@ class MainView:
             self._button(lay.btn_floor, t.BTN_ADD_FLOOR, "disabled")
 
         x, y, w, h = lay.btn_speed
-        if c.SPEEDS[self.speed_index] == 0:
+        if self.game.preopen:  # 開店前: 速さのボタンが『開店』になる
+            self._button(lay.btn_speed, t.BTN_OPEN, "armed" if (ui.frame_count // 20) % 2 else "primary")
+        elif c.SPEEDS[self.speed_index] == 0:
             self._button(lay.btn_speed, None, "primary")
             ui.rect(x + 6, y + 6, 2, 6, c.WHITE)
             ui.rect(x + 10, y + 6, 2, 6, c.WHITE)
@@ -1484,6 +1576,8 @@ class MainView:
         if self.panel.is_open:
             text = self.panel.description()
             col = c.PINK if self.panel.shortage() else c.WHITE  # 買うと月末に足りなくなる
+        elif g.preopen:
+            text, col = t.BAR_PREOPEN, c.YELLOW
         else:
             text, col = shown[(ui.frame_count // GOAL_SWITCH_FRAMES) % len(shown)]
         self._text(mx + (mw - self.font.text_width(text)) // 2, my + 3, text, col)
@@ -1591,22 +1685,24 @@ class MainView:
 
     def _incident_buttons(self):
         x, y, w, h = self._overlay_rect()
-        return (x + 10, y + h - 26, (w - 26) // 2, 20), (x + 16 + (w - 26) // 2, y + h - 26, (w - 26) // 2, 20)
+        return (x + 10, y + h - 24, (w - 26) // 2, 20), (x + 16 + (w - 26) // 2, y + h - 24, (w - 26) // 2, 20)
 
     def _draw_incident(self, x, y, w, h, data):
         from sim import incidents
+        from view import incident_art as art
         key = data["key"]
         title, line1, line2, options, results = t.INCIDENTS[key]
         kind = incidents.INCIDENTS[key]["kind"]
-        self._text(x + 10, y + 6, t.INCIDENT_KIND[kind], c.PINK if kind == "trouble" else c.LBLUE)
-        self._text(x + (w - self.font.text_width(title)) // 2, y + 20, title, c.YELLOW)
+        self._text(x + 10, y + 5, t.INCIDENT_KIND[kind], c.PINK if kind == "trouble" else c.LBLUE)
+        self._text(x + (w - self.font.text_width(title)) // 2, y + 17, title, c.YELLOW)
+        art.draw(key, (x + (w - art.W) // 2) * ui.S, (y + 31) * ui.S, data.get("result"))  # 一枚絵（題の下。結果が出たら結果の絵）
         if "result" in data:
             text = results.get(data["result"]) or results.get(data["result"][0], "")
             for i, line in enumerate(_wrap(text, self.font, w - 20)):
-                self._text(x + 10, y + 40 + i * 12, line, c.WHITE)
+                self._text(x + (w - self.font.text_width(line)) // 2, y + 77 + i * 11, line, c.WHITE)
             return t.INCIDENT_NEXT
-        self._text(x + (w - self.font.text_width(line1)) // 2, y + 38, line1, c.WHITE)
-        self._text(x + (w - self.font.text_width(line2)) // 2, y + 50, line2, c.WHITE)
+        self._text(x + (w - self.font.text_width(line1)) // 2, y + 77, line1, c.WHITE)
+        self._text(x + (w - self.font.text_width(line2)) // 2, y + 88, line2, c.WHITE)
         for rect, label in zip(self._incident_buttons(), options):
             uikit.button(rect, label, self.font.font, "normal")
         return None
@@ -1662,8 +1758,8 @@ class MainView:
         uikit.button((x + w - bw - 3, y + 4, bw, h - 8), t.FEATURE_TRY, self.font.font, "primary")
 
     def _overlay_rect(self):
-        if self.overlay == "incident":
-            return self.lay.ox + 18, 24, 220, 100
+        if self.overlay == "incident":  # 題の下に一枚絵が入るぶん、縦に長い
+            return self.lay.ox + 18, 12, 220, 126
         if self.overlay in ("ceremony", "rivals", "panel", "report", "trophy", "awards", "ending"):
             return self.lay.ox + 8, 12, 240, 120
         return self.lay.ox + 28, 30, 200, 84

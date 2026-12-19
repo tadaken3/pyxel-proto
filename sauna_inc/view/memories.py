@@ -71,7 +71,7 @@ class Memories:
         if game is None:
             self.image = None
             return None
-        iso = isov.Iso(self.screen_w, gw=game.width)
+        iso = isov.Iso(self.screen_w, gw=game.full_width)
         isov.draw_building(iso, game, 0, self.small)
         self.image = self.image or px.Image(self.screen_w, c.SCREEN_H)
         self.image.blt(0, 0, px.screen, 0, 0, self.screen_w, c.SCREEN_H)

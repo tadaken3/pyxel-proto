@@ -6,6 +6,7 @@
 """
 
 import const
+from sim import facilities as fa
 from sim import judging
 from sim import review
 
@@ -47,7 +48,7 @@ def star_target(game):
     if rating >= 5.0:
         return None
     step = min(5.0, (int(rating * 2) + 1) / 2)
-    pending = sorted((v, k) for k, v in const.UNLOCK_RATING.items() if v > rating and not game.is_unlocked(k))
+    pending = sorted((v, k) for k, v in game.unlock_rating.items() if v > rating and not game.is_unlocked(k))
     if pending and pending[0][0] <= step:
         return pending[0]
     return step, None
@@ -84,7 +85,7 @@ def fix_place(game, kind, key):
         if key == "manners":
             return ("tab", "方針")
         if key in ("sauna_cool", "sauna_too_hot"):
-            room = room_of(("sauna", "loyly", "tent"))
+            room = room_of(("sauna", "loyly", "tent", "theater"))
             card = "temp_up" if key == "sauna_cool" else "temp_down"
             return ("room", room["id"], (card, room["kind"])) if room else ("score", key)
         if key == "worn":
@@ -118,7 +119,7 @@ def wants(game):
             if kind not in game.kinds:
                 return kind
     if keys.count("few_baths") >= 3:
-        for kind in ("bath", "open_bath", "soda", "jet"):
+        for kind in fa.BATH_KINDS:
             if kind not in game.kinds and game.buildable(kind):
                 return kind
     return None

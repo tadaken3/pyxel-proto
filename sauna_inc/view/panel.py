@@ -16,6 +16,7 @@ import text_ja as t
 from sim import sameshi
 from sim import facilities as fa
 from sim import goals
+from sim.game import room_side
 from view import uikit
 from view.layout import hit
 
@@ -26,8 +27,8 @@ PER_PAGE = 3
 PICK_W = 50  # 建てる一覧のカードの幅（横にすべらせる）
 TAB_H = 12   # 建てる一覧の上の、ジャンルのタブの高さ
 # 建てる一覧のジャンル: (キー, 施設の種類)。all はぜんぶ、look は内装・外観・飾り
-GENRES = (("all", ()), ("warm", ("sauna", "loyly", "tent", "steam", "salt")), ("water", ("water", "single")),
-          ("bath", ("bath", "open_bath", "soda", "jet", "wash")), ("rest", ("rest", "indoor_rest", "lounge")),
+GENRES = (("all", ()), ("warm", ("sauna", "loyly", "tent", "steam", "salt", "theater")), ("water", ("water", "single", "pier")),
+          ("bath", ("bath", "open_bath", "soda", "jet", "wash", "grand_bath")), ("rest", ("rest", "indoor_rest", "lounge")),
           ("shop", ("restaurant", "shop")), ("look", ()))
 STATUS_ROW, STATUS_GAP, STATUS_LINES = 12, 2, 2  # いまの状況の札: 項目の行の高さ、項目のあいだ、項目の行の数
 STATUS_ICON, STATUS_PAD, STATUS_BAR_W = 7, 3, 24    # アイコンの幅、項目の左右のすきま、人数の棒の幅
@@ -41,6 +42,7 @@ class Panel:
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.room_id = None   # えらんだ部屋
         self.empty = None     # 建てる一覧を開いている: (階, 目安の列, 上か下か or None)
+        self.tapped = True    # 建てる一覧を、空いたマスをタップして開いたか（『建てる』ボタンからなら False）
         self.place = None     # 建てる前の枠 {"kind", "x", "w", "d", "side"}
         self.scroll = 0       # 建てる一覧をすべらせた量（部品の px）
         self.genre = "all"    # 建てる一覧で、えらんでいるジャンル（GENRES のキー）
@@ -62,10 +64,11 @@ class Panel:
         self.close()
         self.room_id = room_id
 
-    def open_empty(self, floor, cx, side=None):
+    def open_empty(self, floor, cx, side=None, tapped=True):
         """建てる一覧を開く。cx・side は枠を出す目安（タップした空きマス・画面の真ん中）。"""
         self.close()
         self.empty = (floor, cx, side)
+        self.tapped = tapped
 
     def open_decor(self, index):
         self.close()
@@ -103,12 +106,14 @@ class Panel:
         if not self.place:
             return None
         p = self.place
+        if p["side"] == "hall":  # 名物の部屋は、いつも建物の右どなり
+            p["x"] = self.game.width
         return p["x"], self.game.place_y(p["side"], p["d"]), p["w"], p["d"], self._can(p)
 
     def _can(self, p, x=None, side=None, w=None):
         x, side, w = (p["x"] if x is None else x), (side or p["side"]), (w or p["w"])
         if p["kind"].startswith("decor:"):
-            return self.game.can_decorate(self.empty[0], x, side)
+            return self.game.can_decorate(self.empty[0], x, side, p["kind"][6:])
         return self.game.can_build_at(p["kind"], self.empty[0], x, side, w, p["d"])
 
     def _start_place(self, kind):
@@ -117,11 +122,19 @@ class Panel:
         decor = kind.startswith("decor:")
         w, d = (1, c.ROOM_D) if decor else fa.default_size(kind)
         g = self.game
+        if not decor and fa.zone(kind) == "hall":  # 名物の大きな部屋: 置く場所は、建物の右どなりに決まっている
+            self.place, self.armed = {"kind": kind, "x": g.width, "w": w, "d": d, "side": "hall"}, None
+            return True
+        if not self.tapped and decor and floor == 0:
+            # マスをえらばずに開いた: 飾りは受付のすぐとなり（受付と同じ、奥の壁ぞいの列）に。手前の列は売店と食事処のためにあけておく
+            front = next((r for r in g.rooms if r["kind"] == "reception" and r["floor"] == 0), None)
+            if front:
+                cx, want = front["x"] + front["w"] + 0.5, room_side(front)
         cx = g.width // 2 if cx is None else cx
         best = None
         for side in ("up", "down"):
             for x in range(g.width - w + 1):
-                if g.can_place("decor", floor, x, side, w, d) if decor else g.can_build_at(kind, floor, x, side, w, d):
+                if g.can_decorate(floor, x, side, kind[6:]) if decor else g.can_build_at(kind, floor, x, side, w, d):
                     score = abs(x + w / 2 - cx) + (0 if side == want or want is None else 3)
                     if not decor and not g.can_place(kind, floor, x, side, w, d):
                         score += 100  # 更衣室と浴場をずらす置き方は、ほかに空きがないときだけ
@@ -170,6 +183,8 @@ class Panel:
     def move_place(self, cx, side=None, grab=0):
         """枠を指の下へ（左右と、上か下か）。置けない場所なら、近くの置ける列にずらす。"""
         p, g = self.place, self.game
+        if p["side"] == "hall":  # 名物の部屋は動かせない
+            return
         side = side or p["side"]
         x = max(0, min(g.width - p["w"], cx - grab))
         for dx in (0, -1, 1, -2, 2):
@@ -182,7 +197,7 @@ class Panel:
 
     def _resize(self, axis, step):
         p = self.place
-        if p["kind"].startswith("decor:"):  # 飾りは 1 列
+        if p["kind"].startswith("decor:") or p["side"] == "hall":  # 飾りは 1 列。名物の部屋は大きさが決まっている
             return
         (min_w, _), (max_w, _), _ = fa.size_limits(p["kind"])
         nw = max(min_w, min(max_w, p["w"] + step))
@@ -195,7 +210,7 @@ class Panel:
     def _fit(self):
         """枠を、そこの空きいっぱいの幅にする（大きさの上限まで）。"""
         p = self.place
-        if p["kind"].startswith("decor:"):
+        if p["kind"].startswith("decor:") or p["side"] == "hall":
             return
         (min_w, _), (max_w, _), _ = fa.size_limits(p["kind"])
         left, right = self._free_run(p)
@@ -258,7 +273,8 @@ class Panel:
             looks = []
         builds = [("build", k) for k in fa.BUILDABLE  # 評判でまだ解放していないものも、鍵つきで見せる
                   if (g.buildable(k) or (not g.is_unlocked(k) and (not fa.outdoor_only(k) or g.stage.get("outdoor"))))
-                  and (outdoor or not fa.outdoor_only(k))]
+                  and fa.landmark(k) in (None, g.location) and not (fa.landmark(k) and fa.landmark(k) in map(fa.landmark, g.kinds))
+                  and (outdoor or not fa.outdoor_only(k)) and g.floor_allows(k, floor)]
         here = [card for card in builds if self._fits_here(card[1])]  # えらんだ場所に置けるものを先に
         rest = [card for card in builds if card not in here]
         return here + looks + rest + ([("decor", k) for k in c.DECOR_ORDER] if goals.is_open(g, "decor") else [])
@@ -334,8 +350,10 @@ class Panel:
             cards += [("temp_down", kind), ("temp_up", kind)]
         if kind == "restaurant":  # 食事処: サ飯（この店だけの名物）の画面へ
             cards += [("sameshi", kind)]
-        cards += [("upgrade", kind)]
-        if kind != "reception":
+        fixed = bool(fa.landmark(kind))  # 名物設備: グレードも大きさも場所も決まっている
+        if not fixed:
+            cards += [("upgrade", kind)]
+        if kind != "reception" and not fixed:
             cards += [("expand_w", kind)]  # 奥行きは決まっている
         # 安くできること（小物・こだわり）を先に。もう置いた小物は後ろへ
         items = [("item:" + key, kind) for key in c.ITEMS_ORDER if kind in c.ITEMS[key]["rooms"]]
@@ -347,7 +365,7 @@ class Panel:
                       if len(self.game.style_choices(self.room_id, part)) > 1]
             if kind == "loyly":  # ロウリュサウナ: 熱波師（名前・ファン）
                 cards += [("master", kind)]
-        if kind != "reception":
+        if kind != "reception" and not fixed:
             cards += [("shrink_w", kind), ("move", kind)]  # 移動は長押しと同じ。カードからも始められる
         cards += [("repair", kind)]
         cards += [card for card in items if card[0][5:] in self.game.items]
@@ -442,6 +460,8 @@ class Panel:
             after = g.landing() - self._buying()
             return t.REPAY_NOTE.format(v=t.yen_short(repay)) + " " + t.LANDING_NOTE.format(v=t.yen_short(after))
         if self.place:
+            if self.place["side"] == "hall":
+                return t.PLACE_LANDMARK
             return t.MSG_DECOR_HINT if self.place["kind"].startswith("decor:") else t.MSG_PLACE_HINT
         if self.look:
             names = t.THEME_NAMES if self.look["what"] == "theme" else t.FACADE_NAMES
@@ -593,7 +613,8 @@ class Panel:
                     self.place = None  # 続けて置けるよう、一覧にもどる
                 return
             if g.build(p["kind"], floor, p["x"], side, p["w"], p["d"]):
-                self.flash(t.MSG_BUILT.format(name=t.FACILITIES[p["kind"]][0]))
+                msg = t.MSG_LANDMARK_BUILT if fa.landmark(p["kind"]) else t.MSG_BUILT
+                self.flash(msg.format(name=t.FACILITIES[p["kind"]][0]))
                 self.close()
 
     def _tap_card(self, card):
@@ -709,7 +730,7 @@ class Panel:
                 minutes = c.LOYLY_MINUTES[g.loyly]
                 chips.append(("ladle", t.STATUS_LOYLY.format(m=minutes) if minutes else t.STATUS_LOYLY_OFF, "main" if minutes else "off"))
             chips.append(("star", t.STATUS_QUALITY.format(v=round(g.warm_quality(fac) * 100)), "main"))
-        elif kind in ("water", "single"):  # 水風呂: 水温
+        elif kind in fa.WATER_KINDS:  # 水風呂: 水温
             chips.append(("water", f"{g.water_temp_of(self.room_id)}℃", "main"))
         elif fac.group == "bath":  # お風呂: 湯温
             chips.append(("bath", f"{g.bath_temp}℃", "main"))
@@ -961,9 +982,13 @@ class Panel:
         self._text(x, y + 25, price, c.YELLOW if cost <= g.funds else c.PINK)
         running = t.PLACE_RUNNING.format(cost=t.yen(g.running_cost(p["kind"], p["w"], p["d"])))  # 毎月ふえる費用
         self._text(x + self.font.text_width(price) + 3, y + 25, running, c.GRAY)
-        uikit.button(b["fit"], t.BTN_FIT, f, "normal")
+        fixed = p["side"] == "hall"  # 名物の部屋: 場所も大きさも決まっている
+        if fixed and ok:
+            self._text(b["w-"][0], b["back"][1] + 1, t.PLACE_LANDMARK, c.LBLUE)
+        else:
+            uikit.button(b["fit"], t.BTN_FIT, f, "normal" if not fixed else "disabled")
         pushed = ok and not g.can_place(p["kind"], self.empty[0], p["x"], p["side"], p["w"], p["d"])
-        for axis, label, value in (("w", t.PLACE_W, p["w"]),):
+        for axis, label, value in (() if fixed else (("w", t.PLACE_W, p["w"]),)):
             minus, plus = b[axis + "-"], b[axis + "+"]
             if ok and not pushed:  # 置けない理由・ずれる知らせを出すときは、同じ行の「幅」を出さない
                 self._center_text((minus[0], 0, plus[0] + plus[2] - minus[0], 0), minus[1] - 15, label, c.GRAY)
@@ -1027,7 +1052,7 @@ class Panel:
             lines = [name, t.CARD_LEVEL.format(level=room["level"], n=fac.capacity),
                      f"{room['w']}×{room['d']} " + t.CARD_WEAR.format(v=round(room["wear"]))]
         elif action == "repair":
-            lines = [t.CARD_REPAIR, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
+            lines = [t.CARD_REPAIR, t.CARD_NO_WEAR if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
                      t.CARD_WEAR.format(v=round(room["wear"]))]
         elif action == "upgrade":
             lines = [up_name, t.CARD_MAX if cost is None else t.CARD_PRICE.format(cost=t.yen(cost)),
@@ -1107,9 +1132,29 @@ def _decor_icon(kind, x, y):
         pyxel.circ(x, y, 3, C["stone1"])
         pyxel.line(x - 2, y - 2, x + 2, y - 2, C["water2"])
     elif kind == "hats":
-        pyxel.rect(x - 3, y - 3, 7, 6, C["deck1"])
-        pyxel.rect(x - 2, y - 2, 2, 2, C["felt1"])
-        pyxel.rect(x + 1, y - 2, 2, 2, C["hatred"])
+        pyxel.rect(x - 4, y - 4, 9, 8, C["cedar2"])  # 板に、サウナハットを 2 つかけてある
+        pyxel.tri(x - 3, y + 2, x - 1, y + 2, x - 2, y - 2, C["felt1"])
+        pyxel.tri(x + 1, y + 2, x + 3, y + 2, x + 2, y - 2, C["hatred"])
+    elif kind == "fan":
+        pyxel.circb(x, y - 1, 3, C["metal2"])
+        pyxel.line(x - 2, y - 1, x + 2, y - 1, C["water2"])
+        pyxel.line(x, y - 3, x, y + 1, C["water2"])
+        pyxel.line(x, y + 2, x, y + 4, C["metal2"])
+    elif kind == "scale":
+        pyxel.rect(x - 3, y + 2, 7, 2, C["metal2"])
+        pyxel.circ(x, y - 1, 2, C["text"])
+        pyxel.pset(x + 1, y - 2, C["red"])
+    elif kind == "milk":
+        pyxel.rect(x - 2, y - 1, 4, 5, C["text"])
+        pyxel.rect(x - 1, y - 3, 2, 2, C["text"])
+        pyxel.rect(x - 1, y - 4, 2, 1, C["red"])
+    elif kind == "massage":
+        pyxel.rect(x - 3, y - 4, 3, 8, C["sumi2"])
+        pyxel.rect(x, y, 4, 4, C["sumi2"])
+        pyxel.rect(x - 2, y - 3, 1, 2, C["accent0"])
+    elif kind == "vihta":
+        pyxel.line(x, y - 4, x, y - 2, C["cedar1"])
+        pyxel.tri(x - 3, y + 3, x + 3, y + 3, x, y - 2, C["plant1"])
     else:  # のぼり
         pyxel.line(x - 2, y - 4, x - 2, y + 3, C["metal1"])
         pyxel.rect(x - 1, y - 4, 3, 6, C["noren1"])

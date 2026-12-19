@@ -152,6 +152,7 @@ def load_meta():
     return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
             "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
             "awake": meta.get("awake") is True,  # 画面を消さない（古い記録にはない: オフ）
+            "guide": meta.get("guide") is True,  # 案内つきの店で、ぜんぶの機能を開いたことがある（古い記録にはない: まだ）
             "slot": slot}
 
 

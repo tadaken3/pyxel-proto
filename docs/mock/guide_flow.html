@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>研修と案内つきの場合わけ</title>
+<style>
+:root{--bg:#f6f4ef;--ink:#23262b;--sub:#5b616b;--line:#b9b3a6;--q:#fff3cf;--qb:#c9a227;--yes:#dcefe0;--yb:#3f8f57;--no:#e3e8f3;--nb:#5570a8;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1d21;--ink:#e9e6df;--sub:#a4a9b3;--line:#555a63;--q:#4a3f17;--qb:#c9a227;--yes:#1f3a28;--yb:#58b377;--no:#232d44;--nb:#7f9bd6;--card:#25282e}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:32px 0 10px;border-left:4px solid var(--qb);padding-left:8px}
+p{margin:6px 0;color:var(--sub)}
+.flow{display:flex;flex-direction:column;align-items:center;gap:0}
+.box{background:var(--card);border:1.5px solid var(--line);border-radius:8px;padding:8px 14px;text-align:center;max-width:420px}
+.q{background:var(--q);border-color:var(--qb);font-weight:600}
+.arrow{color:var(--sub);font-size:13px;line-height:1.2;padding:3px 0;text-align:center}
+.split{display:flex;gap:12px;align-items:flex-start;justify-content:center;width:100%;flex-wrap:wrap}
+.branch{flex:1 1 260px;display:flex;flex-direction:column;align-items:center;max-width:430px}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:10px;padding:0 9px;margin-bottom:3px}
+.ty{background:var(--yes);color:var(--yb);border:1px solid var(--yb)}.tn{background:var(--no);color:var(--nb);border:1px solid var(--nb)}
+.res{border-width:2px;text-align:left}.res.on{background:var(--yes);border-color:var(--yb)}.res.off{background:var(--no);border-color:var(--nb)}
+.res b{display:block}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:14px}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:var(--q)}
+.branch .split{flex-wrap:nowrap}.branch .branch{flex:1 1 0;min-width:0}.branch .box{padding:8px 10px}
+.wrap{overflow-x:auto}
+small{color:var(--sub)}
+</style></head><body><main>
+<h1>研修と案内つきの場合わけ</h1>
+<p>研修＝9 章の手ほどき。案内つき＝目標を進めるごとに機能（スタッフ・小物・こだわり・飾り・宣伝・方針・ブランド）が開く店。</p>
+
+<h2>1. 新しい店を開くとき</h2>
+<div class="flow">
+  <div class="box">ステージを選んで、店の名前を決める</div>
+  <div class="arrow">↓</div>
+  <div class="box q">選んだのは都心？</div>
+  <div class="arrow">↓</div>
+  <div class="split">
+    <div class="branch">
+      <span class="tag tn">いいえ（地方都市・山あい）</span>
+      <div class="box res off"><b>研修は聞かない・案内なし</b>ぜんぶの機能が開いた店で始まる<br><small>製品版では、都心で受賞しないと選べないステージ</small></div>
+    </div>
+    <div class="branch">
+      <span class="tag ty">はい</span>
+      <div class="box q">受賞したことがある？<br>または、案内つきの店でぜんぶの機能を開いたことがある？</div>
+      <div class="arrow">↓</div>
+      <div class="split">
+        <div class="branch">
+          <span class="tag ty">はい（経験者）</span>
+          <div class="box res off"><b>案内なし</b>ぜんぶの機能が開いた店</div>
+        </div>
+        <div class="branch">
+          <span class="tag tn">いいえ（はじめての人）</span>
+          <div class="box res on"><b>案内つき</b>目標を進めると機能が開く</div>
+        </div>
+      </div>
+      <div class="arrow">↓ どちらも</div>
+      <div class="box q">研修を終えたことがある？</div>
+      <div class="arrow">↓</div>
+      <div class="split">
+        <div class="branch">
+          <span class="tag tn">いいえ</span>
+          <div class="box res on"><b>「研修を受ける？」と聞く</b>途中でアプリを閉じたら、次はその章から</div>
+        </div>
+        <div class="branch">
+          <span class="tag ty">はい</span>
+          <div class="box res off"><b>製品版: 聞かない</b>TestFlight 版: 毎回聞く（確認用）</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>2. 研修の 9 章と、飛ばす条件</h2>
+<p>研修は「経営 → その他 → 研修」から、どのステージの店でもやり直せる。その店でできない章・もう済んでいる章は自動で飛ばす。7 章と 8 章の「できた」は、目標の 1 つめ・2 つめと同じ判定を使う。</p>
+<div class="wrap"><table>
+<tr><th>章</th><th>やること</th><th>飛ばすとき</th></tr>
+<tr><td>はじめ</td><td>受ける／とばす</td><td>やり直しでは出ない</td></tr>
+<tr><td>1～3 説明</td><td>「次へ」で読む</td><td>―</td></tr>
+<tr><td>4 水風呂</td><td>水風呂を自分で建てる</td><td>やり直し・開店から日がたった店（水風呂はもうある）</td></tr>
+<tr><td>5～6 お客さん</td><td>お客さんをタップして見る</td><td>―</td></tr>
+<tr><td>7 休憩所</td><td>休憩所を横に 1 回広げる<br><small>＝目標「休憩のイスをふやそう」達成 → スタッフが開く</small></td><td>もう広げてある・休憩所がない・これ以上広げられない</td></tr>
+<tr><td>8 スタッフ</td><td>清掃スタッフをやとう</td><td>清掃をやとい済み・スタッフがまだ開いていない</td></tr>
+<tr><td>9 おわり</td><td>―</td><td>―</td></tr>
+</table></div>
+
+<h2>3. 場合ごとの結果</h2>
+<div class="wrap"><table>
+<tr><th>だれが</th><th>どこで</th><th>研修</th><th>機能</th></tr>
+<tr><td>はじめての人</td><td>都心</td><td>聞く</td><td>案内つき</td></tr>
+<tr><td>はじめての人が研修をとばした</td><td>都心</td><td>もう聞かない（やり直しは経営メニューから）</td><td>案内つき（目標で開く）</td></tr>
+<tr><td>倒産してやり直し（ぜんぶ開く前）</td><td>都心</td><td>聞かない</td><td>案内つき</td></tr>
+<tr><td>やり直し（ぜんぶ開いたことがある）</td><td>都心</td><td>聞かない</td><td>ぜんぶ開いている <small>← 今回変更</small></td></tr>
+<tr><td>受賞した人</td><td>都心</td><td>聞かない</td><td>ぜんぶ開いている</td></tr>
+<tr><td>受賞した人</td><td>地方都市・山あい</td><td>聞かない</td><td>ぜんぶ開いている</td></tr>
+<tr><td>TestFlight で試す人</td><td>都心</td><td>毎回聞く</td><td>上の都心の行と同じ</td></tr>
+<tr><td>TestFlight で試す人</td><td>地方都市・山あい</td><td>聞かない <small>← 今回変更</small></td><td>ぜんぶ開いている <small>← 今回変更</small></td></tr>
+</table></div>
+</main></body></html>

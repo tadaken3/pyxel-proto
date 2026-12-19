@@ -11,7 +11,7 @@ from sim import facilities as fa
 
 def room_side(room):
     if room["d"] == c.GRID_H:
-        return "full"
+        return fa.room_side_of(room["kind"]) or "full"
     return "up" if room["y"] < c.ZONES["down"][0] else "down"
 
 
@@ -20,6 +20,7 @@ class Facility:
 
     def __init__(self, room, outdoor_stage=False, item_bonus=None):
         self.outdoor_stage = outdoor_stage  # 屋外が自然の庭のステージ（山あい）
+        self.rooftop = False  # ビルの屋上にある（World が決める）
         self.item_bonus = item_bonus if item_bonus is not None else {}  # 小物による質の上乗せ（種類 → 値。World と共有）
         self.id = room["id"]
         self.kind = room["kind"]
@@ -66,6 +67,8 @@ class Facility:
     @property
     def door_x(self):
         """出入口の前に立つときの x（客の絵の左上）。"""
+        if self.side == "hall":  # 名物の大きな部屋: 左の壁（廊下の突き当たり）が入口
+            return self.x * c.CELL - c.SPRITE - 1
         return round((self.x + self.w / 2) * c.CELL - c.SPRITE / 2)
 
     @property
@@ -74,6 +77,8 @@ class Facility:
         x0, y0, x1, y1 = self.rect
         if self.side == "full":  # 更衣室: 通路のまん中
             return self.door_x, c.CORRIDOR_Y + (c.CORRIDOR_H - c.SPRITE) // 2
+        if self.side == "hall":  # 入ってすぐの、廊下のつづき
+            return x0 + 4, c.CORRIDOR_Y + (c.CORRIDOR_H - c.SPRITE) // 2
         return self.door_x, (y1 - c.SPRITE - 2 if self.side == "up" else y0 + 2)
 
     def wait_point(self, position, lane_y, right_x, leaving=False):
@@ -108,6 +113,7 @@ class Facility:
     def quality(self):
         """グレードで上がり、傷みで下がる。屋外の外気浴は上がる。"""
         bonus = c.OUTDOOR_QUALITY.get(self.kind, 0.0) if self.outdoor else 0.0
+        bonus += c.ROOFTOP_QUALITY.get(self.kind, 0.0) if self.rooftop else 0.0
         bonus += self.item_bonus.get(self.kind, 0.0)
         return fa.quality(self.kind, self.level) + bonus - c.WEAR_QUALITY * self.wear
 
@@ -138,9 +144,39 @@ def path(from_fac, lane_y, to_fac, dest, floor, to_floor, stairs_x):
     return pts
 
 
+def walk_cells(from_fac, to_fac, stairs_x):
+    """部屋の出入口から次の部屋の出入口まで、廊下を歩く距離（マス）。階がちがえば右端の階段を回る。"""
+    if from_fac.floor == to_fac.floor:
+        px = abs(from_fac.door_x - to_fac.door_x)
+    else:
+        px = abs(from_fac.door_x - stairs_x) + abs(to_fac.door_x - stairs_x) + c.FLOW_STAIRS * c.CELL
+    return px / c.CELL
+
+
+def flow(from_fac, to_fac, stairs_x):
+    """動線の良さ（FLOW_MIN〜1.0）。前の部屋から近ければ 1.0。遠いほど、汗が冷えて・体が温まり直して、次の部屋の質が下がる。"""
+    if from_fac is None or to_fac is None:
+        return 1.0
+    over = (walk_cells(from_fac, to_fac, stairs_x) - c.FLOW_FREE) / (c.FLOW_FAR - c.FLOW_FREE)
+    return 1.0 - (1.0 - c.FLOW_MIN) * min(1.0, max(0.0, over))
+
+
+# 動線の相手: その種類の部屋を置くとき、どの種類からの（までの）距離を見るか。前から順に、ある中でいちばん近い部屋
+FLOW_PARTNERS = {"water": (("warm",),), "rest": (("water",), ("warm",)), "warm": (("water",),)}
+
+
+class _Door:
+    """まだ建っていない部屋の出入口（動線の目安用）。"""
+
+    def __init__(self, floor, x, w):
+        self.floor, self.door_x = floor, round((x + w / 2) * c.CELL - c.SPRITE / 2)
+
+
 class World:
-    def __init__(self, rooms, outdoor=False):
+    def __init__(self, rooms, outdoor=False, rooftop=False, river=None):
         self.outdoor = outdoor
+        self.rooftop = rooftop  # ビルの中の店: 屋外は屋上（2 階）だけ
+        self.river = river      # 川の (左, 右) の列。庭の水風呂は、この上にあるときだけ川の水風呂
         self.item_bonus = {}  # 小物による質の上乗せ（game が書きかえる。施設と共有）
         self.by_id = {}
         self.sync(rooms)
@@ -159,7 +195,14 @@ class World:
                 self.by_id[room["id"]] = Facility(room, self.outdoor, self.item_bonus)
             else:
                 fac.update(room)
-        gate = next((f for f in self.by_id.values() if f.side == "full"), None)
+        for fac in self.by_id.values():  # 屋外かどうかは、ステージの形で決まる
+            if self.rooftop:
+                fac.open = fac.floor > 0 and fa.zone(fac.kind) != "front"
+                fac.rooftop = fac.open
+            fac.outdoor = self.outdoor and fac.floor == 0 and fac.open
+            if fac.outdoor and fac.kind == "water" and self.river is not None:
+                fac.outdoor = self.river[0] <= fac.x and fac.x + fac.w <= self.river[1]
+        gate = next((f for f in self.by_id.values() if f.side == "full"), None)  # 更衣室（名物の部屋は "hall"）
         for fac in self.by_id.values():  # 行列が更衣室をまたがないように、並べる範囲を決める
             if gate is None or fac.floor > 0 or fac is gate:
                 fac.bounds = (0, None)
@@ -168,6 +211,19 @@ class World:
             else:
                 fac.bounds = ((gate.x + gate.w) * c.CELL + 1, None)
         return removed
+
+    def flow_preview(self, kind, floor, x, w, stairs_x, ignore=None):
+        """そこに置いたときの動線の目安: (相手の施設, 歩くマス, 動線の良さ)。動線に関係ない種類・相手がまだない店は None。
+
+        水風呂はサウナから、外気浴は水風呂から（なければサウナから）、サウナは水風呂まで。お風呂は動線に関係ない。ignore は動かしている部屋の id。
+        """
+        door = _Door(floor, x, w)
+        for groups in FLOW_PARTNERS.get(fa.FACILITIES.get(kind, {}).get("group"), ()):
+            found = [f for f in self.by_id.values() if f.group in groups and f.id != ignore]
+            if found:
+                fac = min(found, key=lambda f: walk_cells(f, door, stairs_x))
+                return fac, walk_cells(fac, door, stairs_x), flow(fac, door, stairs_x)
+        return None
 
     def inner_kinds(self):
         """更衣室の先（2 階）にもある、ロビーの種類（食堂・休憩所）。湯着のまま寄れる。"""
