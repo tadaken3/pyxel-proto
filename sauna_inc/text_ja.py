@@ -773,7 +773,7 @@ STAR_TARGET = "いま ★{now} → 次の目標 ★{v}"
 STAR_TARGET_UNLOCK = "いま ★{now} → ★{v}で{name}が建てられる"
 PL_PROFIT_MARK = "━ 利益"
 TODO_TITLES = {
-    "minus": "{name}を直す（{v}）",
+    "minus": "「{name}」を直す（{v}）",
     "aspect": "{name}が{v}点（20点中）",
     "goal": "目標: {name}",
     "crowded": "{name}が混んでいる（{v}人待ち）",
@@ -1151,7 +1151,7 @@ JUDGES = {  # ムシュランの審査員（実在のサウナ界の人のもじ
     "mono": "物・サファリ高梨",       # サウナ番組の顔の芸人。サウナグッズも手がける
 }
 JUDGE_COMMENTS = {  # 講評: (いちばん良い観点をほめる, 悪い観点に注文, ふつう)
-    "high": {"heat": "熱は申し分ない", "cold": "水風呂は文句なし", "rest": "外気浴で深くととのえた",
+    "high": {"heat": "熱は申し分ない", "cold": "水風呂は文句なし", "rest": "休憩所で深くととのえた",
              "bath": "湯めぐりが見事", "food": "サ飯が絶品", "goods": "グッズが欲しくなる",
              "hosp": "気配りが行き届く", "fun": "熱波に沸いた", "place": "清潔で静か"},
     "low": {"heat": "熱がもう一歩", "cold": "水風呂がぬるい", "rest": "休める場所が足りない",
@@ -1164,7 +1164,7 @@ JUDGE_COMMENTS = {  # 講評: (いちばん良い観点をほめる, 悪い観�
     "absent": "今年は来られなかった",
 }
 # 審査員ごとの口ぶり（講評）。{a} は観点の呼び名。なければ上の JUDGE_COMMENTS を使う
-JUDGE_ASPECT = {"heat": "熱", "cold": "水風呂", "rest": "外気浴", "bath": "お風呂", "food": "サ飯", "goods": "グッズ",
+JUDGE_ASPECT = {"heat": "熱", "cold": "水風呂", "rest": "休憩所", "bath": "お風呂", "food": "サ飯", "goods": "グッズ",
                 "hosp": "接客", "fun": "熱波", "place": "空気"}
 JUDGE_VOICE = {
     "hot": {"high": "{a}最高！オロポがうまい", "low": "{a}がぬるい。オロポもぬるなる",

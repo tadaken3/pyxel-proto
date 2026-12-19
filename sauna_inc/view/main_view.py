@@ -461,6 +461,9 @@ class MainView:
             if place[1]:
                 self.panel.point(("build", place[1]))
         elif what == "tab":
+            feature = TAB_FEATURES.get(place[1])
+            if feature and not goals.is_open(self.game, feature):  # まだ開いていないタブへは飛ばさない
+                return self.flash(t.MSG_FEATURE_LOCKED.format(goal=t.GOALS[goals.needs(feature)]))
             self.manage.open()
             self.manage.tab = t.TABS.index(place[1])
 
