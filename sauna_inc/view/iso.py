@@ -992,6 +992,24 @@ def _sauna_hat(x, y, col):
     pyxel.pset(x, y - 7, C["text"])
 
 
+def _hat_rack(iso, fac, x0, y0, x1, y1):
+    """ハットかけ: サウナ室の出入口のわきに立つ板。フックに客のサウナハットがかかっている（あいているフックもある）。"""
+    right_room, left_room = x1 - 1 - (fac.door_x + c.SPRITE + 2), fac.door_x - 2 - (x0 + 1)  # 出入口の左右の、あいている幅
+    w = min(12, max(right_room, left_room))
+    if w < 6:
+        return
+    left = fac.door_x + c.SPRITE + 2 if right_room >= left_room else fac.door_x - 2 - w
+    y = y1 if fac.side == "up" else y0 - 1  # 出入口のある壁の、廊下の側（サウナ室に入る前にかける）
+    iso.pbox(left, y, left + w, y + 1, 0, 22, C["deck2"], C["cedar4"], C["deck1"])
+    hung = {(0, 0): "felt1", (0, 1): "hatred", (1, 1): "staff"} if w >= 12 else {(0, 0): "hatred", (1, 0): "felt1"}  # (段, 何番目): 色
+    for row, z in ((0, 15), (1, 7)):
+        for k in range(2 if w >= 12 else 1):
+            hx, hy = iso.plan(left + (3 + k * 6 if w >= 12 else w / 2), y + 1.5, z)
+            pyxel.pset(hx, hy - 6, C["deck0"])  # フック
+            if (row, k) in hung:
+                _sauna_hat(hx, hy, C[hung[row, k]])
+
+
 def _decor(iso, d):
     """飾り（1 列）。奥行きの真ん中に置く。"""
     top, bottom = c.ZONES[d["side"]]
@@ -1016,18 +1034,6 @@ def _decor(iso, d):
         pyxel.circ(sx, sy - 6, 4, C["stone2"])
         pyxel.line(sx - 3, sy - 8, sx + 3, sy - 8, C["water2"])
         pyxel.line(sx + 2, sy - 9, sx + 6, sy - 14, C["cedar1"])  # ひしゃく
-    elif kind == "hats":
-        # ハットかけ: 客がお風呂のあいだ、自分のサウナハットをかけておく板。フックが 2 段、あいているフックもある
-        iso.pbox(px - 3, py - 9, px - 2, py - 8, 0, 6, C["deck0"], C["deck0"], C["deck0"])     # 脚
-        iso.pbox(px - 3, py + 8, px - 2, py + 9, 0, 6, C["deck0"], C["deck0"], C["deck0"])
-        iso.pbox(px - 3, py - 9, px - 2, py + 9, 6, 20, C["cedar3"], C["cedar0"], C["cedar2"])  # 板
-        hung = {(0, 0): "felt1", (0, 2): "hatred", (1, 0): "staff", (1, 1): "felt1"}           # (段, 何番目): 色
-        for row, z in ((0, 19), (1, 10)):
-            for k in range(3):
-                hx, hy = iso.plan(px - 1.5, py - 6 + k * 6, z)
-                pyxel.pset(hx, hy - 6, C["deck0"])                                              # フック
-                if (row, k) in hung:
-                    _sauna_hat(hx, hy, C[hung[row, k]])
     else:  # のぼり
         pyxel.line(sx - 3, sy, sx - 3, sy - 28, C["metal1"])
         pyxel.rect(sx - 2, sy - 27, 5, 18, C["noren1"])
@@ -1099,6 +1105,8 @@ def _room(iso, game, room, fac, font):
     _items(iso, game, fac, x0, y0, x1, y1)
     _cut_wall(iso, fac, "front", up, cols)
     _cut_wall(iso, fac, "right", False, cols)
+    if "hatrack" in getattr(game, "items", ()) and fac.kind in c.ITEMS["hatrack"]["rooms"]:
+        _hat_rack(iso, fac, x0, y0, x1, y1)
 
 
 def _gate_room(iso, game, fac, x0, y0, x1, y1, font):
@@ -1134,6 +1142,8 @@ def _noren(iso, px, py0, py1, col0, col1):
 def _items(iso, game, fac, x0, y0, x1, y1):
     """買った小物を、部屋の左のすみに小さく置く（色の小箱）。"""
     owned = [k for k in getattr(game, "items", []) if fac.kind in c.ITEMS[k]["rooms"]]
+    if "hatrack" in owned:  # ハットかけは、出入口のわきの廊下に立てる（_hat_rack。箱では出さない）
+        owned.remove("hatrack")
     near = y0 + 3 if fac.side == "up" else y1 - 7  # 出入口から遠い側
     for i, key in enumerate(owned):
         px0 = x0 + 3 + i * 6

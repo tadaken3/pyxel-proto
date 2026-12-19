@@ -2593,6 +2593,11 @@ class Game:
                 and all(type(ys[k]) is int for k in fresh if k != "rooms")
                 and all(k in fa.FACILITIES and type(v) is int for k, v in ys["rooms"].items())):
             game.year_stats = fresh
+        if isinstance(game.decor, list) and any(isinstance(d, dict) and d.get("kind") == "hats" for d in game.decor):
+            # 前の版の飾り「ハットの棚」: サウナ室の小物（ハットかけ）に変わった。置いてあった店には小物として渡す
+            game.decor = [d for d in game.decor if not (isinstance(d, dict) and d.get("kind") == "hats")]
+            if isinstance(game.items, list) and "hatrack" not in game.items:
+                game.items.append("hatrack")
         if game.theme not in const.THEMES or game.facade not in const.FACADES or not game._valid_decor():
             return None
         if not game._valid_rooms():

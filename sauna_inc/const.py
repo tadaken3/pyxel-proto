@@ -289,8 +289,8 @@ FACADES = {
 FACADE_POINTS = dict(match=2.0, plain=1.0, arrival=1.04)
 # 飾り: 1 列（奥行きいっぱい）に置く。1 つ place 点、合わせて DECOR_MAX まで
 DECOR = {
-    "hats": dict(cost=100_000, place=0.5),  # 先頭が、目標「飾りを置こう」ですすめるもの（サウナらしいハットかけ）
-    "plant": dict(cost=80_000, place=0.5), "bench": dict(cost=100_000, place=0.5),
+    "bench": dict(cost=100_000, place=0.5),  # 先頭が、目標「飾りを置こう」ですすめるもの
+    "plant": dict(cost=80_000, place=0.5),
     "lantern": dict(cost=120_000, place=0.6), "jar": dict(cost=150_000, place=0.6),
     "nobori": dict(cost=60_000, place=0.4),
 }
@@ -311,6 +311,8 @@ ITEMS = {
     "amenity": dict(rooms=("locker",), cost=60_000, hosp=1.0, color="towel2"),
     "mat": dict(rooms=("sauna", "loyly", "tent", "steam", "salt"), cost=100_000, quality=0.03, color="towel1"),
     "timer": dict(rooms=("sauna", "loyly", "tent"), cost=50_000, fun=1.0, color="red"),
+    # ハットかけ: サウナ室の出入口のわきに、客が自分のサウナハットをかける板（もとは飾り。浴室の中にあるものなので小物に）
+    "hatrack": dict(rooms=("sauna", "loyly", "steam", "salt"), cost=100_000, place=0.5, color="cedar2"),
     "pail": dict(rooms=("water", "single"), cost=50_000, quality=0.03, color="cedar3"),
     "server": dict(rooms=("rest", "indoor_rest"), cost=120_000, quality=0.03, hosp=0.5, color="water2"),
     "awning": dict(rooms=("rest",), cost=200_000, quality=0.05, color="noren1"),

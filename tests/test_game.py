@@ -4054,3 +4054,16 @@ def test_tutorial_can_be_played_through_with_taps():
     tool = os.path.join(os.path.dirname(__file__), "..", "tools", "check_tutorial.py")
     done = subprocess.run([sys.executable, tool], capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1000:]
+
+
+def test_hat_rack_is_a_sauna_item_not_a_decoration():
+    """ハットかけは、サウナ室の小物（浴室の中にあるもの）。前の版の飾り「ハットの棚」は、読むときに小物に置きかえる。"""
+    assert "hats" not in const.DECOR and "sauna" in const.ITEMS["hatrack"]["rooms"]
+    g = Game(1, "tokyo")
+    g.funds = 10_000_000
+    assert g.buy_item("hatrack") and "hatrack" in g.items
+    old = Game(1, "tokyo").to_dict()
+    x = next(x for x in range(old["lot_width"]) if Game(1, "tokyo").can_decorate(0, x, "down"))
+    old["decor"] = [{"kind": "hats", "floor": 0, "x": x, "side": "down"}]
+    loaded = Game.from_dict(json.loads(json.dumps(old)))
+    assert loaded is not None and loaded.decor == [] and "hatrack" in loaded.items
