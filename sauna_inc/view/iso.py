@@ -713,7 +713,9 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
                         pyxel.pset(*p(cx + 0.5, cy + 0.5), T("concrete1"))
 
     # 奥の壁（奥の壁に接する部屋のうしろは、その部屋の素材）
-    iso.wall_y(0, 0, GW, wall_h, T("wall2"))
+    if deck:  # 屋上: 奥のふちの向こうに看板と給水タンク。立ち上がりはコンクリート
+        _roof_back(iso, GW)
+    iso.wall_y(0, 0, GW, wall_h, C["conc2"] if deck else T("wall2"))
     wall_end = 0 if deck else (cy1 if yx == 0 else GD)  # 屋外の列には壁がない（2 階のベランダ・屋上）
     iso.wall_x(0, 0, wall_end, wall_h, T("wall1"))
     if theme == "cabin":  # 丸太の段
@@ -741,8 +743,13 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
     for z, col in ((2, "wall0"), (3, "wall0"), (wall_h - 4, "wall1")):  # 巾木と、天井ぎわの回り縁
         pyxel.line(*p(0, 0, z), *p(GW, 0, z), T(col))
         pyxel.line(*p(0, 0, z), *p(0, wall_end, z), T("wall0"))
-    pyxel.line(*p(0, 0, wall_h), *p(GW, 0, wall_h), T("cap"))
-    pyxel.line(*p(0, 0, wall_h), *p(0, wall_end, wall_h), T("cap"))
+    if deck:  # コンクリートの立ち上がりに、目地と笠木
+        pyxel.line(*p(0, 0, 3), *p(GW, 0, 3), C["conc1"])
+        pyxel.line(*p(0, 0, wall_h - 1), *p(GW, 0, wall_h - 1), C["conc1"])
+        pyxel.line(*p(0, 0, wall_h), *p(GW, 0, wall_h), C["steel0"])
+    else:
+        pyxel.line(*p(0, 0, wall_h), *p(GW, 0, wall_h), T("cap"))
+        pyxel.line(*p(0, 0, wall_h), *p(0, wall_end, wall_h), T("cap"))
     # 入口（1 階の左の壁、廊下の高さ）に外観とのれん
     if floor == 0:
         _facade(iso, facade, cy0, cy1, wall_end)
@@ -757,7 +764,12 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
                      T("noren1" if k % 2 else "noren0"))
         a = p(0, cy0 + 1.0, 30)
         label(_draw_text, a[0] - 5, a[1] + 4, "ゆ", "text", font)
-    if game.has_2f:  # 階段（廊下の右端）
+    if deck:  # 屋上の階段は、塔屋（出入口の小屋）の中。とびらは手前の面
+        x0, y0, y1 = GW - 1.3, cy0 + 0.15, cy1 - 0.15
+        iso.box(x0, y0, GW, y1, 0, 20, C["conc2"], C["conc1"], C["conc0"], C["steel0"])
+        iso.quad(p(x0 + 0.35, y1, 0), p(x0 + 0.95, y1, 0), p(x0 + 0.95, y1, 14), p(x0 + 0.35, y1, 14), C["glow"])
+        pyxel.line(*p(x0 + 0.65, y1, 0), *p(x0 + 0.65, y1, 14), C["fire1"])
+    elif game.has_2f:  # 階段（廊下の右端）
         sx = loc.stairs_x(game.width)
         for k in range(4):
             iso.pbox(sx + k * 2.5, c.CORRIDOR_Y + 2, sx + k * 2.5 + 2.5, c.CORRIDOR_Y + c.CORRIDOR_H - 2, 0,
@@ -774,6 +786,38 @@ def draw_building(iso, game, floor, font, look=None, clear=None):
         else:
             _decor(iso, thing)
     _yard_edge(iso, yard, yx, cy1, GW, rooms, winter)
+
+
+def _roof_back(iso, width):
+    """屋上の奥のふちの向こう: ネオンの看板（温泉マーク）と給水タンク。"""
+    p, y = iso.p, -0.2
+    x0, x1 = 2.0, 7.5
+    for x in (x0 + 0.3, (x0 + x1) / 2, x1 - 0.3):  # 鉄骨の脚
+        pyxel.line(*p(x, y, 0), *p(x, y, 22), C["steel1"])
+    iso.quad(p(x0, y, 22), p(x1, y, 22), p(x1, y, 50), p(x0, y, 50), C["night0"])
+    for z in (22, 50):
+        pyxel.line(*p(x0, y, z), *p(x1, y, z), C["neon0"])
+    for x in (x0, x1):
+        pyxel.line(*p(x, y, 22), *p(x, y, 50), C["neon0"])
+    mx = (x0 + x1) / 2
+    for k in (-1, 0, 1):  # 湯気 3 本
+        for z in range(34, 45):
+            pyxel.pset(*p(mx + k * 0.55 + 0.12 * math.sin(z / 1.6), y, z), C["neon1"])
+    for t in range(-10, 11):  # 湯ぶねの弧
+        pyxel.pset(*p(mx + t * 0.11, y, 27 + t * t / 18), C["neon1"])
+    # 給水タンク: 右奥に、鉄の台と丸い胴
+    cx, base = p(width - 3.0, y - 0.6, 0)
+    for dx in (-7, 0, 6):
+        pyxel.line(cx + dx, base, cx + dx, base - 16, C["steel1"])
+    pyxel.line(cx - 7, base - 8, cx + 6, base - 14, C["steel0"])
+    pyxel.line(cx - 7, base - 14, cx + 6, base - 8, C["steel0"])
+    top = base - 36
+    pyxel.rect(cx - 9, top, 19, 22, C["conc2"])
+    pyxel.rect(cx + 4, top, 6, 22, C["conc1"])   # 右は影
+    pyxel.elli(cx - 9, base - 18, 19, 7, C["conc1"])
+    pyxel.elli(cx - 9, top - 3, 19, 7, C["concrete1"])
+    for z in (top + 6, top + 14):  # たが
+        pyxel.line(cx - 9, z, cx + 9, z, C["steel1"])
 
 
 def _spot_ground(iso, spot, winter):
