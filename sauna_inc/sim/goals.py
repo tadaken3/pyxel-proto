@@ -169,7 +169,7 @@ def guide(game):
                     best = (cost, room, part)
         return ("card", best[1]["id"], ("style:" + best[2], best[1]["kind"])) if best else ("score",)
     if key == "decor":
-        return ("build", ("decor", c.DECOR_ORDER[0]))  # 目標の文と同じ、一覧の先頭の飾り（ベンチ）。いちばん安いのぼりではなく
+        return ("build", ("decor", c.DECOR_ORDER[0]))  # 目標の文と同じ、一覧の先頭の飾り（扇風機）。いちばん安いのぼりではなく
     if key in ("build5", "build7"):
         return ("build", None)
     if key == "floor2":

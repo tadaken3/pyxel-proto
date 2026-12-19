@@ -108,7 +108,7 @@ class Panel:
     def _can(self, p, x=None, side=None, w=None):
         x, side, w = (p["x"] if x is None else x), (side or p["side"]), (w or p["w"])
         if p["kind"].startswith("decor:"):
-            return self.game.can_decorate(self.empty[0], x, side)
+            return self.game.can_decorate(self.empty[0], x, side, p["kind"][6:])
         return self.game.can_build_at(p["kind"], self.empty[0], x, side, w, p["d"])
 
     def _start_place(self, kind):
@@ -121,7 +121,7 @@ class Panel:
         best = None
         for side in ("up", "down"):
             for x in range(g.width - w + 1):
-                if g.can_place("decor", floor, x, side, w, d) if decor else g.can_build_at(kind, floor, x, side, w, d):
+                if g.can_decorate(floor, x, side, kind[6:]) if decor else g.can_build_at(kind, floor, x, side, w, d):
                     score = abs(x + w / 2 - cx) + (0 if side == want or want is None else 3)
                     if not decor and not g.can_place(kind, floor, x, side, w, d):
                         score += 100  # 更衣室と浴場をずらす置き方は、ほかに空きがないときだけ
@@ -1106,6 +1106,30 @@ def _decor_icon(kind, x, y):
     elif kind == "jar":
         pyxel.circ(x, y, 3, C["stone1"])
         pyxel.line(x - 2, y - 2, x + 2, y - 2, C["water2"])
+    elif kind == "hats":
+        pyxel.rect(x - 4, y - 4, 9, 8, C["cedar2"])  # 板に、サウナハットを 2 つかけてある
+        pyxel.tri(x - 3, y + 2, x - 1, y + 2, x - 2, y - 2, C["felt1"])
+        pyxel.tri(x + 1, y + 2, x + 3, y + 2, x + 2, y - 2, C["hatred"])
+    elif kind == "fan":
+        pyxel.circb(x, y - 1, 3, C["metal2"])
+        pyxel.line(x - 2, y - 1, x + 2, y - 1, C["water2"])
+        pyxel.line(x, y - 3, x, y + 1, C["water2"])
+        pyxel.line(x, y + 2, x, y + 4, C["metal2"])
+    elif kind == "scale":
+        pyxel.rect(x - 3, y + 2, 7, 2, C["metal2"])
+        pyxel.circ(x, y - 1, 2, C["text"])
+        pyxel.pset(x + 1, y - 2, C["red"])
+    elif kind == "milk":
+        pyxel.rect(x - 2, y - 1, 4, 5, C["text"])
+        pyxel.rect(x - 1, y - 3, 2, 2, C["text"])
+        pyxel.rect(x - 1, y - 4, 2, 1, C["red"])
+    elif kind == "massage":
+        pyxel.rect(x - 3, y - 4, 3, 8, C["sumi2"])
+        pyxel.rect(x, y, 4, 4, C["sumi2"])
+        pyxel.rect(x - 2, y - 3, 1, 2, C["accent0"])
+    elif kind == "vihta":
+        pyxel.line(x, y - 4, x, y - 2, C["cedar1"])
+        pyxel.tri(x - 3, y + 3, x + 3, y + 3, x, y - 2, C["plant1"])
     else:  # のぼり
         pyxel.line(x - 2, y - 4, x - 2, y + 3, C["metal1"])
         pyxel.rect(x - 1, y - 4, 3, 6, C["noren1"])

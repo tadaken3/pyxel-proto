@@ -1370,12 +1370,15 @@ class Game:
                 return i
         return None
 
-    def can_decorate(self, floor, x, side):
+    def can_decorate(self, floor, x, side, kind=None):
+        """飾りを置けるか。浴場のもの（ハットかけ）は、更衣室より奥（2 階はどこでも）だけ。"""
+        if const.DECOR.get(kind, {}).get("zone") == "bath" and floor == 0 and x < self.gate[1]:
+            return False
         return self.can_place("decor", floor, x, side, 1, const.ROOM_D)
 
     def add_decor(self, kind, floor, x, side):
         spec = const.DECOR.get(kind)
-        if spec is None or self.funds < spec["cost"] or not self.can_decorate(floor, x, side):
+        if spec is None or self.funds < spec["cost"] or not self.can_decorate(floor, x, side, kind):
             return False
         self.funds -= spec["cost"]
         self.month_repairs += spec["cost"]
@@ -2593,11 +2596,6 @@ class Game:
                 and all(type(ys[k]) is int for k in fresh if k != "rooms")
                 and all(k in fa.FACILITIES and type(v) is int for k, v in ys["rooms"].items())):
             game.year_stats = fresh
-        if isinstance(game.decor, list) and any(isinstance(d, dict) and d.get("kind") == "hats" for d in game.decor):
-            # 前の版の飾り「ハットの棚」: サウナ室の小物（ハットかけ）に変わった。置いてあった店には小物として渡す
-            game.decor = [d for d in game.decor if not (isinstance(d, dict) and d.get("kind") == "hats")]
-            if isinstance(game.items, list) and "hatrack" not in game.items:
-                game.items.append("hatrack")
         if game.theme not in const.THEMES or game.facade not in const.FACADES or not game._valid_decor():
             return None
         if not game._valid_rooms():

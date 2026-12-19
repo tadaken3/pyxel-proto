@@ -861,11 +861,14 @@ def _spot(iso, spot, winter):
             tree(*p(x0 + 0.4 + k / 2, y0 + 0.6 + (k * 1.3) % max(0.1, y1 - y0 - 1)), 0.75 + 0.15 * (k % 3), winter)
 
 
+CHIMNEY_H = 36  # 煙突のてっぺんの高さ
+
+
 def chimney_at(spot):
-    """ボイラー室の煙突の立つマス（x, y）。"""
+    """ボイラー室の煙突の立つマス（x, y）。建物の外がわの角に寄せる（真ん中に立てると、奥の廊下や部屋をかくす）。"""
     _, side, x0, x1 = spot
     y0, y1 = c.ZONES[side]
-    return x0 + min(3, (x1 - x0) / 2), (y0 + y1) / 2
+    return x0 + 0.7, (y1 - 0.7 if side == "down" else y0 + 0.7)
 
 
 YARD_DOT = {"forest": "meadow1", "garden": "stone1", "terrace": "deck0"}
@@ -992,24 +995,6 @@ def _sauna_hat(x, y, col):
     pyxel.pset(x, y - 7, C["text"])
 
 
-def _hat_rack(iso, fac, x0, y0, x1, y1):
-    """ハットかけ: サウナ室の出入口のわきに立つ板。フックに客のサウナハットがかかっている（あいているフックもある）。"""
-    right_room, left_room = x1 - 1 - (fac.door_x + c.SPRITE + 2), fac.door_x - 2 - (x0 + 1)  # 出入口の左右の、あいている幅
-    w = min(12, max(right_room, left_room))
-    if w < 6:
-        return
-    left = fac.door_x + c.SPRITE + 2 if right_room >= left_room else fac.door_x - 2 - w
-    y = y1 if fac.side == "up" else y0 - 1  # 出入口のある壁の、廊下の側（サウナ室に入る前にかける）
-    iso.pbox(left, y, left + w, y + 1, 0, 22, C["deck2"], C["cedar4"], C["deck1"])
-    hung = {(0, 0): "felt1", (0, 1): "hatred", (1, 1): "staff"} if w >= 12 else {(0, 0): "hatred", (1, 0): "felt1"}  # (段, 何番目): 色
-    for row, z in ((0, 15), (1, 7)):
-        for k in range(2 if w >= 12 else 1):
-            hx, hy = iso.plan(left + (3 + k * 6 if w >= 12 else w / 2), y + 1.5, z)
-            pyxel.pset(hx, hy - 6, C["deck0"])  # フック
-            if (row, k) in hung:
-                _sauna_hat(hx, hy, C[hung[row, k]])
-
-
 def _decor(iso, d):
     """飾り（1 列）。奥行きの真ん中に置く。"""
     top, bottom = c.ZONES[d["side"]]
@@ -1034,6 +1019,72 @@ def _decor(iso, d):
         pyxel.circ(sx, sy - 6, 4, C["stone2"])
         pyxel.line(sx - 3, sy - 8, sx + 3, sy - 8, C["water2"])
         pyxel.line(sx + 2, sy - 9, sx + 6, sy - 14, C["cedar1"])  # ひしゃく
+    elif kind == "hats":
+        # ハットかけ: 浴場に置く。客がお風呂のあいだ、自分のサウナハットをかけておく板。フックが 2 段、あいているフックもある
+        iso.pbox(px - 3, py - 9, px - 2, py - 8, 0, 6, C["deck0"], C["deck0"], C["deck0"])     # 脚
+        iso.pbox(px - 3, py + 8, px - 2, py + 9, 0, 6, C["deck0"], C["deck0"], C["deck0"])
+        iso.pbox(px - 3, py - 9, px - 2, py + 9, 6, 20, C["cedar3"], C["cedar0"], C["cedar2"])  # 板
+        hung = {(0, 0): "felt1", (0, 2): "hatred", (1, 0): "staff", (1, 1): "felt1"}           # (段, 何番目): 色
+        for row, z in ((0, 19), (1, 10)):
+            for k in range(3):
+                hx, hy = iso.plan(px - 1.5, py - 6 + k * 6, z)
+                pyxel.pset(hx, hy - 6, C["deck0"])                                              # フック
+                if (row, k) in hung:
+                    _sauna_hat(hx, hy, C[hung[row, k]])
+    elif kind == "fan":  # 背の高い扇風機: 台、支柱、ガードの中に羽根
+        iso.pbox(px - 3, py - 3, px + 3, py + 3, 0, 2, C["tile2"], C["tile0"], C["tile1"])
+        pyxel.rect(sx, sy - 16, 2, 14, C["metal2"])
+        pyxel.circ(sx + 1, sy - 21, 7, C["tile3"])
+        pyxel.circb(sx + 1, sy - 21, 7, C["metal2"])
+        for dx, dy in ((0, -5), (5, 2), (-5, 2)):  # 羽根 3 枚
+            pyxel.line(sx + 1, sy - 21, sx + 1 + dx, sy - 21 + dy, C["water2"])
+            pyxel.line(sx + 2, sy - 21, sx + 2 + dx, sy - 21 + dy, C["water1"])
+        pyxel.rect(sx, sy - 22, 3, 3, C["metal1"])
+    elif kind == "scale":  # 昔ながらの体重計: 台と、支柱の上の丸い目盛り
+        iso.pbox(px - 4, py - 5, px + 4, py + 5, 0, 3, C["tile3"], C["metal1"], C["metal2"])
+        iso.pbox(px - 4, py - 1, px - 2, py + 1, 3, 15, C["metal2"], C["metal1"], C["metal2"])
+        gx, gy = iso.plan(px - 3, py, 23)
+        pyxel.circ(gx, gy, 5, C["metal1"])
+        pyxel.circ(gx, gy, 4, C["text"])
+        pyxel.line(gx, gy, gx + 2, gy - 3, C["red"])
+        pyxel.pset(gx, gy, C["metal0"])
+    elif kind == "milk":  # 牛乳の自販機: 白い箱の正面がガラスで、びんが 2 段にならぶ。上に赤い帯
+        iso.pbox(px - 4, py - 8, px + 3, py + 8, 0, 26, C["fridge"], C["tile1"], C["tile2"])
+        face = [iso.plan(px + 3, py - 7, 5), iso.plan(px + 3, py + 7, 5), iso.plan(px + 3, py + 7, 20), iso.plan(px + 3, py - 7, 20)]
+        iso.quad(*face, C["water3"])
+        iso.quad(iso.plan(px + 3, py - 7, 21), iso.plan(px + 3, py + 7, 21), iso.plan(px + 3, py + 7, 25), iso.plan(px + 3, py - 7, 25), C["rred1"])
+        for z, caps in ((13, ("red", "noren1", "bottle0")), (6, ("bottle0", "red", "noren1"))):
+            a, b = iso.plan(px + 3, py - 7, z - 1), iso.plan(px + 3, py + 7, z - 1)
+            pyxel.line(*a, *b, C["tile1"])  # 棚
+            for k, cap in enumerate(caps):
+                bx, by = iso.plan(px + 3, py - 4.5 + k * 4.5, z)
+                pyxel.rect(bx - 1, by - 4, 3, 5, C["text"])
+                pyxel.rect(bx - 1, by - 6, 3, 2, C[cap])
+    elif kind == "massage":  # マッサージチェア: 黒い大きなイス。背もたれと、ひじかけ、足のせ
+        iso.pbox(px - 4, py - 5, px - 1, py + 5, 0, 24, C["carpet1"], C["floor0"], C["floor2"])  # 背もたれ
+        iso.pbox(px - 1, py - 5, px + 3, py + 5, 0, 8, C["carpet1"], C["floor0"], C["floor1"])   # 座面
+        iso.pbox(px + 3, py - 4, px + 5, py + 4, 0, 5, C["carpet0"], C["floor0"], C["floor1"])   # 足のせ
+        iso.pbox(px - 1, py - 7, px + 3, py - 5, 0, 13, C["metal2"], C["metal0"], C["metal1"])   # ひじかけ（奥）
+        iso.pbox(px - 1, py + 5, px + 3, py + 7, 0, 13, C["metal2"], C["metal0"], C["metal1"])   # ひじかけ（手前）
+        hx, hy = iso.plan(px - 1, py, 21)
+        pyxel.rect(hx - 3, hy - 2, 6, 4, C["cloth"])    # まくら
+        for z in (10, 14):                              # 背中のもみ玉
+            mx, my = iso.plan(px - 1, py, z)
+            pyxel.rect(mx - 1, my - 1, 3, 2, C["floor0"])
+        cx, cy = iso.plan(px + 2, py + 6, 13)
+        pyxel.rect(cx - 1, cy - 2, 2, 2, C["lime"])     # ひじかけのボタン
+    elif kind == "vihta":  # ヴィヒタ: 白樺の枝の束を、さおに 3 つ吊るして干している
+        for q in (py - 9, py + 9):
+            pyxel.line(*iso.plan(px, q, 0), *iso.plan(px, q, 26), C["birch1"])
+        pyxel.line(*iso.plan(px, py - 9, 26), *iso.plan(px, py + 9, 26), C["birch0"])
+        for k in range(3):
+            vx, vy = iso.plan(px, py - 6 + k * 6, 26)
+            pyxel.rect(vx, vy, 2, 5, C["cedar1"])                 # たばねた枝（上が柄）
+            pyxel.tri(vx - 4, vy + 14, vx + 5, vy + 14, vx, vy + 4, C["plant0"])
+            pyxel.tri(vx - 2, vy + 12, vx + 4, vy + 12, vx + 1, vy + 5, C["plant1"])
+            pyxel.circ(vx - 2, vy + 15, 2, C["plant0"])           # 葉先のふくらみ
+            pyxel.circ(vx + 3, vy + 15, 2, C["plant1"])
+            pyxel.line(vx, vy + 5, vx + 1, vy + 5, C["cloth"])    # ひも
     else:  # のぼり
         pyxel.line(sx - 3, sy, sx - 3, sy - 28, C["metal1"])
         pyxel.rect(sx - 2, sy - 27, 5, 18, C["noren1"])
@@ -1105,8 +1156,6 @@ def _room(iso, game, room, fac, font):
     _items(iso, game, fac, x0, y0, x1, y1)
     _cut_wall(iso, fac, "front", up, cols)
     _cut_wall(iso, fac, "right", False, cols)
-    if "hatrack" in getattr(game, "items", ()) and fac.kind in c.ITEMS["hatrack"]["rooms"]:
-        _hat_rack(iso, fac, x0, y0, x1, y1)
 
 
 def _gate_room(iso, game, fac, x0, y0, x1, y1, font):
@@ -1142,8 +1191,6 @@ def _noren(iso, px, py0, py1, col0, col1):
 def _items(iso, game, fac, x0, y0, x1, y1):
     """買った小物を、部屋の左のすみに小さく置く（色の小箱）。"""
     owned = [k for k in getattr(game, "items", []) if fac.kind in c.ITEMS[k]["rooms"]]
-    if "hatrack" in owned:  # ハットかけは、出入口のわきの廊下に立てる（_hat_rack。箱では出さない）
-        owned.remove("hatrack")
     near = y0 + 3 if fac.side == "up" else y1 - 7  # 出入口から遠い側
     for i, key in enumerate(owned):
         px0 = x0 + 3 + i * 6
@@ -1845,12 +1892,13 @@ def chimneys(iso, game, floor):
         if spot[0] != "boiler" or spot[3] <= spot[2]:
             continue
         cx, cy = chimney_at(spot)
-        iso.box(cx - 0.4, cy - 0.4, cx + 0.4, cy + 0.4, 10, 50, C["stone2"], C["stone1"], C["stone0"])
-        for z in (52, 56):
-            pyxel.line(*iso.p(cx - 0.4, cy + 0.4, z), *iso.p(cx + 0.4, cy + 0.4, z), C["rred0"])
-            pyxel.line(*iso.p(cx + 0.4, cy - 0.4, z), *iso.p(cx + 0.4, cy + 0.4, z), C["rred0"])
+        r, top = 0.3, CHIMNEY_H  # 細く、低く（屋根から 26）
+        iso.box(cx - r, cy - r, cx + r, cy + r, 10, top - 10, C["stone2"], C["stone1"], C["stone0"])
+        for z in (top - 8, top - 4):
+            pyxel.line(*iso.p(cx - r, cy + r, z), *iso.p(cx + r, cy + r, z), C["rred0"])
+            pyxel.line(*iso.p(cx + r, cy - r, z), *iso.p(cx + r, cy + r, z), C["rred0"])
         for k in range(4):
-            sx, sy = iso.p(cx, cy, 64 + k * 7 + (f // 6) % 7)
+            sx, sy = iso.p(cx, cy, top + 4 + k * 7 + (f // 6) % 7)
             pyxel.circ(sx + k * 2 + int(2 * math.sin(k + f / 17)), sy, 2 + k, C["sky3" if k < 3 else "day2"])
 
 
