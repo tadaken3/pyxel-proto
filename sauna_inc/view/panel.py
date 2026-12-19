@@ -41,6 +41,7 @@ class Panel:
         self.game, self.lay, self.font, self.flash = game, lay, font, flash
         self.room_id = None   # えらんだ部屋
         self.empty = None     # 建てる一覧を開いている: (階, 目安の列, 上か下か or None)
+        self.tapped = True    # 建てる一覧を、空いたマスをタップして開いたか（『建てる』ボタンからなら False）
         self.place = None     # 建てる前の枠 {"kind", "x", "w", "d", "side"}
         self.scroll = 0       # 建てる一覧をすべらせた量（部品の px）
         self.genre = "all"    # 建てる一覧で、えらんでいるジャンル（GENRES のキー）
@@ -62,10 +63,11 @@ class Panel:
         self.close()
         self.room_id = room_id
 
-    def open_empty(self, floor, cx, side=None):
+    def open_empty(self, floor, cx, side=None, tapped=True):
         """建てる一覧を開く。cx・side は枠を出す目安（タップした空きマス・画面の真ん中）。"""
         self.close()
         self.empty = (floor, cx, side)
+        self.tapped = tapped
 
     def open_decor(self, index):
         self.close()
@@ -117,9 +119,9 @@ class Panel:
         decor = kind.startswith("decor:")
         w, d = (1, c.ROOM_D) if decor else fa.default_size(kind)
         g = self.game
-        if cx is None and decor and floor == 0:  # 飾りは、まず受付のそば（客が入ってすぐ目にするところ）に出す
+        if not self.tapped and decor and floor == 0:  # マスをえらばずに開いた: 飾りは受付のそばの壁ぎわ（入口の壁にいちばん近い列）に
             front = next((r for r in g.rooms if r["kind"] == "reception" and r["floor"] == 0), None)
-            cx = front["x"] + front["w"] / 2 if front else None
+            cx = front["x"] + 0.5 if front else cx
         cx = g.width // 2 if cx is None else cx
         best = None
         for side in ("up", "down"):

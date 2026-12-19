@@ -397,11 +397,12 @@ class MainView:
     def open_build(self, cx=None, side=None):
         """建てる一覧を開く。枠は cx（なければいま画面の真ん中に見えている列）の近くに出す。"""
         self._close_panels()
+        tapped = cx is not None
         if cx is None:
             _, top, w, h = self._view_area()
             cell = self._cell_at(*self.to_world(w / 2, top + h / 2))
             cx = cell[0] if cell else self.game.width // 2
-        self.panel.open_empty(self.floor, cx, side)
+        self.panel.open_empty(self.floor, cx, side, tapped)
 
     def goal_guide(self):
         """いまの目標のやり方とごほうびを知らせて、それができる所（部屋のカード・建てる一覧・スタッフ…）を開く。"""

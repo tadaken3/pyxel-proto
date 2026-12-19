@@ -995,17 +995,12 @@ def _sauna_hat(x, y, col):
     pyxel.pset(x, y - 7, C["text"])
 
 
-DECOR_AT_WALL = ("milk",)  # 自販機は、列の真ん中ではなく壁ぎわに立つ
-
-
 def _decor(iso, d):
     """飾り（1 列）。奥行きの真ん中に置く。"""
     top, bottom = c.ZONES[d["side"]]
     px, py = (d["x"] + 0.5) * c.CELL, (top + bottom) / 2 * c.CELL
     iso.pfloor(px - 4, py - 12, px + 4, py + 12, C["stone1"])
     kind = d["kind"]
-    if kind in DECOR_AT_WALL:  # 壁ぎわに置くもの: 廊下から遠い側（上の列は奥の壁、下の列は手前のふち）に寄せる
-        py = top * c.CELL + 9 if d["side"] == "up" else bottom * c.CELL - 9
     sx, sy = iso.plan(px, py)
     if kind == "plant":
         iso.pbox(px - 3, py - 3, px + 3, py + 3, 0, 6, C["pot"], C["cedar0"], C["deck0"])
