@@ -984,6 +984,14 @@ def _sento_roof(iso, cy0, cy1):
     pyxel.circ(top[0] + dx, top[1] + 9, 2, C["gold"])
 
 
+def _sauna_hat(x, y, col):
+    """置いてあるサウナハット（すその真ん中が x, y）。とんがりと、すその影、てっぺんのひも。"""
+    pyxel.tri(x - 3, y, x + 3, y, x, y - 6, col)
+    pyxel.rect(x - 1, y - 6, 3, 2, col)
+    pyxel.line(x - 3, y, x + 3, y, C["felt0"] if col != C["felt0"] else C["deck1"])
+    pyxel.pset(x, y - 7, C["text"])
+
+
 def _decor(iso, d):
     """飾り（1 列）。奥行きの真ん中に置く。"""
     top, bottom = c.ZONES[d["side"]]
@@ -1009,10 +1017,17 @@ def _decor(iso, d):
         pyxel.line(sx - 3, sy - 8, sx + 3, sy - 8, C["water2"])
         pyxel.line(sx + 2, sy - 9, sx + 6, sy - 14, C["cedar1"])  # ひしゃく
     elif kind == "hats":
-        iso.pbox(px - 3, py - 8, px + 3, py + 8, 0, 14, C["deck1"], C["deck0"], C["deck0"])
-        for k, col in enumerate(("felt1", "hatred", "felt0")):
-            hx, hy = iso.plan(px, py - 5 + k * 5, 15)
-            pyxel.rect(hx - 2, hy - 2, 4, 2, C[col])
+        # ハットかけ: 客がお風呂のあいだ、自分のサウナハットをかけておく板。フックが 2 段、あいているフックもある
+        iso.pbox(px - 3, py - 9, px - 2, py - 8, 0, 6, C["deck0"], C["deck0"], C["deck0"])     # 脚
+        iso.pbox(px - 3, py + 8, px - 2, py + 9, 0, 6, C["deck0"], C["deck0"], C["deck0"])
+        iso.pbox(px - 3, py - 9, px - 2, py + 9, 6, 20, C["cedar3"], C["cedar0"], C["cedar2"])  # 板
+        hung = {(0, 0): "felt1", (0, 2): "hatred", (1, 0): "staff", (1, 1): "felt1"}           # (段, 何番目): 色
+        for row, z in ((0, 19), (1, 10)):
+            for k in range(3):
+                hx, hy = iso.plan(px - 1.5, py - 6 + k * 6, z)
+                pyxel.pset(hx, hy - 6, C["deck0"])                                              # フック
+                if (row, k) in hung:
+                    _sauna_hat(hx, hy, C[hung[row, k]])
     else:  # のぼり
         pyxel.line(sx - 3, sy, sx - 3, sy - 28, C["metal1"])
         pyxel.rect(sx - 2, sy - 27, 5, 18, C["noren1"])

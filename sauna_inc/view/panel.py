@@ -1107,9 +1107,9 @@ def _decor_icon(kind, x, y):
         pyxel.circ(x, y, 3, C["stone1"])
         pyxel.line(x - 2, y - 2, x + 2, y - 2, C["water2"])
     elif kind == "hats":
-        pyxel.rect(x - 3, y - 3, 7, 6, C["deck1"])
-        pyxel.rect(x - 2, y - 2, 2, 2, C["felt1"])
-        pyxel.rect(x + 1, y - 2, 2, 2, C["hatred"])
+        pyxel.rect(x - 4, y - 4, 9, 8, C["cedar2"])  # 板に、サウナハットを 2 つかけてある
+        pyxel.tri(x - 3, y + 2, x - 1, y + 2, x - 2, y - 2, C["felt1"])
+        pyxel.tri(x + 1, y + 2, x + 3, y + 2, x + 2, y - 2, C["hatred"])
     else:  # のぼり
         pyxel.line(x - 2, y - 4, x - 2, y + 3, C["metal1"])
         pyxel.rect(x - 1, y - 4, 3, 6, C["noren1"])

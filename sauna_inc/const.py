@@ -289,9 +289,10 @@ FACADES = {
 FACADE_POINTS = dict(match=2.0, plain=1.0, arrival=1.04)
 # 飾り: 1 列（奥行きいっぱい）に置く。1 つ place 点、合わせて DECOR_MAX まで
 DECOR = {
+    "hats": dict(cost=100_000, place=0.5),  # 先頭が、目標「飾りを置こう」ですすめるもの（サウナらしいハットかけ）
     "plant": dict(cost=80_000, place=0.5), "bench": dict(cost=100_000, place=0.5),
     "lantern": dict(cost=120_000, place=0.6), "jar": dict(cost=150_000, place=0.6),
-    "hats": dict(cost=100_000, place=0.5), "nobori": dict(cost=60_000, place=0.4),
+    "nobori": dict(cost=60_000, place=0.4),
 }
 DECOR_ORDER = tuple(DECOR)
 DECOR_MAX = 4.0
