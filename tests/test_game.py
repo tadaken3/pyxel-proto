@@ -3936,13 +3936,13 @@ def test_mountain_river_makes_the_river_bath_and_forest_blocks_the_cabin():
     D = const.ROOM_D
     river = g.river()
     water = next(f for f in g.world.facilities if f.kind == "water")
-    assert river == (g.gate[1] + 3, g.gate[1] + 6) and water.outdoor       # 開業時の水風呂は川の上
+    assert river == (g.gate[1], g.gate[1] + 3) and water.outdoor       # 開業時の水風呂は川の上
     assert not g.can_place("rest", 0, river[0], "down", 2, D)              # 川には水風呂しか置けない
     assert not g.can_place("water", 0, river[1] - 1, "down", 2, D)         # 川からはみ出す水風呂も置けない
     g.funds = 500_000_000
     while g.extend():
         pass
-    plain = g.build("water", 0, river[1] + 1, "down", 2, D)                # 川の外の庭にも、ふつうの水風呂は作れる
+    plain = g.build("water", 0, river[1] + 3, "down", 2, D)                # 川の外の庭にも、ふつうの水風呂は作れる
     inside = g.build("water", 0, g.gate[1] + 3, "up", 2, D)                # 小屋の中にも
     assert plain and inside
     assert not g.world.by_id[plain].outdoor and g.world.by_id[plain].open  # 屋外だが、川の水の上乗せはない

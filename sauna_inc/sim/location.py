@@ -23,7 +23,7 @@ from sim.business import TYPES
 STAGES = {
     # 都心: 狭いビルの 1 フロア。開業時は 17 列。テラスはなく、外気浴は屋上（2 階）に作る。開業時は内気浴
     "tokyo": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 2, 8),
-                         ("sauna", 0, 6, "up", 4, 3), ("water", 0, 10, "up", 2, 3), ("indoor_rest", 0, 6, "down", 3, 3)),
+                         ("sauna", 0, 6, "up", 4, 3), ("water", 0, 10, "up", 2, 3), ("indoor_rest", 0, 6, "down", 3, 3, {"level": 2})),
                   rooftop=True, start=17, rent=300_000, rent_cell=25_000, wage=1_300, price=1.3, width=23, extend=5_000_000, brand=dict(name_a=4, name_b=0, mark=5), mix=(1.2, 0.9, 0.5, 3.0), season=(1.0, 1.0, 1.0, 1.05),
                   channels=dict(walk=0.5, word=0.35, sns=0.1, regular=0.15),
                   staff=(3, 4, 2), applicant=1.0, water=0.0, snow=0.0),
@@ -34,10 +34,10 @@ STAGES = {
                  spots=(("boiler", "down", 0, 6),), start=23, rent=100_000, rent_cell=7_500, wage=1_100, price=1.15, width=29, extend=2_500_000, brand=dict(name_a=1, name_b=2, mark=4, frame=2), mix=(0.9, 1.4, 1.6, 0.9), season=(1.0, 0.9, 1.0, 1.1),
                  channels=dict(walk=0.3, word=0.1, sns=0.05, regular=0.55), regulars=1.0, regular_rate=1.3,
                  staff=(5, 3, 1), applicant=0.9, water=0.0, snow=0.0),
-    # 山あい: 丸太小屋のサウナ。更衣室の先の庭（手前）に森の外気浴、庭を横切る川に水風呂（薪ストーブは自分で入れる）。小屋の奥の右のほうは森で、増築しても屋内は増えない
+    # 山あい: 丸太小屋のサウナ。更衣室を出てすぐの庭を川が横切り、そこに水風呂、その右に森の外気浴（薪ストーブは自分で入れる）。小屋の奥の右のほうは森で、増築しても屋内は増えない
     "mountain": dict(rooms=(("reception", 0, 0, "up", 4, 3), ("locker", 0, 4, "full", 2, 8),
-                            ("sauna", 0, 6, "up", 3, 3), ("water", 0, 9, "down", 2, 3), ("rest", 0, 6, "down", 2, 3)),
-                     spots=(("river", "down", 3, 6), ("forest", "up", 13, None)), start=15, yard=("water",), theme="cabin", rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=25, extend=2_000_000, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 0.9),
+                            ("sauna", 0, 6, "up", 3, 3), ("water", 0, 6, "down", 2, 3), ("rest", 0, 9, "down", 2, 3)),
+                     spots=(("river", "down", 0, 3), ("forest", "up", 13, None)), start=15, yard=("water",), theme="cabin", rent=50_000, rent_cell=4_000, wage=1_050, price=1.0, width=25, extend=2_000_000, mix=(1.4, 1.0, 0.6, 0.2), season=(0.75, 1.2, 1.3, 0.9),
                      channels=dict(walk=0.0, word=0.5, sns=0.45, regular=0.05),
                      staff=(6, 2, 1), applicant=0.45, water=0.1, snow=0.25, outdoor=True),
 }
