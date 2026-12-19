@@ -184,7 +184,7 @@ class Scorecard:
         self._text(x + 8, y + 19, t.STEPS_TITLE, c.LBLUE)
         self._text(x + 132, y + 19, t.STEPS_FACILITIES, c.LBLUE)
         fy, ky = y + 30, y + 30
-        for kind, key, state, need in rows:
+        for i, (kind, key, state, need) in enumerate(rows):
             if kind == "feature":
                 cx, cy = x + 8, fy
                 name = t.FEATURES[key] if state != "later" else t.STEPS_SECRET
@@ -202,7 +202,8 @@ class Scorecard:
             self._text(cx + 10, cy, name, col)
             if kind == "facility" and state != "open":
                 self._text(cx + 80, cy, t.STEPS_NEED_RATING.format(v=need), c.YELLOW)
-            if kind == "feature" and state == "next":  # 条件を、すぐ下の行に
+            together = rows[i + 1][:1] + rows[i + 1][2:] == ("feature", "next", need) if i + 1 < len(rows) else False
+            if kind == "feature" and state == "next" and not together:  # 条件を、すぐ下の行に（一緒に開くものは、まとめて 1 行）
                 self._text(cx + 10, fy, t.STEPS_NEED_GOAL.format(goal=t.GOALS[need]), c.GRAY)
                 fy += 10
 
