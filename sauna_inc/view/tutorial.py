@@ -12,6 +12,7 @@ import pyxel as px
 
 import const as c
 import text_ja as t
+from sim import goals
 from view import iso as isov
 from view import uikit
 from view.layout import hit
@@ -22,7 +23,8 @@ MANAGE_STEPS = ("staff",)         # 経営メニューの中を案内する章
 CARD_H = 34
 TARGET_WEIGHT = 8                  # カードの置き場所: 見せるところにかぶる広さは、この倍の重さで数える
 MIN_SIDE = 6                       # 枠にする四角の、いちばん小さい辺
-EXPAND_CARD = ("expand_w", "rest")
+REST = ("rest", "indoor_rest")    # やすむ部屋（都心は開業時が内気浴。外気浴は屋上）
+EXPAND_CARDS = tuple(("expand_w", k) for k in REST)
 WATER_CARD = ("build", "water")
 
 
@@ -77,7 +79,7 @@ def _open_area(view):
 
 def _rest(view):
     """いま見ている階の外気浴（なければ None）。"""
-    return next((r for r in view.game.rooms if r["kind"] == "rest" and r["floor"] == view.floor), None)
+    return next((r for r in view.game.rooms if r["kind"] in REST and r["floor"] == view.floor), None)
 
 
 def _room_on_screen(view, room):
@@ -92,12 +94,13 @@ def _rest_room(view):
     """外気浴の部屋。タップしてパネルを開いたら、その中の「横に広げる」のカード。"""
     room = _rest(view)
     if room is None:  # ほかの階を見ている: 階のボタンへ
-        return view.lay.btn_floor if any(r["kind"] == "rest" for r in view.game.rooms) else None
+        return view.lay.btn_floor if any(r["kind"] in REST for r in view.game.rooms) else None
     panel = view.panel
     if panel.room_id == room["id"]:
         cards = panel._cards()
-        if EXPAND_CARD in cards:
-            card = _clip(panel._card_rect(cards.index(EXPAND_CARD)), panel._pick_area())
+        found = next((k for k in EXPAND_CARDS if k in cards), None)
+        if found is not None:
+            card = _clip(panel._card_rect(cards.index(found)), panel._pick_area())
             if card is not None:
                 return card
         return panel.rect()
@@ -161,8 +164,9 @@ def _staff_target(view):
 
 
 # --- できたかの判定（snap は章を始めたときに取っておいた値）---------------------
-def _rest_cells(game):
-    return sum(r["w"] * r["d"] for r in game.rooms if r["kind"] == "rest")
+def _goal(key):
+    """目標（sim/goals.GOALS）と同じ条件で「できた」を決める章。研修で終えたことが、そのまま目標の達成になる。"""
+    return lambda v, s: goals.met(v.game, key)
 
 
 def _has_water(game):
@@ -178,8 +182,8 @@ STEPS = (
     ("water", _water_target, lambda v, s: _has_water(v.game), False, None),
     ("guest", _guests, lambda v, s: v.focus.is_open, False, None),
     ("totonou", _focus, None, True, None),
-    ("expand", _rest_room, lambda v, s: _rest_cells(v.game) > s, False, lambda v: _rest_cells(v.game)),
-    ("staff", _staff_target, lambda v, s: v.game.staff["clean"] is not None, False, None),
+    ("expand", _rest_room, _goal("chairs"), False, None),    # 目標 1 つめ → スタッフが開く
+    ("staff", _staff_target, _goal("cleaner"), False, None),  # 目標 2 つめ
     ("end", None, None, True, None),
 )
 KEYS = tuple(s[0] for s in STEPS)
@@ -191,6 +195,7 @@ class Tutorial:
         self.index = max(0, min(index, len(STEPS) - 1))
         self.done = False
         self.snap = None
+        self.placed = False   # 水風呂の枠を、もとの場所に出したか（出し直すたびに 1 回）
         self.pointed = False  # パネルで、頼んだカード（「横に広げる」・水風呂）まで送ったか
         self._begin(view)
 
@@ -214,11 +219,11 @@ class Tutorial:
         g = view.game
         if self.key == "water":  # 研修のはじめに水風呂をとりのぞいたときだけ
             return not self._lent(g)
-        if self.key == "staff":
-            return g.staff["clean"] is not None  # もうやとっている
-        if self.key == "expand" and hasattr(view, "floor"):
-            room = next((r for r in g.rooms if r["kind"] == "rest" and r["floor"] == 0), None)
-            return room is None or g.expand_cost(room["id"], "w") is None  # 外気浴がない・もう広げられない
+        if self.key == "staff":  # もうやとっている・スタッフがまだ開いていない（押せないところは案内しない）
+            return goals.met(g, "cleaner") or not goals.is_open(g, "staff")
+        if self.key == "expand":  # もう広げてある・休憩所がない・これ以上広げられない
+            room = next((r for r in g.rooms if r["kind"] in REST and r["floor"] == 0), None)
+            return goals.met(g, "chairs") or room is None or g.expand_cost(room["id"], "w") is None
         return False
 
     def advance(self, view):
@@ -227,6 +232,8 @@ class Tutorial:
         if self.index + 1 >= len(STEPS):
             self.done = True
             return
+        if hasattr(view.game, "check_goal"):  # 章でやったことを、すぐ目標に数える（次の章で使う機能を開けておく）
+            view.game.check_goal()
         self.index += 1
         if self._cannot(view):
             return self.advance(view)
@@ -334,10 +341,18 @@ class Tutorial:
             opened, card = panel.empty is not None and not panel.place, WATER_CARD
         else:
             room = _rest(view) if self.key == "expand" else None
-            opened, card = room is not None and panel.room_id == room["id"], EXPAND_CARD
+            opened, card = room is not None and panel.room_id == room["id"], ("expand_w", room["kind"]) if room else EXPAND_CARDS[0]
         if opened and not self.pointed:
             panel.point(card)
         self.pointed = opened
+        if self.key == "water" and panel.place and not self.placed:  # 枠ははじめ、もとの水風呂の場所（サウナのとなり）に出す
+            self.placed = True
+            spot = view.game.start_water()
+            if spot is not None and panel.place["kind"] == "water" and panel.empty[0] == spot[0] \
+                    and view.game.can_build_at("water", *spot):
+                panel.place.update(x=spot[1], side=spot[2], w=spot[3], d=spot[4])
+        elif not panel.place:
+            self.placed = False
 
     def tap(self, view, tx, ty):
         """カードのボタンなら処理して True。カードの上のタップも、ここで止める。"""

@@ -20,6 +20,9 @@ python3 tools/balance.py matrix 5 3 /tmp/before.json
 python3 tools/balance.py compare /tmp/before.json /tmp/after.json
 python3 tools/balance.py guests /tmp/after.json /tmp/before.json   # 客層（種類・サウナ歴・新規とリピーター）の変わり方
 
+# 研修を、タップだけで最後まで通せるかの点検（テストからも呼ばれる）
+SDL_AUDIODRIVER=dummy xvfb-run -a python3 tools/check_tutorial.py
+
 # ストア用の文言と設定の点検
 python3 tools/asc_metadata.py check
 ```
@@ -36,7 +39,7 @@ python3 tools/asc_metadata.py check
 | `sauna_inc/device.py` + `index.html` | 端末との窓口（セーブ、シェア、ピンチ、評価のお願い）。PC とブラウザの差をここで吸収する |
 | `ios/` | Capacitor の iOS プロジェクト。アプリ独自の Swift は `ios/App/App/` |
 | `tests/test_game.py` | テスト。試験用のステージ `lab` を先頭で登録している |
-| `tools/` | バランス計測、紹介動画（`make_pv.py`）、ストア用の画像と設定、ビルドの補助 |
+| `tools/` | バランス計測、紹介動画（`make_pv.py`、第 3 弾とストア用の別版は `pv3/`）、ストア用の画像と設定、ビルドの補助 |
 | `store/` | App Store に出す文言・設定・スクリーンショット |
 | `docs/sauna_inc_design.md` | 設計書。仕様を変えたら 7 章に節を足す |
 
@@ -59,7 +62,7 @@ python3 tools/asc_metadata.py check
 - 作業は作業用のブランチで行い、PR は頼まれたときだけ作る（向き先は `develop`）
 - `ios/`・`sauna_inc/`・`tools/` などを変えた PR には iOS のビルド確認（`ios-build.yml`）が走る。Swift や Xcode のプロジェクトを変えたら、その結果を見る
 - 作業ブランチを TestFlight に送るとき:
-  `gh api -X POST repos/tadaken3/pyxel-proto/actions/workflows/ios-testflight.yml/dispatches -f ref=<ブランチ>`
+  `gh api -X POST repos/tadaken3/the-sauna/actions/workflows/ios-testflight.yml/dispatches -f ref=<ブランチ>`
 - 手順の詳しい説明: `docs/ios_testflight.md`（配信）、`docs/ios_release.md`（公開）、`docs/ios_build.md`（Mac でのビルド）
 
 ## 画面を確かめる

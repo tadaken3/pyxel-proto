@@ -152,6 +152,7 @@ def load_meta():
     return {"best_rank": best, "cleared": cleared, "bgm": meta.get("bgm") is not False,
             "se": meta.get("se") is not False, "tutorial": tutorial, "achievements": got, "review": asked,
             "awake": meta.get("awake") is True,  # 画面を消さない（古い記録にはない: オフ）
+            "guide": meta.get("guide") is True,  # 案内つきの店で、ぜんぶの機能を開いたことがある（古い記録にはない: まだ）
             "slot": slot}
 
 
@@ -266,6 +267,19 @@ def set_keep_awake(on):
     try:
         js.window.saunaKeepAwake(awake_on)
         return True
+    except Exception:
+        return False
+
+
+def open_url(url):
+    """外のページを開く（お問い合わせの LINE など）。https だけ。開けたら True。"""
+    if not (isinstance(url, str) and url.startswith("https://")):
+        return False
+    try:
+        if js is not None:
+            return bool(js.window.saunaOpenUrl(url))
+        import webbrowser
+        return bool(webbrowser.open(url))
     except Exception:
         return False
 

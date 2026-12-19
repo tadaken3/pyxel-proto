@@ -45,6 +45,7 @@ class Manage:
         self.show_achievements = False  # 「実績」が押された（app が見て、実績の画面を出す）
         self.show_licenses = False    # 「ライセンス」が押された（app が見て、ライセンスの画面を出す）
         self.replay_tutorial = False  # 「研修」が押された（MainView が見て、研修をはじめからする）
+        self.contact_result = None    # 「お問い合わせ」を押した結果（開けた True / だめ False。MainView が見て知らせる）
         self.sound_changed = False    # 音・画面を消さない の設定が変わった（App が見て、保存する）
         self.pick = None              # 応募者をえらんでいる役職（スタッフのタブ）
         self.lot = "normal"           # グッズを仕入れる量（少なめ・ふつう・大量）
@@ -75,9 +76,10 @@ class Manage:
     def _other_buttons(self):
         x = self.lay.ox
         return {"bgm": (x + 150, TOP + 1, 60, 16), "se": (x + 150, TOP + 18, 60, 16), "awake": (x + 150, TOP + 35, 60, 16),
-                "share": (x + 58, TOP + 54, 140, 18), "title": (x + 58, TOP + 74, 140, 18),
+                "share": (x + 68, TOP + 54, 130, 18), "title": (x + 68, TOP + 74, 130, 18),
                 "licenses": (x + 202, TOP + 74, 52, 18), "tutorial": (x + 202, TOP + 54, 52, 18),
-                "achievements": (x + 2, TOP + 54, 52, 18)}
+                # 左の列は「LINEでお問い合わせ」が入る幅（ほかの列より少し広い）
+                "achievements": (x + 2, TOP + 54, 62, 18), "contact": (x + 2, TOP + 74, 62, 18)}
 
     def _close_rect(self):
         return self.lay.ox + c.CORE_W - CLOSE_W - 2, c.BAR_Y, CLOSE_W, c.BAR_H
@@ -702,6 +704,8 @@ class Manage:
             self.show_achievements = True
         elif hit(b["tutorial"], px, py):
             self.replay_tutorial = True
+        elif c.CONTACT_LINE_URL and hit(b["contact"], px, py):  # お問い合わせ: LINE を開く
+            self.contact_result = device.open_url(c.CONTACT_LINE_URL)
 
     def _tap_settings(self, px, py):
         for row, (name, _) in enumerate(t.SETTINGS):
@@ -836,6 +840,8 @@ class Manage:
         self._button(b["licenses"], t.LICENSES_BUTTON)
         self._button(b["achievements"], t.BTN_ACHIEVEMENTS)
         self._button(b["tutorial"], t.TUTORIAL_BUTTON)
+        if c.CONTACT_LINE_URL:
+            self._button(b["contact"], t.BTN_CONTACT)
         self._text(ox + 6, TOP + 95, t.OTHER_NOTE, c.GRAY)
 
     def _value_text(self, name):
@@ -850,7 +856,7 @@ class Manage:
     def _draw_settings(self):
         g, ox = self.game, self.lay.ox
         kinds = g.world.kinds()
-        used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly", "tent"}), "water_temp": "water" in kinds,
+        used = {"price": True, "sauna_temp": bool(kinds & {"sauna", "loyly", "tent", "theater"}), "water_temp": "water" in kinds,
                 "bath_temp": any(k in kinds for k in ("bath", "open_bath", "soda", "jet")),
                 "loyly": "loyly" in kinds and bool(g.staff["aufguss"])}
         for row, (name, label) in enumerate(t.SETTINGS):

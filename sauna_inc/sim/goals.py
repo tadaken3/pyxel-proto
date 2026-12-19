@@ -1,15 +1,30 @@
 """小目標。上から順に 1 つずつ出す。チュートリアルを兼ねる。"""
 
 import const as c
+from sim import location as loc
 
 
 def _built(game):
     return len(game.rooms)
 
 
+REST = ("rest", "indoor_rest")  # やすむ部屋（外気浴・内気浴）
+
+
+def rest_cells(game):
+    """やすむ部屋の広さ（マス）。イスの数はこれで決まる。"""
+    return sum(r["w"] * r["d"] for r in game.rooms if r["kind"] in REST)
+
+
+def _more_chairs(game):
+    """開業時より休憩所が広い（1 回広げる・もう 1 つ建てる）。開業時の広さはステージごとにちがうので、数では決めない。"""
+    start = sum(r[4] * r[5] for r in game.stage.get("rooms", c.START_ROOMS) if r[0] in REST)
+    return rest_cells(game) > start
+
+
 # (キー, 達成の条件, ごほうび)。文言は text_ja.GOALS
 GOALS = (
-    ("chairs", lambda g: any(f.group == "rest" and f.capacity >= 5 for f in g.world.facilities), 1_250_000),
+    ("chairs", _more_chairs, 1_250_000),
     ("cleaner", lambda g: g.staff["clean"] is not None, 1_250_000),
     # 安くできることを順に教える（建てる資金がたまるまでの間にやること）
     ("item", lambda g: len(g.items) >= 1, 300_000),
@@ -56,12 +71,30 @@ def tight(game):
         return 0
     return max(0, -game.landing())
 
+INDEX = {goal[0]: i for i, goal in enumerate(GOALS)}
 
 # 目標を進めるごとに、できることが増える: (機能, 目標をいくつ達成したら開くか)。新しく足したものはなく、
 # もとからある機能を出す順番を決めただけ。案内つき（game.guided）で始めた店でだけ効く。画面（view）が見て隠す
 #   staff: 経営のスタッフ / items: 部屋の小物 / styles: 部屋のこだわり / decor: 飾りと内装・外観
 #   ads: 宣伝 / policy: 経営の方針（客層・営業時間・ルール）/ brand: 経営のブランド（ロゴ・グッズ）
-FEATURES = (("staff", 1), ("items", 2), ("styles", 3), ("decor", 4), ("ads", 5), ("policy", 6), ("brand", 7))
+FEATURES = (("staff", 1), ("items", 2), ("policy", 2), ("styles", 3), ("decor", 4), ("ads", 5), ("brand", 7))
+
+
+def met(game, key):
+    """その目標の条件を、いま満たしているか（順番に関係なく見る。研修の章が、同じ条件で「できた」を決める）。"""
+    return bool(GOALS[INDEX[key]][1](game))
+
+
+def first_shop(location, cleared, graduated=False):
+    """はじめての店か: 最初から選べるステージ（都心）で、まだどこでも受賞していなくて、案内を終えたこともない。
+    研修と案内つき（機能を少しずつ開く）は、はじめての店だけのもの。2 つ目からのステージや、
+    一度ぜんぶの機能を開いた人のやり直しは、ぜんぶ開いた店で始まる。"""
+    return location == loc.ORDER[0] and not cleared and not graduated
+
+
+def graduated(game):
+    """案内つきの店で、ぜんぶの機能を開いた（次の店からは案内をつけない）。"""
+    return game.guided and game.goal >= max(need for _, need in FEATURES)
 
 
 def is_open(game, feature):
@@ -85,14 +118,15 @@ def steps(game):
     種類 "feature"（機能。条件は目標のキー）/ "facility"（★で解放する施設。条件は★）。
     状態 "open"（できる）/ "next"（次に開く。条件を見せる）/ "later"（その先。名前はまだ見せない）。
     """
-    rows, first = [], True
-    for feature, _ in FEATURES:
+    rows, nxt = [], None
+    for feature, need in FEATURES:
         if is_open(game, feature):
             state = "open"
         else:
-            state, first = ("next" if first else "later"), False
+            nxt = need if nxt is None else nxt   # 次に開くもの（同じ目標で一緒に開くものも「次」）
+            state = "next" if need == nxt else "later"
         rows.append(("feature", feature, state, needs(feature)))
-    for kind, rating in sorted(c.UNLOCK_RATING.items(), key=lambda kv: kv[1]):
+    for kind, rating in sorted(game.unlock_rating.items(), key=lambda kv: kv[1]):
         rows.append(("facility", kind, "open" if game.is_unlocked(kind) else "next", rating))
     return rows
 
@@ -135,7 +169,7 @@ def guide(game):
                     best = (cost, room, part)
         return ("card", best[1]["id"], ("style:" + best[2], best[1]["kind"])) if best else ("score",)
     if key == "decor":
-        return ("build", ("decor", min(c.DECOR_ORDER, key=lambda k: c.DECOR[k]["cost"])))
+        return ("build", ("decor", c.DECOR_ORDER[0]))  # 目標の文と同じ、一覧の先頭の飾り（牛乳の自販機）。いちばん安いのぼりではなく
     if key in ("build5", "build7"):
         return ("build", None)
     if key == "floor2":

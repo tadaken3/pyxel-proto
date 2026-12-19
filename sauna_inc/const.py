@@ -35,6 +35,7 @@ DRAG_START = 8  # 指がこれだけ（実際の px）動いたら、タップ�
 LONG_PRESS = 15  # 部屋をこのフレーム数（0.5 秒）おさえていたら、持ち上げて移動する
 MOVE_COST_RATE = 0.1  # 部屋を動かす工事費: いまの大きさで建てたときの費用のこの割合（最低 10 万円）
 MOVE_COST_MIN = 100_000
+PREOPEN_PAID = ("bath",)    # 開店前でも移動に工事費がかかる部屋（地方都市の、継いだ内湯）
 VIEW_COLS = 8  # はじめに画面に収める列数（入口の側から）。広い建物は指でなぞって横に動かす
 ZOOMS = (1.0, 1.1, 1.2, 1.35, 1.5, 1.75, 2.0, 2.5, 3.0)  # お店の絵の拡大の段階（はじめは建物が画面に収まる最大の段階）
 SPEEDS = (1, 2, 4, 0)       # 操作バーのボタンで順に切り替え。0 は停止
@@ -55,7 +56,7 @@ START_ROOMS = (  # (種類, 階, 左端の列, 上か下か, 幅, 奥行き)。�
 START_WIDTH = 15   # 開業時の建物の幅（マス）。増築で右へ EXTEND_STEP マスずつ、ステージの幅まで広げられる
 EXTEND_STEP = 2
 
-SAVE_VERSION = 8  # 8: ロビー → 更衣室 → 浴場 の間取り（前の版のセーブは読まない）
+SAVE_VERSION = 9  # 9: ステージごとの形（都心は屋上、地方都市はボイラー室、山あいは川と森。前の版のセーブは読まない）
 
 # --- 客の動き（座標は基準 256 幅、客スプライト 8×8 の左上）---------------
 SPRITE = 8
@@ -83,7 +84,7 @@ WASH_DIRT = 0.6              # 洗い場で体を洗ったお客さんが店を�
 SINGLE_TEMP = 9               # シングル水風呂の温度（いつもこれ）
 PREF_SINGLE = (20, 14, 9)     # シングル水風呂を好む温度（ガチ勢はこれが目当て）
 # 評判（★）で解放される施設: これまでの最高の★がここまで上がると建てられる（下がっても解放のまま）
-UNLOCK_RATING = {"open_bath": 3.0, "jet": 3.0, "soda": 3.3, "single": 3.6}
+UNLOCK_RATING = {"open_bath": 3.0, "jet": 3.0, "soda": 3.3, "single": 3.6, "grand_bath": 4.0, "theater": 4.0, "pier": 4.0}  # 名物設備は、そのステージだけ
 TEMP_SPAN_SAUNA = 25        # 好みからこれだけ外れると質が 0 になる幅
 TEMP_SPAN_WATER = 12
 MIN_QUALITY = 0.3
@@ -92,6 +93,12 @@ MIN_QUALITY = 0.3
 TOTONOI_PER_SET = 50        # 質がすべて 1.0 のとき 1 セットで増える量
 TOTONOU_AT = 60             # ととのい度がここまで来たら「ととのった」（数と吹き出し。口コミの「ととのった～！」は 100 から）
 SKIP_QUALITY = 0.4          # 水風呂・外気浴に入れなかったときの質
+# 動線: サウナ → 水風呂、水風呂 → 外気浴 の歩く距離（出入口から出入口まで。マス）が長いと、その水風呂・外気浴の質が下がる。
+# FLOW_FREE マスまでは下がらず、FLOW_FAR マスで FLOW_MIN 倍（その先は同じ）。階をまたぐと階段まで歩くうえに FLOW_STAIRS マスぶん足す
+FLOW_FREE, FLOW_FAR, FLOW_MIN = 4, 16, 0.7
+FLOW_STAIRS = 3
+# お風呂 → 水風呂 には効かせない（お風呂中心の店は、湯めぐりの順路が長くなるのがふつう）
+FLOW_COMPLAINT = 0.85       # 質がこの倍率より下がった客は、口コミで「遠い」と言うことがある
 UNHAPPY_PER_WAIT_TICK = 0.1
 UNHAPPY_PER_SKIP = 15
 UNHAPPY_PER_SKIP_EXTRA = 5  # 食事・売店・ラウンジに入れなかったとき
@@ -283,11 +290,19 @@ FACADES = {
 FACADE_POINTS = dict(match=2.0, plain=1.0, arrival=1.04)
 # 飾り: 1 列（奥行きいっぱい）に置く。1 つ place 点、合わせて DECOR_MAX まで
 DECOR = {
-    "plant": dict(cost=80_000, place=0.5), "bench": dict(cost=100_000, place=0.5),
+    "milk": dict(cost=180_000, place=0.6),  # 先頭が、目標「飾りを置こう」ですすめるもの（牛乳の自販機）
+    "fan": dict(cost=70_000, place=0.4),
+    "bench": dict(cost=100_000, place=0.5), "plant": dict(cost=80_000, place=0.5),
+    "scale": dict(cost=90_000, place=0.5),
+    "massage": dict(cost=250_000, place=0.6), "vihta": dict(cost=80_000, place=0.5),
+    "hats": dict(cost=100_000, place=0.5, zone="bath"),  # ハットかけ: 浴場の中（更衣室より奥）にだけ置ける
     "lantern": dict(cost=120_000, place=0.6), "jar": dict(cost=150_000, place=0.6),
-    "hats": dict(cost=100_000, place=0.5), "nobori": dict(cost=60_000, place=0.4),
+    "nobori": dict(cost=60_000, place=0.4),
 }
 DECOR_ORDER = tuple(DECOR)
+# サイン色紙: 買えない。インフルエンサーを招く・テレビの取材を受ける・審査員にハットをすすめられる、でもらえて受付にならぶ
+SHIKISHI_GUESTS = {"influencer": "influencer", "tv_crew": "tv"}  # 出来事（受ける・招くを選んだとき）→ 色紙のキー
+SHIKISHI_PLACE = 0.1  # 1 枚ごとの雰囲気
 DECOR_MAX = 4.0
 
 # 熱波師のファン（指名客）: 毎月 gain × 盛り上がり × (1 + 技の楽しさ) 人ふえ、decay の割合へる。
@@ -305,7 +320,7 @@ ITEMS = {
     "mat": dict(rooms=("sauna", "loyly", "tent", "steam", "salt"), cost=100_000, quality=0.03, color="towel1"),
     "timer": dict(rooms=("sauna", "loyly", "tent"), cost=50_000, fun=1.0, color="red"),
     "pail": dict(rooms=("water", "single"), cost=50_000, quality=0.03, color="cedar3"),
-    "server": dict(rooms=("rest",), cost=120_000, quality=0.03, hosp=0.5, color="water2"),
+    "server": dict(rooms=("rest", "indoor_rest"), cost=120_000, quality=0.03, hosp=0.5, color="water2"),
     "awning": dict(rooms=("rest",), cost=200_000, quality=0.05, color="noren1"),
     "hinoki": dict(rooms=("bath", "open_bath", "soda", "jet"), cost=80_000, quality=0.03, color="cedar4"),
     "manga": dict(rooms=("lounge",), cost=150_000, fun=1.0, color="towel4"),
@@ -394,7 +409,8 @@ FAME_SELECTED = 0.10                        # 「今行くべき 11 施設」に
 START_BUZZ = 1.0            # SNS の話題（0〜BUZZ_MAX）。何もしないと毎月冷める
 BUZZ_MAX = 3.0
 BUZZ_DECAY = 0.8            # 毎月、話題がこれだけ残る
-BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05, "single": 0.03, "salt": 0.03}  # 映える部屋 1 つで毎月増える量
+BUZZ_PHOTO = {"open_bath": 0.06, "rest": 0.04, "soda": 0.03, "loyly": 0.03, "tent": 0.05, "single": 0.03, "salt": 0.03,
+              "grand_bath": 0.10, "theater": 0.10, "pier": 0.10}  # 映える部屋 1 つで毎月増える量
 BUZZ_EVENT = {"aufguss": 0.6, "tv": 1.0}  # イベントが始まると増える量
 BUZZ_PER_HAT, BUZZ_PER_AWARD = 0.5, 0.2   # ムシュランの発表で増える量
 VIRAL = dict(chance=0.06, gain=1.2)       # たまに SNS でバズる（SNS の重みが大きいステージほど効く）
@@ -453,6 +469,7 @@ NOISE_COMPLAINT = dict(chance=0.2, cost=500_000, stages=("city",))  # 24 時間�
 STOVES = ("electric", "gas", "wood", "stone")  # 入れかえられるストーブ（スチーム・塩の boiler は入れかえられない）
 # 自然の庭（山あいの 1 階の屋外の列）: 森の外気浴は質が上がり、川の水の水風呂はよく冷える
 OUTDOOR_QUALITY = {"rest": 0.2}
+ROOFTOP_QUALITY = {"rest": 0.15}  # ビルの屋上（都心の 2 階）の外気浴: 夜景と風。階段を回る遠さと引きかえ
 OUTDOOR_WATER = 0.1
 STOVE = {
     "electric": dict(cost=500_000, quality=0.0, loyly=0.7, breaks=1.0, beginner=0,
@@ -471,6 +488,11 @@ WOOD_NO_KEEPER = 0.1  # 薪ストーブの世話をする人がいないとき�
 CONVERT_RATE = 1.2    # ドライサウナ → ロウリュサウナの改修は、建設費の差の 1.2 倍（建て直すより安い）
 FUN_SALT = 0.3        # 楽しさ: 塩サウナで塩をぬった
 SALT_COST = 50_000    # 塩サウナ 1 室の塩代（月）
+PIER_TEMP = 12           # 湖の桟橋の水温（決まっている）
+FUN_PIER = 0.5           # 楽しさ: 湖に飛びこんだ
+THEATER_LOYLY = 0.10     # サウナシアターのオートロウリュ: 熱波師がいなくても付く、質の上乗せ
+FUN_THEATER = 0.6        # 楽しさ: サウナシアターの音と光とオートロウリュ
+LANDMARK_CHARACTER = 4  # 審査の「革新」: 名物設備がある（7-187）
 MILD_CHARACTER = 2    # 審査の「革新」: スチームか塩サウナがある
 WARM_PICKY = 0.75               # サウナ室えらび: いちばん合う部屋のこの割合に届かない部屋には、空いていても入らない（ガチ勢はスチームに流れず、並ぶ）
 
@@ -541,3 +563,7 @@ WEAR_BREAK = (60, 400)        # 傷みが a% を超えると、月に (傷み �
 WEAR_REPAIR_COST = 0.05       # 故障の修理代（建てたときの費用に対する割合）
 REPAIR_RATE = 0.12            # 修繕（傷みを 0 に戻す）の費用（建てたときの費用に対する割合）
 REPAIR_TICKS = 300            # 故障して使えない長さ
+
+# お問い合わせ（経営 → その他）: LINE 公式アカウントの友だち追加のアドレス（https://lin.ee/… の形）。
+# 空のあいだは、ボタンを出さない
+CONTACT_LINE_URL = "https://lin.ee/5MsSO1C"   # the-sauna.app の Contact と同じ

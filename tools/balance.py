@@ -5,7 +5,7 @@
         python3 tools/balance.py matrix [年数] [種の数] [残す.json]   ステージ × 遊び方 × 種 をまとめて回して表にする
         python3 tools/balance.py compare 前.json 後.json               2 つの結果を並べて、点と利益の差を見る
         python3 tools/balance.py guests 結果.json [前.json]            最後の年の客層（種類・サウナ歴・新規とリピーター）を並べる
-環境変数: GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）で、毎月のくせを変えられる（habits を見る）
+環境変数: LANDMARK（0 で名物設備を買わない）、GOODS（same / high / low / manual）、ADS（1 / always / 0）、SIGN（1 / 0。マナー掲示）、LAYOUT（near。動線を直す）で、毎月のくせを変えられる（habits を見る）
 遊び方:
   idle  何も操作しない（既定）
   play  お金が貯まるたびに、決まった順で雇う・増設する・建てる（サウナ中心の店）
@@ -83,7 +83,28 @@ PLANS = {
 
 def first_room(game, kind):
     """その種類の部屋のうち、いちばん新しいもの（2 階に建てた 2 つ目を温度の設定で指せるように）。"""
-    return next((r for r in reversed(game.rooms) if r["kind"] == kind), None)
+    found = next((r for r in reversed(game.rooms) if r["kind"] == kind), None)
+    if found is None and kind == "rest":  # 都心は開業時が内気浴（外気浴は屋上）
+        found = next((r for r in reversed(game.rooms) if r["kind"] == "indoor_rest"), None)
+    return found
+
+
+def fit_stage(game, plan):
+    """計画をステージの形に合わせる。ビルの中の店（都心）: 1 階の外気浴は内気浴に、2 階と決めた屋内の部屋は 1 階に。"""
+    if not game.stage.get("rooftop"):
+        return plan
+    out = []
+    for step in plan:
+        if step[0] in ("build", "need") and fa.zone(step[1]) not in ("front", "gate"):
+            floor = step[4] if len(step) > 4 else 0
+            if fa.zone(step[1]) == "open" and floor == 0 and step[1] == "rest":
+                step = (step[0], "indoor_rest") + tuple(step[2:4])
+            elif fa.zone(step[1]) != "open" and floor > 0:
+                step = tuple(step[:4])
+        out.append(step)
+        if step == ("floor",) and not any(s[:2] == ("build", "rest") and len(s) > 4 for s in plan):
+            out.append(("build", "rest", 4, 3, 1))  # 屋上を買ったら、外気浴を置く
+    return out
 
 
 def _size(action):
@@ -300,10 +321,38 @@ def habits(style, env):
     ADS:   宣伝。1 なら、お金にゆとりがあって店が混んでいない月に、いちばん効く宣伝を 1 つ出す。
            always なら混んでいても出す。0 なら出さない。なにも書かなければ 1
     TVCM:  1 なら、1 億円の余裕ができるたびにテレビ CM を流す（お金の使い道としての効き目を測る）
+    LAYOUT: near なら、毎月、水風呂と外気浴を、動かせる場所のうちサウナ（水風呂）にいちばん近いところへ動かす（動線を考える人）
     """
     if style == "idle":
-        return {"goods": None, "ads": "0", "tv": False}
-    return {"goods": env.get("GOODS", "same"), "ads": env.get("ADS", "1"), "tv": env.get("TVCM") == "1"}
+        return {"goods": None, "ads": "0", "tv": False, "layout": None}
+    return {"goods": env.get("GOODS", "same"), "ads": env.get("ADS", "1"), "tv": env.get("TVCM") == "1",
+            "layout": env.get("LAYOUT")}
+
+
+def tidy_layout(game):
+    """動線を直す: 水風呂をサウナ・お風呂の近くへ、外気浴を水風呂の近くへ動かす（同じ階の中で。1 回に 1 部屋）。
+
+    いまの距離が const.FLOW_FREE マスを超えていて、2 マス以上近づける場所があるときだけ動かす。動かしたら True。
+    """
+    group = lambda r: fa.FACILITIES[r["kind"]]["group"]  # noqa: E731
+    door = lambda r, x=None: (r["x"] if x is None else x) + r["w"] / 2  # noqa: E731
+    for mine, wanted in (("water", ("warm",)), ("rest", ("water",))):
+        for room in [r for r in game.rooms if group(r) == mine]:
+            anchors = [door(r) for r in game.rooms if r["floor"] == room["floor"] and group(r) in wanted]
+            if not anchors and any(group(r) in wanted for r in game.rooms):
+                anchors = [game.width - 0.5]  # 相手は別の階: 階段（右はし）のそばへ
+            if not anchors:
+                continue
+            far = lambda x=None: min(abs(door(room, x) - a) for a in anchors)  # noqa: E731
+            spots = [(far(x), x, sd) for sd in ("up", "down") for x in range(game.width)
+                     if game.can_move(room["id"], x, sd)]
+            cost = game.move_cost(room["id"])
+            if not spots or cost is None or far() <= const.FLOW_FREE or game.funds < cost + RESERVE:
+                continue
+            best = min(spots)
+            if best[0] + 2 <= far() and game.move_room(room["id"], best[1], best[2]):
+                return True
+    return False
 
 
 def keep_goods(game, mode):
@@ -333,6 +382,26 @@ def run_best_ad(game):
     return None
 
 
+def buy_landmark(game):
+    """名物設備（7-187）: ★4.0 で解放されたら、増築を最後まで済ませて、お金が貯まりしだい建てる。したこと (名前, 費用) か None。
+
+    環境変数 LANDMARK=0 で買わない（名物設備の効き目を、前とあとで比べるとき）。
+    """
+    kind = next((k for k in fa.FACILITIES if fa.landmark(k) == game.location), None)
+    if kind is None or kind in game.kinds or not game.buildable(kind):
+        return None
+    cost = game.extend_cost()
+    if fa.zone(kind) == "hall" and cost is not None:  # 右どなりに建て増すには、増築を最後まで
+        return ("extend", cost) if game.funds >= cost + RESERVE and game.extend() else None
+    cost = fa.build_cost(kind, *fa.default_size(kind))
+    if game.funds < cost + RESERVE:
+        return None
+    spot = (game.width, "hall") if fa.zone(kind) == "hall" else game.find_space(kind)
+    if spot and game.build(kind, 0, *spot):
+        return f"build {kind}", cost
+    return None
+
+
 def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, out=print):
     """店を years 年ぶん自動で回す。季節ごとの数字を out で出し、まとめを辞書で返す。"""
     env = os.environ if env is None else env
@@ -347,6 +416,7 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
         if env["SIGN"] == "1" and style != "idle":
             plan.insert(0, ("rule", "sign", True))
     game = Game(seed, stage)
+    plan = fit_stage(game, plan)
     # 環境変数 LOOKS（styles,look,moves をカンマで）: こだわりを選ぶ操作を、計画の 8 手目のあとに足す（効き目を測る）
     extra = {
         "styles": [("style", "sauna", "wood", "hinoki"), ("style", "water", "depth", "deep"),
@@ -403,6 +473,13 @@ def simulate(years, seed, style="idle", stage="tokyo", tuned=False, env=None, ou
                     for i, n in enumerate(entry):
                         guest_years[year][key][i] += n
                 total["months"] += 1
+                if habit["layout"] == "near" and tidy_layout(game):
+                    done.append("move")
+                if style != "idle" and env.get("LANDMARK") != "0":
+                    got = buy_landmark(game)
+                    if got:
+                        spent += got[1]
+                        done.append(got[0])
                 if habit["tv"] and "tv_cm" not in game.ads and game.funds >= game.ad_cost("tv_cm") + 10 * RESERVE:
                     if game.run_ad("tv_cm"):
                         done.append("ad tv_cm")

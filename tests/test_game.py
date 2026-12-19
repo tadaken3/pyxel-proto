@@ -9,7 +9,7 @@ from sim import location as loc
 # テスト用のステージ "lab": 山あいの条件に、どのステージにも寄らない基本の間取り（const.START_ROOMS・幅 12）。
 # 仕組みのテストが、ステージごとの間取りや難しさの調整に引きずられないようにする
 from sim import rivals as _rivals
-loc.STAGES.setdefault("lab", dict(loc.STAGES["mountain"], rooms=const.START_ROOMS, start=const.START_WIDTH,
+loc.STAGES.setdefault("lab", dict(loc.STAGES["mountain"], rooms=const.START_ROOMS, start=const.START_WIDTH, spots=(),
                                   theme="standard", season=(0.75, 1.2, 1.3, 1.15), applicant=0.55))
 _rivals.RIVALS.setdefault("lab", _rivals.RIVALS["mountain"])
 import text_ja as _t
@@ -184,7 +184,7 @@ def test_rooms_go_in_their_zone():
     assert g.can_place("indoor_rest", 0, 12, "up", 3, D) and g.can_place("open_bath", 0, 9, "down", 3, D)
     assert g.can_place("shop", 0, 0, "down", 2, D) and not g.can_place("shop", 0, 9, "down", 2, D)       # 売店はロビー
     assert not g.can_place("bath", 0, 0, "down", 3, D) and not g.can_place("rest", 0, 0, "down", 3, D)   # ロビーにお風呂は置けない
-    assert g.can_place("water", 0, 9, "down", 2, D) and not G(1, "tokyo").can_place("water", 0, 9, "down", 2, D)  # 川の水風呂は山あいだけ
+    assert g.can_place("water", 0, 9, "down", 2, D) and not G(1, "city").can_place("water", 0, 19, "down", 2, D)  # 庭の水風呂は山あいだけ
     assert g.is_open(0, 9, "down") and not g.is_open(0, 0, "down") and not g.is_open(0, 9, "up")
     assert not g.demolish(LOCKER) and not g.demolish(RECEPTION)
     assert g.world.by_id[REST].open and not g.world.by_id[SAUNA].open
@@ -314,10 +314,12 @@ def test_expand_goes_left_when_the_right_is_taken():
 
 def test_every_room_seats_inside_its_walls():
     for kind in fa.FACILITIES:
+        if kind == "pier":  # 湖の桟橋は、庭のふちの外（湖）で泳ぐ
+            continue
         (min_w, min_d), (max_w, max_d), _ = fa.size_limits(kind)
         for w in range(min_w, max_w + 1):
             for d in range(min_d, max_d + 1):
-                for side in ("up", "down"):
+                for side in ((fa.room_side_of(kind),) if fa.zone(kind) == "hall" else ("up", "down")):
                     y = Game.place_y(side, d)
                     for level in range(1, fa.MAX_LEVEL + 1):
                         spots, heights = fa.layout(kind, level, 0, y, w, d, side)
@@ -871,7 +873,7 @@ def test_stages_differ_in_width_rent_and_customers():
     tokyo, city, mountain = G(1, "tokyo"), G(1, "city"), G(1, "mountain")
     wide = {k: s["width"] for k, s in loc.STAGES.items()}  # 増築で広げられる幅
     assert wide["tokyo"] < wide["mountain"] < wide["city"]
-    assert (tokyo.width, city.width, mountain.width) == (17, 23, 15)   # 開業時の広さもステージごと（銭湯は広い）
+    assert (tokyo.width, city.width, mountain.width) == (18, 24, 16)   # 開業時の広さもステージごと（銭湯は広い）
     for g in (tokyo, city, mountain):                                  # 開業時の間取りもステージごと。どれも収まっている
         assert g._valid_rooms() and max(r["x"] + r["w"] for r in g.rooms) <= g.width
     assert {"bath", "wash"} <= set(city.kinds) and "bath" not in tokyo.kinds   # 地方都市は銭湯を継ぐ
@@ -938,6 +940,7 @@ def test_regulars_follow_how_happy_customers_are():
 def test_mountain_has_natural_water_and_fewer_applicants(monkeypatch):
     monkeypatch.setitem(loc.STAGES["mountain"], "applicant", 0.0)
     g = G(1, "mountain")
+    g.goal = goals.INDEX["cleaner"] + 1  # 最初の清掃スタッフの目標を終えたあと（それまでは清掃の応募が必ず来る）
     g._refresh_candidates()
     assert all(v == [] for v in g.candidates.values()) and not g.hire("clean")
     assert loc.STAGES["mountain"]["water"] > loc.STAGES["tokyo"]["water"]
@@ -1103,7 +1106,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(device, "_data_dir", lambda: str(tmp_path))
     assert device.load() is None
     assert device.load_meta() == {"best_rank": const.START_RANK, "cleared": [], "bgm": True, "se": True, "tutorial": None,
-                                  "achievements": [], "review": [], "awake": False, "slot": 0}
+                                  "achievements": [], "review": [], "awake": False, "guide": False, "slot": 0}
     g = rich(2)
     run(g, MONTH + 3)
     device.save(g.to_dict())
@@ -1111,7 +1114,7 @@ def test_pc_save_files_roundtrip(tmp_path, monkeypatch):
                       "achievements": ["tiny", "no_such", "first_hat"], "review": ["year", "x"]})
     assert Game.from_dict(device.load()).to_dict() == g.to_dict()
     assert device.load_meta() == {"best_rank": 12, "cleared": ["tokyo"], "bgm": False, "se": True, "tutorial": None,
-                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "slot": 0}
+                                  "achievements": ["first_hat", "tiny"], "review": ["year"], "awake": False, "guide": False, "slot": 0}
     device.save_meta({"awake": True})                       # 画面を消さない設定（True のときだけオン）
     assert device.load_meta()["awake"] is True
     device.save_meta({"best_rank": 12, "awake": "yes"})
@@ -1201,6 +1204,34 @@ def test_memories_can_be_erased_except_live_shops(monkeypatch):
     assert len(m.entries) == 2
     m.tap(*erase)
     assert [e["id"] for e in m.entries] == ["a"] and m.page == 0
+
+
+def test_contact_opens_line_only_with_https(monkeypatch):
+    """お問い合わせ: https のアドレスだけ開く。アドレスが決まるまで（空のあいだ）は、ボタンを出さない。"""
+    import device
+    opened = []
+    fake = type("JS", (), {"window": type("W", (), {"saunaOpenUrl": lambda self, url: opened.append(url) or True})()})()
+    monkeypatch.setattr(device, "js", fake)
+    assert device.open_url("https://lin.ee/abc") is True and opened == ["https://lin.ee/abc"]
+    for bad in ("", None, "http://lin.ee/abc", "line://ti/p/abc", "javascript:alert(1)"):
+        assert device.open_url(bad) is False
+    assert opened == ["https://lin.ee/abc"]
+    fake.window = object()                                   # 古いページ（窓口がない）でも落ちない
+    assert device.open_url("https://lin.ee/abc") is False
+
+    from view.manage import Manage
+    m = Manage.__new__(Manage)
+    m.lay = type("L", (), {"ox": 0})()
+    m.contact_result = None
+    calls = []
+    monkeypatch.setattr(device, "open_url", lambda url: calls.append(url) or True)
+    r = m._other_buttons()["contact"]
+    monkeypatch.setattr(const, "CONTACT_LINE_URL", "")
+    m._tap_other(r[0] + 2, r[1] + 2)
+    assert calls == [] and m.contact_result is None          # アドレスが空: 押しても何も起きない
+    monkeypatch.setattr(const, "CONTACT_LINE_URL", "https://lin.ee/abc")
+    m._tap_other(r[0] + 2, r[1] + 2)
+    assert calls == ["https://lin.ee/abc"] and m.contact_result is True
 
 
 def test_slot_screen_taps(monkeypatch):
@@ -2338,6 +2369,8 @@ def test_tv_pleases_beginners_and_annoys_experts():
 def test_view_options_depend_on_stage():
     rest = lambda g: _room_of(g, "rest")
     mountain, tokyo = G(1, "mountain"), G(1, "tokyo")
+    tokyo.funds = 500_000_000                                         # 東京の外気浴は屋上（2 階）に建てる
+    assert tokyo.buy_second_floor() and tokyo.build("rest", 1, 10, "up", 3, 3)
     assert not mountain.set_style(rest(mountain), "view", "night")   # 夜景は東京だけ
     assert mountain.set_style(rest(mountain), "view", "forest")
     assert not tokyo.set_style(rest(tokyo), "view", "forest")         # 森は山あいだけ
@@ -2486,6 +2519,9 @@ def test_incidents_fire_wait_for_a_choice_and_apply_effects(monkeypatch):
     from sim import incidents
     import text_ja as t
     assert set(t.INCIDENTS) == set(incidents.INCIDENTS)
+    from view import incident_art
+    assert set(incident_art.SCENES) == set(incidents.INCIDENTS)   # 一枚絵もそろっている
+    assert set(incident_art.RESULTS) == set(incidents.INCIDENTS)  # 結果の絵も
     for key, spec in incidents.INCIDENTS.items():   # 結果の一言がそろっている
         for i, option in enumerate(spec["options"]):
             assert "ab"[i] in t.INCIDENTS[key][4]
@@ -2667,11 +2703,11 @@ def test_small_early_goals_and_old_save_index():
     g.goal = keys.index("item")
     before = g.funds
     assert g.buy_item("mat")
-    g._check_goal()
+    g.check_goal()
     assert goals.current(g)[0] == "style" and g.funds == before - const.ITEMS["mat"]["cost"] + 300_000
     sauna = next(r for r in g.rooms if r["kind"] == "sauna")
     assert g.set_style(sauna["id"], "aroma", "birch")
-    g._check_goal()
+    g.check_goal()
     assert goals.current(g)[0] == "decor"
     # セーブ: いまの版はそのまま、「goal_set」がない古いセーブは 2 番目から後ろを 3 つずらす
     data = g.to_dict()
@@ -2749,7 +2785,7 @@ def test_steps_list_shows_open_next_and_later():
     assert features[0][3] == "chairs"
     g.goal = 3
     states = [r[2] for r in goals.steps(g) if r[0] == "feature"]
-    assert states == ["open"] * 3 + ["next"] + ["later"] * 3
+    assert states == ["open"] * 4 + ["next"] + ["later"] * 2  # 目標 3 つ: スタッフ・小物・方針・こだわりまで開いている
     g.guided = False
     assert all(r[2] == "open" for r in goals.steps(g) if r[0] == "feature")
     facilities = [r for r in goals.steps(g) if r[0] == "facility"]
@@ -3798,3 +3834,389 @@ def test_each_water_bath_has_its_own_temperature():
     assert g.water_temps == {} and g.water_temp_of(second["id"]) == base - 1   # 全室まとめて変えると、そろう
     single = g.room(_put(g, "single"))
     assert g.water_temp_of(single["id"]) == const.SINGLE_TEMP and not g.change_room_temp(single["id"], 1)
+
+
+def _far_water(seed):
+    """水風呂を、建物を広げきった右はしまで離した店。"""
+    g = G(seed)
+    g.funds += 10_000_000
+    g.lot_width = g.stage["width"]
+    g._rooms_changed()
+    water = next(r for r in g.rooms if r["kind"] == "water")
+    assert g.move_room(water["id"], g.lot_width - water["w"], "up")
+    return g
+
+
+def test_flow_factor_drops_with_walking_distance():
+    from sim import world as w
+    g = _far_water(1)
+    by = {f.kind: f for f in g.world.facilities}
+    stairs = loc.stairs_x(g.width)
+    assert w.flow(None, by["water"], stairs) == 1.0                   # 起点がなければ下がらない
+    assert w.flow(by["sauna"], by["rest"], stairs) == 1.0             # 廊下をはさんだ向かいは近い
+    assert w.walk_cells(by["sauna"], by["water"], stairs) >= const.FLOW_FAR
+    assert w.flow(by["sauna"], by["water"], stairs) == const.FLOW_MIN  # 遠くても下限まで
+    near = G(1)
+    by = {f.kind: f for f in near.world.facilities}
+    assert w.flow(by["sauna"], by["water"], stairs) == 1.0            # はじめの間取りは下がらない
+    by["rest"].floor = 1                                              # 階をまたぐと、階段を回るぶん遠い
+    assert w.flow(by["water"], by["rest"], stairs) < 1.0
+
+
+def test_far_water_bath_lowers_totonoi_and_gets_complaints():
+    near, far = G(5), _far_water(5)
+    run(near, MONTH * 6), run(far, MONTH * 6)
+    assert "far" not in near.review_keys and "far" in far.review_keys
+    assert far.year_stats["totonou"] < near.year_stats["totonou"]
+    assert "far" in text_ja.MINUS_HINTS
+
+
+def test_guests_pick_the_nearer_of_two_water_baths():
+    g = _far_water(3)
+    g.funds += 10_000_000
+    assert g.build("water", 0, 10, "up", 2, 3)     # サウナのとなりにも、同じ水風呂
+    near = next(f for f in g.world.facilities if f.kind == "water" and f.x == 10)
+    far = next(f for f in g.world.facilities if f.kind == "water" and f.x != 10)
+    run(g, MONTH - 1)                              # uses は月末に 0 に戻る
+    assert near.uses > far.uses * 2
+
+
+def test_flow_preview_tells_distance_before_building_or_moving():
+    g = G(1)
+    by = {r["kind"]: r for r in g.rooms}
+    water, sauna = by["water"], by["sauna"]
+    fac, cells, factor = g.flow_preview("water", 0, water["x"], water["w"], ignore=water["id"])
+    assert fac.kind == "sauna" and cells == 3 and factor == 1.0        # いまの場所: サウナから 3 マス
+    g.lot_width = g.stage["width"]
+    g._rooms_changed()
+    _, cells, factor = g.flow_preview("water", 0, g.width - 2, 2, ignore=water["id"])
+    assert cells >= const.FLOW_FAR and factor == const.FLOW_MIN        # 右はしは遠い
+    assert g.flow_preview("rest", 0, 20, 2)[0].kind == "water"         # 外気浴は水風呂から
+    assert g.flow_preview("loyly", 0, 20, 4)[0].kind == "water"        # サウナ室は水風呂まで
+    assert g.flow_preview("shop", 0, 0, 2) is None and g.flow_preview("decor:plant", 0, 0, 1) is None
+    assert g.flow_preview("rest", 1, 0, 2)[2] < 1.0                    # 2 階の外気浴は、1 階の水風呂から階段を回る
+    assert len(text_ja.FLOW_TAGS) == 3
+
+
+def test_tokyo_is_indoors_downstairs_and_open_air_on_the_roof():
+    g = G(1, "tokyo")
+    D = const.ROOM_D
+    assert "indoor_rest" in g.kinds and "rest" not in g.kinds             # 開業時は内気浴
+    assert not any(f.open for f in g.world.facilities)                     # 1 階に屋外はない
+    assert g.can_place("water", 0, 12, "down", 2, D) and g.can_place("sauna", 0, 12, "down", 4, D)  # 手前の列も屋内
+    assert not g.can_place("rest", 0, 12, "down", 3, D) and not g.can_place("open_bath", 0, 12, "down", 4, D)
+    g.funds = 500_000_000
+    assert g.buy_second_floor()
+    for side in ("up", "down"):                                            # 屋上は奥も手前も屋外
+        assert g.can_place("rest", 1, 3, side, 3, D) and g.can_place("open_bath", 1, 8, side, 4, D)
+        assert not g.can_place("sauna", 1, 3, side, 4, D) and not g.can_place("water", 1, 3, side, 2, D)
+    rid = g.build("rest", 1, 12, "up", 3, D)
+    assert rid and g.world.by_id[rid].open and not g.world.by_id[rid].outdoor
+    assert g.is_open(1, 0, "up") and not g.is_open(0, 12, "down")
+    back = Game.from_dict(json.loads(json.dumps(g.to_dict())))
+    assert back is not None and len(back.rooms) == len(g.rooms)
+
+
+def test_city_boiler_room_blocks_the_yard_and_moves_with_the_locker():
+    g = G(1, "city")
+    D = const.ROOM_D
+    right = g.gate[1]
+    assert g.spots() == [("boiler", "down", right, right + 6)]
+    assert not g.can_place("rest", 0, right, "down", 2, D) and not g.can_place("rest", 0, right + 5, "down", 2, D)
+    assert not g.can_place("decor", 0, right + 2, "down", 1, D)            # かざりも置けない
+    assert g.can_place("rest", 0, right + 6, "down", 2, D)                 # ボイラー室の右は坪庭
+    assert g.can_place("jet", 0, g.width - 3, "up", 3, D)                  # 奥の列はふさがない
+    g.funds = 500_000_000
+    assert g.build("restaurant", 0, 0, "down", 4, D)                       # ロビーの手前はうまる
+    rest = next(r for r in g.rooms if r["kind"] == "rest")
+    gap = rest["x"] - g.spots()[0][3]
+    assert g.build("shop", 0, 4, "down", 2, D) and g.gate[1] == right + 1      # ロビーに売店: ロビーは 5 列なので、更衣室と浴場が 1 列ずれる
+    assert next(r for r in g.rooms if r["kind"] == "rest")["x"] - g.spots()[0][3] == gap  # ずれても、ボイラー室との間は同じ
+    locker = next(r for r in g.rooms if r["kind"] == "locker")
+    for r in g.rooms:                                                      # どの部屋も、地形に重なっていない
+        assert g.spot_ok(r["kind"], r["floor"], r["x"], "down" if r["y"] else "up", r["w"]) or r is locker
+
+
+def test_mountain_river_makes_the_river_bath_and_forest_blocks_the_cabin():
+    g = G(1, "mountain")
+    D = const.ROOM_D
+    river = g.river()
+    water = next(f for f in g.world.facilities if f.kind == "water")
+    assert river == (g.gate[1], g.gate[1] + 3) and water.outdoor       # 開業時の水風呂は川の上
+    assert not g.can_place("rest", 0, river[0], "down", 2, D)              # 川には水風呂しか置けない
+    assert not g.can_place("water", 0, river[1] - 1, "down", 2, D)         # 川からはみ出す水風呂も置けない
+    g.funds = 500_000_000
+    while g.extend():
+        pass
+    plain = g.build("water", 0, river[1] + 3, "down", 2, D)                # 川の外の庭にも、ふつうの水風呂は作れる
+    inside = g.build("water", 0, g.gate[1] + 3, "up", 2, D)                # 小屋の中にも
+    assert plain and inside
+    assert not g.world.by_id[plain].outdoor and g.world.by_id[plain].open  # 屋外だが、川の水の上乗せはない
+    forest = next(s for s in g.spots() if s[0] == "forest")
+    assert forest[1:] == ("up", g.gate[1] + 13, g.width)
+    assert not g.can_place("sauna", 0, forest[2], "up", 3, D) and g.can_place("rest", 0, forest[2], "down", 2, D)
+    lab = G(1)
+    assert lab.spots() == [] and lab.river() is None                       # 試験用のステージに地形はない
+
+
+def test_rooftop_rest_is_better_and_baths_do_not_count_for_flow():
+    from sim import world as w
+    g = G(1, "tokyo")
+    g.funds = 500_000_000
+    assert g.buy_second_floor()
+    roof = g.world.by_id[g.build("rest", 1, 12, "up", 3, const.ROOM_D)]
+    assert roof.quality == pytest.approx(fa.quality("rest", 1) + const.ROOFTOP_QUALITY["rest"])  # 屋上は眺めのぶん良い
+    city = G(1, "city")
+    yard = next(f for f in city.world.facilities if f.kind == "rest")
+    assert yard.quality == pytest.approx(fa.quality("rest", 1))                                  # 坪庭にはつかない
+    assert city.flow_preview("jet", 0, 25, 3) is None and "bath" not in w.FLOW_PARTNERS           # お風呂は動線に関係ない
+    assert city.flow_preview("water", 0, 25, 2)[0].kind == "sauna"                                # 水風呂はサウナから（内湯からではない）
+
+
+def test_tokyo_calls_the_second_floor_a_rooftop():
+    import text_ja as t
+    t.set_stage(True)
+    try:
+        assert t.BTN_FLOOR[1] == "屋上" and "屋上" in t.GOALS["floor2"] and "屋上" in t.MSG_FLOOR_CONFIRM
+        assert t.ZONE_HINT["open"] == "屋上へ" and " もう" in t.MSG_FLOOR_CONFIRM   # 資金不足の知らせは「 もう」で切る
+    finally:
+        t.set_stage(False)
+    assert t.BTN_FLOOR[1] == "2F" and "2階" in t.GOALS["floor2"] and "屋外" in t.ZONE_HINT["open"]
+
+
+def test_first_goal_is_one_expansion_in_every_stage():
+    """休憩所を 1 回広げれば、どのステージでも最初の目標を達成してスタッフが開く（研修の章と同じ条件）。"""
+    for stage in loc.ORDER:
+        g = Game(1, stage)
+        g.guided = True
+        assert not goals.is_open(g, "staff")
+        room = next(r for r in g.rooms if r["kind"] in goals.REST)
+        assert g.expand(room["id"], "w")
+        g.check_goal()
+        assert g.goal == 1 and goals.is_open(g, "staff"), stage
+
+
+def test_cleaner_always_applies_until_first_hired():
+    """応募の少ないステージでも、目標「清掃スタッフをやとおう」を終えるまでは清掃の応募が来る。"""
+    for seed in range(8):
+        g = Game(seed, "mountain")
+        for _ in range(6):
+            assert g.candidates["clean"], seed
+            g._refresh_candidates()
+
+
+def test_tutorial_skips_staff_while_locked():
+    """スタッフがまだ開いていない店では、研修はスタッフの章を案内しない（押せないところを指さない）。"""
+    from view import tutorial
+
+    class View:
+        pass
+
+    v = View()
+    v.game = Game(1, "city")
+    v.game.guided = True
+    tut = tutorial.Tutorial(v, tutorial.KEYS.index("totonou"))
+    v.focus = type("F", (), {"is_open": False})()
+    tut.index = tutorial.KEYS.index("expand")
+    tut.advance(v)   # 広げないまま先へ: スタッフは飛ばす
+    assert tut.key == "end"
+
+
+def test_guide_is_only_for_the_first_shop():
+    """研修と案内つきは、はじめての店（都心・未受賞・案内を終えていない）だけ。"""
+    assert goals.first_shop("tokyo", [])
+    assert not goals.first_shop("tokyo", ["tokyo"])
+    assert not goals.first_shop("tokyo", [], graduated=True)   # 一度ぜんぶ開いた人のやり直し
+    assert not goals.first_shop("city", []) and not goals.first_shop("mountain", [])
+    g = Game(1, "tokyo")
+    g.guided = True
+    g.goal = max(n for _, n in goals.FEATURES) - 1
+    assert not goals.graduated(g)
+    g.goal += 1
+    assert goals.graduated(g) and all(goals.is_open(g, f) for f, _ in goals.FEATURES)
+    g.guided = False
+    assert not goals.graduated(g)
+
+
+def test_each_goal_can_be_done_with_what_is_open():
+    """案内つきの店で、いまの目標に要る機能は、その目標が出たときにはもう開いている（開かない目標で止まらない）。"""
+    uses = {"cleaner": "staff", "item": "items", "style": "styles", "decor": "decor"}
+    need = dict(goals.FEATURES)
+    for key, feature in uses.items():
+        assert need[feature] <= goals.INDEX[key], key
+    g = Game(1, "tokyo")   # 都心の開業時の部屋に、置ける小物・えらべるこだわりがある
+    assert any(const.ITEMS[k]["rooms"] and set(const.ITEMS[k]["rooms"]) & set(g.kinds) for k in const.ITEMS)
+
+
+def test_tutorial_can_be_played_through_with_taps():
+    """研修を、タップだけで最後まで通せる（はじめての人・とばす・ほかのステージや育った店でのやり直し）。"""
+    import os
+    import subprocess
+    import sys
+    tool = os.path.join(os.path.dirname(__file__), "..", "tools", "check_tutorial.py")
+    done = subprocess.run([sys.executable, tool], capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-1000:]
+
+
+def test_hat_rack_goes_inside_the_bath_area():
+    """ハットかけは、浴場の中（更衣室より奥）にだけ置ける飾り。ほかの飾りは、ロビーにも置ける。"""
+    g = Game(1, "city")
+    g.funds = 10_000_000
+    right = g.gate[1]
+    lobby = next(x for x in range(right) if g.can_decorate(0, x, "down"))
+    bath = next(x for x in range(right, g.width) if g.can_decorate(0, x, "down"))
+    assert g.can_decorate(0, lobby, "down", "fan") and not g.can_decorate(0, lobby, "down", "hats")
+    assert not g.add_decor("hats", 0, lobby, "down")
+    assert g.add_decor("hats", 0, bath, "down") and Game.from_dict(json.loads(json.dumps(g.to_dict()))).decor == g.decor
+    assert const.DECOR_ORDER[0] == "milk"   # 最初にすすめるのは牛乳の自販機
+
+
+def test_sign_boards_come_from_guests_and_judges():
+    """サイン色紙は買えない。インフルエンサーを招く・取材を受ける・審査員にハットをすすめられる、でもらえる。"""
+    g = G(1)
+    g.incident = "influencer"
+    g.resolve_incident(1)                       # ふつうに料金をもらう: もらえない
+    assert g.shikishi == []
+    g.incident = "influencer"
+    g.resolve_incident(0)                       # 招待する
+    g.incident = "influencer"
+    g.resolve_incident(0)                       # 2 回めは増えない
+    g.incident = "tv_crew"
+    g.resolve_incident(0)
+    assert g.shikishi == ["influencer", "tv"]
+    before = Game(1, "lab").look_points()
+    assert g.look_points() == pytest.approx(before + 2 * const.SHIKISHI_PLACE)
+    data = json.loads(json.dumps(g.to_dict()))
+    assert Game.from_dict(data).shikishi == ["influencer", "tv"]
+    old = dict(data)
+    del old["shikishi"]
+    assert Game.from_dict(old).shikishi == []                       # 古いセーブ: なし
+    assert Game.from_dict(dict(data, shikishi=["nobody"])) is None  # 知らないキーは読まない
+    assert Game.from_dict(dict(data, shikishi=["tv", "tv"])) is None
+    assert set(const.SHIKISHI_GUESTS.values()) | {j["key"] for j in judging.JUDGES} <= set(text_ja.SHIKISHI_FROM) | set(text_ja.JUDGES)
+
+
+def test_lobby_fits_a_shop_and_a_restaurant():
+    """どのステージも、開業時のロビー（5 列）に、自販機を置いたうえで売店と食事処が両方おさまる（更衣室を動かさずに）。"""
+    for stage in loc.ORDER:
+        g = Game(1, stage)
+        g.funds = 500_000_000
+        g.unlocked = list(set(g.unlocked) | {"shop", "restaurant"}) if hasattr(g, "unlocked") else g.unlocked
+        gate = g.gate
+        assert gate[0] == 5, stage
+        assert g.add_decor("milk", 0, 4, "up"), stage                  # 目標ですすめる自販機は、受付のとなり（奥の壁ぞい）に置く
+        assert g.build("restaurant", 0, 0, "down", 3, const.ROOM_D), stage
+        assert g.build("shop", 0, 3, "down", 2, const.ROOM_D), stage
+        assert g.gate == gate, stage                                   # 更衣室は動いていない
+
+
+def test_preopen_moves_are_free_and_time_stops():
+    """開店前（2 つめからの店）: 時間は進まず、部屋の移動はタダ。開店すると工事費がかかる。古いセーブは開店後として読む。"""
+    game = Game(1, "mountain")
+    game.preopen = True
+    rest = next(r for r in game.rooms if r["kind"] == "rest")
+    assert game.move_cost(rest["id"]) == 0
+    for _ in range(50):
+        game.step()
+    assert (game.month, game.tick) == (0, 0)
+    assert Game.from_dict(game.to_dict()).preopen is True
+    game.open_shop()
+    assert game.move_cost(rest["id"]) >= const.MOVE_COST_MIN
+    game.step()
+    assert game.tick == 1
+    data = game.to_dict()
+    del data["preopen"]
+    assert Game.from_dict(data).preopen is False
+    city = Game(1, "city")  # 地方都市の継いだ内湯は、開店前でも工事費がかかる
+    city.preopen = True
+    bath = next(r for r in city.rooms if r["kind"] == "bath")
+    assert city.move_cost(bath["id"]) >= const.MOVE_COST_MIN
+
+
+def test_landmark_hall_is_built_next_to_the_fully_extended_building(monkeypatch):
+    """名物設備（7-187）: ★4.0 で解放。大浴場とシアターは、増築を最後まで済ませた建物の右どなりに 1 つだけ建つ。"""
+    monkeypatch.setattr(const, "UNLOCK_RATING", {"single": 3.6, "grand_bath": 4.0, "theater": 4.0, "pier": 4.0})
+    game = Game(1, "city")
+    game.funds = 10 ** 9
+    assert set(game.unlock_rating) & {"grand_bath", "theater", "pier"} == {"grand_bath"}  # そのステージの名物だけ
+    assert not game.buildable("grand_bath") and not game.buildable("theater")
+    game.reviews = [4] * const.REVIEW_WINDOW  # ★4.0
+    game.review_keys = ["so_so"] * const.REVIEW_WINDOW
+    game._check_unlocks()
+    assert game.buildable("grand_bath") and not game.buildable("theater")
+    w, d = fa.default_size("grand_bath")
+    assert (w, d) == (7, const.GRID_H) and fa.build_cost("grand_bath", w, d) == 100_000_000
+    assert not game.can_build_at("grand_bath", 0, game.width, "hall", w, d)  # 増築が残っている
+    while game.extend():
+        pass
+    width = game.width
+    assert not game.can_build_at("grand_bath", 0, width - w, "hall", w, d)  # 建物の中には置けない
+    assert not game.can_build_at("grand_bath", 1, width, "hall", w, d)
+    funds = game.funds
+    rid = game.build("grand_bath", 0, width, "hall")
+    assert rid is not None and funds - game.funds == 100_000_000
+    assert (game.width, game.full_width) == (width, width + w) and game.hall["id"] == rid
+    assert game.build("grand_bath", 0, width, "hall") is None  # 1 店に 1 つ
+    assert game.upgrade_cost(rid) is None and not game.can_move(rid, width - w, "hall")
+    fac = game.world.by_id[rid]
+    assert (fac.side, fac.capacity) == ("hall", 20) and fac.door_x < width * const.CELL  # 入口は廊下の突き当たり
+    assert judging.character(game) >= const.LANDMARK_CHARACTER
+    lobby = next(r for r in game.rooms if r["kind"] == "locker")
+    assert game._can_shift(lobby["x"], 1) == (max(r["x"] + r["w"] for r in game.rooms if r is not game.hall) < width)
+    again = Game.from_dict(game.to_dict())
+    assert again is not None and again.full_width == width + w
+    assert game.demolish(rid) and game.full_width == width
+
+
+def test_grand_bath_counts_as_three_kinds_of_bath():
+    game = Game(1, "city")
+    game.funds = 10 ** 9
+    while game.extend():
+        pass
+    rid = game.build("grand_bath", 0, game.width, "hall")
+    bathed = set()
+    for _ in range(6000):
+        game.step()
+        for cu in game.customers:
+            if "grand_bath" in cu.bathed:
+                bathed = set(cu.bathed)
+    assert {"grand_bath", "grand_bath:1", "grand_bath:2"} <= bathed
+    for x, y in game.world.by_id[rid].spots:  # 湯ぶねは部屋の中
+        assert game.width * const.CELL <= x <= game.full_width * const.CELL - const.SPRITE
+        assert 0 <= y <= const.GRID_H * const.CELL - const.SPRITE
+
+
+def test_theater_runs_auto_loyly_without_a_master():
+    game = Game(1, "tokyo")
+    game.funds = 10 ** 9
+    while game.extend():
+        pass
+    rid = game.build("theater", 0, game.width, "hall")
+    room, fac = game.room(rid), game.world.by_id[rid]
+    assert fac.capacity == 30 and room["stove"] == "stone" and game.next_stove(rid) is None
+    assert game.staff["aufguss"] is None
+    plain = fac.quality + const.STOVE["stone"]["quality"]
+    assert abs(game.warm_quality(fac) - plain * (1 + const.THEATER_LOYLY)) < 1e-9  # 熱波師がいなくても上乗せ
+    fun = 0.0
+    for _ in range(6000):
+        game.step()
+        fun = max([fun] + [cu.fun for cu in game.customers if cu.came is fac])
+    assert fun >= const.FUN_THEATER
+    assert Game.from_dict(game.to_dict()) is not None
+
+
+def test_pier_swims_in_the_lake_without_a_chiller():
+    game = Game(1, "mountain")
+    game.funds = 10 ** 9
+    assert not Game(1, "tokyo").buildable("pier") and not Game(1, "tokyo").floor_allows("theater", 1)
+    x, side = game.find_space("pier")
+    assert side == "down"  # 庭（屋外の列）だけ
+    before = eco.energy(game)
+    rid = game.build("pier", 0, x, side)
+    fac = game.world.by_id[rid]
+    assert fac.capacity == 8 and fac.outdoor and game.water_temp_of(rid) == const.PIER_TEMP
+    assert all(y > const.GRID_H * const.CELL - const.SPRITE for _, y in fac.spots)  # 泳ぐのは庭のふちの外（湖）
+    kw = eco.energy(game)[0] - before[0]
+    assert abs(kw - const.LIGHT_KW_PER_CELL * 9) < 1e-9  # 冷やす電気はいらない
+    assert game.upgrade_cost(rid) is None and game.find_space("pier") is None  # グレードなし、1 店に 1 つ
+    assert Game.from_dict(game.to_dict()) is not None

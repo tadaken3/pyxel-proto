@@ -35,11 +35,11 @@ brew install node
 ## 1. クローンして、アプリの中身を用意する
 
 ```bash
-git clone https://github.com/tadaken3/pyxel-proto.git
+git clone https://github.com/tadaken3/the-sauna.git
 ```
 
 ```bash
-cd pyxel-proto
+cd the-sauna
 ```
 
 ```bash

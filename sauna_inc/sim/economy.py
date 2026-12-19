@@ -14,6 +14,8 @@ def energy(game):
     kw, kwh, m3, wood = c.BASE_KW, c.BASE_KW * hours, 0.0, 0
     for room in game.rooms:
         cells = room["w"] * room["d"]
+        if FACILITIES[room["kind"]].get("zone") == "hall":  # 名物の大きな部屋: ほかの部屋と同じ奥行きで数える（家賃・保守と同じ）
+            cells = room["w"] * c.ROOM_D
         group = FACILITIES[room["kind"]]["group"]
         if group == "warm":
             stove = room["stove"]
@@ -26,6 +28,8 @@ def energy(game):
                 m3 += heater * duty * hours / c.GAS["kwh_per_m3"]
             else:  # 薪
                 wood += c.WOOD_FUEL_PER_CELL * cells
+        elif room["kind"] == "pier":  # 湖の水: 冷やす電気はいらない（デッキの明かりだけ）
+            kw += c.LIGHT_KW_PER_CELL * cells
         elif group == "water":
             chiller = c.CHILLER_KW_PER_CELL * cells * (1.6 if room["kind"] == "single" else 1.0)
             temp = game.water_temp_of(room["id"])

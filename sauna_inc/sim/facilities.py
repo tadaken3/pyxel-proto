@@ -4,6 +4,8 @@
 グレード（Lv1〜3）は質を上げる（受付だけはグレードで窓口が増える）。
 """
 
+import random
+
 import const as c
 
 MAX_LEVEL = 3
@@ -27,7 +29,7 @@ FACILITIES = {
     "loyly": dict(group="warm", size=((3, 1), (8, 4), (4, 2)), cost=22_500_000, up_cost=8_750_000, ticks=150,
                   quality=1.0),
     # テントサウナ: 安くて小さい。屋外（山あいの 1 階の手前）にだけ建てられ、ストーブは薪だけ
-    "tent": dict(group="warm", size=((3, 2), (5, 3), (3, 2)), cost=5_000_000, up_cost=2_500_000, ticks=150,
+    "tent": dict(group="warm", size=((3, 2), (5, 3), (3, 2)), cost=2_000_000, up_cost=1_000_000, ticks=150,
                  quality=0.95, zone="open", outdoor_only=True),
     # スチームサウナ・塩サウナ: 低温多湿でビギナー向け。温度は決まっていて（fixed_temp）、ストーブはない（蒸気のボイラー）。
     # match: 慣れ（ビギナー / ふつう / ガチ勢）ごとの合い方。ガチ勢には物足りない
@@ -62,6 +64,17 @@ FACILITIES = {
                        cost=12_500_000, up_cost=6_250_000, ticks=150, price=1_200, per_cell=0.34),
     "shop": dict(group="shop", zone="front", size=((2, 2), (6, 4), (3, 2)), cost=6_000_000, up_cost=5_000_000, ticks=40,
                  price=1_500, per_cell=0.34),
+    # 名物設備（7-187）: ステージごとに 1 つ。★4.0 で建てられる、終盤の大きな買いもの。グレードはなく、買ったときが完成形。
+    # zone "hall": 増築を最後まで済ませた建物の、右どなりに建て増す（奥から手前まで。廊下の突き当たりが入口）。
+    # landmark: 建てられるステージ。tubs: 湯ぶねの数（お風呂の種類の多さとして数える）
+    "grand_bath": dict(group="bath", zone="hall", landmark="city", size=((7, 3), (7, 3), (7, 3)), cost=100_000_000,
+                       up_cost=0, ticks=130, quality=1.1, tubs=3),
+    # サウナシアター: 真ん中の塔のストーブを、3 段のベンチが囲む。天井のオートロウリュで、熱波師がいなくても盛り上がる
+    "theater": dict(group="warm", zone="hall", landmark="tokyo", size=((7, 3), (7, 3), (7, 3)), cost=80_000_000,
+                    up_cost=0, ticks=150, quality=1.05),
+    # 湖の桟橋: 庭（屋外の列）のデッキから、湖へ桟橋がのびる。湖に飛びこむ水風呂（12℃。冷やす電気がいらない）
+    "pier": dict(group="water", zone="open", landmark="mountain", outdoor_only=True, size=((3, 3), (3, 3), (3, 3)),
+                 cost=50_000_000, up_cost=0, ticks=40, quality=1.0),
 }
 def _fix_depth():
     """奥行きを c.ROOM_D に決める。建てるときの幅は前の広さに近くし、1 マスあたりの建設費は変えない。"""
@@ -69,7 +82,7 @@ def _fix_depth():
         (min_w, _), (max_w, _), (dw, dd) = spec["size"]
         w = dw if spec["group"] == "reception" else max(min_w, round(dw * dd / c.ROOM_D))
         spec["cost"] = round(spec["cost"] * w * c.ROOM_D / (dw * dd), -4)
-        d = c.GRID_H if spec.get("zone") == "gate" else c.ROOM_D  # 更衣室は建物を横切る
+        d = c.GRID_H if spec.get("zone") in ("gate", "hall") else c.ROOM_D  # 更衣室と名物の大きな部屋は、奥から手前まで
         spec["size"] = ((min_w, d), (max_w, d), (w, d))
 
 
@@ -77,9 +90,50 @@ _fix_depth()
 BUILDABLE = [k for k in FACILITIES if k not in ("reception", "locker")]  # 建設メニューに出す順（受付と更衣室は 1 つずつ）
 REST_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "rest")
 BATH_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "bath")
-WARM_KINDS = ("loyly", "tent", "sauna", "salt", "steam")  # 質の高い順
+WATER_KINDS = tuple(k for k, f in FACILITIES.items() if f["group"] == "water")  # 水風呂・シングル・湖の桟橋
+WARM_KINDS = ("theater", "loyly", "tent", "sauna", "salt", "steam")  # 質の高い順
 MILD_KINDS = tuple(k for k, f in FACILITIES.items() if "fixed_temp" in f)  # 低温のサウナ（スチーム・塩）
 CONVERT = {"sauna": "loyly"}  # 改修: ドライサウナ → ロウリュサウナ（広さ・グレード・こだわりはそのまま）
+# 大浴場の湯ぶね: ((左, 奥, 右, 手前。部屋の左奥からのマス), 入れる人数)。絵（view/iso.py）と同じ場所
+GRAND_BATH_TUBS = (((0.3, 0.3, 4.7, 2.5), 11), ((4.9, 0.3, 6.7, 2.5), 4), ((0.3, 5.3, 2.5, 7.6), 5))
+# 湖の桟橋: 桟橋の (左, 右, 先。デッキの左はしからのマスと、庭の手前のふちからのマス) と、湖で泳ぐ場所。絵と同じ
+PIER = (0.8, 2.2, 4.3)
+PIER_SWIM = ((0.1, 3.6), (2.9, 3.4), (0.6, 4.9), (1.5, 5.2), (2.5, 4.8), (-0.4, 4.3), (3.4, 4.2), (1.5, 6.0))
+# シアターのベンチ: 奥の壁と左の壁ぞいに L 字で THEATER_TIERS 段（壁に近いほど高い）。左の壁ぞいは、入口（廊下の行）で切れる
+THEATER_TIERS, THEATER_TIER_D, THEATER_TIER_H = 3, 0.85, 6
+THEATER_SEAT = 0.72  # 1 人が座る幅（マス）
+THEATER_STOVE = (4.75, 5.3)  # 真ん中の塔のストーブ（部屋の左奥からのマス）
+
+
+def theater_tiers(w, d):
+    """シアターの段: [(壁からの始まり, 終わり, 高さ, 左の壁ぞいの区間 [(奥, 手前)])]。絵と席で同じものを使う。"""
+    door = (c.ZONES["up"][1], c.ZONES["down"][0])
+    out = []
+    for lv in range(THEATER_TIERS):
+        a0, a1 = 0.15 + lv * THEATER_TIER_D, 0.15 + (lv + 1) * THEATER_TIER_D
+        segs = [(y0, y1) for y0, y1 in ((a1, door[0]), (door[1], d - 0.3)) if y1 - y0 > 0.2]
+        out.append((a0, a1, (THEATER_TIERS - lv) * THEATER_TIER_H, segs))
+    return out
+
+
+def _theater_seats(w, d):
+    """シアターの席 (x, y, 高さ)。部屋の左奥からのマス。客が散らばって座るように、段をまぜて並べる。"""
+    pitch, rows = THEATER_SEAT, []
+    for a0, a1, h, segs in theater_tiers(w, d):
+        mid = (a0 + a1) / 2
+        n = int((w - 0.3 - a1 - 0.2) / pitch)
+        row = [(a1 + 0.5 + k * pitch, a1 - 0.15, h) for k in range(n)]  # 奥の壁ぞい（段の手前のふちに腰かける）
+        for y0, y1 in segs:  # 左の壁ぞい
+            row += [(mid, y0 + 0.5 + k * pitch, h) for k in range(int((y1 - y0 - 0.2) / pitch))]
+        rows.append(row)
+    seats = []
+    for row in rows:  # いつも同じ順にまぜる（となりから埋まらない）
+        random.Random(len(row)).shuffle(row)
+    for k in range(max(map(len, rows))):
+        seats += [row[k] for row in rows if k < len(row)]
+    return seats
+
+
 SEAT_STEP = 8      # サウナのベンチで 1 人が座る幅（平面図の px）
 STOVE_W = 12       # サウナのストーブが取る幅
 
@@ -110,11 +164,23 @@ def expand_cost(kind, w, d, nw, nd):
 
 def upgrade_cost(kind, level):
     """いまのグレードから 1 つ上げる費用。上限なら None。"""
-    return None if level >= MAX_LEVEL else FACILITIES[kind]["up_cost"] * level
+    if level >= MAX_LEVEL or landmark(kind) is not None:  # 名物設備にグレードはない
+        return None
+    return FACILITIES[kind]["up_cost"] * level
 
 
 def zone(kind):
     return FACILITIES[kind].get("zone", "bath")
+
+
+def landmark(kind):
+    """名物設備なら、建てられるステージ。ふつうの部屋は None。"""
+    return FACILITIES.get(kind, {}).get("landmark")
+
+
+def room_side_of(kind):
+    """奥から手前までの部屋の向き: 更衣室は "full"（通り抜ける）、名物の大きな部屋は "hall"（左の壁に入口）。ほかは None。"""
+    return {"gate": "full", "hall": "hall"}.get(zone(kind))
 
 
 def upstairs(kind):
@@ -128,6 +194,8 @@ def fixed_temp(kind):
 
 def start_stove(kind):
     """建てたときのストーブ。テントは薪だけ、スチーム・塩はボイラーだけ（どちらも入れかえられない）。"""
+    if kind == "theater":  # シアターは、石を積んだ塔（大型ストーン）だけ
+        return "stone"
     return "wood" if kind == "tent" else "boiler" if fixed_temp(kind) is not None else "electric"
 
 
@@ -176,6 +244,14 @@ def layout(kind, level, x, y, w, d, side):
     """
     X0, Y0, W, D = x * c.CELL, y * c.CELL, w * c.CELL, d * c.CELL
     fac = FACILITIES[kind]
+    if kind == "pier":  # 桟橋の先のまわりの湖（庭の手前のふちより外）
+        edge = c.GRID_H * c.CELL
+        spots = [(round(X0 + sx * c.CELL - c.SPRITE / 2), round(edge + sy * c.CELL - c.SPRITE + 1)) for sx, sy in PIER_SWIM]
+        return spots, [0] * len(spots)
+    if kind == "theater":
+        seats = _theater_seats(w, d)
+        return ([(round(X0 + sx * c.CELL - c.SPRITE / 2), round(Y0 + sy * c.CELL - c.SPRITE + 1)) for sx, sy, _ in seats],
+                [h for _, _, h in seats])
     if fac["group"] == "warm":  # 段ごとにベンチ。出入口から遠い段ほど高い
         if "fixed_temp" in fac:  # スチーム・塩サウナ: ひな壇にしない。奥と左右の壁ぞいに、コの字のベンチ（1 段）
             back = 0 if side == "up" else d - 1  # 出入口からいちばん遠い行
@@ -199,6 +275,12 @@ def layout(kind, level, x, y, w, d, side):
         spots = [(X0 + 10 + i * 10, Y0 + (2 if side == "down" else D - 12)) for i in range(n)]
         return spots, [0] * n
     margin = 4
+    if kind == "grand_bath":  # 大きな湯ぶね（奥の左）・電気風呂（奥の右）・薬湯（手前の左）
+        spots = []
+        for (tx0, ty0, tx1, ty1), n in GRAND_BATH_TUBS:
+            spots += _grid(X0 + tx0 * c.CELL + 3, Y0 + ty0 * c.CELL + 1, (tx1 - tx0) * c.CELL - 6,
+                           (ty1 - ty0) * c.CELL - 6, n)
+        return spots, [0] * len(spots)
     if side == "full":  # 更衣室: 通路の上と下に分けて立つ
         n = max(2, round(w * 2 * c.ROOM_D * fac["per_cell"]))
         part = c.ROOM_D * c.CELL - 2 * margin
@@ -211,4 +293,4 @@ def layout(kind, level, x, y, w, d, side):
 
 
 def capacity(kind, level, w, d):
-    return len(layout(kind, level, 0, 0, w, d, "full" if zone(kind) == "gate" else "up")[0])
+    return len(layout(kind, level, 0, 0, w, d, room_side_of(kind) or "up")[0])

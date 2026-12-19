@@ -50,14 +50,17 @@ FACILITIES = {  # (名前, 操作バーに出す一言, グレードを上げる
     "soda": ("炭酸泉", "ぬるめで長湯", "湯質改善"),
     "jet": ("ジェットバス", "家族に人気", "湯質改善"),
     "lounge": ("休憩ラウンジ", "不満をいやす", "ソファ新調"),
-    "restaurant": ("サ飯レストラン", "食事でかせぐ", "メニュー拡充"),
+    "restaurant": ("食事処", "食事と名物のサ飯でかせぐ", "メニュー拡充"),
     "shop": ("売店", "おみやげでかせぐ", "品ぞろえ"),
+    "grand_bath": ("ペンキ絵の大浴場", "名物設備。湯ぶねが 3 つ", ""),
+    "theater": ("サウナシアター", "名物設備。オートロウリュ", ""),
+    "pier": ("湖の桟橋", "名物設備。湖に飛びこむ", ""),
 }
 EMPTY_LOT = ("空きスペース", "建てるものをえらぶ")
 CARD_EXPAND_W = "横に広げる"
 CARD_EXPAND_D = "奥へ広げる"
 CARD_SHRINK_W = "横をせまく"
-CARD_SHRINK_MIN = "これ以上むり"
+CARD_SHRINK_MIN = "これが最小"
 MSG_SHRUNK = "{name}をせまくした"
 CARD_NO_ROOM = "広げられない"
 CARD_BLOCK = {"max": "いちばん広い", "blocked": "となりが空いていない"}  # 広げられないわけ
@@ -66,7 +69,7 @@ CARD_MOVE = "場所を動かす"
 CARD_MOVE_HOW = "長押しでもできる"
 PLACE_W = "幅"
 PLACE_SIZE = "幅{w}マス 定員{n}"
-BTN_BUILD = "たてる"
+BTN_BUILD = "建てる"
 BTN_BACK = "もどる"
 BTN_FIT = "ぴったり"
 BTN_PUT = "おく"
@@ -87,9 +90,12 @@ FACADE_NAMES = {
     "neon": ("ネオン看板", "都心に合う"),
 }
 DECOR_NAMES = {
+    "fan": ("扇風機", "雰囲気 +0.4"), "scale": ("体重計", "雰囲気 +0.5"),
+    "milk": ("牛乳の自販機", "雰囲気 +0.6"), "massage": ("マッサージ機", "雰囲気 +0.6"),
+    "vihta": ("ヴィヒタ", "雰囲気 +0.5。白樺の枝の束"),
     "plant": ("観葉植物", "雰囲気 +0.5"), "bench": ("ベンチ", "雰囲気 +0.5"),
     "lantern": ("ちょうちん", "雰囲気 +0.6。夜に灯る"), "jar": ("水がめ", "雰囲気 +0.6"),
-    "hats": ("ハットの棚", "雰囲気 +0.5"), "nobori": ("のぼり", "雰囲気 +0.4"),
+    "hats": ("ハットかけ", "雰囲気 +0.5。浴場に置く"), "nobori": ("のぼり", "雰囲気 +0.4"),
 }
 LOOK_LABEL = {"theme": "内装", "facade": "外観"}
 LOOK_CHANGE = "かえる"
@@ -100,16 +106,19 @@ DECOR_PLACE = "1列に置く飾り"
 DECOR_REMOVE = "片づける"
 MSG_LOOK_SET = "「{name}」にした！"
 MSG_DECOR_REMOVED = "飾りを片づけた"
-MSG_DECOR_HINT = "スキマに置いて「おく」"
+MSG_DECOR_HINT = "空いた列に動かして『おく』"
 BTN_BUILD_MODE = "建てる"
 MSG_NO_SPACE = "空きがない。建物の右を増築しよう"
-MSG_CANT_PLACE = "ここには置けません"
+MSG_CANT_PLACE = "ここには置けない"
 # 置ける場所のちがう種類を、ちがう場所に置こうとしたとき（sim/facilities の zone）
-ZONE_HINT = {"front": "ロビーに置けます", "bath": "浴場の奥（屋内）へ", "open": "浴場の手前（屋外）へ",
-             "gate": "ロビーと浴場のあいだへ"}
-MSG_PUSH_HINT = "更衣室と浴場が右へずれます"  # ロビーに足すとき
+ZONE_HINT = {"front": "ロビーに置ける", "bath": "浴場の奥（屋内）へ", "open": "浴場の手前（屋外）へ",
+             "gate": "ロビーと浴場のあいだへ", "hall": "増築を最後まで済ませると建てられる"}
+MSG_LANDMARK_BUILT = "名物『{name}』が完成！"
+MSG_LANDMARK_FIXED = "名物設備は動かせない"
+PLACE_LANDMARK = "建物の右どなりに建て増す"
+MSG_PUSH_HINT = "更衣室と浴場が右へずれる"  # ロビーに足すとき
 MSG_EXPANDED = "{name}を広げた！"
-MSG_PLACE_HINT = "枠を動かして「たてる」"
+MSG_PLACE_HINT = "枠を動かして『建てる』"
 
 BUSINESS = {
     "hut": "サウナ小屋",
@@ -137,24 +146,26 @@ HUD_RATING = "★{rating:.1f}"
 BTN_MANAGE = "経営"
 BTN_EVENT = "宣伝"
 BTN_PAUSED = "停止"
+BTN_OPEN = "開店"
 
 POP_PAY = "+{amount}"
 POP_TOTONOU = "ととのった！"
 QUEUE_BADGE = "待ち{n}"
 
-MSG_NOT_YET = "まだ使えません"
-MSG_NO_FUNDS = "資金がたりません"
+MSG_NOT_YET = "まだ使えない"
+MSG_NO_FUNDS = "資金がたりない"
 MSG_BUILT = "{name}が完成！"
 MSG_UPGRADED = "{name}が完了！"
 MSG_DEMOLISHED = "とりこわした"
 MSG_BUSINESS = "業態が{name}に！"
-MSG_CANNOT_DEMOLISH = "受付と更衣室はこわせません"
+MSG_CANNOT_DEMOLISH = "受付と更衣室はこわせない"
 
 CARD_PRICE = "{cost}"
 CARD_CAPACITY = "定員{n}"
 CARD_LEVEL = "Lv{level} 定員{n}"
 CARD_CONFIRM = "もう一度タップ"
-CARD_MAX = "これ以上なし"
+CARD_MAX = "最高グレード"
+CARD_NO_WEAR = "傷みなし"
 CARD_DEMOLISH = "とりこわす"
 CARD_NO_REFUND = "返金なし"
 
@@ -175,7 +186,7 @@ FMT_LOYLY = "{v}分ごと"
 LOYLY_OFF = "なし"
 FAIR_HINT = "目安¥{v:,}"
 REVIEW_LABEL = "口コミ"
-REVIEW_NONE = "まだ口コミがありません"
+REVIEW_NONE = "まだ口コミがない"
 REVIEW_LATEST = "最新の口コミ「{text}」"
 COMPLAINT_LABEL = "多い不満: {text}"
 COMPLAINT_NONE = "多い不満: とくになし"
@@ -186,12 +197,12 @@ COMMENTS = {
     "lounge": "ラウンジでのんびり", "goods": "グッズを買っちゃった", "good": "いい店だった",
     "crowded": "混みすぎ…", "pricey": "ちょっと高い", "dirty": "そうじが気になる",
     "sauna_cool": "サウナがぬるい", "sauna_too_hot": "サウナが熱すぎる",
-    "water_warm": "水風呂がぬるい", "water_too_cold": "水風呂がつめたすぎ",
+    "water_warm": "水風呂がぬるい", "water_too_cold": "水風呂がつめたすぎ", "far": "水風呂や休憩所が遠い",
     "few_baths": "お風呂が少ない", "nothing_to_do": "食事や休憩がほしい", "so_so": "ふつうかな",
 }
 
 PL_TITLE = "先月の損益"
-PL_NONE = "月末に最初の決算が出ます"
+PL_NONE = "月末に最初の決算が出る"
 PL_BILL_TITLE = "今月末の支払い（見こみ）"
 PL_BILL_TOTAL = "支払いの合計"
 PL_BILL_AFTER = "払ったあとの資金"
@@ -234,11 +245,11 @@ STAFF_NO_TRAIT = "ふつう"
 BTN_CHOOSE = "えらぶ"
 # 応募者の特徴: 名前 / 効き目（const.STAFF_TRAITS・TRAIT）
 TRAITS = {
-    "power": ("豪快", "ロウリュの効き目が2割増し"),
+    "power": ("豪快", "ロウリュの効き目が20%増し"),
     "show": ("華がある", "ファンが1.5倍つきやすい"),
-    "quick": ("てきぱき", "受付が1割はやい"),
+    "quick": ("てきぱき", "受付が10%はやい"),
     "smile": ("笑顔", "接客の評価が上がる"),
-    "thorough": ("きれい好き", "掃除が25%はやい"),
+    "thorough": ("きれい好き", "清掃が25%はやい"),
     "handy": ("器用", "設備の保守費が15%安い"),
     "chef": ("料理上手", "食事の満足が上がる"),
     "steady": ("まじめ", "やる気が下がりにくい"),
@@ -251,8 +262,8 @@ BTN_FIRE = "解雇"
 BTN_AGAIN = "もう一度"
 # スタッフがやめたときの知らせ（止めて見せる）
 QUIT_TITLE = "{role}がやめてしまった…"
-QUIT_SUB = "やる気が 0 になりました"
-QUIT_SUB_POACH = "やる気の低い人は、引き抜かれます"
+QUIT_SUB = "やる気が 0 になった"
+QUIT_SUB_POACH = "やる気の低い人は、引き抜かれる"
 QUIT_ADVICE = ("時給が希望より低い・深夜営業で下がる", "スタッフの画面で、新しい人をやとえる")
 QUIT_STAFF = "スタッフへ"
 MSG_LOW_MORALE = "{role}のやる気が低い"
@@ -260,24 +271,24 @@ MSG_LOW_MORALE = "{role}のやる気が低い"
 BANK_LOAN = "借入残高"
 BANK_LIMIT = "借りられる上限"
 BANK_MONTHLY = "毎月の返済"
-BANK_NOTE_1 = "銀行の利息は月1%。残高の5%ずつ返します。"
+BANK_NOTE_1 = "銀行の利息は月1%。残高の5%ずつ返す。"
 BANK_NOTE_2 = "資金マイナスが3か月つづくと倒産。"
-BANK_DEBT = "いま{n}か月め！"
-BTN_BORROW = "かりる +1,000万円"
-BTN_REPAY = "かえす -1,000万円"
-MSG_LOAN_LIMIT = "上限までかりています"
+BANK_DEBT = "資金マイナス {n}か月め！"
+BTN_BORROW = "借りる +1,000万円"
+BTN_REPAY = "返す -1,000万円"
+MSG_LOAN_LIMIT = "上限まで借りている"
 BANK_REFUSE = "「これ以上は、ちょっと…」 地元の銀行 融資担当"
 SHARK_NAME = "まちかど金融"
-SHARK_NOTE = "審査なし・すぐ。月2%＋残高の10%を返す"
+SHARK_NOTE = "審査なし・すぐ。利息は月2%、毎月 残高の10%を返す"
 SHARK_DEBT = "借金 {v}"
 BTN_SHARK_BORROW = "+100万円"
 BTN_SHARK_REPAY = "-100万円"
-MSG_SHARK = "まちかど金融から100万円かりた…"
+MSG_SHARK = "まちかど金融から100万円借りた…"
 MSG_SHARK_LIMIT = "まちかど金融も、もう貸してくれない"
-MSG_NO_LOAN = "かえせません"
+MSG_NO_LOAN = "借りているお金がない"
 
 # --- 客フォーカス -------------------------------------------------------
-CUSTOMER_TYPES = {"sauner": "サウナー", "bather": "風呂好き", "family": "ファミリー", "worker": "仕事帰り"}
+CUSTOMER_TYPES = {"sauner": "サウナー", "bather": "風呂好き", "family": "家族", "worker": "仕事帰り"}
 SKILLS = ("ビギナー", "ふつう", "ガチ勢")
 STEP_NAMES = {"warm": "サウナ"}  # ほかは施設の名前をそのまま使う
 FOCUS_NOW = "いま: {now}"
@@ -285,7 +296,7 @@ FOCUS_NEXT = "つぎ: {next}"
 FOCUS_LEAVING = "帰るところ"
 FOCUS_END = "帰る"
 FOCUS_GOING = "いま: {now}へ"      # 向かっている途中
-FOCUS_WAITING = "いま: {now}まち"  # 列で待っている
+FOCUS_WAITING = "いま: {now}待ち"  # 列で待っている
 FOCUS_GOOD = "いやし"      # 良かったことがたまる（サウナーは、線をこえると「ととのった」）
 FOCUS_UNHAPPY = "イライラ"  # 待ち・汚れ・熱すぎなど、嫌だったことがたまる
 FOCUS_THOUGHT = "「{text}」"
@@ -352,15 +363,37 @@ MSG_FLOOR_BUILT = "2階ができた！"
 EXTEND_SIGN = "＋増築 {cost}"
 MSG_EXTEND_CONFIRM = "右へ{n}マス増築 {cost} もう一度タップで決定"
 MSG_EXTENDED = "建物を広げた！"
+
+
+def set_stage(rooftop):
+    """ステージに合わせて、階の呼び名を入れかえる。ビルの中の店（都心）は、2 階が屋上。お店をひらくときに呼ぶ。"""
+    global BTN_FLOOR, BTN_ADD_FLOOR, MSG_FLOOR_CONFIRM, MSG_FLOOR_BUILT
+    upper, add = ("屋上", "屋上をひらく") if rooftop else ("2階", "2階を増築")
+    BTN_FLOOR = ("1F", "屋上" if rooftop else "2F")
+    BTN_ADD_FLOOR = "+屋上" if rooftop else "+2F"
+    MSG_FLOOR_CONFIRM = add + " 5,000万円 もう一度タップで決定"
+    MSG_FLOOR_BUILT = upper + "ができた！"
+    GOALS["floor2"] = "屋上をひらこう" if rooftop else "2階を増築しよう"
+    GOAL_HINTS["floor2"] = f"下の『{BTN_ADD_FLOOR}』を押すと、" + ("屋上を使える" if rooftop else "2階を増築できる")
+    ZONE_HINT["bath"] = "1階（屋内）へ" if rooftop else "浴場の奥（屋内）へ"
+    ZONE_HINT["open"] = "屋上へ" if rooftop else "浴場の手前（屋外）へ"
+
 MSG_UNLOCKED = "★{v}達成！ {name}が建てられるようになった"
 CARD_LOCKED = "★{v}で解放"
 MSG_LOCKED = "★{v}になると建てられる"
 MSG_MOVE_HINT = "動かす先へなぞって、指をはなす（工事費 {cost}）"
+SPOTS = {"boiler": "ボイラー室", "river": "川", "forest": "森"}  # ステージの地形（建てる・動かすあいだだけ、札で見せる）
+# 建てる・動かす枠の上の札: 動線の相手（サウナ・水風呂）から歩くマスと、近さ（下がらない / 少し下がる / 口コミで言われる）
+FLOW_TAGS = ("{n}マス 近い", "{n}マス やや遠い", "{n}マス 遠い")
 MSG_MOVE_ARMED = "画面をなぞって動かす先へ。指をはなすと決まる（工事費 {cost}）"
 MSG_MOVE_BLOCKED = "そこには置けない"
 MSG_MOVED = "部屋を動かした！（{cost}）"
+MSG_MOVED_FREE = "部屋を動かした！（開店前なのでタダ）"
+MSG_PREOPEN = "開店前。部屋を長押しすると、タダで動かせる。決まったら『開店』"
+MSG_OPENED = "開店した！"
+BAR_PREOPEN = "開店前: 長押しで間取りを直せる"
 
-EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "TVで紹介された！",
+EVENTS = {"aufguss": "熱波師イベント開催中！", "cold_wave": "寒波でお客さん増！", "tv": "テレビで紹介された！",
           "snow": "大雪で客足が止まった…", "rival": "ライバルのイベントに客足をとられ中",
           "nuru": "ぬるいサウナで営業中…", "warm_water": "水風呂がぬるい…", "viral": "SNSでバズって大行列！",
           "storm": "台風で客足が遠のく…"}
@@ -374,13 +407,13 @@ INCIDENTS = {
     "diver": ("水風呂ダイバー", "かけ湯なしで水風呂に飛びこむ人が", "あらわれた。しぶきが上がる", ("注意する", "見逃す"),
               {"a": "「すみません…」しょんぼり帰った。マナー+、常連-",
                "b": "「気持ちいい！」まねする人が出た。マナー-、汚れ+"}),
-    "nushi": ("ととのい椅子の主", "毎日いちばんいい椅子にタオルを", "置いていく常連がいる", ("どいてもらう", "そっとしておく"),
+    "nushi": ("ととのいイスの主", "毎日いちばんいいイスにタオルを", "置いていく常連がいる", ("どいてもらう", "そっとしておく"),
               {"a": "「昔はよかった」と言い残した。マナー+、常連-",
                "b": "主は今日も満足そうだ。常連+、マナー-"}),
     "tv_crew": ("テレビのロケ", "「サウナ番組です。今日撮らせて」", "カメラと照明がぞろぞろ来た", ("受ける", "断る"),
                 {"a": "放送された！来月は大にぎわい。床はびしょびしょ",
                  "b": "「静かなままがいい」と常連が喜んだ。常連+"}),
-    "sleeper": ("帰らない人", "外気浴の椅子で3時間、", "ととのったまま動かない人がいる", ("起こす", "寝かせておく"),
+    "sleeper": ("帰らない人", "休憩のイスで3時間、", "ととのったまま動かない人がいる", ("起こす", "寝かせておく"),
                 {"a": "「あ、もうこんな時間」会釈して帰った。マナー+",
                  "b": "起きて一言「最高でした」。話題+",
                  "b_lucky": "「帰りたくない店」と書かれてバズった！話題++"}),
@@ -388,7 +421,7 @@ INCIDENTS = {
                    {"a": "投稿された。いいねは12。話題+（招待 -5万円）",
                     "a_lucky": "本物だった！動画が100万再生。話題++",
                     "b": "ふつうに入って、ふつうに帰った。常連+、話題-"}),
-    "big_stove": ("ストーブが大故障", "サウナ室が60℃までしか上がらない", "修理は150万円。今日はどうする？", ("すぐ直す", "ぬるいまま営業"),
+    "big_stove": ("ストーブが大故障", "サウナ室が60℃までしか上がらない", "修理は150万円。どうする？", ("すぐ直す", "ぬるいまま営業"),
                   {"a": "夜には復活。熱が戻った（-150万円）",
                    "b": "「ぬるい…」客足が落ちた。1か月つづく",
                    "b_lucky": "「ぬるサウナ、長く入れて逆にいい」と話題に！"}),
@@ -398,27 +431,27 @@ INCIDENTS = {
     "viral": ("突然のバズ", "だれかの投稿が大拡散。", "開店前から長い列ができている", ("整理券を配る", "そのまま入れる"),
               {"a": "並びは落ちついた。来店+、話題+（-20万円）",
                "b": "大混雑で床もびしょびしょ。来店++、汚れ+、マナー-"}),
-    "storm": ("台風が来る", "明日は大荒れの予報。", "店を開ける？", ("休業する", "開ける"),
+    "storm": ("台風が来る", "今月は大荒れの予報。", "店を開ける？", ("休業する", "開ける"),
               {"a": "安全第一。常連が「えらい」と言ってくれた",
                "b": "客はまばら。ひっそりした1か月",
                "b_lucky": "「こんな日こそサウナ」の常連で満員。常連+、話題+"}),
 }
 INCIDENT_NEXT = "つづける"
-MSG_EVENT_CONFIRM = "イベント 100万円 もう一度"
-MSG_EVENT_NO_STAFF = "熱波師がいません"
-MSG_EVENT_WAIT = "あと{n}か月は開けません"
-MSG_EVENT_BUSY = "いまはイベント中です"
+MSG_EVENT_CONFIRM = "熱波師イベント 100万円 もう一度タップで決定"
+MSG_EVENT_NO_STAFF = "熱波師がいない"
+MSG_EVENT_WAIT = "あと{n}か月は開催できない"
+MSG_EVENT_BUSY = "いまはイベント中"
 MSG_BREAKDOWN = "設備故障 -{cost}"
 MSG_RANK_UP = "人気 {old}位 → {new}位！"
 MSG_RANK_DOWN = "人気 {old}位 → {new}位…"
 MSG_RANK_SAME = "人気ランキング {new}位"
 
 GOALS = {  # 操作バーに出す。全角 10 字まで
-    "chairs": "外気浴のイスをふやす",
-    "cleaner": "清掃スタッフをやとう",
+    "chairs": "休憩のイスをふやそう",
+    "cleaner": "清掃スタッフをやとおう",
     "item": "小物をひとつ置こう",
     "style": "香りや音を変えよう",
-    "decor": "鉢植えなど飾りを置こう",
+    "decor": "自販機など飾りを置こう",
     "rating35": "★3.5をめざそう",
     "build5": "施設を5つにしよう",
     "rank50": "人気50位以内に入ろう",
@@ -427,11 +460,11 @@ GOALS = {  # 操作バーに出す。全角 10 字まで
     "rank20": "人気20位以内に入ろう",
     "floor2": "2階を増築しよう",
     "rank10": "人気10位以内に入ろう",
-    "hat1": "ムシュランでハット1つ",
+    "hat1": "ハットを1個とろう",
     "rank1": "人気1位をめざそう",
 }
 GOAL_HINTS = {  # やり方（下の帯の目標をタップしたとき・評価の画面の「やること」）
-    "chairs": "外気浴の『横に広げる』でイスがふえる",
+    "chairs": "休憩の部屋の『横に広げる』でイスがふえる",
     "cleaner": "スタッフの一覧から、清掃をやとう",
     "item": "黄色い枠の小物を買ってみよう",
     "style": "黄色い枠のカードで、部屋のこだわりを変えよう",
@@ -456,7 +489,7 @@ FEATURE_NOTES = {  # 開いたときのカードに出す 2 行: 何ができる
     "staff": ("清掃・熱波師・調理のスタッフをやとえる", "まずは清掃。汚れると★が下がる"),
     "items": ("部屋に小物を置ける（5万円から）", "安いわりに、質や接客が少し上がる"),
     "styles": ("部屋ごとに、香り・音・木などをえらべる", "お客さんの好みに合うと、満足が上がる"),
-    "decor": ("空いた列に飾りを置ける。内装と外観も変えられる", "『建てる』の一覧の、右のほうにある"),
+    "decor": ("空いた列に飾りを置ける。内装と外観も変えられる", "『建てる』の『見た目』のタブにある"),
     "ads": ("チラシやSNS広告で、お客さんを呼べる", "下の『宣伝』ボタンから"),
     "policy": ("営業時間・ルールを決め、客層の内わけを見られる", "『経営』→『方針』"),
     "brand": ("お店のロゴを作り、グッズを仕入れて売れる", "『経営』→『ブランド』"),
@@ -470,7 +503,7 @@ SAMESHI_TASTES = {"spicy": "辛口", "salty": "塩", "light": "さっぱり", "r
 SAMESHI_EXTRAS = {"none": "なし", "large": "大盛り", "cold": "冷やし", "local": "ご当地"}
 SAMESHI_STAGES = ("新作", "名物", "看板", "伝説")
 SAMESHI_ROWS = (("main", "主役"), ("taste", "味"), ("extra", "ひと工夫"))
-SAMESHI_TYPES = {"sauner": "サウナー", "bather": "風呂好き", "family": "家族", "worker": "仕事"}
+SAMESHI_TYPES = {"sauner": "サウナー", "bather": "風呂好き", "family": "家族", "worker": "仕事帰り"}
 SAMESHI_HINTS = {  # 好みのヒント（味だけ見せる。主役は、頼まれ方から探る）
     "sauner": "サウナー: 塩気がほしい", "bather": "風呂好き: さっぱりが好き",
     "family": "家族: 辛いものは苦手", "worker": "仕事帰り: 辛口でがっつり",
@@ -532,13 +565,13 @@ MSG_GOAL_NEXT = "次の目標: {name}"
 BAR_GOAL_TIGHT = "目標の前に、まず黒字に"            # お金を使う目標で、月末に足りない見こみのとき
 MSG_GOAL_TIGHT = "月末に{v}不足の見こみ。銀行で借りるか、黒字になってから"
 FOCUS_ROOM = "{name}をひらく"
-MSG_GUESTS_HIDDEN = "お客さんをうすくした。タップは部屋に当たる"
+MSG_GUESTS_HIDDEN = "お客さんを半透明にした。部屋をタップできる"
 MSG_GUESTS_SHOWN = "お客さんをもどした"
 MSG_GOAL = "目標達成！"
 MSG_GOAL_REWARD = "目標達成！+{reward}"
 
 LOCATIONS = {  # ステージ: (名前, 特徴 1, 特徴 2)
-    "tokyo": ("都心", "通りすがりが多い", "狭くて家賃が高い"),
+    "tokyo": ("都心", "通りすがりが多い", "狭いビル・外気浴は屋上"),
     "city": ("地方都市", "街の銭湯を継ぐ", "地元の常連が頼り"),
     "mountain": ("山あい", "SNSが頼り", "天然水・人手不足"),
 }
@@ -549,14 +582,14 @@ SELECT_PACK = ("追加ステージ", "タップで購入")   # 有料の追加�
 SELECT_RESTORE = "購入を復元"
 # --- チュートリアル（研修）------------------------------------------------------
 TUTORIAL = {  # 章ごとの 2 行（1 行は全角 18 字ほどまで）
-    "ask": ("研修を受けますか？", "2分ほどで、お店の回し方を案内します"),
+    "ask": ("研修を受ける？", "2分ほどで、お店の回し方がわかる"),
     "welcome": ("ようこそ！ 上の帯に資金・客の数・★", "★は、お客さんの口コミの点（5点満点）"),
     "award": ("毎年11月に名店ガイド『ムシュラン』の発表", "5年のうちに『今行くべき11施設』に入ろう"),
     "goal": ("下の帯に、いまの目標と順位", "目標をタップすると、やり方が出る"),
     "water": ("水風呂がないと、ととのえない！", "『建てる』から水風呂を建てよう"),
     "guest": ("廊下のお客さんを", "タップしてみよう"),
-    "totonou": ("サウナ→水風呂→外気浴で『ととのう』", "満足したお客さんが★をつける"),
-    "expand": ("外気浴をタップして『横に広げる』", "イスがふえて、ととのえる人がふえる"),
+    "totonou": ("サウナ→水風呂→休憩で『ととのう』", "満足したお客さんが★をつける"),
+    "expand": ("休憩の部屋をタップして『横に広げる』", "イスがふえて、ととのえる人がふえる"),
     "staff": ("『スタッフ』で清掃をやとおう", "汚れると★が下がる"),
     "end": ("研修はおしまい！", "あとは下の目標をめざそう"),
 }
@@ -580,7 +613,7 @@ STYLE_NAMES = {
     "depth": {"normal": "ふつう", "deep": "深い", "shallow": "浅め"},
     "source": {"tap": "水道水", "well": "井戸水"},
     "flow": {"still": "ため水", "kakenagashi": "かけ流し"},
-    "chair": {"totonoi": "ととのい椅子", "infinity": "インフィニティ", "lounger": "寝ころび"},
+    "chair": {"totonoi": "ととのいイス", "infinity": "インフィニティ", "lounger": "寝ころび"},
     "view": {"none": "なし", "garden": "坪庭", "night": "街の夜景", "forest": "森"},
     "ladle": {"normal": "ふつう", "light": "少なめ", "heavy": "多め"},
     "move": {"towel": "タオル回し", "calm": "静かなあおぎ", "fan": "大うちわ", "show": "演舞ショー"},
@@ -594,7 +627,7 @@ STYLE_HINTS = {  # 選んだときに操作バーに出す一言（次の選択�
     "birch": "サウナーが喜ぶ森の香り。個性+1", "mint": "すっとする。ビギナー・家族が喜ぶ",
     "deep": "肩までしずむ。ガチ勢が喜ぶ", "shallow": "こわくない。ビギナー・家族が喜ぶ",
     "tap": "ふつうの水", "well": "やわらかい井戸水。質と個性が上がる", "still": "ためた水",
-    "kakenagashi": "いつも新しい水。サウナーが喜ぶ", "totonoi": "定番のととのい椅子",
+    "kakenagashi": "いつも新しい水。サウナーが喜ぶ", "totonoi": "定番のととのいイス",
     "infinity": "足まで伸ばせる。サウナーが喜ぶ", "lounger": "寝ころがれる。家族・風呂好きが喜ぶ",
     "garden": "小さな坪庭。質と個性が上がる", "night": "ビルの夜景。仕事帰りが喜ぶ（都心）",
     "forest": "森の中で外気浴（山あい）",
@@ -648,7 +681,7 @@ CARD_MASTER_STAR = "名物 {name}"
 CARD_MASTER_RENAME = "タップで名前を変える"
 MASTER_HINT = "盛り上がるロウリュでファン（指名客）がふえ、来店がふえる"
 CARD_MASTER_NONE = "熱波師がいない"
-CARD_MASTER_HIRE = "経営 → スタッフで雇う"
+CARD_MASTER_HIRE = "『経営』→『スタッフ』でやとう"
 MASTER_PROMPT = "熱波師の名前（{n}文字まで）"
 MSG_FANS = "熱波師 {name} のファンが {n} 人に！"
 MSG_FANS_STAR = "熱波師 {name} が名物に！指名客が来る（個性+2）"
@@ -679,7 +712,7 @@ MSG_ITEM_BOUGHT = "{name}を置いた！"
 
 # --- 宣伝メニュー（操作バーの「宣伝」）---------------------------------------------
 ADS_TITLE = "宣伝"
-ADS_NOTE = "タップしてえらび、もう一度で決定"
+ADS_NOTE = "タップしてえらび、もう一度タップで決定"
 ADS_CROWDED = "満員ぎみ。客をふやす宣伝は効きにくい"
 ADS_NAMES = {"event": "熱波師イベント", "flyer": "チラシ配り", "magazine": "地域情報誌に載せる",
              "sns": "SNS 広告", "jobs": "求人広告", "tv_cm": "テレビCM"}
@@ -704,7 +737,7 @@ QUOTES = {
     "wallet": "ととのいすぎて財布を忘れた", "three_hours": "気づいたら3時間たっていた",
     "past_life": "水風呂で前世を思い出した", "live_here": "ここに住みたい。住所を教えて",
     "day_off": "会社を休んで来た。後悔はない", "kinder": "サウナのあと、人にやさしくなれた",
-    "fan_life": "熱波師のうちわで人生が変わった", "chair": "椅子から立てない。立ちたくない",
+    "fan_life": "熱波師のうちわで人生が変わった", "chair": "イスから立てない。立ちたくない",
     "work_for_meal": "サ飯のために働いている", "no_towel": "タオルを忘れたのに幸せだった",
     "satori": "シングルで悟りを開いた", "bath_loop": "湯めぐりが終わらない。助けて",
     "hat": "ハットを買った。もう後戻りできない", "tent_smoke": "薪のにおいが服についた。うれしい",
@@ -714,9 +747,9 @@ QUOTES = {
 }
 # 実績としばり（sim/achievements.py）: (名前, 条件)
 ACHIEVEMENTS = {
-    "first_hat": ("はじめてのハット", "ムシュランでハット1つ"),
-    "two_hats": ("ふたつ星の湯", "ムシュランでハット2つ"),
-    "three_hats": ("三つのハット", "ムシュランでハット3つ"),
+    "first_hat": ("はじめてのハット", "ムシュランでハット1個"),
+    "two_hats": ("ハットふたつの湯", "ムシュランでハット2個"),
+    "three_hats": ("三つのハット", "ムシュランでハット3個"),
     "selected": ("今行くべき11施設", "ムシュランの11施設に選ばれる"),
     "top100": ("全国100位", "ムシュランで全国100位以内"),
     "master": ("名物熱波師", "熱波師のファンが300人"),
@@ -729,7 +762,7 @@ ACHIEVEMENTS = {
     "tv_cm": ("お茶の間デビュー", "テレビCMを流す"),
     "tv_cm_year": ("国民的サウナ", "テレビCMを1年流しつづける"),
     "no_water": ("水風呂なし", "水風呂なしでハットを取る"),
-    "one_sauna": ("一室入魂", "サウナ室1つでハット2つ"),
+    "one_sauna": ("一室入魂", "サウナ室1つでハット2個"),
     "tiny": ("小さな名店", "6部屋以下でハットを取る"),
     "cheap": ("良心価格", "1年ずっと1,500円以下でハット"),
     "shark_hat": ("借金王", "まちかど金融に借りたままハット"),
@@ -743,7 +776,7 @@ ACH_CLOSE = "とじる"
 MSG_ACHIEVEMENT = "実績「{name}」を達成！"
 BTN_ACHIEVEMENTS = "実績"
 QUOTES_TITLE = "お客さんの名言・迷言"
-QUOTES_NONE = "まだありません。お客さんがたまに、変な一言を残します"
+QUOTES_NONE = "まだない。お客さんがたまに、変な一言を残す"
 QUOTES_SHARE = "シェア"
 QUOTES_HINT = "タップでえらんで、シェアできる"
 QUOTE_SHARE_TEXT = "『THE SAUNA』うちの店「{name}」に届いた口コミ：「{quote}」★{stars} #THESAUNA #サウナ"
@@ -754,7 +787,7 @@ STAR_TARGET = "いま ★{now} → 次の目標 ★{v}"
 STAR_TARGET_UNLOCK = "いま ★{now} → ★{v}で{name}が建てられる"
 PL_PROFIT_MARK = "━ 利益"
 TODO_TITLES = {
-    "minus": "{name}を直す（{v}）",
+    "minus": "「{name}」を直す（{v}）",
     "aspect": "{name}が{v}点（20点中）",
     "goal": "目標: {name}",
     "crowded": "{name}が混んでいる（{v}人待ち）",
@@ -778,9 +811,9 @@ SCORE_CLOSE = "とじる"
 SCORE_HINTS = {  # 観点ごとの上げ方（2 行、1 行は全角 18 字まで）
     "heat": ("サウナ室を熱く（96℃以上も）", "ストーブを薪・大型ストーンに"),
     "cold": ("水風呂を冷たく（14℃以下）", "水風呂を広げてグレードを上げる"),
-    "rest": ("外気浴を広げてイスをふやす", "山あいなら森の外気浴"),
+    "rest": ("休憩所を広げてイスをふやす", "屋外の外気浴は質が高い"),
     "bath": ("お風呂の種類をふやす", "湯温を客層に合わせる"),
-    "food": ("食事処を建てる", "調理スタッフを雇って研修"),
+    "food": ("食事処を建てる", "調理スタッフをやとって研修"),
     "goods": ("売店の品を切らさない（4品で満点）", "毎月の発注を入れると切れにくい"),
     "hosp": ("受付スタッフを育てる", "待たせない（受付・更衣室）"),
     "fun": ("ロウリュの間隔を短く", "熱波師イベント・休憩ラウンジ"),
@@ -793,22 +826,23 @@ MINUS_LABELS = {  # 減点のもと（口コミの不満のほかに、いまの
 MINUS_HINTS = {
     "crowded": ("部屋を広げる・グレードを上げる", "受付と更衣室もつまりやすい"),
     "pricey": ("入浴料を目安まで下げる", "設備をふやすと目安が上がる"),
-    "dirty": ("清掃スタッフを雇う・育てる", "マナーが悪いと早く汚れる"),
-    "dirt_now": ("清掃スタッフを雇う・育てる", "マナーが悪いと早く汚れる"),
+    "dirty": ("清掃スタッフをやとう・育てる", "マナーが悪いと早く汚れる"),
+    "dirt_now": ("清掃スタッフをやとう・育てる", "マナーが悪いと早く汚れる"),
     "sauna_cool": ("サウナ室を熱く", "部屋ごとに温度を変えられる"),
     "sauna_too_hot": ("サウナ室をぬるく", "ぬるい部屋を 1 つ用意する"),
     "water_warm": ("水風呂を冷たく", "チラー強化（グレード）も効く"),
     "water_too_cold": ("水風呂を少しぬるく", "ビギナーにはつめたすぎる"),
+    "far": ("水風呂と休憩所をサウナの近くへ", "部屋は長押しで動かせる"),
     "few_baths": ("お風呂の種類をふやす", "露天・炭酸泉・ジェットバス"),
     "nothing_to_do": ("食事処・休憩ラウンジを建てる", "家族連れはとくに欲しがる"),
-    "worn": ("傷んだ部屋を修繕する", "部屋をタップ →「修繕」"),
+    "worn": ("傷んだ部屋を修繕する", "部屋をタップ →『修繕する』"),
     "manners": ("ルールで黙浴・巡回をする", "方針で客層をしぼる手も"),
 }
 
 # --- 思い出（これまでのお店）----------------------------------------------------
 MEMORIES_BUTTON = "思い出"
 MEMORIES_TITLE = "思い出のサウナ"
-MEMORIES_EMPTY = "まだ思い出はありません。お店をひらこう"
+MEMORIES_EMPTY = "まだ思い出はない。お店をひらこう"
 MEMORIES_CLOSE = "とじる"
 MEMORIES_OPEN = "営業中"
 MEMORIES_CLOSED = "閉店"
@@ -821,14 +855,14 @@ MEMORIES_HATS = "ハット {n}個・部門賞 {a}"
 MEMORIES_FUNDS = "資金 {funds}"
 MEMORIES_PAGE = "{i} / {n}"
 MEMORIES_ERASE = "けす"
-MEMORIES_ERASE_CONFIRM = "もう一度押すと、この思い出を消します"
-MEMORIES_ERASE_LIVE = "いまあるお店の思い出は消せません"
+MEMORIES_ERASE_CONFIRM = "もう一度タップすると、この思い出を消す"
+MEMORIES_ERASE_LIVE = "いまあるお店の思い出は消せない"
 
 # --- ライセンス -------------------------------------------------------------
 LICENSES_TITLE = "ライセンス"
 LICENSES_CLOSE = "とじる"
 LICENSES_BUTTON = "ライセンス"
-LICENSES_MISSING = "ライセンスの文が見つかりません（assets/licenses.txt）"
+LICENSES_MISSING = "ライセンスの文が見つからない（assets/licenses.txt）"
 
 # --- お店の名前 -------------------------------------------------------------
 NAMING_TITLE = "お店の名前を決めよう"
@@ -837,7 +871,7 @@ NAMING_INPUT = "名前を入力"
 NAMING_RANDOM = "おまかせ"
 NAMING_START = "この名前で開店"
 NAMING_PROMPT = "お店の名前（{n}字まで）"
-NAMING_NOTE = "名前はあとで経営 → ブランドでも変えられる"
+NAMING_NOTE = "名前はあとで『経営』→『ブランド』でも変えられる"
 NAMING_LOGO = (("mark", "マーク"), ("color", "色"))
 NAMING_DROPPED = "使えない字をのぞいた"
 
@@ -867,8 +901,8 @@ TITLES = {
     "lone_cabin": ("孤高の薪小屋", "6部屋以下で薪ストーブ"),
     "yumeguri": ("湯めぐりの里", "お風呂が3種類"),
     "family": ("家族の楽園", "お風呂・食事処・休憩ラウンジ"),
-    "gourmet": ("サ飯の名店", "ムシュランの食が16点以上"),
-    "merch": ("グッズ御殿", "ムシュランの物が16点以上"),
+    "gourmet": ("サ飯の名店", "ムシュランの食事の点が16点以上"),
+    "merch": ("グッズ御殿", "ムシュランのグッズの点が16点以上"),
     "stylish": ("世界観の館", "店に合うテーマと飾り3つ"),
     "craftsman": ("こだわりの職人", "こだわりを5つ以上"),
     "queue": ("行列のできる店", "★4.0以上で話題"),
@@ -898,7 +932,7 @@ MSG_VIRAL = "SNSでバズった！"
 MSG_TV_CM_SEEN = "{name}のテレビに、うちの店のCMが映った！"
 STAFF_NO_APPLICANT = "今月は応募なし。宣伝の『求人広告』ですぐ来る"
 STAFF_TURNOVER = "応募者は毎月入れかわる"
-STAFF_NEEDS = {"restaurant": "食事処を建てると募集できます"}
+STAFF_NEEDS = {"restaurant": "食事処を建てると募集できる"}
 SELECT_START = "ここではじめる"
 
 WIN_TITLE = "人気ランキング 1位！"
@@ -907,14 +941,14 @@ WIN_CONTINUE = "つづける"
 OVER_TITLE = "倒産してしまった…"
 OVER_REASON = "資金のマイナスが{n}か月つづいた"
 DEBT_TITLE = "資金がマイナス！"
-DEBT_SUB = "あと{n}か月つづくと倒産します"
+DEBT_SUB = "あと{n}か月つづくと倒産する"
 DEBT_ADVICE = ("銀行で借りる・入浴料を見直す", "人件費や広げすぎを見直す")
 DEBT_BANK = "銀行へ"
 DEBT_BADGE = "倒産まで あと{n}か月"
 DEBT_BADGE_NOW = "資金マイナス！月末までに戻そう"
 MSG_CASH_LOW = "資金が少ない。来月の支払いは{cost}"
 OVER_SUB = "{year}年目 {season} / 最高 {rank}位"
-OVER_RETRY = "さいしょから"
+OVER_RETRY = "はじめから"
 
 # --- M6: タイトル・音・その他 -------------------------------------------
 TITLE_SUB = "サウナ経営シミュレーション"
@@ -929,8 +963,8 @@ SLOTS_CLOSE = "閉店する"
 SLOTS_WHERE = "{stage}・{year}年目"
 SLOTS_RANK = "全国{rank}位"
 SLOTS_NO_RANK = "発表まだ"
-SLOTS_HINT = "お店は3つまで残せます"
-SLOTS_CONFIRM = "もう一度押すと閉店します（思い出には残ります）"
+SLOTS_HINT = "お店は3つまで残せる"
+SLOTS_CONFIRM = "もう一度タップすると閉店する（思い出には残る）"
 TITLE_SAUNA_TEMP = "SAUNA ROOM {v}℃"    # タイトルの表題欄
 TITLE_WATER_TEMP = "COLD BATH  {v}℃"
 
@@ -942,10 +976,10 @@ LEAN_NAMES = ("ビギナー寄り", "ふつう", "ガチ勢寄り")   # 店の�
 HOURS_LABEL = "営業時間"
 HOURS_NAMES = ("～22時", "～深夜2時", "24時間")
 RULE_NAMES = {"sign": "マナー掲示", "patrol": "巡回", "silent": "黙浴ルール", "self_loyly": "セルフロウリュ"}
-RULE_STATES = {"self_loyly": ("禁止", "できる")}  # ほかは (オフ, オン)
+RULE_STATES = {"self_loyly": ("禁止", "許可")}  # ほかは (オフ, オン)
 RULE_HINTS = {  # 右に出す、代わりに失うもの
-    "sign": "雰囲気がこわれる",
-    "patrol": "掃除が遅くなる",
+    "sign": "雰囲気が少し下がる",
+    "patrol": "清掃が遅くなる",
     "silent": "ビギナー・家族が窮屈",
     "self_loyly": "マナーが悪いと故障",
 }
@@ -954,14 +988,14 @@ LEAN_PARTS = {"heat": "サウナ{v}℃", "cold": "水風呂{v}℃", "stove": "�
               "mild": "スチーム・塩サウナ", "silent": "黙浴", "baths": "お風呂{v}種", "restaurant": "食事処", "lounge": "ラウンジ"}
 LEAN_WHY = "{name}の理由: {parts}"
 LEAN_WHY_NONE = "客層は、温度・設備・ルールで決まる"
-HOURS_HINTS = ("", "仕事帰り増・給料割増", "仮眠代・掃除できない")
+HOURS_HINTS = ("", "仕事帰り増・給料割増", "仮眠代が入る・清掃できない")
 MANNERS_LABEL = "マナー {v}"
 GUESTS_OPEN = "客層を見る"
 GUESTS_TITLE = {"last": "先月のお客さん 計{n:,}人", "now": "今月のお客さん（途中）計{n:,}人"}
 GUESTS_EMPTY = "お客さんが帰ると、ここに内わけが出る"
 GUESTS_VISITS = {"new": "新規", "repeat": "リピーター"}
 FOCUS_REPEAT = "リピーター"
-GUESTS_BACK = {"new": "また来たい {v}%（★{n}から）", "repeat": "続けて来る {v}%（★{n}から）"}
+GUESTS_BACK = {"new": "また来たい {v}%（★{n}以上の人）", "repeat": "続けて来る {v}%（★{n}以上の人）"}
 GUESTS_STARS = "★{v:.1f}"
 MSG_STOVE = "{name}のストーブが故障 -{cost}"
 MSG_NOISE = "近所から苦情 -{cost}"
@@ -970,7 +1004,7 @@ BROKEN = "故障中"
 # --- M12: サウナ室のつくり込み ---------------------------------------------
 STOVE_NAMES = {"electric": "電気", "gas": "ガス", "wood": "薪", "stone": "大型ストーン", "boiler": "ボイラー"}
 # 建てる一覧のジャンルのタブ
-GENRES = {"all": "すべて", "warm": "サウナ", "water": "水風呂", "bath": "お風呂", "rest": "休憩", "shop": "お店", "look": "飾り"}
+GENRES = {"all": "すべて", "warm": "サウナ", "water": "水風呂", "bath": "お風呂", "rest": "休憩", "shop": "お店", "look": "見た目"}
 # 部屋をタップしたときの「いまの状況」の札
 STATUS_NOW = "{a}/{b}人"
 STATUS_BROKEN = "故障中"
@@ -1022,10 +1056,10 @@ GOODS_ART_CLOSE = "タップでとじる"
 GOODS_FULL = "在庫いっぱい"
 GOODS_LOT_LABEL = "仕入れる量"
 GOODS_LOTS = {"small": "少なめ", "normal": "ふつう", "large": "大量"}
-GOODS_LOT_NOTES = {"small": "割高。余りにくい", "normal": "ふつうの値段", "large": "2割安い。余ると損"}
+GOODS_LOT_NOTES = {"small": "割高。余りにくい", "normal": "ふつうの値段", "large": "20%安い。余ると損"}
 BTN_ORDER = "{n:,}個 {cost}"
-BTN_AUTO_OFF = "毎月OFF"
-GOODS_AUTO = {"low": "需要の8割", "same": "需要どおり", "high": "需要1.2倍"}  # 毎月の発注のボタン。全角 5 字まで
+BTN_AUTO_OFF = "毎月オフ"
+GOODS_AUTO = {"low": "需要の80%", "same": "需要どおり", "high": "需要120%"}  # 毎月の発注のボタン。全角 5 字まで
 GOODS_AUTO_NEXT = "来月 {n:,}個 {cost}"
 GOODS_AUTO_NONE = "来月はとどかない"
 GOODS_LAST = "¥{price:,} 先月{n:,}個"
@@ -1036,7 +1070,7 @@ GOODS_SEASONAL = "4月に型落ち（あと{n}か月）"
 GOODS_SEASONAL_OLD = "{n:,}個は4月に型落ち"   # 2 月・3 月: いまある今年度のぶん
 GOODS_NEW = "新作（4月も売れる）"
 GOODS_EMPTY_NEW = "品切れ！ 仕入れは新作"
-GOODS_SPOIL = "月末に1割が期限切れ"
+GOODS_SPOIL = "月末に10%が期限切れ"
 GOODS_MISSED = "先月の売り逃し {n:,}人（品切れ）"
 GOODS_LAST_WANTED = "先月{n:,}個（需要{w:,}）"
 GOODS_BRIEF = "在庫{n:,} 先月{sold:,}個"
@@ -1077,13 +1111,16 @@ RIVAL_NEWS = {
 }
 RIVALS_TITLE = "ライバルとの比べ合い"
 RIVALS_YOU = "あなた"
-RIVALS_NOTE = "緑=勝ち　桃=負け"
+RIVALS_NOTE = "緑=勝ち　ピンク=負け"
 OTHER_BGM = "音楽"
 OTHER_SE = "効果音"
 OTHER_AWAKE = "画面を消さない"  # 端末の自動スリープを止める
 ON, OFF = "オン", "オフ"
 BTN_TO_TITLE = "タイトルにもどる"
-OTHER_NOTE = "あそんでいる間、自動でセーブします。"
+BTN_CONTACT = "LINEでお問い合わせ"  # LINE を開く（経営 → その他）
+MSG_CONTACT = "LINEをひらく"
+MSG_CONTACT_FAILED = "LINEをひらけなかった"
+OTHER_NOTE = "あそんでいる間、自動でセーブする。"
 RESUME = "タップでつづける"
 
 # --- M9: ムシュラン -------------------------------------------------------
@@ -1127,10 +1164,12 @@ JUDGES = {  # ムシュランの審査員（実在のサウナ界の人のもじ
     "meshi": "食・ナカタカツオ先生",  # サウナの道を描いた漫画家
     "mono": "物・サファリ高梨",       # サウナ番組の顔の芸人。サウナグッズも手がける
 }
+SHIKISHI_FROM = {"influencer": "インフルエンサー", "tv": "テレビ番組"}  # 審査員は JUDGES の名前
+MSG_SHIKISHI = "{who}のサイン色紙をもらった！受付にかざった"
 JUDGE_COMMENTS = {  # 講評: (いちばん良い観点をほめる, 悪い観点に注文, ふつう)
-    "high": {"heat": "熱は申し分ない", "cold": "水風呂は文句なし", "rest": "外気浴で深くととのえた",
+    "high": {"heat": "熱は申し分ない", "cold": "水風呂は文句なし", "rest": "休憩所で深くととのえた",
              "bath": "湯めぐりが見事", "food": "サ飯が絶品", "goods": "グッズが欲しくなる",
-             "hosp": "気配りが行き届く", "fun": "アウフグースに沸いた", "place": "清潔で静か"},
+             "hosp": "気配りが行き届く", "fun": "熱波に沸いた", "place": "清潔で静か"},
     "low": {"heat": "熱がもう一歩", "cold": "水風呂がぬるい", "rest": "休める場所が足りない",
             "bath": "お風呂がさびしい", "food": "料理がもう一歩", "goods": "売店がさびしい",
             "hosp": "待たされすぎた", "fun": "もうひと盛り上がり", "place": "混雑とマナーが気になる"},
@@ -1141,7 +1180,7 @@ JUDGE_COMMENTS = {  # 講評: (いちばん良い観点をほめる, 悪い観�
     "absent": "今年は来られなかった",
 }
 # 審査員ごとの口ぶり（講評）。{a} は観点の呼び名。なければ上の JUDGE_COMMENTS を使う
-JUDGE_ASPECT = {"heat": "熱", "cold": "水風呂", "rest": "外気浴", "bath": "お風呂", "food": "サ飯", "goods": "グッズ",
+JUDGE_ASPECT = {"heat": "熱", "cold": "水風呂", "rest": "休憩所", "bath": "お風呂", "food": "サ飯", "goods": "グッズ",
                 "hosp": "接客", "fun": "熱波", "place": "空気"}
 JUDGE_VOICE = {
     "hot": {"high": "{a}最高！オロポがうまい", "low": "{a}がぬるい。オロポもぬるなる",
@@ -1167,7 +1206,7 @@ def judge_words(judge, kind, key):
 
 CEREMONY_PANEL = "審査員の協議"
 CEREMONY_MORE = "ほか{n}賞"
-CEREMONY_PANEL_NOTE = "まん中の審査員の推す数がハットになる"
+CEREMONY_PANEL_NOTE = "5人が推すハットの数の、まん中の数に決まる"
 CEREMONY_TITLE = "第{n}回ムシュラン　11月11日 ととのいの日"
 CEREMONY_TOTAL = "合計 {total}点"
 CEREMONY_HATS = "ハット {n}個！"
@@ -1194,4 +1233,4 @@ ENDINGS = {  # (見出し, 一言)
 }
 ENDING_HEAD = "5年間、おつかれさまでした"
 ENDING_STATS = ("来たお客さん {v}万人", "ととのった人 {v}万人", "いちばんの点 {v}点", "5年の利益 {v}")
-ENDING_NOTE = "5回目の発表が終わりました。このまま続けられます"
+ENDING_NOTE = "5回目の発表が終わった。このまま続けられる"
