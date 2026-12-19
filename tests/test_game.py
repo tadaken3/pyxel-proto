@@ -2783,7 +2783,7 @@ def test_steps_list_shows_open_next_and_later():
     assert features[0][3] == "chairs"
     g.goal = 3
     states = [r[2] for r in goals.steps(g) if r[0] == "feature"]
-    assert states == ["open"] * 3 + ["next"] + ["later"] * 3
+    assert states == ["open"] * 4 + ["next"] + ["later"] * 2  # 目標 3 つ: スタッフ・小物・方針・こだわりまで開いている
     g.guided = False
     assert all(r[2] == "open" for r in goals.steps(g) if r[0] == "feature")
     facilities = [r for r in goals.steps(g) if r[0] == "facility"]
