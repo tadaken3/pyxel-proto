@@ -1653,7 +1653,7 @@ class MainView:
         kind = incidents.INCIDENTS[key]["kind"]
         self._text(x + 10, y + 5, t.INCIDENT_KIND[kind], c.PINK if kind == "trouble" else c.LBLUE)
         self._text(x + (w - self.font.text_width(title)) // 2, y + 17, title, c.YELLOW)
-        art.draw(key, (x + (w - art.W) // 2) * ui.S, (y + 31) * ui.S)  # 一枚絵（題の下）
+        art.draw(key, (x + (w - art.W) // 2) * ui.S, (y + 31) * ui.S, data.get("result"))  # 一枚絵（題の下。結果が出たら結果の絵）
         if "result" in data:
             text = results.get(data["result"]) or results.get(data["result"][0], "")
             for i, line in enumerate(_wrap(text, self.font, w - 20)):
