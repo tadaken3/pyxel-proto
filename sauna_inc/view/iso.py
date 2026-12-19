@@ -1090,6 +1090,19 @@ def draw_ghost(iso, x, y, w, d, ok):
         pyxel.line(*a, *b, C["text"] if blink else col)
 
 
+def draw_flow_path(iso, from_x, from_side, to_x, to_side, col):
+    """動線の道すじ: 部屋の出入口から廊下を通って次の出入口まで、点を並べる。x は出入口の真ん中（平面図の px）。"""
+    mid = c.CORRIDOR_Y + c.CORRIDOR_H / 2
+    step = c.CELL / 2
+    pts = [(from_x + step * k * (1 if to_x >= from_x else -1), mid) for k in range(int(abs(to_x - from_x) / step) + 1)]
+    for x, side in ((from_x, from_side), (to_x, to_side)):  # 廊下から出入口まで（更衣室は廊下がそのまま通る）
+        if side != "full":
+            pts += [(x, mid + (-k if side == "up" else k) * step) for k in (1, 2)]
+    for x, y in pts:
+        sx, sy = iso.plan(x, y, 1)
+        pyxel.rect(sx - 1, sy - 1, 3, 2, C[col])
+
+
 def _slats(iso, x0, y0, x1, y1, col, step=5):
     for x in range(int(x0) + step, int(x1), step):
         pyxel.line(*iso.plan(x, y0), *iso.plan(x, y1), col)

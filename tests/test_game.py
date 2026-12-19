@@ -3871,3 +3871,20 @@ def test_guests_pick_the_nearer_of_two_water_baths():
     far = next(f for f in g.world.facilities if f.kind == "water" and f.x != 10)
     run(g, MONTH - 1)                              # uses は月末に 0 に戻る
     assert near.uses > far.uses * 2
+
+
+def test_flow_preview_tells_distance_before_building_or_moving():
+    g = G(1)
+    by = {r["kind"]: r for r in g.rooms}
+    water, sauna = by["water"], by["sauna"]
+    fac, cells, factor = g.flow_preview("water", 0, water["x"], water["w"], ignore=water["id"])
+    assert fac.kind == "sauna" and cells == 3 and factor == 1.0        # いまの場所: サウナから 3 マス
+    g.lot_width = g.stage["width"]
+    g._rooms_changed()
+    _, cells, factor = g.flow_preview("water", 0, g.width - 2, 2, ignore=water["id"])
+    assert cells >= const.FLOW_FAR and factor == const.FLOW_MIN        # 右はしは遠い
+    assert g.flow_preview("rest", 0, 20, 2)[0].kind == "water"         # 外気浴は水風呂から
+    assert g.flow_preview("loyly", 0, 20, 4)[0].kind == "water"        # サウナ室は水風呂まで
+    assert g.flow_preview("shop", 0, 0, 2) is None and g.flow_preview("decor:plant", 0, 0, 1) is None
+    assert g.flow_preview("rest", 1, 0, 2)[2] < 1.0                    # 2 階の外気浴は、1 階の水風呂から階段を回る
+    assert len(text_ja.FLOW_TAGS) == 3

@@ -54,6 +54,11 @@ def _draw_popup(sx, sy, text, col, font):
     pyxel.rect(sx - tw // 2 - 3, sy, tw + 6, 12, isov.C["ui1"])
     pyxel.text(sx - tw // 2, sy + 1, text, col, font)
 
+def _draw_flow_tag(sx, sy, text, font, fg, bg):
+    """建てる・動かす枠の上の、動線の札（「8マス やや遠い」）。ほかの札をよける（_arrange_labels）。"""
+    isov._draw_sign(sx, sy, text, font, fg, bg)
+
+
 def _label_rect(fn, sx, sy, args):
     """札の四角（画面の px）: 左・上・幅・高さ。知らない札は None。"""
     if fn is isov._draw_store_sign:          # (店名, ロゴ, 字)
@@ -62,7 +67,7 @@ def _label_rect(fn, sx, sy, args):
     if fn is isov._draw_extension_sign:      # (文, 字, 色)
         tw = args[1].text_width(args[0])
         return sx - tw // 2 - 3, sy - 6, tw + 6, 12
-    if fn is isov._draw_sign:                # (文, 字, 字の色, 地の色)
+    if fn in (isov._draw_sign, _draw_flow_tag):  # (文, 字, 字の色, 地の色)
         tw = args[1].text_width(args[0])
         return sx - tw // 2 - 3, sy, tw + 6, 12
     if fn is _draw_popup:                    # (文, 色, 字)
@@ -93,8 +98,19 @@ def _arrange_labels(placed):
             p[2] = hit[1] - r[3] - 1
             if p[2] < c.HUD_H * c.UI_SCALE:  # 上に場所がなければ、下へ
                 p[2] = hit[1] + hit[3] + 1
-    return [p for p in placed if p[0] is not isov._draw_store_sign] + \
-        [p for p in placed if p[0] is isov._draw_store_sign]
+    for p in placed:  # 動線の札は指について動くので、こちらがほかの札（温度・待ち・看板）の上へよける
+        if p[0] is not _draw_flow_tag:
+            continue
+        others = [_label_rect(*q) for q in placed if q is not p and q[0] is not _draw_popup]
+        for _ in range(len(others)):
+            r = _label_rect(*p)
+            hit = next((o for o in others if o is not None and _overlap(r, o)), None)
+            if hit is None:
+                break
+            p[2] = hit[1] - r[3] - 1
+    last = (isov._draw_store_sign, _draw_flow_tag)
+    return [p for p in placed if p[0] not in last] + \
+        [p for p in placed if p[0] is isov._draw_store_sign] + [p for p in placed if p[0] is _draw_flow_tag]
 
 
 FIT_OVER = 1.15       # はじめの拡大: 建物が見せる範囲から、たてにこれだけはみ出してよい（主役の店を大きく見せる）
@@ -690,6 +706,8 @@ class MainView:
             if not self.panel.place["kind"].startswith("decor:"):
                 isov.draw_zone_hint(self.iso, self.game, self.floor, self.panel.place["kind"])
             isov.draw_ghost(self.iso, *ghost)
+            p = self.panel.place
+            self._draw_flow(p["kind"], self.panel.empty[0], p["x"], p["side"], p["w"], p["d"])
         self._draw_focus_mark()
         self._draw_moving()
         frame_labels, isov.LABELS = isov.LABELS, None
@@ -920,6 +938,25 @@ class MainView:
         y = self.game.place_y(m["side"], room["d"])
         isov.draw_zone_hint(self.iso, self.game, self.floor, room["kind"], room["id"])
         isov.draw_ghost(self.iso, m["x"], y, room["w"], room["d"], m["ok"])
+        self._draw_flow(room["kind"], room["floor"], m["x"], m["side"], room["w"], room["d"], room["id"])
+
+    def _draw_flow(self, kind, floor, x, side, w, d, ignore=None):
+        """建てる・動かす枠に、動線の目安を出す: 相手（サウナ・水風呂）から歩くマスの札と、遠いときは道すじの点線。
+
+        下がらない距離は緑、少し下がるあいだは金、口コミで「遠い」と言われる距離は赤。
+        """
+        found = self.game.flow_preview(kind, floor, x, w, ignore)
+        if found is None:
+            return
+        fac, cells, factor = found
+        level = 0 if factor >= 1.0 else (1 if factor >= c.FLOW_COMPLAINT else 2)
+        col = ("lime", "gold", "red")[level]
+        if level and fac.floor == floor == self.floor:
+            half = c.SPRITE / 2
+            isov.draw_flow_path(self.iso, fac.door_x + half, fac.side, (x + w / 2) * c.CELL, side, col)
+        text = t.FLOW_TAGS[level].format(n=round(cells))
+        sx, sy = self.iso.plan((x + w / 2) * c.CELL, self.game.place_y(side, d) * c.CELL, 30)
+        isov.label(_draw_flow_tag, sx, sy, text, self.small, "text" if col == "red" else "line", col)
 
     def change_zoom(self, step):
         self.zoom_free = None

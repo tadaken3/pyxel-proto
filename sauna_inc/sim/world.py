@@ -155,6 +155,18 @@ def flow(from_fac, to_fac, stairs_x):
     return 1.0 - (1.0 - c.FLOW_MIN) * min(1.0, max(0.0, over))
 
 
+# 動線の相手: その種類の部屋を置くとき、どの種類からの（までの）距離を見るか。前から順に、ある中でいちばん近い部屋
+FLOW_PARTNERS = {"water": (("warm", "bath"),), "rest": (("water",), ("warm", "bath")),
+                 "warm": (("water",),), "bath": (("water",),)}
+
+
+class _Door:
+    """まだ建っていない部屋の出入口（動線の目安用）。"""
+
+    def __init__(self, floor, x, w):
+        self.floor, self.door_x = floor, round((x + w / 2) * c.CELL - c.SPRITE / 2)
+
+
 class World:
     def __init__(self, rooms, outdoor=False):
         self.outdoor = outdoor
@@ -185,6 +197,19 @@ class World:
             else:
                 fac.bounds = ((gate.x + gate.w) * c.CELL + 1, None)
         return removed
+
+    def flow_preview(self, kind, floor, x, w, stairs_x, ignore=None):
+        """そこに置いたときの動線の目安: (相手の施設, 歩くマス, 動線の良さ)。動線に関係ない種類・相手がまだない店は None。
+
+        水風呂はサウナ・お風呂から、外気浴は水風呂から（なければサウナから）、サウナ・お風呂は水風呂まで。ignore は動かしている部屋の id。
+        """
+        door = _Door(floor, x, w)
+        for groups in FLOW_PARTNERS.get(fa.FACILITIES.get(kind, {}).get("group"), ()):
+            found = [f for f in self.by_id.values() if f.group in groups and f.id != ignore]
+            if found:
+                fac = min(found, key=lambda f: walk_cells(f, door, stairs_x))
+                return fac, walk_cells(fac, door, stairs_x), flow(fac, door, stairs_x)
+        return None
 
     def inner_kinds(self):
         """更衣室の先（2 階）にもある、ロビーの種類（食堂・休憩所）。湯着のまま寄れる。"""

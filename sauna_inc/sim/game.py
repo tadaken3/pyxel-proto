@@ -1560,6 +1560,10 @@ class Game:
             return 0  # ロビーにかかる部分がふさがっている
         return n
 
+    def flow_preview(self, kind, floor, x, w, ignore=None):
+        """建てる・動かす前の動線の目安（world.flow_preview）: (相手の施設, 歩くマス, 動線の良さ) か None。"""
+        return self.world.flow_preview(kind, floor, x, w, loc.stairs_x(self.width), ignore)
+
     def can_build_at(self, kind, floor, x, side, w, d):
         """そこに建てられるか（そのまま置けるか、更衣室と浴場を右へずらせば置ける）。"""
         return self.can_place(kind, floor, x, side, w, d) or self.lobby_push(kind, floor, x, side, w, d) > 0
