@@ -117,6 +117,9 @@ class Panel:
         decor = kind.startswith("decor:")
         w, d = (1, c.ROOM_D) if decor else fa.default_size(kind)
         g = self.game
+        if cx is None and decor and floor == 0:  # 飾りは、まず受付のそば（客が入ってすぐ目にするところ）に出す
+            front = next((r for r in g.rooms if r["kind"] == "reception" and r["floor"] == 0), None)
+            cx = front["x"] + front["w"] / 2 if front else None
         cx = g.width // 2 if cx is None else cx
         best = None
         for side in ("up", "down"):

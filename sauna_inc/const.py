@@ -289,9 +289,10 @@ FACADES = {
 FACADE_POINTS = dict(match=2.0, plain=1.0, arrival=1.04)
 # 飾り: 1 列（奥行きいっぱい）に置く。1 つ place 点、合わせて DECOR_MAX まで
 DECOR = {
-    "fan": dict(cost=70_000, place=0.4),  # 先頭が、目標「飾りを置こう」ですすめるもの（扇風機）
+    "milk": dict(cost=180_000, place=0.6),  # 先頭が、目標「飾りを置こう」ですすめるもの（牛乳の自販機）
+    "fan": dict(cost=70_000, place=0.4),
     "bench": dict(cost=100_000, place=0.5), "plant": dict(cost=80_000, place=0.5),
-    "scale": dict(cost=90_000, place=0.5), "milk": dict(cost=180_000, place=0.6),
+    "scale": dict(cost=90_000, place=0.5),
     "massage": dict(cost=250_000, place=0.6), "vihta": dict(cost=80_000, place=0.5),
     "hats": dict(cost=100_000, place=0.5, zone="bath"),  # ハットかけ: 浴場の中（更衣室より奥）にだけ置ける
     "lantern": dict(cost=120_000, place=0.6), "jar": dict(cost=150_000, place=0.6),

@@ -4066,7 +4066,7 @@ def test_hat_rack_goes_inside_the_bath_area():
     assert g.can_decorate(0, lobby, "down", "fan") and not g.can_decorate(0, lobby, "down", "hats")
     assert not g.add_decor("hats", 0, lobby, "down")
     assert g.add_decor("hats", 0, bath, "down") and Game.from_dict(json.loads(json.dumps(g.to_dict()))).decor == g.decor
-    assert const.DECOR_ORDER[0] == "fan"   # 最初にすすめるのは扇風機
+    assert const.DECOR_ORDER[0] == "milk"   # 最初にすすめるのは牛乳の自販機
 
 
 def test_sign_boards_come_from_guests_and_judges():
